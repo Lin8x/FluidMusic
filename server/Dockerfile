@@ -14,6 +14,8 @@ FROM rust:1-slim AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY core core
+COPY vault vault
+COPY ffi ffi
 COPY server server
 RUN cargo build --release -p fluidmusic-server
 

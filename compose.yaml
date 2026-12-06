@@ -1,0 +1,18 @@
+# FluidMusic server. Set the music folder below, then: docker compose up -d --build
+services:
+  fluidmusic:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: fluidmusic-server
+    container_name: fluidmusic
+    ports:
+      - "8920:8920"
+    volumes:
+      - fm-data:/data
+      # Your music folder, read only. Change the left side to your path.
+      - ${FLUIDMUSIC_MUSIC:-./demo/music}:/music:ro
+    restart: unless-stopped
+
+volumes:
+  fm-data:
