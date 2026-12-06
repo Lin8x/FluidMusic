@@ -1,8 +1,9 @@
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import type { Track } from './api';
 import * as Q from './queue';
 import { api, health, settings, showToast, updateSettings } from './store';
 import { trackArtist, trackTitle } from './format';
+import { visibleAlbumIds } from './profiles';
 
 /** An audio output the OS exposes (speakers, headphones, Bluetooth, HDMI...). */
 export interface Output {
@@ -265,3 +266,29 @@ export function initMediaSession(): void {
     }
   }
 }
+
+// ---------- decoy mode ----------
+
+/**
+ * Keeps the queue inside what the current mode may see. When someone unlocks
+ * into decoy mode (or previews it), songs from outside the decoy disappear
+ * from the queue, and a song that isn't in the decoy stops.
+ */
+export function restrictQueue(visible: Set<number> | null): void {
+  if (visible === null) return;
+  const q = queue.value;
+  const ok = (t: Track) => t.album_id != null && visible.has(t.album_id);
+  if (q.items.every(ok)) return;
+  const cur = Q.current(q);
+  const items = q.items.filter(ok);
+  if (cur && !ok(cur)) {
+    queue.value = { ...Q.emptyQueue<Track>(), shuffle: q.shuffle, repeat: q.repeat };
+    loadCurrent(false);
+    return;
+  }
+  const start = cur ? items.indexOf(cur) : 0;
+  queue.value = Q.load({ ...q, shuffle: false }, items, Math.max(0, start));
+  if (q.shuffle) queue.value = Q.setShuffle(queue.value, true);
+}
+
+effect(() => restrictQueue(visibleAlbumIds.value));

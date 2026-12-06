@@ -5,8 +5,25 @@ import type { Album, Artist, Track } from '../lib/api';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/player';
 import { api, go } from '../lib/store';
+import { addToPlaylist, createPlaylist, isLiked, toggleLike, viewData, active } from '../lib/profiles';
 
-function RowMenu({ t, onClose }: { t: Track; onClose: () => void }) {
+export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
+  const liked = isLiked(t);
+  if (active.value?.preview) return null;
+  return (
+    <button
+      class={`b hv round sm like${liked ? ' on' : ''}`}
+      aria-label={liked ? `Remove ${trackTitle(t)} from Liked songs` : `Like ${trackTitle(t)}`}
+      aria-pressed={liked}
+      onClick={() => toggleLike(t)}
+    >
+      <Icon name="heart" size={size} fill={liked} stroke={2} />
+    </button>
+  );
+}
+
+function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRemove?: () => void }) {
+  const [sub, setSub] = useState(false);
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', h);
@@ -22,6 +39,33 @@ function RowMenu({ t, onClose }: { t: Track; onClose: () => void }) {
       <div class="pop rowmenu" role="menu">
         <button role="menuitem" class="b hv menu-i" onClick={act(() => addNext([t]))}>Play next</button>
         <button role="menuitem" class="b hv menu-i" onClick={act(() => addToQueue([t]))}>Add to queue</button>
+        {!active.value?.preview && (
+          <button role="menuitem" class="b hv menu-i" aria-expanded={sub} onClick={() => setSub(!sub)}>
+            Add to playlist…
+          </button>
+        )}
+        {sub && (
+          <div class="submenu">
+            <button
+              role="menuitem"
+              class="b hv menu-i"
+              onClick={act(() => {
+                const name = prompt('Name the new playlist', 'New playlist');
+                if (name !== null) createPlaylist(name, [t]);
+              })}
+            >
+              <Icon name="plus" size={14} /> New playlist
+            </button>
+            {viewData.value.playlists.map((p) => (
+              <button role="menuitem" class="b hv menu-i" onClick={act(() => addToPlaylist(p.id, [t]))}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {onRemove && (
+          <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
+        )}
         {t.album_id != null && (
           <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>
         )}
@@ -38,11 +82,14 @@ export function TrackList({
   showAlbum = false,
   showCover = true,
   numbered = false,
+  onRemove,
 }: {
   list: Track[];
   showAlbum?: boolean;
   showCover?: boolean;
   numbered?: boolean;
+  /** Shows "Remove from this playlist" in each row's menu. */
+  onRemove?: (index: number) => void;
 }) {
   const [menu, setMenu] = useState<number | null>(null);
   const cur = nowPlaying.value;
@@ -98,7 +145,10 @@ export function TrackList({
                 )}
               </span>
             )}
-            <span class="c-fmt" role="cell">{fmtFormat(t)}</span>
+            <span class="c-fmt" role="cell">
+              {fmtFormat(t)}
+              <LikeButton t={t} />
+            </span>
             <span class="c-time" role="cell">{fmtTime(t.duration_ms / 1000)}</span>
             <span class="c-more" role="cell">
               <button
@@ -109,7 +159,9 @@ export function TrackList({
               >
                 <Icon name="more" size={18} stroke={3} />
               </button>
-              {menu === t.id && <RowMenu t={t} onClose={() => setMenu(null)} />}
+              {menu === t.id && (
+                <RowMenu t={t} onClose={() => setMenu(null)} onRemove={onRemove ? () => onRemove(i) : undefined} />
+              )}
             </span>
           </div>
         );

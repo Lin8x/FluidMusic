@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, Logo, type IconName } from './Icon';
+import { activeProfile, createPlaylist, viewData, active } from '../lib/profiles';
+import { Avatar } from '../views/Profiles';
 import {
   back,
   canBack,
@@ -8,7 +10,6 @@ import {
   forward,
   go,
   health,
-  me,
   overlay,
   replace,
   route,
@@ -62,6 +63,51 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             </button>
           );
         })}
+        <div class="side-h">
+          <span>Playlists</span>
+          {!active.value?.preview && (
+            <button
+              class="b hv round xs"
+              aria-label="New playlist"
+              onClick={() => {
+                const name = prompt('Name the new playlist', 'New playlist');
+                if (name !== null) go({ name: 'playlist', id: createPlaylist(name) });
+              }}
+            >
+              <Icon name="plus" size={14} stroke={2.4} />
+            </button>
+          )}
+        </div>
+        <button
+          class={`b hv nav pl${route.value.name === 'liked' ? ' cur' : ''}`}
+          onClick={() => {
+            go({ name: 'liked' });
+            onClose();
+          }}
+        >
+          <span class="pl-ic liked">
+            <Icon name="heart" size={14} fill />
+          </span>
+          <span>Liked songs</span>
+        </button>
+        {viewData.value.playlists.map((pl) => {
+          const r = route.value;
+          const cur = r.name === 'playlist' && r.id === pl.id;
+          return (
+            <button
+              class={`b hv nav pl${cur ? ' cur' : ''}`}
+              onClick={() => {
+                go({ name: 'playlist', id: pl.id });
+                onClose();
+              }}
+            >
+              <span class="pl-ic">
+                <Icon name="list" size={14} />
+              </span>
+              <span class="ellip">{pl.name}</span>
+            </button>
+          );
+        })}
         <div class="side-foot">
           <button
             class="b hv srv"
@@ -102,7 +148,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
     if (route.value.name === 'search') replace({ name: 'search', q: v });
     else go({ name: 'search', q: v });
   };
-  const initial = (me.value?.name ?? '?').charAt(0).toUpperCase();
+  const prof = activeProfile.value;
   return (
     <header class="top">
       <button class="b hv round menu-btn" aria-label="Menu" onClick={onMenu}>
@@ -136,12 +182,12 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           <span>{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'}</span>
         </button>
         <button
-          class="b avatar"
-          aria-label="Account and server"
+          class="b avatar-btn"
+          aria-label="Account and profiles"
           aria-expanded={overlay.value === 'profile'}
           onClick={() => (overlay.value = overlay.value === 'profile' ? null : 'profile')}
         >
-          {initial}
+          {prof ? <Avatar p={prof} size={34} /> : <span class="avatar">?</span>}
         </button>
       </div>
     </header>

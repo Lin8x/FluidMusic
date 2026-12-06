@@ -6,7 +6,7 @@ license.workspace = true
 description = "Shared core for FluidMusic: library scan, tags, database, decoding and profile locks"
 
 [dependencies]
-argon2 = "0.6.0"
+fluidmusic-vault = { version = "0.1.0", path = "../vault" }
 lofty = "0.26.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }

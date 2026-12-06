@@ -6,6 +6,9 @@ import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './compon
 import { AlbumPage, Albums, ArtistPage, Artists, Home, QueuePage, Search, Songs } from './views/Library';
 import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
+import { ProfileGate } from './views/Profiles';
+import { LikedPage, PlaylistPage } from './views/Playlists';
+import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
 import { back, conn, forward, overlay, refreshLibrary, route, settings } from './lib/store';
 import { isLight, themeVars } from './lib/theme';
@@ -47,6 +50,10 @@ function View() {
       return <Songs />;
     case 'queue':
       return <QueuePage />;
+    case 'liked':
+      return <LikedPage />;
+    case 'playlist':
+      return <PlaylistPage id={r.id} />;
     case 'settings':
       return <SettingsPage section={r.section} />;
   }
@@ -84,17 +91,35 @@ export function App() {
     document.querySelector('.content')?.scrollTo({ top: 0 });
   }, [route.value]);
 
-  if (!conn.value) {
-    return (
-      <div class="app">
-        <Connect />
-        <Toast />
-      </div>
-    );
-  }
+  return (
+    <ProfileGate>
+      {conn.value ? (
+        <Main menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+      ) : (
+        <div class="app">
+          <Connect />
+          <Toast />
+        </div>
+      )}
+    </ProfileGate>
+  );
+}
+
+function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: boolean) => void }) {
   const ov = overlay.value;
+  const previewing = active.value?.preview && inDecoy.value;
   return (
     <div class="app">
+      {previewing && (
+        <div class="preview-bar" role="status">
+          <span>
+            <b>Previewing decoy mode.</b> This is what someone sees with your decoy PIN. Press Exit preview to come back.
+          </span>
+          <button class="b btn sm" onClick={exitPreview}>
+            Exit preview
+          </button>
+        </div>
+      )}
       <div class="body">
         <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
         <main class="main">

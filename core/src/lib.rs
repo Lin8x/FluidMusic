@@ -9,7 +9,7 @@
 pub mod db;
 pub mod decode;
 pub mod error;
-pub mod lock;
+pub use fluidmusic_vault::lock;
 pub mod scan;
 pub mod tags;
 

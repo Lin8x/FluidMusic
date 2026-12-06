@@ -11,6 +11,12 @@ tablet views): the same themes and colour maths, light, dark and system
 appearance, custom colours, the command palette (Ctrl/⌘ K), Play on, and
 layouts for tablets, narrow windows and short windows.
 
+Profiles, locks and decoy mode use the Rust vault crate compiled to
+WebAssembly in `src/vault-wasm/` (generated; rebuild with
+`npm run build:vault`, which needs the `wasm32-unknown-unknown` Rust target
+and `wasm-bindgen-cli` 0.2.130). The desktop app keeps a device secret in the
+OS keychain; see [`vault/README.md`](../../vault/README.md).
+
 ## Develop
 
 ```bash

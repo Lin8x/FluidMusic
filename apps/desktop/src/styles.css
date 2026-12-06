@@ -1954,3 +1954,433 @@ kbd {
     width: min(260px, 45vh);
   }
 }
+
+/* ---------- profiles, lock and decoy ---------- */
+
+.pavatar {
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  object-fit: cover;
+  flex: none;
+}
+
+.pavatar.add {
+  background: var(--ctl);
+  color: var(--ink2);
+  border: 2px dashed var(--line2);
+}
+
+.avatar-btn {
+  border-radius: 50%;
+  display: grid;
+}
+
+.big-in,
+.text-in {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line2);
+  background: var(--ctl);
+  outline: none;
+  font-size: 17px;
+  text-align: center;
+}
+
+.text-in {
+  height: 40px;
+  font-size: 15px;
+  text-align: left;
+  max-width: 340px;
+}
+
+.big-in:focus,
+.text-in:focus,
+.secret-in:focus {
+  border-color: var(--accent);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+
+.swatches.left {
+  justify-content: flex-start;
+}
+
+.swatch-b {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.15);
+}
+
+.swatch-b.sm {
+  width: 24px;
+  height: 24px;
+}
+
+.swatch-b.on {
+  border-color: var(--ink);
+}
+
+.photo-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.sub-h {
+  font-size: 17px;
+  margin: 0;
+}
+
+.row-btns.center {
+  justify-content: center;
+}
+
+/* PIN and password fields: normal letter spacing, so the dots don't look
+   spread out (as asked during the mockup review). */
+.secret {
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.secret-in {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line2);
+  background: var(--ctl);
+  outline: none;
+  font-size: 20px;
+  text-align: center;
+  letter-spacing: normal;
+}
+
+.secret-in::placeholder {
+  font-size: 16px;
+  letter-spacing: normal;
+}
+
+.counter {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inline-form .secret {
+  flex: 1 1 240px;
+}
+
+.inline-form .secret-in {
+  height: 40px;
+  font-size: 16px;
+  text-align: left;
+}
+
+.picker {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 32px;
+  padding: 24px;
+  overflow-y: auto;
+  background: radial-gradient(1200px 700px at 20% 10%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%), var(--bg);
+  animation: fmIn 0.2s ease;
+}
+
+.picker h1 {
+  margin: 0;
+  font-size: 34px;
+}
+
+.picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 28px;
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 120px;
+  border-radius: 14px;
+  padding: 10px 0;
+}
+
+.pick:hover .pavatar,
+.pick:focus-visible .pavatar {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.pick-n {
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pick-s {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.picker-note {
+  max-width: 460px;
+}
+
+.lockcard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(360px, 100%);
+}
+
+.lockcard.shake {
+  animation: fmShake 0.35s;
+}
+
+@keyframes fmShake {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-8px);
+  }
+  75% {
+    transform: translateX(8px);
+  }
+}
+
+.lock-n {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.lock-s {
+  color: var(--ink2);
+  min-height: 20px;
+  text-align: center;
+}
+
+.hint.center {
+  text-align: center;
+}
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.preview-bar .btn {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.prof-edit {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.prof-fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.prof-list {
+  margin-top: 10px;
+}
+
+.prof-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.prof-n {
+  font-weight: 600;
+}
+
+.prof-l {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.set-row.inner {
+  border-bottom: 0;
+  padding: 12px 0;
+}
+
+.pick-albums {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.pick-album {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pick-album:hover {
+  background: var(--hover);
+}
+
+.pick-album input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+
+/* likes and playlists */
+
+.like {
+  color: var(--muted);
+}
+
+.like.on {
+  color: #ff4d6d;
+}
+
+.tr .c-fmt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tr .c-fmt .like {
+  opacity: 0;
+}
+
+.tr.row:hover .like,
+.tr .like.on,
+.tr .like:focus-visible {
+  opacity: 1;
+}
+
+.np .like {
+  flex: none;
+}
+
+.side-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 18px 6px 6px 10px;
+}
+
+.round.xs {
+  width: 24px;
+  height: 24px;
+}
+
+.nav.pl {
+  height: 38px;
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.pl-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  background: var(--ctl);
+  color: var(--ink2);
+  flex: none;
+}
+
+.pl-ic.liked {
+  background: linear-gradient(135deg, #5e5ce6, #b8b7ff);
+  color: #fff;
+}
+
+.ellip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.liked-art {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #5e5ce6, #b8b7ff);
+  color: #fff;
+}
+
+.pl-art {
+  background: linear-gradient(135deg, var(--ctl), var(--line2));
+  color: var(--ink2);
+}
+
+.submenu {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin: 4px 0;
+  padding: 4px 0 4px 10px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.overlay-full {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+
+@media (pointer: coarse) {
+  .tr .c-fmt .like {
+    opacity: 1;
+  }
+}

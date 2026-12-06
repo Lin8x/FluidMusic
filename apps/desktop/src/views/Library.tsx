@@ -6,15 +6,17 @@ import type { AlbumDetail, ArtistDetail, SearchResults } from '../lib/api';
 import { fmtFormat, fmtLength, greeting, plural } from '../lib/format';
 import { jumpTo, nowPlaying, playTracks, queue, removeFromQueue, shufflePlay } from '../lib/player';
 import { upNext } from '../lib/queue';
-import { albums, api, artists, go, libraryLoaded, me, serverStatus, tracks } from '../lib/store';
+import { api, go, libraryLoaded, me, serverStatus } from '../lib/store';
+import { albumVisible, filterAlbums, filterSearch, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
+import { inDecoy } from '../lib/profiles';
 
 function useCoverForArtist() {
   return useMemo(() => {
     const m = new Map<number, number>();
-    for (const a of albums.value) if (a.album_artist_id != null && a.cover_track_id != null && !m.has(a.album_artist_id)) m.set(a.album_artist_id, a.cover_track_id);
-    for (const t of tracks.value) if (t.artist_id != null && !m.has(t.artist_id)) m.set(t.artist_id, t.id);
+    for (const a of visibleAlbums.value) if (a.album_artist_id != null && a.cover_track_id != null && !m.has(a.album_artist_id)) m.set(a.album_artist_id, a.cover_track_id);
+    for (const t of visibleTracks.value) if (t.artist_id != null && !m.has(t.artist_id)) m.set(t.artist_id, t.id);
     return (id: number) => m.get(id) ?? null;
-  }, [albums.value, tracks.value]);
+  }, [visibleAlbums.value, visibleTracks.value]);
 }
 
 function Loading() {
@@ -32,11 +34,11 @@ function Loading() {
 
 export function Home() {
   if (!libraryLoaded.value) return serverStatus.value === 'checking' ? <Loading /> : <Offline />;
-  const al = albums.value;
+  const al = visibleAlbums.value;
   const recent = [...al].sort((a, b) => b.id - a.id);
   const quick = recent.slice(0, 6);
   const name = me.value?.name && me.value.name !== 'admin' ? `, ${me.value.name}` : '';
-  if (!al.length && !tracks.value.length) return <EmptyLibrary />;
+  if (!al.length && !visibleTracks.value.length) return inDecoy.value ? <EmptyDecoy /> : <EmptyLibrary />;
   return (
     <div class="page">
       <h1 class="hello">
@@ -63,10 +65,10 @@ export function Home() {
       <section>
         <div class="sec-h">
           <h2>Jump back in</h2>
-          <span class="sec-s">{plural(tracks.value.length, 'song')} on your server</span>
+          <span class="sec-s">{plural(visibleTracks.value.length, 'song')} on your server</span>
         </div>
         <div class="row-btns">
-          <button class="b btn primary" onClick={() => shufflePlay(tracks.value)} disabled={!tracks.value.length}>
+          <button class="b btn primary" onClick={() => shufflePlay(visibleTracks.value)} disabled={!visibleTracks.value.length}>
             <Icon name="shuffle" size={16} /> Shuffle everything
           </button>
           <button class="b btn" onClick={() => go({ name: 'songs' })}>
@@ -74,6 +76,15 @@ export function Home() {
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+function EmptyDecoy() {
+  return (
+    <div class="page center-msg">
+      <h1>Nothing here yet</h1>
+      <p class="muted">Add some music to get started.</p>
     </div>
   );
 }
@@ -124,7 +135,7 @@ export function Search({ q }: { q?: string }) {
     const t = setTimeout(async () => {
       try {
         const r = await api.value?.search(query, 30);
-        if (live && r) setRes(r);
+        if (live && r) setRes(filterSearch(r));
       } catch {
         if (live) setRes({ tracks: [], albums: [], artists: [] });
       }
@@ -190,7 +201,7 @@ type Sort = 'Recently added' | 'Title' | 'Artist' | 'Year';
 export function Albums() {
   const [sort, setSort] = useState<Sort>('Recently added');
   if (!libraryLoaded.value) return <Loading />;
-  const list = [...albums.value].sort((a, b) =>
+  const list = [...visibleAlbums.value].sort((a, b) =>
     sort === 'Title'
       ? a.title.localeCompare(b.title)
       : sort === 'Artist'
@@ -222,8 +233,12 @@ export function AlbumPage({ id }: { id: number }) {
   useEffect(() => {
     setD(null);
     setErr(false);
+    if (!albumVisible(id)) {
+      setErr(true);
+      return;
+    }
     api.value?.album(id).then(setD, () => setErr(true));
-  }, [id]);
+  }, [id, inDecoy.value]);
   if (err) return <div class="page center-msg"><h1>Album not found</h1><p class="muted">It may have been removed from the server.</p></div>;
   if (!d) return <Loading />;
   const a = d.album;
@@ -275,7 +290,7 @@ export function Artists() {
   return (
     <div class="page">
       <h1>Artists</h1>
-      <ArtistGrid list={artists.value} coverFor={coverFor} />
+      <ArtistGrid list={visibleArtists.value} coverFor={coverFor} />
     </div>
   );
 }
@@ -287,11 +302,19 @@ export function ArtistPage({ id }: { id: number }) {
   useEffect(() => {
     setD(null);
     setErr(false);
-    api.value?.artist(id).then(setD, () => setErr(true));
-  }, [id]);
+    api.value?.artist(id).then(
+      (r) => {
+        const tracks = filterTracks(r.tracks);
+        const albums = filterAlbums(r.albums);
+        if (!tracks.length && !albums.length) setErr(true);
+        else setD({ ...r, tracks, albums });
+      },
+      () => setErr(true),
+    );
+  }, [id, inDecoy.value]);
   if (err) return <div class="page center-msg"><h1>Artist not found</h1></div>;
   if (!d) return <Loading />;
-  const appearsOn = albums.value.filter(
+  const appearsOn = visibleAlbums.value.filter(
     (al) => al.album_artist_id !== id && d.tracks.some((t) => t.album_id === al.id),
   );
   return (
@@ -346,7 +369,7 @@ export function ArtistPage({ id }: { id: number }) {
 
 export function Songs() {
   if (!libraryLoaded.value) return <Loading />;
-  const list = tracks.value;
+  const list = visibleTracks.value;
   return (
     <div class="page">
       <div class="page-h">

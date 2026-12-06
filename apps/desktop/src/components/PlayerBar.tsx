@@ -1,5 +1,6 @@
 import { Icon, type IconName } from './Icon';
 import { Cover } from './Cover';
+import { LikeButton } from './Lists';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import {
   buffering,
@@ -78,6 +79,7 @@ export function PlayerBar() {
                   {trackArtist(t)}
                 </button>
               </div>
+              <LikeButton t={t} size={18} />
             </>
           ) : (
             <div class="np-empty">Pick something to play</div>

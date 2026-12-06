@@ -30,8 +30,15 @@ export const DEFAULT_SETTINGS: Settings = {
   calm: false,
 };
 
+/**
+ * The active profile's settings. They are saved encrypted with the profile
+ * (see profiles.ts), never in plain storage. `fm.settings` is only read once,
+ * to carry settings from before profiles existed into the first profile.
+ */
 export const settings = signal<Settings>(loadJson('fm.settings', DEFAULT_SETTINGS));
-effect(() => saveJson('fm.settings', settings.value));
+export function forgetLegacySettings(): void {
+  saveJson('fm.settings', null);
+}
 
 export function updateSettings(patch: Partial<Settings>): void {
   settings.value = { ...settings.value, ...patch };
@@ -96,6 +103,8 @@ export type Route =
   | { name: 'artist'; id: number }
   | { name: 'songs' }
   | { name: 'queue' }
+  | { name: 'liked' }
+  | { name: 'playlist'; id: string }
   | { name: 'settings'; section?: string };
 
 const nav = signal<{ stack: Route[]; at: number }>({ stack: [{ name: 'home' }], at: 0 });

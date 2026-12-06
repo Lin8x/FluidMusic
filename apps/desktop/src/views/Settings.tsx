@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
+import { LockSection, ProfileSection } from './ProfileSettings';
+import { inDecoy } from '../lib/profiles';
 import type { StreamQuality, TokenInfo } from '../lib/api';
 import { plural } from '../lib/format';
 import {
@@ -27,6 +29,8 @@ import {
 } from '../lib/theme';
 
 const SECTIONS = [
+  ['profile', 'Profile'],
+  ['lock', 'Lock'],
   ['appearance', 'Appearance'],
   ['playback', 'Playback'],
   ['server', 'Server'],
@@ -275,7 +279,8 @@ function Devices() {
 
 function Server() {
   const h = health.value;
-  const admin = me.value?.role === 'admin';
+  // Decoy mode can't manage the server or its devices.
+  const admin = me.value?.role === 'admin' && !inDecoy.value;
   const [scanning, setScanning] = useState(false);
   return (
     <>
@@ -310,11 +315,13 @@ function Server() {
         </Row>
       )}
       {admin && <Devices />}
-      <Row title="Sign out" sub="Forget this server on this device. Your music stays on the server.">
-        <button class="b btn danger" onClick={disconnect}>
-          Sign out
-        </button>
-      </Row>
+      {!inDecoy.value && (
+        <Row title="Sign out" sub="Forget this server on this device. Your music stays on the server.">
+          <button class="b btn danger" onClick={disconnect}>
+            Sign out
+          </button>
+        </Row>
+      )}
     </>
   );
 }
@@ -345,6 +352,8 @@ export function SettingsPage({ section }: { section?: string }) {
         ))}
       </div>
       <div class="set-body" role="tabpanel">
+        {cur === 'profile' && <ProfileSection />}
+        {cur === 'lock' && <LockSection />}
         {cur === 'appearance' && <Appearance />}
         {cur === 'playback' && <Playback />}
         {cur === 'server' && <Server />}

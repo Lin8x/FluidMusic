@@ -13,9 +13,32 @@ fn platform_info() -> serde_json::Value {
     })
 }
 
+const KEYCHAIN_SERVICE: &str = "org.fluidmusic.desktop";
+const KEYCHAIN_USER: &str = "device-secret";
+
+/// Returns this device's secret from the OS keychain, creating it the first
+/// time. Profile keys mix it in (see the vault crate), so copied profile data
+/// can't be unlocked on another computer. Returns `None` when the OS has no
+/// usable keychain (for example no Secret Service on a Linux desktop); profiles
+/// then rely on their PIN or password alone.
+#[tauri::command]
+fn device_secret() -> Option<String> {
+    use base64::Engine as _;
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?;
+    if let Ok(existing) = entry.get_password() {
+        return Some(existing);
+    }
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).ok()?;
+    let secret = base64::engine::general_purpose::STANDARD.encode(bytes);
+    entry.set_password(&secret).ok()?;
+    // Read back to be sure the keychain really stored it.
+    entry.get_password().ok().filter(|s| *s == secret)
+}
+
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![platform_info])
+        .invoke_handler(tauri::generate_handler![platform_info, device_secret])
         .run(tauri::generate_context!())
         .expect("error while running FluidMusic");
 }

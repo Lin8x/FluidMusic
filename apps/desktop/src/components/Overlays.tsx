@@ -21,23 +21,22 @@ import {
   toggleShuffle,
   type Output,
 } from '../lib/player';
+import { visibleAlbums as albums, visibleArtists as artists, visibleTracks as tracks } from '../lib/library';
 import {
-  albums,
-  artists,
   conn,
   disconnect,
   go,
   health,
-  me,
   overlay,
   refreshLibrary,
   settings,
   toast,
-  tracks,
   updateSettings,
   type Route,
 } from '../lib/store';
 import { THEMES } from '../lib/theme';
+import { activeProfile, inDecoy, lockNow, switchProfile } from '../lib/profiles';
+import { Avatar } from '../views/Profiles';
 
 function useEscape(close: () => void) {
   useEffect(() => {
@@ -261,26 +260,37 @@ export function CommandPalette() {
 export function ProfileMenu() {
   useEscape(close);
   const h = health.value;
+  const p = activeProfile.value;
   return (
     <>
       <div class="scrim clear" onClick={close} />
-      <div role="dialog" aria-label="Account and server" class="pop profile">
+      <div role="dialog" aria-label="Account and profiles" class="pop profile">
         <div class="pm-head">
-          <span class="avatar big">{(me.value?.name ?? '?').charAt(0).toUpperCase()}</span>
+          {p && <Avatar p={p} size={44} />}
           <div>
-            <div class="pm-n">{me.value?.name ?? 'Signed in'}</div>
-            <div class="pm-s">{me.value?.role === 'admin' ? 'Server admin' : 'Listener'} on {h?.name ?? conn.value?.url}</div>
+            <div class="pm-n">{p?.name ?? 'FluidMusic'}</div>
+            <div class="pm-s">{h?.name ?? conn.value?.url}</div>
           </div>
         </div>
+        <button class="b hv menu-i" onClick={() => { close(); switchProfile(); }}>
+          <Icon name="users" size={16} /> Switch profile
+        </button>
+        {p?.lock && (
+          <button class="b hv menu-i" onClick={() => { close(); lockNow(); }}>
+            <Icon name="lock" size={16} /> Lock FluidMusic
+          </button>
+        )}
+        <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'profile' }); }}>
+          <Icon name="settings" size={16} /> Profile and lock
+        </button>
         <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'server' }); }}>
           <Icon name="server" size={16} /> Server
         </button>
-        <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'appearance' }); }}>
-          <Icon name="palette" size={16} /> Appearance
-        </button>
-        <button class="b hv menu-i" onClick={() => { close(); disconnect(); }}>
-          <Icon name="logout" size={16} /> Sign out of this server
-        </button>
+        {!inDecoy.value && (
+          <button class="b hv menu-i" onClick={() => { close(); disconnect(); }}>
+            <Icon name="logout" size={16} /> Sign out of this server
+          </button>
+        )}
       </div>
     </>
   );
