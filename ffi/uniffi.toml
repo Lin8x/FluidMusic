@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "org.fluidmusic.vault"
+cdylib_name = "fluidmusic_ffi"
+
+[bindings.swift]
+module_name = "FluidVault"
+ffi_module_name = "FluidVaultFFI"

@@ -1,0 +1,448 @@
+package org.fluidmusic.android.data
+
+import android.content.Context
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import org.fluidmusic.vault.Session
+import org.fluidmusic.vault.VaultException
+import java.io.File
+import java.util.Base64
+import org.fluidmusic.vault.createProfile as vCreate
+import org.fluidmusic.vault.decoyEnabled as vDecoyEnabled
+import org.fluidmusic.vault.openProfile as vOpen
+import org.fluidmusic.vault.readData as vRead
+import org.fluidmusic.vault.readDecoy as vReadDecoy
+import org.fluidmusic.vault.setDecoy as vSetDecoy
+import org.fluidmusic.vault.setLock as vSetLock
+import org.fluidmusic.vault.setPublic as vSetPublic
+import org.fluidmusic.vault.unlockProfile as vUnlock
+import org.fluidmusic.vault.writeData as vWrite
+import org.fluidmusic.vault.writeDecoy as vWriteDecoy
+
+enum class ServerStatus { None, Checking, Ok, Offline, Denied }
+
+/**
+ * Everything the app knows, as Compose state. Profile data is encrypted by
+ * the Rust vault (the same code as the desktop app); records live in the app's
+ * private files, and the device secret is sealed by the Android Keystore.
+ */
+class AppState(private val ctx: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val files = ctx.filesDir
+
+    // ---------- device-level storage ----------
+
+    private fun readFile(name: String): String? = File(files, name).takeIf { it.exists() }?.readText()
+
+    private fun writeFile(name: String, text: String?) {
+        val f = File(files, name)
+        if (text == null) f.delete() else {
+            val tmp = File(files, "$name.tmp")
+            tmp.writeText(text)
+            tmp.renameTo(f)
+        }
+    }
+
+    private fun readSecret(name: String): String? = runCatching {
+        File(files, name).takeIf { it.exists() }?.readBytes()?.let { SecureBox.open(it).decodeToString() }
+    }.getOrNull()
+
+    private fun writeSecret(name: String, value: String?) {
+        val f = File(files, name)
+        if (value == null) f.delete() else f.writeBytes(SecureBox.seal(value.encodeToByteArray()))
+    }
+
+    /** Random device secret kept sealed by the Keystore; mixed into profile keys. */
+    val deviceSecret: ByteArray by lazy {
+        readSecret("device-secret")?.let { Base64.getDecoder().decode(it) } ?: SecureBox.randomBytes(32).also {
+            writeSecret("device-secret", Base64.getEncoder().encodeToString(it))
+        }
+    }
+
+    var conn by mutableStateOf(readSecret("conn")?.let { runCatching { json.decodeFromString(ServerConn.serializer(), it) }.getOrNull() })
+        private set
+
+    val backupServers = mutableStateListOf<ServerConn>().apply {
+        readSecret("servers")?.let { s -> runCatching { addAll(json.decodeFromString(ListSerializer(ServerConn.serializer()), s)) } }
+    }
+
+    private fun saveServers() = writeSecret("servers", json.encodeToString(ListSerializer(ServerConn.serializer()), backupServers.toList()))
+
+    fun addBackupServer(c: ServerConn) {
+        backupServers.removeAll { it.url == c.url }
+        backupServers.add(c)
+        saveServers()
+    }
+
+    fun removeBackupServer(url: String) {
+        backupServers.removeAll { it.url == url }
+        saveServers()
+    }
+
+    var usingBackup by mutableStateOf<ServerConn?>(null)
+        private set
+
+    val api by derivedStateOf { (usingBackup ?: conn)?.let { Api(it) } }
+
+    fun connect(c: ServerConn) {
+        conn = c
+        writeSecret("conn", json.encodeToString(ServerConn.serializer(), c))
+        refreshLibrary()
+    }
+
+    fun disconnect() {
+        conn = null
+        usingBackup = null
+        writeSecret("conn", null)
+        health = null
+        me = null
+        albums = emptyList()
+        artists = emptyList()
+        tracks = emptyList()
+        libraryLoaded = false
+        status = ServerStatus.None
+    }
+
+    // ---------- library ----------
+
+    var status by mutableStateOf(if (conn != null) ServerStatus.Checking else ServerStatus.None)
+    var health by mutableStateOf<Health?>(null)
+    var me by mutableStateOf<Me?>(null)
+    var albums by mutableStateOf<List<Album>>(emptyList())
+    var artists by mutableStateOf<List<Artist>>(emptyList())
+    var tracks by mutableStateOf<List<Track>>(emptyList())
+    var libraryLoaded by mutableStateOf(false)
+
+    private suspend fun reachable(c: ServerConn) = runCatching { Api(c).me() }.isSuccess
+
+    fun refreshLibrary(): Job = scope.launch {
+        val main = conn ?: return@launch
+        status = ServerStatus.Checking
+        usingBackup = if (reachable(main)) null else backupServers.firstOrNull { reachable(it) }
+        val a = api ?: return@launch
+        try {
+            health = a.health()
+            me = a.me()
+            albums = a.albums()
+            artists = a.artists()
+            tracks = a.tracks()
+            libraryLoaded = true
+            status = ServerStatus.Ok
+            migrateServerKeys()
+        } catch (e: ApiException) {
+            status = if (e.status == 401 || e.status == 403) ServerStatus.Denied else ServerStatus.Offline
+        }
+    }
+
+    /** Likes and playlists are keyed by the server's stable id. */
+    val serverKey by derivedStateOf { health?.id ?: conn?.url ?: "" }
+
+    fun trackKey(t: Track) = "$serverKey|${t.id}"
+
+    // ---------- profiles ----------
+
+    private val records = mutableStateListOf<String>().apply {
+        readFile("profiles.json")?.let { s -> runCatching { addAll(json.decodeFromString(ListSerializer(String.serializer()), s)) } }
+    }
+
+    val profiles by derivedStateOf { records.map { json.decodeFromString(ProfileRecord.serializer(), it) } }
+
+    private fun saveRecords() = writeFile("profiles.json", json.encodeToString(ListSerializer(String.serializer()), records.toList()))
+
+    private fun recordOf(id: String) = records.first { json.decodeFromString(ProfileRecord.serializer(), it).id == id }
+
+    private fun putRecord(r: String) {
+        val id = json.decodeFromString(ProfileRecord.serializer(), r).id
+        val i = records.indexOfFirst { json.decodeFromString(ProfileRecord.serializer(), it).id == id }
+        if (i < 0) records.add(r) else records[i] = r
+        saveRecords()
+    }
+
+    data class Active(val id: String, val session: Session, val mode: String, val preview: Boolean = false)
+
+    var active by mutableStateOf<Active?>(null)
+        private set
+    var data by mutableStateOf(ProfileData())
+        private set
+    private var previewData by mutableStateOf<ProfileData?>(null)
+    var unlocking by mutableStateOf<String?>(null)
+
+    val activeProfile by derivedStateOf { active?.let { a -> profiles.firstOrNull { it.id == a.id } } }
+    val inDecoy by derivedStateOf { active?.let { it.mode == "decoy" || it.preview } ?: false }
+    val viewData by derivedStateOf { previewData ?: data }
+    val settings by derivedStateOf { viewData.settings }
+
+    private fun parseData(s: String): ProfileData = runCatching { json.decodeFromString(ProfileData.serializer(), s) }.getOrDefault(ProfileData())
+
+    private fun activate(id: String, session: Session, mode: String) {
+        data = parseData(vRead(recordOf(id), session))
+        previewData = null
+        active = Active(id, session, mode)
+        unlocking = null
+        writeFile("last-profile", id)
+        onActivated.forEach { it() }
+    }
+
+    /** Called when a profile opens (sync and backups listen). */
+    val onActivated = mutableListOf<() -> Unit>()
+
+    /** Called after the profile's data changes (sync listens). */
+    val onChange = mutableListOf<() -> Unit>()
+
+    private var saveJob: Job? = null
+
+    private fun scheduleSave() {
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(250)
+            saveNow()
+        }
+    }
+
+    fun saveNow() {
+        val a = active ?: return
+        if (a.preview) return
+        runCatching { putRecord(vWrite(recordOf(a.id), a.session, json.encodeToString(ProfileData.serializer(), data))) }
+    }
+
+    fun now() = System.currentTimeMillis().toDouble()
+
+    /** Changes the data, stamps what changed (for sync) and saves. */
+    fun update(f: (ProfileData) -> ProfileData) {
+        val a = active ?: return
+        if (a.preview) return
+        val before = data
+        val after = f(before)
+        data = after.copy(clock = stamp(before.clock ?: Clock(), before, after, now()))
+        scheduleSave()
+        onChange.forEach { it() }
+    }
+
+    /** Replaces the data without stamping (merged sync data, restores). */
+    fun replace(d: ProfileData) {
+        val a = active ?: return
+        if (a.preview) return
+        data = d
+        scheduleSave()
+    }
+
+    fun updateSettings(f: (Settings) -> Settings) = update { it.copy(settings = f(it.settings)) }
+
+    /** Creates a profile and opens it. */
+    @Throws(VaultException::class)
+    fun createProfile(name: String, color: String, photo: String?, lockKind: String?, secret: String?) {
+        val r = vCreate(name, color, photo, lockKind, secret, json.encodeToString(ProfileData.serializer(), ProfileData()), epoch().toULong(), deviceSecret)
+        putRecord(r.profile)
+        active?.session?.forget()
+        activate(json.decodeFromString(ProfileRecord.serializer(), r.profile).id, r.session, "normal")
+    }
+
+    /** Creates a profile from synced data (linking) and opens it. */
+    fun importProfile(name: String, color: String, photo: String?, d: ProfileData) {
+        val r = vCreate(name, color, photo, null, null, json.encodeToString(ProfileData.serializer(), d), epoch().toULong(), deviceSecret)
+        putRecord(r.profile)
+        active?.session?.forget()
+        activate(json.decodeFromString(ProfileRecord.serializer(), r.profile).id, r.session, "normal")
+    }
+
+    fun epoch() = System.currentTimeMillis() / 1000
+
+    fun choose(id: String) {
+        val p = profiles.firstOrNull { it.id == id } ?: return
+        if (active?.id == id && active?.preview == false) return
+        lockNow()
+        if (p.lock != null) {
+            unlocking = id
+            return
+        }
+        activate(id, vOpen(recordOf(id), deviceSecret), "normal")
+    }
+
+    /** Tries a PIN or password; returns the error, or null when it opened. */
+    fun unlock(id: String, secret: String): VaultException? {
+        val r = vUnlock(recordOf(id), secret, epoch().toULong(), deviceSecret)
+        putRecord(r.profile)
+        val s = r.session ?: return r.error ?: VaultException.Other("Couldn't unlock")
+        activate(id, s, s.mode())
+        return null
+    }
+
+    fun lockNow() {
+        val a = active ?: return
+        saveNow()
+        a.session.forget()
+        active = null
+        previewData = null
+        data = ProfileData()
+        if (profiles.firstOrNull { it.id == a.id }?.lock != null) unlocking = a.id
+    }
+
+    fun switchProfile() {
+        lockNow()
+        unlocking = null
+    }
+
+    /** Opens the right profile at start: the only one, or the last one used if it has no lock. */
+    fun autoOpen() {
+        if (active != null || unlocking != null) return
+        val list = profiles
+        if (list.size == 1) choose(list[0].id)
+        else readFile("last-profile")?.let { last -> list.firstOrNull { it.id == last && it.lock == null }?.let { choose(it.id) } }
+    }
+
+    private fun normal(): Active = active?.takeIf { it.mode == "normal" } ?: throw IllegalStateException("Only the normal mode can do this")
+
+    fun setPublic(name: String, color: String, photo: String?) {
+        val a = active ?: return
+        putRecord(vSetPublic(recordOf(a.id), name, color, photo))
+        if (a.mode == "normal") {
+            data = data.copy(profileT = now())
+            scheduleSave()
+            onChange.forEach { it() }
+        }
+    }
+
+    fun setLock(kind: String?, secret: String?) {
+        saveNow()
+        val a = normal()
+        val r = vSetLock(recordOf(a.id), a.session, kind, secret, deviceSecret)
+        putRecord(r.profile)
+        active = a.copy(session = r.session)
+    }
+
+    fun decoyOn(): Boolean = active?.takeIf { it.mode == "normal" }?.let { vDecoyEnabled(recordOf(it.id), it.session) } ?: false
+
+    fun setDecoy(secret: String?) {
+        saveNow()
+        val a = normal()
+        val initial = ProfileData(settings = data.settings, show = emptyMap())
+        putRecord(vSetDecoy(recordOf(a.id), a.session, secret, json.encodeToString(ProfileData.serializer(), initial), deviceSecret))
+    }
+
+    fun readDecoyData(): ProfileData? {
+        val a = active?.takeIf { it.mode == "normal" } ?: return null
+        return vReadDecoy(recordOf(a.id), a.session)?.let(::parseData)
+    }
+
+    fun writeDecoyData(d: ProfileData) {
+        val a = normal()
+        putRecord(vWriteDecoy(recordOf(a.id), a.session, json.encodeToString(ProfileData.serializer(), d)))
+    }
+
+    fun startPreview() {
+        val a = normal()
+        val d = readDecoyData() ?: return
+        saveNow()
+        previewData = d
+        active = a.copy(preview = true)
+    }
+
+    fun exitPreview() {
+        val a = active ?: return
+        if (!a.preview) return
+        previewData = null
+        active = a.copy(preview = false)
+    }
+
+    fun removeActiveProfile() {
+        val a = normal()
+        a.session.forget()
+        records.removeAll { json.decodeFromString(ProfileRecord.serializer(), it).id == a.id }
+        saveRecords()
+        active = null
+        data = ProfileData()
+    }
+
+    // ---------- likes and playlists ----------
+
+    fun isLiked(t: Track) = trackKey(t) in viewData.likes
+
+    fun toggleLike(t: Track) {
+        val k = trackKey(t)
+        update { d -> d.copy(likes = if (k in d.likes) d.likes - k else listOf(k) + d.likes) }
+    }
+
+    fun createPlaylist(name: String, add: List<Track> = emptyList()): String {
+        val id = SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) }
+        update { it.copy(playlists = it.playlists + Playlist(id, name.trim().ifEmpty { "New playlist" }, add.map(::trackKey))) }
+        return id
+    }
+
+    fun addToPlaylist(id: String, add: List<Track>) = update { d ->
+        d.copy(playlists = d.playlists.map { if (it.id == id) it.copy(tracks = it.tracks + add.map(::trackKey)) else it })
+    }
+
+    fun removeFromPlaylist(id: String, index: Int) = update { d ->
+        d.copy(playlists = d.playlists.map { if (it.id == id) it.copy(tracks = it.tracks.filterIndexed { i, _ -> i != index }) else it })
+    }
+
+    fun deletePlaylist(id: String) = update { d -> d.copy(playlists = d.playlists.filter { it.id != id }) }
+
+    fun resolve(keys: List<String>): List<Track> {
+        val prefix = "$serverKey|"
+        val byId = visibleTracks.associateBy { it.id }
+        return keys.mapNotNull { k -> if (k.startsWith(prefix)) byId[k.removePrefix(prefix).toLongOrNull()] else null }
+    }
+
+    private fun migrateServerKeys() {
+        val id = health?.id ?: return
+        val url = conn?.url ?: return
+        if (active == null || active?.preview == true) return
+        val from = "$url|"
+        val d = data
+        if (d.likes.none { it.startsWith(from) } && d.playlists.none { p -> p.tracks.any { it.startsWith(from) } }) return
+        fun fix(k: String) = if (k.startsWith(from)) "$id|" + k.removePrefix(from) else k
+        replace(d.copy(likes = d.likes.map(::fix).distinct(), playlists = d.playlists.map { p -> p.copy(tracks = p.tracks.map(::fix)) }))
+    }
+
+    // ---------- what decoy mode shows ----------
+
+    private val visibleIds by derivedStateOf {
+        if (!inDecoy) null else (viewData.show?.get(serverKey) ?: emptyList()).toSet()
+    }
+
+    fun albumVisible(id: Long?) = visibleIds?.let { id != null && id in it } ?: true
+
+    val visibleAlbums by derivedStateOf { visibleIds?.let { ids -> albums.filter { it.id in ids } } ?: albums }
+    val visibleTracks by derivedStateOf { visibleIds?.let { ids -> tracks.filter { it.album_id != null && it.album_id in ids } } ?: tracks }
+    val visibleArtists by derivedStateOf {
+        if (visibleIds == null) artists else {
+            val ids = visibleTracks.mapNotNull { it.artist_id }.toSet() + visibleAlbums.mapNotNull { it.album_artist_id }
+            artists.filter { it.id in ids }
+        }
+    }
+
+    fun filter(r: SearchResults) = if (visibleIds == null) r else SearchResults(
+        r.tracks.filter { albumVisible(it.album_id) },
+        r.albums.filter { albumVisible(it.id) },
+        r.artists.filter { a -> visibleArtists.any { it.id == a.id } },
+    )
+
+    // ---------- toasts ----------
+
+    var toast by mutableStateOf<String?>(null)
+    private var toastJob: Job? = null
+
+    fun showToast(text: String) {
+        toast = text
+        toastJob?.cancel()
+        toastJob = scope.launch {
+            delay(3200)
+            toast = null
+        }
+    }
+
+    suspend fun <T> io(f: suspend () -> T): T = withContext(Dispatchers.IO) { f() }
+}

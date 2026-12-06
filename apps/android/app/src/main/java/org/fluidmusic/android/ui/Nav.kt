@@ -1,0 +1,42 @@
+package org.fluidmusic.android.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+sealed interface Route {
+    data object Home : Route
+    data class Search(val q: String = "") : Route
+    data object Albums : Route
+    data class Album(val id: Long) : Route
+    data object Artists : Route
+    data class Artist(val id: Long) : Route
+    data object Songs : Route
+    data object Liked : Route
+    data class Playlist(val id: String) : Route
+    data object Queue : Route
+    data object NowPlaying : Route
+    data class Settings(val section: String? = null) : Route
+}
+
+/** A simple back stack; the system Back button pops it. */
+object Nav {
+    var stack by mutableStateOf(listOf<Route>(Route.Home))
+        private set
+    val current get() = stack.last()
+
+    fun go(r: Route) {
+        if (current != r) stack = (stack + r).takeLast(50)
+    }
+
+    /** Switches tabs: replaces the stack. */
+    fun tab(r: Route) {
+        stack = listOf(r)
+    }
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack = stack.dropLast(1)
+        return true
+    }
+}

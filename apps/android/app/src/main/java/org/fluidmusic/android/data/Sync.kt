@@ -1,0 +1,242 @@
+package org.fluidmusic.android.data
+
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.security.MessageDigest
+import java.util.Base64
+import org.fluidmusic.vault.syncDeviceKeys
+import org.fluidmusic.vault.syncDevicePublic
+import org.fluidmusic.vault.syncNewId
+import org.fluidmusic.vault.syncNewKey
+import org.fluidmusic.vault.syncOpen
+import org.fluidmusic.vault.syncSeal
+import org.fluidmusic.vault.syncUnwrapKey
+import org.fluidmusic.vault.syncVerificationCode
+import org.fluidmusic.vault.syncWrapKey
+
+/**
+ * End-to-end encrypted sync of the active profile (same protocol as
+ * apps/desktop/src/lib/sync.ts). The server stores sealed data and the sync
+ * key wrapped for each linked device (X25519 + ML-KEM-768).
+ */
+class Sync(private val s: AppState) {
+    var status by mutableStateOf("off")
+        private set
+    private val lock = Mutex()
+    private var changeJob: Job? = null
+
+    init {
+        s.onChange += {
+            if (s.data.sync != null) {
+                changeJob?.cancel()
+                changeJob = s.scope.launch {
+                    delay(2000)
+                    syncNow()
+                }
+            }
+        }
+        s.onActivated += { s.scope.launch { syncNow() } }
+        s.scope.launch {
+            while (isActive) {
+                delay(60_000)
+                syncNow()
+            }
+        }
+    }
+
+    fun deviceName(): String {
+        val model = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+        return "FluidMusic on $model"
+    }
+
+    private fun toSynced(d: ProfileData): SyncedData {
+        val p = s.activeProfile
+        return SyncedData(
+            settings = d.settings, likes = d.likes, playlists = d.playlists, clock = d.clock ?: Clock(),
+            profile = SyncedProfile(p?.name ?: "", p?.color ?: "#5E5CE6", p?.photo, d.profileT ?: 0.0),
+        )
+    }
+
+    private fun setInfo(f: (SyncInfo) -> SyncInfo) {
+        val info = s.data.sync ?: return
+        s.replace(s.data.copy(sync = f(info)))
+    }
+
+    private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
+
+    suspend fun enable() {
+        val a = s.api ?: return
+        if (s.active?.mode != "normal") return
+        val id = syncNewId()
+        val key = syncNewKey()
+        val device = syncNewId()
+        val keys = syncDeviceKeys()
+        val pub = syncDevicePublic(keys)
+        val sealed = syncSeal(key, id, 1u, json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
+        a.syncCreate(id, sealed, buildJsonObject {
+            put("id", device); put("name", deviceName()); put("public_key", pub); put("wrapped_key", syncWrapKey(pub, key, id))
+        })
+        s.replace(s.data.copy(sync = SyncInfo(id, key, 1, device, keys, 1, s.now())))
+        status = "ok"
+    }
+
+    suspend fun disable() {
+        val a = s.api ?: return
+        val info = s.data.sync ?: return
+        runCatching { a.syncDelete(info.id, info.device) }.onFailure { if ((it as? ApiException)?.status != 404) throw it }
+        s.replace(s.data.copy(sync = null))
+        status = "off"
+    }
+
+    private fun applyRemote(remote: SyncedData) {
+        val m = merge(toSynced(s.data), remote)
+        val p = s.activeProfile
+        if (p != null && (m.profile.name != p.name || m.profile.color != p.color || m.profile.photo != p.photo)) {
+            runCatching { s.setPublic(m.profile.name, m.profile.color, m.profile.photo) }
+        }
+        s.replace(s.data.copy(settings = m.settings, likes = m.likes, playlists = m.playlists, clock = m.clock, profileT = m.profile.t))
+    }
+
+    suspend fun syncNow() {
+        if (s.data.sync == null || s.active?.mode != "normal" || s.active?.preview == true) return
+        lock.withLock {
+            status = "syncing"
+            try {
+                repeat(4) {
+                    val a = s.api ?: throw ApiException(0, "Can't reach the server")
+                    val info = s.data.sync ?: return@withLock
+                    val remote = a.syncGet(info.id, info.device)
+                    var key = info.key
+                    if (remote.epoch != info.epoch) {
+                        val (w, e) = a.syncMyKey(info.id, info.device)
+                        key = syncUnwrapKey(info.deviceKeys, w, info.id)
+                        setInfo { it.copy(key = key, epoch = e) }
+                    }
+                    if (remote.version != info.version) {
+                        applyRemote(json.decodeFromString(SyncedData.serializer(), syncOpen(key, info.id, remote.epoch.toUInt(), remote.data)))
+                    }
+                    val sealed = syncSeal(key, info.id, remote.epoch.toUInt(), json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
+                    try {
+                        val v = a.syncPut(info.id, info.device, remote.version, remote.epoch, sealed)
+                        setInfo { it.copy(version = v, lastSynced = s.now(), lastError = null) }
+                        status = "ok"
+                        return@withLock
+                    } catch (e: ApiException) {
+                        if (e.status != 409) throw e
+                    }
+                }
+                throw ApiException(0, "Too many changes at once; will try again")
+            } catch (e: Exception) {
+                val msg = when ((e as? ApiException)?.status) {
+                    403 -> "This device was removed from sync"
+                    0 -> e.message ?: "Can't reach the server"
+                    else -> e.message ?: "Sync failed"
+                }
+                setInfo { it.copy(lastError = msg) }
+                status = "error"
+            }
+        }
+    }
+
+    suspend fun devices(): List<Api.DeviceInfo> {
+        val info = s.data.sync ?: return emptyList()
+        return s.api?.syncDevices(info.id, info.device) ?: emptyList()
+    }
+
+    suspend fun revoke(deviceId: String) {
+        syncNow()
+        val a = s.api ?: return
+        val info = s.data.sync ?: return
+        val keys = a.syncPublicKeys(info.id, info.device)
+        val newKey = syncNewKey()
+        val remote = a.syncGet(info.id, info.device)
+        val sealed = syncSeal(newKey, info.id, (remote.epoch + 1).toUInt(), json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
+        val body = buildJsonObject {
+            put("version", remote.version)
+            putJsonArray("revoke") { add(kotlinx.serialization.json.JsonPrimitive(deviceId)) }
+            putJsonObject("keys") { keys.filter { it.id != deviceId }.forEach { put(it.id, syncWrapKey(it.public_key, newKey, info.id)) } }
+            put("data", b64(sealed))
+        }
+        val (v, e) = a.syncRotate(info.id, info.device, body)
+        setInfo { it.copy(key = newKey, epoch = e, version = v, lastSynced = s.now()) }
+        s.showToast("Revoked a device and rotated sync keys")
+    }
+
+    data class PendingLink(val code: String, val name: String, val publicKey: String, val verification: String)
+
+    suspend fun lookUp(code: String): PendingLink {
+        val a = s.api ?: throw ApiException(0, "Not connected")
+        val c = code.trim().uppercase().replace(" ", "")
+        val (pub, name) = a.pairGet(c)
+        return PendingLink(c, name, pub, syncVerificationCode(pub, c))
+    }
+
+    /** Same derivation as the desktop app, so a retried link isn't added twice. */
+    fun linkDeviceId(code: String, publicKey: String): String {
+        val d = MessageDigest.getInstance("SHA-256").digest("fluidmusic link|$code|$publicKey".encodeToByteArray())
+        return d.take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    suspend fun approve(link: PendingLink) {
+        syncNow()
+        val a = s.api ?: return
+        val info = s.data.sync ?: return
+        val id = linkDeviceId(link.code, link.publicKey)
+        try {
+            a.syncAddDevice(info.id, info.device, info.epoch, buildJsonObject {
+                put("id", id); put("name", link.name); put("public_key", link.publicKey)
+                put("wrapped_key", syncWrapKey(link.publicKey, info.key, info.id))
+            })
+        } catch (e: ApiException) {
+            if (e.status != 409) throw e
+        }
+        a.pairAnswer(link.code, buildJsonObject { put("sync", info.id); put("device", id) }.toString())
+    }
+
+    /** On a new device: returns the code to show and a function that waits for approval. */
+    suspend fun startLinking(): Triple<String, String, suspend () -> Unit> {
+        val a = s.api ?: throw ApiException(0, "Not connected")
+        val keys = syncDeviceKeys()
+        val pub = syncDevicePublic(keys)
+        val code = a.pairStart(pub, deviceName())
+        val wait: suspend () -> Unit = {
+            while (true) {
+                val answer = a.pairTake(code)
+                if (answer != null) {
+                    val o = json.parseToJsonElement(answer).jsonObject
+                    val id = o["sync"]!!.jsonPrimitive.content
+                    val device = o["device"]!!.jsonPrimitive.content
+                    val (w, _) = a.syncMyKey(id, device)
+                    val key = syncUnwrapKey(keys, w, id)
+                    val remote = a.syncGet(id, device)
+                    val sd = json.decodeFromString(SyncedData.serializer(), syncOpen(key, id, remote.epoch.toUInt(), remote.data))
+                    s.importProfile(
+                        sd.profile.name, sd.profile.color, sd.profile.photo,
+                        ProfileData(
+                            settings = sd.settings, likes = sd.likes, playlists = sd.playlists, clock = sd.clock, profileT = sd.profile.t,
+                            sync = SyncInfo(id, key, remote.epoch, device, keys, remote.version, s.now()),
+                        ),
+                    )
+                    status = "ok"
+                    break
+                }
+                delay(2000)
+            }
+        }
+        return Triple(code, syncVerificationCode(pub, code), wait)
+    }
+}

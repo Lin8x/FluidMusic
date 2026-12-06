@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "server", "vault"]
+members = ["core", "server", "vault", "ffi"]
 # Built separately: Tauri embeds the front end at compile time.
 exclude = ["apps/desktop/src-tauri"]
 

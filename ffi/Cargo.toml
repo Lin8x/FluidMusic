@@ -1,0 +1,21 @@
+[package]
+name = "fluidmusic-ffi"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "UniFFI bindings for the FluidMusic Android and Apple apps"
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+name = "fluidmusic_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+base64 = "0.23.1"
+fluidmusic-vault = { version = "0.1.0", path = "../vault" }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+uniffi = { version = "0.33.0", features = ["cli"] }
