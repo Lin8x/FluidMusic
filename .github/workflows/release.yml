@@ -8,8 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to (re)build, e.g. v0.2.0"
+        description: "Existing tag to (re)build, e.g. v0.2.0, or a branch for a dry run"
         required: true
+      dry_run:
+        description: "Dry run: build everything without signing keys, publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,6 +26,7 @@ concurrency:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  DRY: ${{ github.event.inputs.dry_run == 'true' }}
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -38,10 +43,12 @@ jobs:
       - id: v
         run: |
           V="${TAG#v}"
+          [[ "$DRY" == true ]] && V="$(cat VERSION)"
           [[ "$V" == "$(cat VERSION)" ]] || { echo "::error::Tag $TAG doesn't match VERSION ($(cat VERSION))"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"
           [[ "$V" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
       - name: Release keys are set up
+        if: env.DRY != 'true'
         env:
           GPG: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
           UPDATER: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -107,7 +114,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           # Secrets that aren't set arrive as empty strings; Tauri treats any set variable as "sign".
-          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+          for v in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             [[ -n "${!v}" ]] || unset "$v"
           done
           node scripts/release-assets.mjs bundle --out release ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
@@ -190,11 +197,13 @@ jobs:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: |
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.p12"
-          printf '%s' "$KEYSTORE" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          # A dry run has no keystore; the build then signs with a throwaway debug key.
+          [[ -n "$KEYSTORE" ]] && printf '%s' "$KEYSTORE" | base64 -d > "$ANDROID_KEYSTORE_PATH"
           ./gradlew --no-daemon :app:assembleRelease
           rm -f "$ANDROID_KEYSTORE_PATH"
           mkdir -p ../../release && cp app/build/outputs/apk/release/app-release.apk ../../release/FluidMusic.apk
       - name: The APK carries the official certificate
+        if: env.DRY != 'true'
         run: |
           bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           got="$("$bt/apksigner" verify --print-certs release/FluidMusic.apk | awk '/SHA-256 digest/ {print toupper($NF); exit}')"
@@ -261,7 +270,7 @@ jobs:
         with:
           context: .
           file: server/Dockerfile
-          push: true
+          push: ${{ env.DRY != 'true' }}
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -270,7 +279,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: sigstore/cosign-installer@v4
+        if: env.DRY != 'true'
       - name: Sign the image (keyless, GitHub OIDC)
+        if: env.DRY != 'true'
         env:
           OWNER: ${{ github.repository_owner }}
         run: cosign sign --yes "ghcr.io/${OWNER,,}/fluidmusic@${{ steps.push.outputs.digest }}"
@@ -295,7 +306,7 @@ jobs:
           merge-multiple: true
       - name: Installers, metadata and notes
         run: |
-          fpr="$(tr -d ' \n' < docs/release-key.fingerprint)"
+          fpr="$(tr -d ' \n' < docs/release-key.fingerprint 2>/dev/null || true)"
           sed "s/__RELEASE_FINGERPRINT__/$fpr/" install.sh > assets/install.sh
           sed "s/__RELEASE_FINGERPRINT__/$fpr/" install.ps1 > assets/install.ps1
           cp packaging/linux/io.github.lin8x.fluidmusic.metainfo.xml assets/
@@ -313,6 +324,7 @@ jobs:
       - name: latest.json, BINARIES.sha256 and SHA256SUMS
         run: node scripts/release-assets.mjs metadata --version "$VERSION" --dir assets --notes notes.md
       - name: Sign SHA256SUMS (GPG release key and updater key)
+        if: env.DRY != 'true'
         env:
           KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
           PASS: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
@@ -332,13 +344,17 @@ jobs:
           missing=0
           while read -r f; do
             [[ -z "$f" || "$f" == \#* ]] && continue
+            # Without keys a dry run has no signatures or updater metadata.
+            [[ "$DRY" == true && "$f" =~ ^(SHA256SUMS\.(asc|sig)|latest\.json|FluidMusic-macOS\.app\.tar\.gz)$ ]] && continue
             [[ -f "assets/$f" ]] || { echo "::error::$f is missing"; missing=1; }
           done < scripts/release-files.txt
           exit $missing
       - uses: actions/attest-build-provenance@v4
+        if: env.DRY != 'true'
         with:
           subject-path: assets/*
       - name: Create the GitHub release
+        if: env.DRY != 'true'
         run: |
           pre=""; latest="--latest"
           [[ "${{ needs.prepare.outputs.prerelease }}" == true ]] && { pre="--prerelease"; latest="--latest=false"; }
@@ -351,7 +367,7 @@ jobs:
       - name: Package manifests
         run: node scripts/release-assets.mjs manifests --version "$VERSION" --dir assets
       - name: Commit the manifests and the AltStore source to main
-        if: needs.prepare.outputs.prerelease == 'false'
+        if: needs.prepare.outputs.prerelease == 'false' && env.DRY != 'true'
         run: |
           git fetch origin main && git checkout -B main origin/main
           node scripts/release-assets.mjs manifests --version "$VERSION" --dir assets
@@ -363,12 +379,12 @@ jobs:
           git diff --cached --quiet || (git commit -m "chore(release): package manifests for v$VERSION" && git push origin HEAD:main)
       - uses: actions/upload-artifact@v7
         with:
-          name: package-manifests
+          name: ${{ env.DRY == 'true' && 'dry-run-release-files' || 'package-manifests' }}
           path: packaging/dist
 
   homebrew:
     needs: [prepare, publish]
-    if: needs.prepare.outputs.prerelease == 'false'
+    if: needs.prepare.outputs.prerelease == 'false' && github.event.inputs.dry_run != 'true'
     name: Homebrew tap
     runs-on: ubuntu-latest
     env:
@@ -394,7 +410,7 @@ jobs:
 
   aur:
     needs: [prepare, publish]
-    if: needs.prepare.outputs.prerelease == 'false'
+    if: needs.prepare.outputs.prerelease == 'false' && github.event.inputs.dry_run != 'true'
     name: AUR (fluidmusic-bin)
     runs-on: ubuntu-latest
     env:
@@ -418,7 +434,7 @@ jobs:
 
   winget:
     needs: [prepare, publish]
-    if: needs.prepare.outputs.prerelease == 'false'
+    if: needs.prepare.outputs.prerelease == 'false' && github.event.inputs.dry_run != 'true'
     name: winget
     runs-on: windows-latest
     env:
@@ -436,7 +452,7 @@ jobs:
 
   chocolatey:
     needs: [prepare, publish]
-    if: needs.prepare.outputs.prerelease == 'false'
+    if: needs.prepare.outputs.prerelease == 'false' && github.event.inputs.dry_run != 'true'
     name: Chocolatey
     runs-on: windows-latest
     env:

@@ -27,7 +27,6 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": true,
     "category": "Music",
     "shortDescription": "Your music, on your terms",
     "longDescription": "FluidMusic is a free, local-first music player for the music you own, served from your own computer or server. Profiles with PIN or password locks and decoy mode, end-to-end encrypted sync and backups, and Play on between your devices. No account, no ads, no tracking.",
