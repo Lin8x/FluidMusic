@@ -1,6 +1,6 @@
 [package]
 name = "fluidmusic-desktop"
-version = "0.1.0"
+version = "0.0.0" # unused: the app version comes from package.json (scripts/version.sh)
 edition = "2024"
 license = "Apache-2.0"
 description = "FluidMusic desktop app (Tauri shell around the web front end)"

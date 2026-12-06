@@ -400,3 +400,10 @@ pub fn backup_open(file: &[u8], password: Option<String>) -> Result<String, JsVa
         .map(|s| s.to_string())
         .map_err(backup_err)
 }
+
+/// Whether `candidate` is newer than `current` (semver; betas sort before
+/// their release).
+#[wasm_bindgen]
+pub fn release_is_newer(current: &str, candidate: &str) -> bool {
+    crate::release::is_newer(current, candidate)
+}

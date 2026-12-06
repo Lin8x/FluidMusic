@@ -1,12 +1,12 @@
 [package]
 name = "fluidmusic-core"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Shared core for FluidMusic: library scan, tags, database, decoding and profile locks"
 
 [dependencies]
-fluidmusic-vault = { version = "0.1.0", path = "../vault" }
+fluidmusic-vault = { path = "../vault" }
 lofty = "0.26.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }

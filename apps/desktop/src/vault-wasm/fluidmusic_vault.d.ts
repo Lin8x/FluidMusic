@@ -31,6 +31,12 @@ export function read_data(profile: string, session: number): string;
  */
 export function read_decoy(profile: string, session: number): string | undefined;
 
+/**
+ * Whether `candidate` is newer than `current` (semver; betas sort before
+ * their release).
+ */
+export function release_is_newer(current: string, candidate: string): boolean;
+
 export function session_mode(session: number): string;
 
 /**
@@ -111,6 +117,7 @@ export interface InitOutput {
     readonly open_profile: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly read_data: (a: number, b: number, c: number) => [number, number, number, number];
     readonly read_decoy: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly release_is_newer: (a: number, b: number, c: number, d: number) => number;
     readonly session_mode: (a: number) => [number, number, number, number];
     readonly set_decoy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly set_light_keys: (a: number) => void;

@@ -13,8 +13,8 @@ EXPECTED_ASSETS_FILE=scripts/release-assets.txt
 online=1
 if [ $FETCH = 1 ]; then git fetch -q origin main --tags 2>/dev/null || online=0; fi
 version_of() { sed -n 's/^version = "\(.*\)"/\1/p' | head -1; }
-local_version=$(version_of < server/Cargo.toml)
-main_version=$(git show origin/main:server/Cargo.toml 2>/dev/null | version_of)
+local_version=$(cat VERSION)
+main_version=$(git show origin/main:VERSION 2>/dev/null)
 branch=$(git branch --show-current)
 commit=$(git rev-parse --short HEAD)
 dirty=$([ -n "$(git status --porcelain)" ] && echo yes || echo no)

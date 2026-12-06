@@ -1,6 +1,6 @@
 [package]
 name = "fluidmusic-server"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Self-hosted FluidMusic library server"
@@ -13,7 +13,7 @@ path = "src/main.rs"
 axum = "0.8.9"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
-fluidmusic-core = { version = "0.1.0", path = "../core" }
+fluidmusic-core = { path = "../core" }
 futures-core = "0.3.34"
 getrandom = "0.4.3"
 hex = "0.4.3"

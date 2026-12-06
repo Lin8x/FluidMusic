@@ -245,6 +245,29 @@ export function read_decoy(profile, session) {
 }
 
 /**
+ * Whether `candidate` is newer than `current` (semver; betas sort before
+ * their release).
+ * @param {string} current
+ * @param {string} candidate
+ * @returns {boolean}
+ */
+export function release_is_newer(current, candidate) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(current, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(candidate, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.release_is_newer(ptr0, len0, ptr1, len1);
+    return ret !== 0;
+}
+
+/**
  * @param {number} session
  * @returns {string}
  */

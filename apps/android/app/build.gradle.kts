@@ -14,8 +14,11 @@ android {
         applicationId = "io.github.lin8x.fluidmusic"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // The version lives in VERSION at the repository root (scripts/version.sh).
+        val appVersion = rootProject.file("../../VERSION").readText().trim()
+        val (maj, min, pat) = appVersion.substringBefore("-").split(".").map { it.toInt() }
+        versionCode = maj * 1_000_000 + min * 1_000 + pat
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

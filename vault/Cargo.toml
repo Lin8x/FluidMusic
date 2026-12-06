@@ -1,6 +1,6 @@
 [package]
 name = "fluidmusic-vault"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "FluidMusic profiles and locks: PIN/password rules, Argon2id key derivation, encrypted profile data and decoy mode"
@@ -23,6 +23,7 @@ thiserror = "2.0.21"
 wasm-bindgen = { version = "0.2.130", optional = true }
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 zeroize = "1.9.2"
+minisign-verify = "0.3.0"
 
 [features]
 default = []

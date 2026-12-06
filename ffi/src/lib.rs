@@ -13,6 +13,7 @@ use fluidmusic_vault::backup::{self, BackupError};
 use fluidmusic_vault::crypto::CryptoError;
 use fluidmusic_vault::lock::{self, LockError, LockKind, Secret};
 use fluidmusic_vault::profile::{self, Mode, Profile, ProfileError};
+use fluidmusic_vault::release;
 use fluidmusic_vault::sync;
 
 uniffi::setup_scaffolding!();
@@ -435,6 +436,38 @@ pub fn backup_inspect(file: Vec<u8>) -> R<String> {
 pub fn backup_open(file: Vec<u8>, password: Option<String>) -> R<String> {
     let pw = password.map(Secret::from);
     Ok(backup::open(&file, pw.as_ref())?.to_string())
+}
+
+// ---------- updates ----------
+
+/// Whether this build has the official updater key (otherwise updates can't
+/// be verified and must not be installed).
+#[uniffi::export]
+pub fn release_has_key() -> bool {
+    release::has_official_key()
+}
+
+/// Checks a downloaded update before installing it: `SHA256SUMS` must carry
+/// the official signature (`SHA256SUMS.sig`), and `sha256_hex` (the file's
+/// SHA-256) must match its line for `name`. Returns `None` when it's good, or
+/// what's wrong.
+#[uniffi::export]
+pub fn release_check_file(
+    sums: String,
+    sig: String,
+    name: String,
+    sha256_hex: String,
+) -> Option<String> {
+    release::check_file(&sums, &sig, &name, &sha256_hex)
+        .err()
+        .map(|e| e.to_string())
+}
+
+/// Whether `candidate` is newer than `current` (semver; betas sort before
+/// their release).
+#[uniffi::export]
+pub fn release_is_newer(current: String, candidate: String) -> bool {
+    release::is_newer(&current, &candidate)
 }
 
 #[cfg(test)]
