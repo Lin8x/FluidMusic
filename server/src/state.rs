@@ -5,6 +5,7 @@ use fluidmusic_core::db::Library;
 
 use crate::auth::Tokens;
 use crate::config::Config;
+use crate::sync::SyncStore;
 
 /// Shared server state.
 #[derive(Clone)]
@@ -14,20 +15,49 @@ pub struct AppState {
 
 pub struct Inner {
     pub config: Config,
+    /// Random, stable id of this server (apps key likes and playlists by it).
+    pub server_id: String,
     pub library: Mutex<Library>,
     pub tokens: Mutex<Tokens>,
+    pub sync: Mutex<SyncStore>,
     pub ffmpeg: Option<PathBuf>,
     /// Held while a scan runs, so only one runs at a time.
     pub scan_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
-    pub fn new(config: Config, library: Library, tokens: Tokens, ffmpeg: Option<PathBuf>) -> Self {
+    pub fn new(
+        config: Config,
+        library: Library,
+        tokens: Tokens,
+        sync: SyncStore,
+        ffmpeg: Option<PathBuf>,
+    ) -> Self {
+        Self::with_id(
+            config,
+            library,
+            tokens,
+            sync,
+            ffmpeg,
+            crate::sync::random_hex(),
+        )
+    }
+
+    pub fn with_id(
+        config: Config,
+        library: Library,
+        tokens: Tokens,
+        sync: SyncStore,
+        ffmpeg: Option<PathBuf>,
+        server_id: String,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 config,
+                server_id,
                 library: Mutex::new(library),
                 tokens: Mutex::new(tokens),
+                sync: Mutex::new(sync),
                 ffmpeg,
                 scan_lock: tokio::sync::Mutex::new(()),
             }),

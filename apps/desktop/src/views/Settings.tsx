@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
+import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
 import type { StreamQuality, TokenInfo } from '../lib/api';
 import { plural } from '../lib/format';
 import {
@@ -31,6 +32,8 @@ import {
 const SECTIONS = [
   ['profile', 'Profile'],
   ['lock', 'Lock'],
+  ['sync', 'Sync'],
+  ['backups', 'Backups'],
   ['appearance', 'Appearance'],
   ['playback', 'Playback'],
   ['server', 'Server'],
@@ -315,6 +318,7 @@ function Server() {
         </Row>
       )}
       {admin && <Devices />}
+      {!inDecoy.value && <BackupServers />}
       {!inDecoy.value && (
         <Row title="Sign out" sub="Forget this server on this device. Your music stays on the server.">
           <button class="b btn danger" onClick={disconnect}>
@@ -345,7 +349,7 @@ export function SettingsPage({ section }: { section?: string }) {
     <div class="page settings">
       <h1>Settings</h1>
       <div class="tabs" role="tablist">
-        {SECTIONS.map(([id, label]) => (
+        {SECTIONS.filter(([id]) => !(inDecoy.value && (id === 'sync' || id === 'backups'))).map(([id, label]) => (
           <button role="tab" aria-selected={cur === id} class={`b tab${cur === id ? ' on' : ''}`} onClick={() => setCur(id)}>
             {label}
           </button>
@@ -354,6 +358,8 @@ export function SettingsPage({ section }: { section?: string }) {
       <div class="set-body" role="tabpanel">
         {cur === 'profile' && <ProfileSection />}
         {cur === 'lock' && <LockSection />}
+        {cur === 'sync' && <SyncSection />}
+        {cur === 'backups' && <BackupsSection />}
         {cur === 'appearance' && <Appearance />}
         {cur === 'playback' && <Playback />}
         {cur === 'server' && <Server />}

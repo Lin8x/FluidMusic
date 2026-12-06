@@ -2384,3 +2384,59 @@ kbd {
     opacity: 1;
   }
 }
+
+/* ---------- sync and backups ---------- */
+
+.verify-code,
+.link-code {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 6px 0;
+}
+
+.link-code {
+  font-size: 34px;
+  background: var(--ctl);
+  border-radius: 12px;
+  padding: 10px 18px;
+}
+
+.link-other {
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.danger-lnk {
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+}
+
+.keep input {
+  width: 70px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--line2);
+  background: var(--ctl);
+  padding: 0 10px;
+}
+
+.row-btns.tight {
+  margin: 0;
+}
+
+.err.wide {
+  flex-basis: 100%;
+}

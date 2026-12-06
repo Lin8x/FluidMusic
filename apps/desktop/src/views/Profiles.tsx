@@ -2,6 +2,7 @@
 // the approved mockup.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
+import { LinkFromDevice } from './SyncSettings';
 import {
   PROFILE_COLORS,
   active,
@@ -158,7 +159,7 @@ export function ruleText(code: string, kind: LockKind): string {
 // ---------- first run and "Add a profile" ----------
 
 export function Setup({ mode, onCancel }: { mode: 'first' | 'add'; onCancel?: () => void }) {
-  const [step, setStep] = useState<'name' | 'pin'>('name');
+  const [step, setStep] = useState<'name' | 'pin' | 'link'>('name');
   const [name, setName] = useState('');
   const [color, setColor] = useState(PROFILE_COLORS[0]);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -196,6 +197,7 @@ export function Setup({ mode, onCancel }: { mode: 'first' | 'add'; onCancel?: ()
   };
 
   const title = mode === 'first' ? 'Welcome to FluidMusic' : 'Add a profile';
+  if (step === 'link') return <LinkFromDevice onCancel={() => setStep('name')} />;
   return (
     <div class="setup scr" role="dialog" aria-label={title}>
       {step === 'name' ? (
@@ -245,6 +247,9 @@ export function Setup({ mode, onCancel }: { mode: 'first' | 'add'; onCancel?: ()
             </button>
           </div>
           <p class="fine">Your name stays on this device and your own servers. FluidMusic has no accounts with us.</p>
+          <button type="button" class="b lnk link-other" onClick={() => setStep('link')}>
+            Already use FluidMusic on another device? Get your profile from it
+          </button>
         </form>
       ) : (
         <form

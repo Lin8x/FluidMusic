@@ -8,6 +8,8 @@ use tracing_subscriber::EnvFilter;
 #[derive(Parser)]
 #[command(version)]
 struct Args {
+    #[command(subcommand)]
+    command: Option<Command>,
     /// Path to a TOML config file.
     #[arg(short, long, env = "FLUIDMUSIC_CONFIG")]
     config: Option<PathBuf>,
@@ -23,6 +25,17 @@ struct Args {
     /// Folder with the built web app (overrides the config).
     #[arg(long, env = "FLUIDMUSIC_WEB_DIR")]
     web_dir: Option<PathBuf>,
+}
+
+#[derive(clap::Subcommand)]
+enum Command {
+    /// Copy the server's databases (library, tokens, sync) into a folder,
+    /// safely while the server runs. Stored backups and music files aren't
+    /// copied; back those folders up as files.
+    Backup {
+        /// Folder to write into (created if missing).
+        to: PathBuf,
+    },
 }
 
 #[tokio::main]
@@ -50,6 +63,14 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     config.libraries.extend(args.libraries);
     config.validate()?;
 
+    if let Some(Command::Backup { to }) = args.command {
+        let written = fluidmusic_server::backup_databases(&config.data_dir, &to)?;
+        for f in written {
+            println!("{}", f.display());
+        }
+        return Ok(());
+    }
+
     let bind = config.bind;
     let scan_on_start = config.scan_on_start;
     let state = fluidmusic_server::open_state(config)?;
@@ -69,6 +90,12 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
                 Err(e) => tracing::warn!("startup scan failed: {}", e.message),
             }
         });
+    }
+
+    if !state.inner.config.mirrors.is_empty() {
+        let interval =
+            std::time::Duration::from_secs(state.inner.config.mirror_interval_secs.max(30));
+        tokio::spawn(fluidmusic_server::mirror::run(state.clone(), interval));
     }
 
     let listener = tokio::net::TcpListener::bind(bind).await?;

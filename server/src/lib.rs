@@ -2,11 +2,14 @@
 //! `fluidmusic-core`.
 
 pub mod api;
+pub mod api_sync;
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod mirror;
 pub mod state;
 pub mod stream;
+pub mod sync;
 
 use std::path::Path;
 
@@ -19,7 +22,7 @@ pub use state::AppState;
 
 /// Builds the HTTP app: `/api/...` plus the web app (if `web_dir` is set).
 pub fn app(state: AppState) -> Router {
-    let mut router = Router::new().nest("/api", api::router());
+    let mut router = Router::new().nest("/api", api::router().merge(api_sync::router()));
     if let Some(dir) = state.inner.config.web_dir.clone() {
         // Single-page app: unknown paths get index.html.
         let index = ServeFile::new(dir.join("index.html"));
@@ -53,8 +56,23 @@ pub fn open_state(config: config::Config) -> anyhow_like::Result<AppState> {
             config.data_dir.join("admin-token").display()
         );
     }
+    let sync = sync::SyncStore::open(
+        &config.data_dir.join("sync.sqlite"),
+        &config.data_dir.join("backups"),
+    )?;
     let ffmpeg = stream::find_ffmpeg(config.ffmpeg.as_deref());
-    Ok(AppState::new(config, library, tokens, ffmpeg))
+    let id_file = config.data_dir.join("server-id");
+    let server_id = match std::fs::read_to_string(&id_file) {
+        Ok(s) if sync::valid_id(s.trim()) => s.trim().to_owned(),
+        _ => {
+            let id = sync::random_hex();
+            std::fs::write(&id_file, &id)?;
+            id
+        }
+    };
+    Ok(AppState::with_id(
+        config, library, tokens, sync, ffmpeg, server_id,
+    ))
 }
 
 fn write_secret_file(path: &Path, secret: &str) -> std::io::Result<()> {
@@ -73,4 +91,33 @@ fn write_secret_file(path: &Path, secret: &str) -> std::io::Result<()> {
 /// Minimal boxed-error result for setup code.
 pub mod anyhow_like {
     pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+}
+
+/// Copies the server's SQLite databases from `data_dir` into `to` with
+/// `VACUUM INTO`, which is consistent even while the server is running.
+/// Returns the files written.
+pub fn backup_databases(
+    data_dir: &Path,
+    to: &Path,
+) -> anyhow_like::Result<Vec<std::path::PathBuf>> {
+    std::fs::create_dir_all(to)?;
+    let stamp = sync::now();
+    let mut out = Vec::new();
+    for name in ["library.sqlite", "server.sqlite", "sync.sqlite"] {
+        let src = data_dir.join(name);
+        if !src.exists() {
+            continue;
+        }
+        let dest = to.join(format!(
+            "{}-{stamp}.sqlite",
+            name.trim_end_matches(".sqlite")
+        ));
+        if dest.exists() {
+            return Err(format!("{} already exists", dest.display()).into());
+        }
+        let conn = rusqlite::Connection::open(&src)?;
+        conn.execute("VACUUM INTO ?1", [dest.to_string_lossy()])?;
+        out.push(dest);
+    }
+    Ok(out)
 }

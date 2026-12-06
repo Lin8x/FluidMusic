@@ -1,6 +1,15 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export function backup_create(payload: string, password: string | null | undefined, now: number): Uint8Array;
+
+/**
+ * The header as JSON (no password needed). Also checks the file is complete.
+ */
+export function backup_inspect(file: Uint8Array | number[]): string;
+
+export function backup_open(file: Uint8Array | number[], password?: string | null): string;
+
 export function close_session(session: number): void;
 
 /**
@@ -38,6 +47,30 @@ export function set_lock(profile: string, session: number, lock_kind?: string | 
 export function set_public(profile: string, name: string, color: string, photo?: string | null): string;
 
 /**
+ * New private device keys (JSON; keep it inside the profile vault).
+ */
+export function sync_device_keys(): string;
+
+export function sync_device_public(keys: string): string;
+
+export function sync_new_id(): string;
+
+/**
+ * A new random sync key, base64.
+ */
+export function sync_new_key(): string;
+
+export function sync_open(key: string, sync_id: string, epoch: number, blob: Uint8Array | number[]): string;
+
+export function sync_seal(key: string, sync_id: string, epoch: number, plain: string): Uint8Array;
+
+export function sync_unwrap_key(keys: string, wrapped: string, context: string): string;
+
+export function sync_verification_code(_public: string, pairing_id: string): string;
+
+export function sync_wrap_key(recipient_public: string, key: string, context: string): string;
+
+/**
  * Tries a PIN or password. Always returns the (possibly updated) profile,
  * which must be saved: `{"profile": "<json>", "session": n|null,
  * "mode": "normal"|"decoy"|null, "error": {...}|null}`.
@@ -65,6 +98,9 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly backup_create: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly backup_inspect: (a: number, b: number) => [number, number, number, number];
+    readonly backup_open: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly close_session: (a: number) => void;
     readonly create_profile: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number, number, number];
     readonly decoy_enabled: (a: number, b: number, c: number) => [number, number, number];
@@ -75,6 +111,15 @@ export interface InitOutput {
     readonly set_decoy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly set_lock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly set_public: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly sync_device_keys: () => [number, number, number, number];
+    readonly sync_device_public: (a: number, b: number) => [number, number, number, number];
+    readonly sync_new_id: () => [number, number, number, number];
+    readonly sync_new_key: () => [number, number, number, number];
+    readonly sync_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly sync_seal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly sync_unwrap_key: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly sync_verification_code: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly sync_wrap_key: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly unlock_profile: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly validate_secret: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly wait_after: (a: number) => number;

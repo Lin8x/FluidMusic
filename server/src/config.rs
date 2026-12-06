@@ -27,6 +27,11 @@ pub struct Config {
     /// Scan the libraries when the server starts.
     pub scan_on_start: bool,
     pub tor: TorConfig,
+    /// Other FluidMusic servers to copy sync data and backups to.
+    #[serde(rename = "mirror")]
+    pub mirrors: Vec<crate::mirror::MirrorConfig>,
+    /// Seconds between mirroring rounds.
+    pub mirror_interval_secs: u64,
 }
 
 /// Optional Tor settings. FluidMusic does not bundle Tor: run your own Tor
@@ -54,6 +59,8 @@ impl Default for Config {
             ffmpeg: None,
             scan_on_start: true,
             tor: TorConfig::default(),
+            mirrors: Vec::new(),
+            mirror_interval_secs: 300,
         }
     }
 }
@@ -72,6 +79,8 @@ pub enum ConfigError {
     },
     #[error("invalid onion address {0:?}: expected a v3 address ending in .onion")]
     Onion(String),
+    #[error("mirror {0:?} needs an http(s) URL and an admin token (fm_...) from that server")]
+    Mirror(String),
 }
 
 impl Config {
@@ -99,6 +108,14 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
+        for m in &self.mirrors {
+            let ok = (m.url.starts_with("http://") || m.url.starts_with("https://"))
+                && m.token.len() == 67
+                && m.token.starts_with("fm_");
+            if !ok {
+                return Err(ConfigError::Mirror(m.url.clone()));
+            }
+        }
         if let Some(onion) = &self.tor.onion_address
             && !is_v3_onion(onion)
         {
@@ -135,13 +152,19 @@ mod tests {
             [tor]
             onion_address = "{onion}"
             socks_proxy = "127.0.0.1:9050"
-            "#
+            [[mirror]]
+            url = "https://nas.home.lan:8920"
+            token = "fm_{tok}"
+            "#,
+            tok = "0".repeat(64)
         ))
         .unwrap();
         assert_eq!(cfg.name, "Living room");
         assert_eq!(cfg.bind.port(), 9000);
         assert_eq!(cfg.libraries.len(), 2);
         assert_eq!(cfg.tor.onion_address.as_deref(), Some(onion.as_str()));
+        assert_eq!(cfg.mirrors.len(), 1);
+        assert!(Config::parse("[[mirror]]\nurl = \"ftp://x\"\ntoken = \"fm_1\"").is_err());
     }
 
     #[test]

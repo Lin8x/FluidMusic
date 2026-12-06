@@ -63,6 +63,8 @@ export interface Stats {
 
 export interface Health {
   ok: boolean;
+  /** Stable random id of the server; likes and playlists are keyed by it. */
+  id?: string;
   name: string;
   version: string;
   onion_address: string | null;
@@ -83,6 +85,13 @@ export interface TokenInfo {
   last_used_at: number | null;
 }
 
+export interface SyncDevice {
+  id: string;
+  name: string;
+  public_key: string;
+  wrapped_key: string;
+}
+
 export interface ServerConn {
   /** Base URL without a trailing slash, e.g. `http://fluid.home.lan:8920`. */
   url: string;
@@ -99,6 +108,12 @@ export const QUALITY_KBPS: Record<StreamQuality, number | null> = {
   Normal: 160,
   'Data saver': 96,
 };
+
+/** Parses a JSON body; empty bodies (204, or 201 with nothing) give undefined. */
+async function parseBody<T>(resp: Response): Promise<T> {
+  const text = await resp.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -152,8 +167,7 @@ export class Api {
       }
       throw new ApiError(resp.status, msg);
     }
-    if (resp.status === 204) return undefined as T;
-    return (await resp.json()) as T;
+    return parseBody<T>(resp);
   }
 
   health = () => this.req<Health>('GET', '/api/health');
@@ -171,6 +185,101 @@ export class Api {
   createToken = (name: string, admin = false) =>
     this.req<{ token: string; info: TokenInfo }>('POST', '/api/tokens', { name, admin });
   revokeToken = (id: number) => this.req<void>('DELETE', `/api/tokens/${id}`);
+
+  // ---------- sync ----------
+
+  private async raw(method: string, path: string, headers: Record<string, string>, body?: BodyInit): Promise<Response> {
+    let resp: Response;
+    try {
+      resp = await this.fetcher(this.conn.url + path, {
+        method,
+        headers: { Authorization: `Bearer ${this.conn.token}`, ...headers },
+        body,
+      });
+    } catch {
+      throw new ApiError(0, "Can't reach the server");
+    }
+    return resp;
+  }
+
+  private async jsonOrThrow<T>(resp: Response): Promise<T> {
+    if (!resp.ok) {
+      let msg = resp.statusText;
+      let extra: Record<string, unknown> = {};
+      try {
+        extra = await resp.json();
+        if (typeof extra.error === 'string') msg = extra.error;
+      } catch {
+        /* not JSON */
+      }
+      throw Object.assign(new ApiError(resp.status, msg), { extra });
+    }
+    return parseBody<T>(resp);
+  }
+
+  syncCreate = (body: { id: string; data: string; device: SyncDevice }) =>
+    this.req<{ version: number; epoch: number }>('POST', '/api/sync', body);
+
+  async syncGet(id: string, device: string): Promise<{ data: Uint8Array; version: number; epoch: number }> {
+    const r = await this.raw('GET', `/api/sync/${id}`, { 'X-Device': device });
+    if (!r.ok) await this.jsonOrThrow(r);
+    return {
+      data: new Uint8Array(await r.arrayBuffer()),
+      version: Number(r.headers.get('x-version')),
+      epoch: Number(r.headers.get('x-epoch')),
+    };
+  }
+
+  async syncPut(id: string, device: string, version: number, epoch: number, data: Uint8Array): Promise<{ version: number }> {
+    const r = await this.raw(
+      'PUT',
+      `/api/sync/${id}`,
+      { 'X-Device': device, 'X-Version': String(version), 'X-Epoch': String(epoch), 'Content-Type': 'application/octet-stream' },
+      data as unknown as BodyInit,
+    );
+    return this.jsonOrThrow(r);
+  }
+
+  syncDelete = async (id: string, device: string) => this.jsonOrThrow<void>(await this.raw('DELETE', `/api/sync/${id}`, { 'X-Device': device }));
+  syncDevices = async (id: string, device: string) =>
+    this.jsonOrThrow<{ id: string; name: string; added_at: number; last_seen: number | null }[]>(
+      await this.raw('GET', `/api/sync/${id}/devices`, { 'X-Device': device }),
+    );
+  syncPublicKeys = async (id: string, device: string) =>
+    this.jsonOrThrow<{ id: string; public_key: string }[]>(await this.raw('GET', `/api/sync/${id}/public-keys`, { 'X-Device': device }));
+  syncMyKey = async (id: string, device: string) =>
+    this.jsonOrThrow<{ wrapped_key: string; epoch: number }>(await this.raw('GET', `/api/sync/${id}/key`, { 'X-Device': device }));
+  syncAddDevice = async (id: string, device: string, epoch: number, newDevice: SyncDevice) =>
+    this.jsonOrThrow<void>(
+      await this.raw('POST', `/api/sync/${id}/devices`, { 'X-Device': device, 'Content-Type': 'application/json' }, JSON.stringify({ epoch, device: newDevice })),
+    );
+  syncRotate = async (id: string, device: string, body: { version: number; revoke: string[]; keys: Record<string, string>; data: string }) =>
+    this.jsonOrThrow<{ version: number; epoch: number }>(
+      await this.raw('POST', `/api/sync/${id}/rotate`, { 'X-Device': device, 'Content-Type': 'application/json' }, JSON.stringify(body)),
+    );
+
+  pairStart = (public_key: string, name: string) => this.req<{ code: string; expires_in: number }>('POST', '/api/pair', { public_key, name });
+  pairGet = (code: string) => this.req<{ public_key: string; name: string }>('GET', `/api/pair/${encodeURIComponent(code)}`);
+  pairAnswer = (code: string, answer: string) => this.req<void>('POST', `/api/pair/${encodeURIComponent(code)}/answer`, { answer });
+  async pairTake(code: string): Promise<string | null> {
+    const r = await this.req<{ answer: string } | undefined>('GET', `/api/pair/${encodeURIComponent(code)}/answer`);
+    return r?.answer ?? null;
+  }
+
+  // ---------- backups ----------
+
+  backupList = (ns: string) => this.req<{ name: string; size: number; created_at: number }[]>('GET', `/api/backups/${ns}`);
+  backupDelete = (ns: string, name: string) => this.req<void>('DELETE', `/api/backups/${ns}/${encodeURIComponent(name)}`);
+  async backupPut(ns: string, name: string, data: Uint8Array): Promise<void> {
+    await this.jsonOrThrow(
+      await this.raw('PUT', `/api/backups/${ns}/${encodeURIComponent(name)}`, { 'Content-Type': 'application/octet-stream' }, data as unknown as BodyInit),
+    );
+  }
+  async backupGet(ns: string, name: string): Promise<Uint8Array> {
+    const r = await this.raw('GET', `/api/backups/${ns}/${encodeURIComponent(name)}`, {});
+    if (!r.ok) await this.jsonOrThrow(r);
+    return new Uint8Array(await r.arrayBuffer());
+  }
 
   /** URL for `<audio src>`; the token goes in the query because media elements can't send headers. */
   streamUrl(id: number, quality: StreamQuality = 'Original', canTranscode = true): string {

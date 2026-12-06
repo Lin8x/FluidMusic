@@ -13,6 +13,7 @@ import {
   profiles,
   readDecoyData,
   removeActiveProfile,
+  serverKey,
   setDecoy,
   setLock,
   setPublic,
@@ -21,7 +22,7 @@ import {
   writeDecoyData,
   type ProfileData,
 } from '../lib/profiles';
-import { albums, conn, showToast } from '../lib/store';
+import { albums, showToast } from '../lib/store';
 import { isVaultError, validateSecret, type LockKind } from '../lib/vault';
 
 function Toggle({ on, onFlip, label }: { on: boolean; onFlip: () => void; label: string }) {
@@ -142,7 +143,7 @@ export function ProfileSection() {
 }
 
 function DecoyMusic({ decoyData, onSave }: { decoyData: ProfileData; onSave: (d: ProfileData) => void }) {
-  const key = conn.value?.url ?? '';
+  const key = serverKey.value;
   const chosen = new Set(decoyData.show?.[key] ?? []);
   const [open, setOpen] = useState(false);
   const all = albums.value;

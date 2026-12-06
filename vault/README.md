@@ -49,6 +49,31 @@ slots:
 - Keys are zeroed when dropped, and secrets never appear in `Debug` output or
   error messages.
 
+## Sync
+
+Each syncing profile has a random 32-byte sync key. The server only stores
+data sealed with it (bound to the sync id and key epoch) and the key wrapped
+for each linked device. Wrapping is hybrid: an ephemeral X25519 exchange and
+an ML-KEM-768 encapsulation (FIPS 203) are combined with HKDF-SHA256 over the
+whole transcript, so the key stays safe if either is broken.
+
+Linking a device goes through a mailbox on the server. Both screens show a
+9-digit verification code from a hash of the new device's public key and the
+link code; if they match, the server didn't substitute its own key. Revoking
+a device replaces the sync key and re-wraps it for the remaining devices in
+one step, so the revoked device can't read anything written afterwards.
+Decoy mode is never synced.
+
+## Backups (`.fmbackup`)
+
+`FMBACKUP`, a format byte, then a JSON header (format, encryption, Argon2id
+salt, a key check and the body's SHA-256) and the body: the payload
+compressed with zstd and sealed with XChaCha20-Poly1305 under a key from the
+backup password, with the header as associated data. The header names
+nothing about the contents. Unencrypted backups are possible but the app
+warns about them. Backups don't use the device secret, so they restore on a
+new device; decoy mode is never included.
+
 ## Limits
 
 - A short PIN is only as strong as the wait times in the app and the device

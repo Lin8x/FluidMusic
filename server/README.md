@@ -54,3 +54,43 @@ Media URLs used directly by `<audio>` or `<img>` may pass `?token=` instead.
 | DELETE | `/api/tokens/{id}` | Revoke a token (admin) |
 
 Server file paths are never included in responses.
+
+### Sync, linking and backups
+
+The server stores these for the apps but can't read them: sync data and keys
+are end-to-end encrypted (see [`vault/README.md`](../vault/README.md)), and
+backups are encrypted with the owner's backup password.
+
+| Method | Path | |
+|---|---|---|
+| POST | `/api/sync` | Create a sync space with its first device |
+| GET, PUT, DELETE | `/api/sync/{id}` | Sealed data; `PUT` needs `X-Version` and `X-Epoch` and answers 409 if someone synced first |
+| GET, POST | `/api/sync/{id}/devices` | Linked devices; link another one |
+| GET | `/api/sync/{id}/key` | This device's wrapped key |
+| GET | `/api/sync/{id}/public-keys` | Public keys of linked devices (for re-keying) |
+| POST | `/api/sync/{id}/rotate` | Revoke devices and replace the key, all at once |
+| POST | `/api/pair`, GET `/api/pair/{code}` | Link-code mailbox (codes last 10 minutes) |
+| GET, POST | `/api/pair/{code}/answer` | Answer a link code; collect the answer once |
+| GET | `/api/backups/{space}` | List backups |
+| PUT, GET, DELETE | `/api/backups/{space}/{name}` | Store (up to 1 GB), download or delete a backup |
+
+Sync routes (except creating) need `X-Device`: a device that isn't linked, or
+was revoked, gets 403.
+
+### Mirrors
+
+List other servers under `[[mirror]]` (see the example config). Every few
+minutes this server pushes changed sync data and new backups to them with
+`/api/mirror/...` (admin tokens only); each keeps the newest version. `.onion`
+mirrors go through `tor.socks_proxy`. Apps list mirrors as backup servers and
+switch to one while the main server is away.
+
+### Backing up the server itself
+
+```bash
+fluidmusic-server --data-dir /var/lib/fluidmusic backup /mnt/backups/fluidmusic
+```
+
+writes consistent copies of `library.sqlite`, `server.sqlite` and
+`sync.sqlite` (safe while the server runs). Back up the `backups/` folder,
+`server-id` and your music as ordinary files.

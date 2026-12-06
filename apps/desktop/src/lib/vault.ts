@@ -16,6 +16,11 @@ export interface VaultError {
     | 'name'
     | 'color'
     | 'not_normal'
+    | 'not_a_backup'
+    | 'newer_format'
+    | 'damaged'
+    | 'wrong_password'
+    | 'needs_password'
     | 'other';
   wait_secs: number;
   message: string;
@@ -157,3 +162,32 @@ export function waitText(secs: number): string {
   }
   return `${secs} second${secs === 1 ? '' : 's'}`;
 }
+
+// ---------- sync and backups ----------
+
+export const sync = {
+  deviceKeys: () => call(() => V.sync_device_keys()),
+  devicePublic: (keys: string) => call(() => V.sync_device_public(keys)),
+  newKey: () => call(() => V.sync_new_key()),
+  newId: () => call(() => V.sync_new_id()),
+  wrap: (pub: string, key: string, ctx: string) => call(() => V.sync_wrap_key(pub, key, ctx)),
+  unwrap: (keys: string, wrapped: string, ctx: string) => call(() => V.sync_unwrap_key(keys, wrapped, ctx)),
+  verificationCode: (pub: string, pairing: string) => call(() => V.sync_verification_code(pub, pairing)),
+  seal: (key: string, id: string, epoch: number, plain: string) => call(() => V.sync_seal(key, id, epoch, plain)),
+  open: (key: string, id: string, epoch: number, blob: Uint8Array) => call(() => V.sync_open(key, id, epoch, blob)),
+};
+
+export interface BackupHeader {
+  format: number;
+  created_at: number;
+  encryption: string;
+  compression: string;
+  body_len: number;
+}
+
+export const backup = {
+  create: (payload: string, password: string | null) =>
+    call(() => V.backup_create(payload, password ?? undefined, Math.floor(Date.now() / 1000))),
+  inspect: (file: Uint8Array) => JSON.parse(call(() => V.backup_inspect(file))) as BackupHeader,
+  open: (file: Uint8Array, password: string | null) => call(() => V.backup_open(file, password ?? undefined)),
+};

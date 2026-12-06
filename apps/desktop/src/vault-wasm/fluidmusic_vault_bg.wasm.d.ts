@@ -1,6 +1,9 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const backup_create: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+export const backup_inspect: (a: number, b: number) => [number, number, number, number];
+export const backup_open: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const close_session: (a: number) => void;
 export const create_profile: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number, number, number];
 export const decoy_enabled: (a: number, b: number, c: number) => [number, number, number];
@@ -11,6 +14,15 @@ export const session_mode: (a: number) => [number, number, number, number];
 export const set_decoy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const set_lock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const set_public: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+export const sync_device_keys: () => [number, number, number, number];
+export const sync_device_public: (a: number, b: number) => [number, number, number, number];
+export const sync_new_id: () => [number, number, number, number];
+export const sync_new_key: () => [number, number, number, number];
+export const sync_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+export const sync_seal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+export const sync_unwrap_key: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+export const sync_verification_code: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const sync_wrap_key: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const unlock_profile: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const validate_secret: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const wait_after: (a: number) => number;

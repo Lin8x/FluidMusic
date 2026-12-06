@@ -31,3 +31,12 @@ scan_on_start = true
 # onion_address = "<56 characters>.onion"
 # Your Tor SOCKS proxy, used for outgoing lookups (discovery, metadata).
 # socks_proxy = "127.0.0.1:9050"
+
+# Other FluidMusic servers to copy sync data and backups to, so apps can keep
+# going when this one is off. Create an admin token on the other server
+# (Settings > Server > Devices, or POST /api/tokens with "admin": true) and
+# keep this file readable only by you, since it holds that token.
+# [[mirror]]
+# url = "https://nas.home.lan:8920"
+# token = "fm_..."
+# mirror_interval_secs = 300

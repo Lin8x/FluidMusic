@@ -38,6 +38,7 @@ fn write_wav(path: &Path, seconds: u32) {
 struct Fixture {
     _music: tempfile::TempDir,
     _web: tempfile::TempDir,
+    _backups: tempfile::TempDir,
     state: AppState,
     admin: String,
     listener: String,
@@ -99,10 +100,19 @@ fn fixture() -> Fixture {
     let (_, admin) = tokens.create("admin", Role::Admin).unwrap();
     let (_, listener) = tokens.create("phone", Role::Listener).unwrap();
     let ffmpeg = stream::find_ffmpeg(None);
-    let state = AppState::new(config, Library::open_in_memory().unwrap(), tokens, ffmpeg);
+    let backups = tempfile::tempdir().unwrap();
+    let sync = fluidmusic_server::sync::SyncStore::open_in_memory(backups.path()).unwrap();
+    let state = AppState::new(
+        config,
+        Library::open_in_memory().unwrap(),
+        tokens,
+        sync,
+        ffmpeg,
+    );
     Fixture {
         _music: music,
         _web: web,
+        _backups: backups,
         state,
         admin,
         listener,
@@ -164,6 +174,7 @@ async fn health_is_public_everything_else_needs_a_token() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["ok"], true);
     assert_eq!(v["name"], "FluidMusic");
+    assert_eq!(v["id"].as_str().map(str::len), Some(32));
 
     for uri in [
         "/api/stats",

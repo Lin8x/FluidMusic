@@ -8,8 +8,10 @@
 //!
 //! No I/O: apps store the profile records themselves.
 
+pub mod backup;
 pub mod crypto;
 pub mod lock;
 pub mod profile;
+pub mod sync;
 #[cfg(feature = "wasm")]
 pub mod wasm;

@@ -36,15 +36,47 @@ fn device_secret() -> Option<String> {
     entry.get_password().ok().filter(|s| *s == secret)
 }
 
+/// Whether `name` is a safe backup file name (no folders, no hidden files).
+fn valid_backup_name(name: &str) -> bool {
+    (1..=100).contains(&name.len())
+        && !name.starts_with('.')
+        && name.ends_with(".fmbackup")
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+/// Saves a backup into Documents/FluidMusic Backups and returns its path.
+#[tauri::command]
+fn save_backup(name: String, data: Vec<u8>) -> Result<String, String> {
+    if !valid_backup_name(&name) {
+        return Err("invalid backup name".into());
+    }
+    let dir = dirs::document_dir()
+        .or_else(dirs::home_dir)
+        .ok_or("no Documents folder")?
+        .join("FluidMusic Backups");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(&name);
+    std::fs::write(&path, data).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![platform_info, device_secret])
+        .invoke_handler(tauri::generate_handler![platform_info, device_secret, save_backup])
         .run(tauri::generate_context!())
         .expect("error while running FluidMusic");
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn backup_names() {
+        assert!(super::valid_backup_name("2026-12-06T10-00-00Z.fmbackup"));
+        assert!(!super::valid_backup_name("../x.fmbackup"));
+        assert!(!super::valid_backup_name(".fmbackup"));
+        assert!(!super::valid_backup_name("notes.txt"));
+    }
+
     #[test]
     fn platform_info_has_os() {
         let v = super::platform_info();

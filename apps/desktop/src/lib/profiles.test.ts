@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { initVault } from './vault';
 import * as P from './profiles';
-import { albums, conn, settings, tracks } from './store';
+import { albums, conn, health, settings, tracks } from './store';
 import { visibleAlbums, visibleTracks } from './library';
 import type { Album, Track } from './api';
 
@@ -53,6 +53,7 @@ beforeEach(() => {
   }
   localStorage.clear();
   conn.value = { url: 'http://fm.test', token: 'fm_' + '0'.repeat(64) };
+  health.value = null;
   albums.value = [album(1, 'Salt & Static'), album(2, 'Paper Satellites')];
   tracks.value = [track(11, 1), track(21, 2)];
 });

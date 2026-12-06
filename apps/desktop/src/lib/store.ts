@@ -49,7 +49,16 @@ export function updateSettings(patch: Partial<Settings>): void {
 export const conn = signal<ServerConn | null>(loadJson<ServerConn | null>('fm.conn', null));
 effect(() => saveJson('fm.conn', conn.value));
 
-export const api = computed(() => (conn.value ? new Api(conn.value) : null));
+/** Other servers that mirror the main one; used when it can't be reached. */
+export const backupServers = signal<ServerConn[]>(loadJson<ServerConn[]>('fm.servers', []));
+effect(() => saveJson('fm.servers', backupServers.value));
+/** The backup server in use while the main one is unreachable. */
+export const usingBackup = signal<ServerConn | null>(null);
+
+export const api = computed(() => {
+  const c = usingBackup.value ?? conn.value;
+  return c ? new Api(c) : null;
+});
 export const health = signal<Health | null>(null);
 export const me = signal<Me | null>(null);
 export type ServerStatus = 'none' | 'checking' | 'ok' | 'offline' | 'denied';
@@ -62,10 +71,31 @@ export const artists = signal<Artist[]>([]);
 export const tracks = signal<Track[]>([]);
 export const libraryLoaded = signal(false);
 
+async function reachable(c: ServerConn): Promise<boolean> {
+  try {
+    await new Api(c).me();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function refreshLibrary(): Promise<void> {
+  if (!conn.value) return;
+  serverStatus.value = 'checking';
+  // Prefer the main server; fall back to a mirror while it's away.
+  if (await reachable(conn.value)) usingBackup.value = null;
+  else {
+    usingBackup.value = null;
+    for (const b of backupServers.value) {
+      if (await reachable(b)) {
+        usingBackup.value = b;
+        break;
+      }
+    }
+  }
   const a = api.value;
   if (!a) return;
-  serverStatus.value = 'checking';
   try {
     const [h, m, al, ar, tr] = await Promise.all([a.health(), a.me(), a.albums(), a.artists(), a.tracks()]);
     health.value = h;
@@ -83,6 +113,7 @@ export async function refreshLibrary(): Promise<void> {
 
 export function disconnect(): void {
   conn.value = null;
+  usingBackup.value = null;
   health.value = null;
   me.value = null;
   albums.value = [];

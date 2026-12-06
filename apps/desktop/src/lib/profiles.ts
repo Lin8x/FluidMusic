@@ -4,7 +4,8 @@ import { batch, computed, effect, signal } from '@preact/signals';
 import type { Track } from './api';
 import { loadJson, saveJson } from './storage';
 import * as V from './vault';
-import { DEFAULT_SETTINGS, conn, forgetLegacySettings, settings, type Settings } from './store';
+import { emptyClock, stamp, type Clock } from './merge';
+import { DEFAULT_SETTINGS, conn, forgetLegacySettings, health, settings, type Settings } from './store';
 
 export interface Playlist {
   id: string;
@@ -21,6 +22,38 @@ export interface ProfileData {
   playlists: Playlist[];
   /** Decoy mode only: album ids it shows, per server address. */
   show?: Record<string, number[]>;
+  /** When each like, playlist and the settings last changed (for sync). */
+  clock?: Clock;
+  /** When the name, colour or photo last changed. */
+  profileT?: number;
+  /** Sync with the server (normal mode only). */
+  sync?: SyncInfo;
+  /** Backup settings and password (normal mode only). */
+  backups?: BackupConf;
+}
+
+export interface SyncInfo {
+  id: string;
+  /** Base64 sync key. */
+  key: string;
+  epoch: number;
+  /** This device's id and private keys. */
+  device: string;
+  deviceKeys: string;
+  version: number;
+  lastSynced?: number;
+  lastError?: string;
+}
+
+export interface BackupConf {
+  /** Random namespace on the server. */
+  ns: string;
+  /** Backup password, or null when backups aren't encrypted. */
+  password: string | null;
+  schedule: 'Off' | 'Daily' | 'Weekly';
+  keep: number;
+  lastBackup?: number;
+  lastError?: string;
 }
 
 export const emptyData = (s: Settings = DEFAULT_SETTINGS): ProfileData => ({
@@ -120,7 +153,21 @@ export function saveNow(): void {
 /** Changes the active profile's data and saves it. Ignored while previewing. */
 export function updateData(f: (d: ProfileData) => ProfileData): void {
   if (!active.value || active.value.preview) return;
-  data.value = f(data.value);
+  const before = data.value;
+  const after = f(before);
+  data.value = { ...after, clock: stamp(before.clock ?? emptyClock(), before, after, Date.now()) };
+  scheduleSave();
+  onChange.forEach((h) => h());
+}
+
+/** Called after the profile's data changes (sync listens). */
+export const onChange = new Set<() => void>();
+
+/** Replaces data without stamping (used when merging synced data). */
+export function replaceData(d: ProfileData): void {
+  if (!active.value || active.value.preview) return;
+  data.value = d;
+  if (active.value.mode === 'normal' || active.value.mode === 'decoy') settings.value = d.settings;
   scheduleSave();
 }
 
@@ -130,8 +177,11 @@ effect(() => {
   const a = active.value;
   if (!a || a.preview) return;
   if (JSON.stringify(s) !== JSON.stringify(data.value.settings)) {
-    data.value = { ...data.value, settings: s };
+    const before = data.value;
+    const after = { ...before, settings: s };
+    data.value = { ...after, clock: stamp(before.clock ?? emptyClock(), before, after, Date.now()) };
     scheduleSave();
+    onChange.forEach((h) => h());
   }
 });
 
@@ -210,6 +260,31 @@ export function setPublic(name: string, color: string, photo: string | null): vo
   const a = active.value;
   if (!a) return;
   putRecord(V.setPublic(recordOf(a.id), name, color, photo));
+  if (a.mode === 'normal') {
+    data.value = { ...data.value, profileT: Date.now() };
+    scheduleSave();
+    onChange.forEach((h) => h());
+  }
+}
+
+/** Creates a profile from data that came from another device or a backup. */
+export function importProfile(opts: {
+  name: string;
+  color: string;
+  photo: string | null;
+  data: ProfileData;
+}): void {
+  const r = V.createProfile({
+    name: opts.name,
+    color: opts.color,
+    photo: opts.photo,
+    lock: null,
+    data: JSON.stringify(opts.data),
+    deviceSecret: deviceSecret.value,
+  });
+  putRecord(r.profile);
+  if (active.value) V.closeSession(active.value.session);
+  activate(V.publicPart(r.profile).id, r.session, 'normal');
 }
 
 /** Sets, changes or removes the lock. Changing PIN↔password turns decoy mode off. */
@@ -284,7 +359,57 @@ export function removeActiveProfile(): void {
 
 // ---------- likes and playlists ----------
 
-export const trackKey = (t: Pick<Track, 'id'>) => `${conn.value?.url ?? ''}|${t.id}`;
+/**
+ * Which server tracks belong to: its stable id (the same whatever address you
+ * reach it by), or its address for servers too old to report one.
+ */
+export const serverKey = computed(() => health.value?.id ?? conn.value?.url ?? '');
+
+export const trackKey = (t: Pick<Track, 'id'>) => `${serverKey.value}|${t.id}`;
+
+/** Moves likes, playlists and decoy choices keyed by the address to the server id. */
+export function migrateServerKeys(d: ProfileData, url: string, id: string): ProfileData | null {
+  const from = `${url}|`;
+  const to = `${id}|`;
+  const fix = (k: string) => (k.startsWith(from) ? to + k.slice(from.length) : k);
+  const changed =
+    d.likes.some((k) => k.startsWith(from)) ||
+    d.playlists.some((p) => p.tracks.some((k) => k.startsWith(from))) ||
+    !!d.show?.[url];
+  if (!changed) return null;
+  const show = d.show ? { ...d.show } : undefined;
+  if (show && show[url]) {
+    show[id] = [...new Set([...(show[id] ?? []), ...show[url]])];
+    delete show[url];
+  }
+  let clock = d.clock;
+  if (clock) {
+    const likes: Record<string, number> = {};
+    for (const [k, t] of Object.entries(clock.likes)) {
+      const nk = fix(k);
+      if (Math.abs(t) >= Math.abs(likes[nk] ?? 0)) likes[nk] = t;
+    }
+    clock = { ...clock, likes };
+  }
+  return {
+    ...d,
+    likes: [...new Set(d.likes.map(fix))],
+    playlists: d.playlists.map((p) => ({ ...p, tracks: p.tracks.map(fix) })),
+    show,
+    clock,
+  };
+}
+
+effect(() => {
+  const id = health.value?.id;
+  const url = conn.value?.url;
+  if (!id || !url || !active.value || active.value.preview) return;
+  const m = migrateServerKeys(data.value, url, id);
+  if (m) {
+    data.value = m;
+    scheduleSave();
+  }
+});
 
 export const likedKeys = computed(() => new Set(viewData.value.likes));
 
@@ -333,7 +458,7 @@ export function deletePlaylist(id: string): void {
 
 /** Resolves track keys for the connected server to tracks in the library. */
 export function resolveKeys(keys: string[], library: Track[]): Track[] {
-  const prefix = `${conn.value?.url ?? ''}|`;
+  const prefix = `${serverKey.value}|`;
   const byId = new Map(library.map((t) => [t.id, t]));
   const out: Track[] = [];
   for (const k of keys) {
@@ -349,6 +474,6 @@ export function resolveKeys(keys: string[], library: Track[]): Track[] {
 /** Album ids visible right now, or null when everything is visible. */
 export const visibleAlbumIds = computed<Set<number> | null>(() => {
   if (!inDecoy.value) return null;
-  const show = viewData.value.show?.[conn.value?.url ?? ''] ?? [];
+  const show = viewData.value.show?.[serverKey.value] ?? [];
   return new Set(show);
 });

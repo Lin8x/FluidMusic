@@ -41,3 +41,13 @@ describe('api', () => {
     expect(api.search.toString()).toBeTruthy();
   });
 });
+
+describe('empty responses', () => {
+  it('treats 201 and 204 without a body as success', async () => {
+    for (const status of [201, 204]) {
+      const api = new Api(conn, (async () => new Response(null, { status })) as unknown as typeof fetch);
+      await expect(api.pairAnswer('ABCD-EFGH', 'x')).resolves.toBeUndefined();
+      await expect(api.syncAddDevice('s', 'd', 1, { id: 'n', name: 'n', public_key: 'p', wrapped_key: 'w' })).resolves.toBeUndefined();
+    }
+  });
+});

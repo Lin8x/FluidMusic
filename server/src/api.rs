@@ -89,6 +89,7 @@ async fn health(State(s): State<AppState>) -> Json<Value> {
     let c = &s.inner.config;
     Json(json!({
         "ok": true,
+        "id": s.inner.server_id,
         "name": c.name,
         "version": env!("CARGO_PKG_VERSION"),
         "onion_address": c.tor.onion_address,
