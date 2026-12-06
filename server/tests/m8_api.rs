@@ -49,6 +49,7 @@ fn state(endpoint: String) -> (tempfile::TempDir, AppState, String) {
     let (_, tok) = tokens.create("phone", Role::Listener).unwrap();
     let mut config = Config::default();
     config.discovery.endpoint = endpoint;
+    config.discovery.archive = "off".into();
     let sync = SyncStore::open_in_memory(dir.path()).unwrap();
     (
         dir,

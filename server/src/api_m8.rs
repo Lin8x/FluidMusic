@@ -74,6 +74,7 @@ async fn discover_songs(
         &artists,
         limit,
         &cfg.endpoint,
+        &cfg.archive,
     )
     .await;
     for l in &d.lookups {

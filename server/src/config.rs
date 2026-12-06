@@ -121,6 +121,8 @@ pub struct DiscoveryConfig {
     pub enabled: bool,
     /// Openverse audio search endpoint.
     pub endpoint: String,
+    /// The Internet Archive ("off" to leave it out).
+    pub archive: String,
 }
 
 impl Default for DiscoveryConfig {
@@ -128,6 +130,7 @@ impl Default for DiscoveryConfig {
         Self {
             enabled: true,
             endpoint: crate::discover::OPENVERSE_URL.into(),
+            archive: crate::discover::ARCHIVE_URL.into(),
         }
     }
 }

@@ -28,6 +28,7 @@ pub const ALLOWED_HOSTS: &[&str] = &[
     "ccmixter.org",
     "upload.wikimedia.org",
     "freesound.org",
+    "archive.org",
 ];
 
 pub fn host_allowed(host: &str) -> bool {
@@ -228,6 +229,7 @@ pub async fn discover(
     artists: &[String],
     limit: usize,
     base: &str,
+    archive_base: &str,
 ) -> Discovery {
     let mut lookups = Vec::new();
     let mut suggestions = Vec::new();
@@ -313,10 +315,193 @@ pub async fn discover(
             }
         }
     }
+    // Then the Internet Archive's Creative Commons audio for the genres.
+    if suggestions.len() < limit && archive_base != "off" {
+        for g in genres.iter().take(2) {
+            if suggestions.len() >= limit {
+                break;
+            }
+            lookups.push(Lookup {
+                at: crate::sync::now(),
+                to: "archive.org".into(),
+                what: format!("genre: {g}"),
+            });
+            for (mut sug, url) in archive(http, archive_base, g).await {
+                let key = format!("{}|{}", sug.title.to_lowercase(), sug.artist.to_lowercase());
+                if !seen.insert(key) {
+                    continue;
+                }
+                sug.id = catalog.put(url, None);
+                suggestions.push(sug);
+                if suggestions.len() >= limit {
+                    break;
+                }
+            }
+        }
+    }
     Discovery {
         suggestions,
         lookups,
     }
+}
+
+pub const ARCHIVE_URL: &str = "https://archive.org";
+
+#[derive(Deserialize)]
+struct IaSearch {
+    response: IaResponse,
+}
+
+#[derive(Deserialize)]
+struct IaResponse {
+    #[serde(default)]
+    docs: Vec<IaDoc>,
+}
+
+#[derive(Deserialize)]
+struct IaDoc {
+    identifier: String,
+    #[serde(default)]
+    title: Option<serde_json::Value>,
+    #[serde(default)]
+    creator: Option<serde_json::Value>,
+    #[serde(default)]
+    licenseurl: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct IaMeta {
+    #[serde(default)]
+    files: Vec<IaFile>,
+}
+
+#[derive(Deserialize)]
+struct IaFile {
+    name: String,
+    #[serde(default)]
+    format: Option<String>,
+    #[serde(default)]
+    length: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+}
+
+fn first_text(v: &Option<serde_json::Value>) -> Option<String> {
+    match v {
+        Some(serde_json::Value::String(s)) => Some(s.clone()),
+        Some(serde_json::Value::Array(a)) => a.first().and_then(|x| x.as_str()).map(str::to_owned),
+        _ => None,
+    }
+}
+
+/// "https://creativecommons.org/licenses/by-sa/4.0/" → "CC BY-SA 4.0".
+pub fn license_from_url(u: &str) -> Option<String> {
+    let rest = u.split("creativecommons.org/").nth(1)?;
+    let parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        ["publicdomain", ..] => Some("CC0 (public domain)".into()),
+        ["licenses", code, version, ..] => Some(license_name(code, Some(version))),
+        ["licenses", code] => Some(license_name(code, None)),
+        _ => None,
+    }
+}
+
+/// Songs in a genre from the Internet Archive (Creative Commons only),
+/// each resolved to one MP3 of 1 to 15 minutes.
+async fn archive(http: &reqwest::Client, base: &str, genre: &str) -> Vec<(Suggestion, String)> {
+    let q = format!("subject:\"{genre}\" AND mediatype:audio AND licenseurl:*creativecommons*");
+    let Ok(url) = reqwest::Url::parse_with_params(
+        &format!("{base}/advancedsearch.php"),
+        &[
+            ("q", q.as_str()),
+            ("fl[]", "identifier"),
+            ("fl[]", "title"),
+            ("fl[]", "creator"),
+            ("fl[]", "licenseurl"),
+            ("rows", "6"),
+            ("sort[]", "downloads desc"),
+            ("output", "json"),
+        ],
+    ) else {
+        return vec![];
+    };
+    let Ok(r) = http.get(url).send().await else {
+        return vec![];
+    };
+    let Ok(found) = r.json::<IaSearch>().await else {
+        return vec![];
+    };
+    let mut out = Vec::new();
+    for d in found.response.docs {
+        let Some(license) = d.licenseurl.as_deref().and_then(license_from_url) else {
+            continue;
+        };
+        let Ok(r) = http
+            .get(format!("{base}/metadata/{}", d.identifier))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        let Ok(meta) = r.json::<IaMeta>().await else {
+            continue;
+        };
+        let pick = meta.files.iter().find(|f| {
+            let mp3 = f.name.to_lowercase().ends_with(".mp3")
+                || f.format.as_deref().is_some_and(|x| x.contains("MP3"));
+            let secs = f
+                .length
+                .as_deref()
+                .and_then(|l| l.parse::<f64>().ok())
+                .unwrap_or(0.0);
+            mp3 && (60.0..=900.0).contains(&secs)
+        });
+        let Some(f) = pick else { continue };
+        let secs = f
+            .length
+            .as_deref()
+            .and_then(|l| l.parse::<f64>().ok())
+            .unwrap_or(0.0);
+        let name: String = f
+            .name
+            .split('/')
+            .map(url_escape)
+            .collect::<Vec<_>>()
+            .join("/");
+        let file_url = format!("{base}/download/{}/{name}", d.identifier);
+        let title = f
+            .title
+            .clone()
+            .or_else(|| first_text(&d.title))
+            .unwrap_or_else(|| d.identifier.clone());
+        out.push((
+            Suggestion {
+                id: String::new(),
+                title,
+                artist: first_text(&d.creator).unwrap_or_else(|| "Unknown artist".into()),
+                source: "Internet Archive".into(),
+                license,
+                duration_ms: (secs * 1000.0) as u64,
+                page: Some(format!("https://archive.org/details/{}", d.identifier)),
+                genres: vec![genre.to_owned()],
+                because: format!("Because you play {genre}"),
+                has_cover: false,
+            },
+            file_url,
+        ));
+    }
+    out
+}
+
+fn url_escape(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 pub const OPENVERSE_URL: &str = OPENVERSE;
@@ -342,6 +527,20 @@ mod tests {
         assert!(!host_allowed("127.0.0.1"));
         assert!(!host_allowed("192.168.1.10"));
         assert!(!host_allowed("notjamendo.com"));
+    }
+
+    #[test]
+    fn archive_licenses() {
+        assert_eq!(
+            license_from_url("https://creativecommons.org/licenses/by-sa/4.0/").as_deref(),
+            Some("CC BY-SA 4.0")
+        );
+        assert_eq!(
+            license_from_url("http://creativecommons.org/publicdomain/zero/1.0/").as_deref(),
+            Some("CC0 (public domain)")
+        );
+        assert_eq!(license_from_url("https://example.com/"), None);
+        assert!(host_allowed("ia800500.us.archive.org"));
     }
 
     #[test]
