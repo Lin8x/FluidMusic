@@ -17,8 +17,24 @@
       "iconURL": "https://raw.githubusercontent.com/Lin8x/FluidMusic/main/apps/desktop/public/icon-512.png",
       "tintColor": "#5E5CE6",
       "category": "entertainment",
-      "appPermissions": { "entitlements": [], "privacy": { "NSLocalNetworkUsageDescription": "FluidMusic connects to your own FluidMusic server on your network." } },
-      "versions": []
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "FluidMusic connects to your own FluidMusic server on your network."
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "1000",
+          "date": "2026-12-06",
+          "localizedDescription": "### Added\n- **vault:** 256 MiB Argon2id keys, lighter on TV and low-memory devices; app IDs io.github.lin8x.fluidmusic\n- **updates:** Verify release downloads in shared Rust code; one VERSION file\n- **updates:** In-app updates on desktop and the web, offline PWA, i18n framework\n- **updates:** Android and iOS updates, server health, metrics, rate limits and Docker self-update\n\n### Fixed\n- **docker:** Copy every workspace crate so the server image builds\n- **ci:** The Docker build gets the updater key file; the iOS Rust build finds its library on macOS\n- **ios:** Run the address test on the main actor; README roadmap reflects the release work\n- **ci:** Pin cosign-installer to v4.1.4 (it has no v4 tag)\n\n### Documentation\n- Restructure the README to the project standard; add guides and repo files\n- Install, update and verify every platform; Linux packages recommend GStreamer codecs\n\n### Maintenance\n- **scripts:** Add setup, doctor, dev, lint, format, test, build, clean, status and mockup-status\n- Lint, test and build every app on every push, including iOS on macOS\n- **release:** Packaging, installers, keys and release scripts\n- **release:** Build, sign and publish every platform from a version tag; fix the first iOS compile error\n- **release:** Add the Release workflow; fix the first iOS compile error\n- **packaging:** Nix flake and an RPM spec for COPR and OBS\n- **release:** A dry-run mode that builds every platform without keys and publishes nothing",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.1.0/FluidMusic-iOS.ipa",
+          "size": 1856910,
+          "minOSVersion": "17.0",
+          "sha256": "fdd4e880233c3356da79dab162d3282ac32ad67c478b56ed1325bba291e2c888"
+        }
+      ]
     }
   ]
 }
