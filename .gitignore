@@ -27,3 +27,6 @@ apps/apple/build/
 apps/apple/FluidVault/Sources/FluidVault/FluidVault.swift
 apps/apple/FluidMusic.xcodeproj/
 apps/apple/FluidMusic/Info.plist
+
+# Demo created by scripts/try.sh
+/demo/
