@@ -6,7 +6,7 @@
   "status": "approved",
   "approved_on": "2026-12-06",
   "approved_app_version": "1796575049-e7e2",
-  "approved_commit": null,
+  "approved_commit": "73b4982",
   "license": "Apache-2.0",
   "files": [
     "index.html",
@@ -14,7 +14,13 @@
     "app.js",
     "images/"
   ],
-  "real_source_files": [],
+  "real_source_files": [
+    "apps/desktop/src/views/*.tsx",
+    "apps/desktop/src/components/*.tsx",
+    "apps/desktop/src/styles.css",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/*.kt",
+    "apps/apple/FluidMusic/Views/*.swift"
+  ],
   "notes": [
     "Plain HTML, CSS and JS with no framework. Every name, cover and number is made up.",
     "Three views: Desktop and web, Phone, Android TV. Switch with the tabs at the top.",
@@ -25,5 +31,6 @@
     "Round 5c: passwords are 8 to 64 characters (NIST SP 800-63B: at least 64 allowed, 8 minimum alongside other factors); no digit-range text on PIN fields; desktop overlays scroll and the window has no minimum height.",
     "Round 5d: PIN counter (n / 12) where a PIN is set; Play on picker on every device: this device, Bluetooth (with pairing), Wi-Fi speakers, and other FluidMusic devices on your server (remote playback), with a Playing on bar in the accent color.",
     "Approved by Dan on 2026-12-06 as the reference for the real app. source/ holds the template sources and build scripts that produce index.html, styles.css and app.js."
-  ]
+  ],
+  "stale_after_days": 90
 }

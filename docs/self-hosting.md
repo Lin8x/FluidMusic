@@ -1,0 +1,118 @@
+# Self-hosting
+
+The FluidMusic server scans your music folders, streams them to the apps
+(transcoding with ffmpeg when a device needs it), and stores encrypted sync
+data and backups it can't read. One server can serve everyone in your home.
+
+## With Docker Compose
+
+```bash
+FLUIDMUSIC_MUSIC=~/Music docker compose up -d --build
+docker exec fluidmusic cat /data/admin-token   # the first admin token
+```
+
+Open <http://localhost:8920>. Data lives in the `fm-data` volume; your music
+is mounted read only. Update with `git pull && docker compose up -d --build`.
+Stop with `docker compose down` (`-v` also deletes the data volume).
+
+## With plain Docker
+
+```bash
+docker build -f server/Dockerfile -t fluidmusic-server .
+docker run -d --name fluidmusic -p 8920:8920 \
+  -v fm-data:/data -v /path/to/music:/music:ro \
+  --restart unless-stopped fluidmusic-server
+```
+
+## Without Docker
+
+```bash
+cargo build --release -p fluidmusic-server
+(cd apps/desktop && npm ci && npm run build)
+target/release/fluidmusic-server --library ~/Music --web-dir apps/desktop/dist
+```
+
+The first admin token is written to `fluidmusic-data/admin-token` (readable
+only by you) and never to the log. Use it to sign in from an app, and create
+tokens for your other devices there or with `POST /api/tokens`.
+
+## Configuration
+
+Settings come from command-line options, a TOML file (`--config`, see
+[server/fluidmusic.example.toml](../server/fluidmusic.example.toml)) or
+environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
+`FLUIDMUSIC_WEB_DIR`, `FLUIDMUSIC_CONFIG`.
+
+| Setting | Default | |
+|---|---|---|
+| `bind` | `127.0.0.1:8920` | Use `0.0.0.0:8920` for your local network |
+| `data_dir` | `fluidmusic-data` | Databases, tokens, backups |
+| `libraries` | | Music folders to scan |
+| `web_dir` | | The built web app to serve at `/` |
+| `ffmpeg` | from `PATH` | Transcoding; optional |
+| `[tor]` | | `onion_address`, `socks_proxy` |
+| `[[mirror]]` | | Other servers to copy sync data and backups to |
+| `[discovery]` | on | `enabled = false` turns off Openverse suggestions |
+
+Health check: `GET /api/health`.
+
+## HTTPS
+
+The server speaks plain HTTP; put it behind a reverse proxy for HTTPS, and
+keep `bind` on `127.0.0.1`.
+
+**Caddy**
+
+```
+music.example.com {
+    reverse_proxy 127.0.0.1:8920
+}
+```
+
+**nginx**
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name music.example.com;
+    ssl_protocols TLSv1.3;
+    # ssl_certificate and ssl_certificate_key here
+    client_max_body_size 1g;          # backups can be up to 1 GB
+    proxy_read_timeout 60s;           # Play on long-polls up to 25 s
+    location / {
+        proxy_pass http://127.0.0.1:8920;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+**Traefik** (Docker labels)
+
+```yaml
+labels:
+  - traefik.enable=true
+  - traefik.http.routers.fluidmusic.rule=Host(`music.example.com`)
+  - traefik.http.routers.fluidmusic.tls.certresolver=letsencrypt
+  - traefik.http.services.fluidmusic.loadbalancer.server.port=8920
+```
+
+## Tor
+
+FluidMusic doesn't bundle Tor. Add a hidden service to your own `torrc` that
+forwards to the server's `bind` address, and set `tor.onion_address` so the
+apps are offered it. See the example config.
+
+## Backing up the server
+
+```bash
+fluidmusic-server --data-dir /var/lib/fluidmusic backup /mnt/backups/fluidmusic
+```
+
+Writes consistent copies of the databases while the server runs. Back up the
+`backups/` folder, `server-id` and your music as ordinary files.
+
+## API
+
+The full HTTP API is in [server/README.md](../server/README.md#api).

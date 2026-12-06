@@ -1,0 +1,30 @@
+# Privacy
+
+FluidMusic has no accounts with us, no analytics, no ads, no telemetry and
+no crash reporting. The apps talk to the servers you add, and nothing else
+unless you turn it on.
+
+## What leaves your devices
+
+| What | Where to | When |
+|---|---|---|
+| Requests for your music, likes, playlists | Your FluidMusic server | Always |
+| Sync data and backups | Your server (and its mirrors) | End-to-end encrypted; the server can't read them |
+| Genre and artist names (at most 5 of each) | Openverse, through your server | Only for "New to you" and discovery shuffle; never in decoy mode |
+| Suggested songs and covers | Openverse's hosts, through your server | When you play a suggestion |
+
+Every discovery lookup is listed in Settings › Privacy. Turn discovery off
+there, or on the server with `[discovery] enabled = false`. With
+`tor.socks_proxy` set, the server makes these lookups over Tor.
+
+## What the server keeps
+
+Your library database, tokens (hashed), the list of linked devices, encrypted
+sync data, encrypted backups, and the "Play on" players list (which devices
+are open and what they're playing). File paths on the server are never sent
+to the apps.
+
+## Profiles on a device
+
+Profile data is encrypted on the device, and tied to it where it has secure
+storage. See [encryption.md](encryption.md).

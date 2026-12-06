@@ -12,7 +12,9 @@ move.
 
 ## Making a change
 
-1. Run the app locally with `scripts/try.sh` (see the [README](README.md)).
+1. Set up with `scripts/setup.sh` and `scripts/doctor.sh`, then run the app
+   with `scripts/try.sh`, or `scripts/dev.sh` for hot reload (see
+   [docs/building.md](docs/building.md)).
 2. Add or update tests for what you change. Never skip or weaken existing
    tests to make a change pass.
 3. Run every check:
@@ -24,7 +26,12 @@ move.
    It runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`,
    the front-end tests and build, the desktop shell checks, and the Android
    build, tests and lint when the Android SDK is installed.
-4. Write a commit message that says what changed and why, in plain words.
+4. Use [Conventional Commits](https://www.conventionalcommits.org)
+   (`feat:`, `fix:`, `perf:`, `docs:`, `chore:` …), so the changelog and
+   version numbers can be generated, and say what changed and why in plain
+   words. Commits and tags are SSH-signed.
+5. For any new or reworked screen, start with a mockup and get it approved
+   first (see [mockups/README.md](mockups/README.md)).
 
 ## Rules
 

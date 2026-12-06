@@ -1,0 +1,41 @@
+name: 🐛 Report a bug
+description: Something doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping! Please don't paste real tokens, keys, server addresses or personal details. Use made-up examples.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to try it
+      placeholder: |
+        1. Open Albums
+        2. Play a song
+        3. ...
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options: [Server, Web app, Desktop app (Windows), Desktop app (macOS), Desktop app (Linux), Android phone or tablet, Android TV, iPhone or iPad]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: 0.1.0, or the commit you built from
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove tokens and personal details first.
+      render: text
