@@ -30,3 +30,10 @@ apps/apple/FluidMusic/Info.plist
 
 # Demo created by scripts/try.sh
 /demo/
+
+# Local signing settings (copied from Signing.xcconfig.example)
+apps/apple/Signing.xcconfig
+
+# Release output (scripts/build.sh, scripts/ios.sh, CI)
+/build/
+/release/

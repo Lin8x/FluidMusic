@@ -14,13 +14,16 @@ targets:
     sources: [FluidMusic]
     dependencies:
       - package: FluidVault
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.lin8x.fluidmusic
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lin8x.fluidmusic$(BUNDLE_ID_SUFFIX)
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.10"
         MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "1000"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: FluidMusic
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

@@ -1,0 +1,10 @@
+// Signing for your own device. Copy to Signing.xcconfig (scripts/ios.sh does
+// this for you; the Xcode zip already has it) and fill in:
+//
+// Your Apple Team ID: Xcode › Settings › Accounts › your Apple ID › Team.
+// A free Apple ID works; apps it installs expire after 7 days.
+DEVELOPMENT_TEAM =
+// Optional: add a suffix such as .yourname if the bundle ID is already taken
+// by another install signed with a different team.
+BUNDLE_ID_SUFFIX =
+CODE_SIGN_STYLE = Automatic
