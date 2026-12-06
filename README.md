@@ -4,7 +4,7 @@ FluidMusic is a local-first, self-hostable music app. Your library lives on
 your own disks and your own server; every device works offline first and
 syncs when it can. Nothing depends on a third-party cloud account.
 
-Status: early development. Milestones 1 to 6 are in place: the shared core, the server, the desktop and web app, profiles with locks and decoy mode, encrypted sync and backups, and the Android phone, tablet and TV app.
+Status: early development. Milestones 1 to 6 are in place and tested: the shared core, the server, the desktop and web app, profiles with locks and decoy mode, encrypted sync and backups, and the Android phone, tablet and TV app. The iPhone and iPad app (milestone 7) is written but has not been compiled yet.
 See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
 
 ## Repository layout
@@ -17,7 +17,7 @@ See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
 | `server/`            | `fluidmusic-server`: self-hosted library and streaming API ([README](server/README.md)) |
 | `apps/desktop`       | Desktop (Tauri) and web app, one TypeScript front end ([README](apps/desktop/README.md)) |
 | `apps/android`       | Android phone, tablet and TV app, Kotlin + Compose ([README](apps/android/README.md)) |
-| `apps/apple`         | iPhone and iPad app (planned, milestone 7)                          |
+| `apps/apple`         | iPhone and iPad app, SwiftUI ([README](apps/apple/README.md); not compiled yet) |
 | `mockups/fluidmusic` | The approved interactive design mockup (open `index.html`)          |
 | `docs/`              | Plan and design notes                                               |
 

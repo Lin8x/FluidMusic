@@ -1,0 +1,213 @@
+import Foundation
+import Observation
+import CryptoKit
+import UIKit
+import FluidVault
+
+/// End-to-end encrypted sync of the active profile (same protocol as the
+/// desktop and Android apps): sealed data and per-device wrapped keys
+/// (X25519 + ML-KEM-768) on the server.
+@MainActor
+@Observable
+final class SyncEngine {
+    var status = "off"
+    @ObservationIgnored private let app: AppModel
+    @ObservationIgnored private var running = false
+    @ObservationIgnored private var changeTask: Task<Void, Never>?
+
+    init(app: AppModel) {
+        self.app = app
+        app.onChange.append { [weak self] in
+            guard let self, self.app.data.sync != nil else { return }
+            self.changeTask?.cancel()
+            self.changeTask = Task {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if !Task.isCancelled { await self.syncNow() }
+            }
+        }
+        app.onActivated.append { [weak self] in Task { await self?.syncNow() } }
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                await self?.syncNow()
+            }
+        }
+    }
+
+    var deviceName: String { "FluidMusic on \(UIDevice.current.name)" }
+
+    private func synced(_ d: ProfileData) -> SyncedData {
+        let p = app.activeProfile
+        return SyncedData(settings: d.settings, likes: d.likes, playlists: d.playlists, clock: d.clock ?? Clock(),
+                          profile: SyncedProfile(name: p?.name ?? "", color: p?.color ?? "#5E5CE6", photo: p?.photo, t: d.profileT ?? 0))
+    }
+
+    private func setInfo(_ f: (inout SyncInfo) -> Void) {
+        guard var info = app.data.sync else { return }
+        f(&info)
+        var d = app.data
+        d.sync = info
+        app.replace(d)
+    }
+
+    func enable() async throws {
+        guard let a = app.api, app.active?.mode == "normal" else { return }
+        let id = try syncNewId(), key = try syncNewKey(), device = try syncNewId()
+        let keys = try syncDeviceKeys()
+        let pub = try syncDevicePublic(keys: keys)
+        let sealed = try syncSeal(key: key, syncId: id, epoch: 1, plain: JSON.encode(synced(app.data)))
+        try await a.syncCreate(id: id, data: sealed, device: [
+            "id": device, "name": deviceName, "public_key": pub,
+            "wrapped_key": try syncWrapKey(recipientPublic: pub, key: key, context: id),
+        ])
+        var d = app.data
+        d.sync = SyncInfo(id: id, key: key, epoch: 1, device: device, deviceKeys: keys, version: 1, lastSynced: app.now())
+        app.replace(d)
+        status = "ok"
+    }
+
+    func disable() async throws {
+        guard let a = app.api, let info = app.data.sync else { return }
+        do { try await a.syncDelete(info.id, device: info.device) } catch let e as ApiError where e.status == 404 {}
+        var d = app.data
+        d.sync = nil
+        app.replace(d)
+        status = "off"
+    }
+
+    private func applyRemote(_ remote: SyncedData) {
+        let m = merge(synced(app.data), remote)
+        if let p = app.activeProfile, m.profile.name != p.name || m.profile.color != p.color || m.profile.photo != p.photo {
+            try? app.setPublic(name: m.profile.name, color: m.profile.color, photo: m.profile.photo)
+        }
+        var d = app.data
+        d.settings = m.settings
+        d.likes = m.likes
+        d.playlists = m.playlists
+        d.clock = m.clock
+        d.profileT = m.profile.t
+        app.replace(d)
+    }
+
+    func syncNow() async {
+        guard app.data.sync != nil, app.active?.mode == "normal", app.active?.preview == false, !running else { return }
+        running = true
+        defer { running = false }
+        status = "syncing"
+        do {
+            for _ in 0..<4 {
+                guard let a = app.api, let info = app.data.sync else { return }
+                let remote = try await a.syncGet(info.id, device: info.device)
+                var key = info.key
+                if remote.epoch != info.epoch {
+                    let (w, e) = try await a.syncMyKey(info.id, device: info.device)
+                    key = try syncUnwrapKey(keys: info.deviceKeys, wrapped: w, context: info.id)
+                    setInfo { $0.key = key; $0.epoch = e }
+                }
+                if remote.version != info.version {
+                    let plain = try syncOpen(key: key, syncId: info.id, epoch: UInt32(remote.epoch), blob: remote.data)
+                    if let r = JSON.decode(SyncedData.self, plain) { applyRemote(r) }
+                }
+                let sealed = try syncSeal(key: key, syncId: info.id, epoch: UInt32(remote.epoch), plain: JSON.encode(synced(app.data)))
+                do {
+                    let v = try await a.syncPut(info.id, device: info.device, version: remote.version, epoch: remote.epoch, data: sealed)
+                    setInfo { $0.version = v; $0.lastSynced = app.now(); $0.lastError = nil }
+                    status = "ok"
+                    return
+                } catch let e as ApiError where e.status == 409 {
+                    continue // someone synced in between: merge their change and try again
+                }
+            }
+            throw ApiError(status: 0, message: "Too many changes at once; will try again")
+        } catch let e as ApiError {
+            setInfo { $0.lastError = e.status == 403 ? "This device was removed from sync" : e.message }
+            status = "error"
+        } catch {
+            setInfo { $0.lastError = "Sync failed" }
+            status = "error"
+        }
+    }
+
+    func devices() async -> [Api.DeviceInfo] {
+        guard let a = app.api, let info = app.data.sync else { return [] }
+        return (try? await a.syncDevices(info.id, device: info.device)) ?? []
+    }
+
+    func revoke(_ deviceId: String) async throws {
+        await syncNow()
+        guard let a = app.api, let info = app.data.sync else { return }
+        let keys = try await a.syncPublicKeys(info.id, device: info.device)
+        let newKey = try syncNewKey()
+        let remote = try await a.syncGet(info.id, device: info.device)
+        let sealed = try syncSeal(key: newKey, syncId: info.id, epoch: UInt32(remote.epoch + 1), plain: JSON.encode(synced(app.data)))
+        var wrapped: [String: String] = [:]
+        for k in keys where k.id != deviceId {
+            wrapped[k.id] = try syncWrapKey(recipientPublic: k.public_key, key: newKey, context: info.id)
+        }
+        let (v, e) = try await a.syncRotate(info.id, device: info.device, body: [
+            "version": remote.version, "revoke": [deviceId], "keys": wrapped, "data": sealed.base64EncodedString(),
+        ])
+        setInfo { $0.key = newKey; $0.epoch = e; $0.version = v; $0.lastSynced = app.now() }
+        app.showToast("Revoked a device and rotated sync keys")
+    }
+
+    struct PendingLink { let code: String; let name: String; let publicKey: String; let verification: String }
+
+    func lookUp(_ code: String) async throws -> PendingLink {
+        guard let a = app.api else { throw ApiError(status: 0, message: "Not connected") }
+        let c = code.trimmingCharacters(in: .whitespaces).uppercased().replacingOccurrences(of: " ", with: "")
+        let (pub, name) = try await a.pairGet(c)
+        return PendingLink(code: c, name: name, publicKey: pub, verification: try syncVerificationCode(public: pub, pairingId: c))
+    }
+
+    /// Same derivation as the desktop and Android apps, so a retried link isn't added twice.
+    static func linkDeviceId(code: String, publicKey: String) -> String {
+        let digest = SHA256.hash(data: Data("fluidmusic link|\(code)|\(publicKey)".utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func approve(_ link: PendingLink) async throws {
+        await syncNow()
+        guard let a = app.api, let info = app.data.sync else { return }
+        let id = Self.linkDeviceId(code: link.code, publicKey: link.publicKey)
+        do {
+            try await a.syncAddDevice(info.id, device: info.device, epoch: info.epoch, newDevice: [
+                "id": id, "name": link.name, "public_key": link.publicKey,
+                "wrapped_key": try syncWrapKey(recipientPublic: link.publicKey, key: info.key, context: info.id),
+            ])
+        } catch let e as ApiError where e.status == 409 {}
+        try await a.pairAnswer(link.code, answer: JSON.encode(["sync": info.id, "device": id]))
+    }
+
+    /// On a new device: returns the link code, the check code and a wait function.
+    func startLinking() async throws -> (String, String, @MainActor () async throws -> Void) {
+        guard let a = app.api else { throw ApiError(status: 0, message: "Not connected") }
+        let keys = try syncDeviceKeys()
+        let pub = try syncDevicePublic(keys: keys)
+        let code = try await a.pairStart(publicKey: pub, name: deviceName)
+        let check = try syncVerificationCode(public: pub, pairingId: code)
+        let wait: @MainActor () async throws -> Void = { [app] in
+            while !Task.isCancelled {
+                if let answer = try await a.pairTake(code), let o = JSON.decode([String: String].self, answer),
+                   let id = o["sync"], let device = o["device"] {
+                    let (w, _) = try await a.syncMyKey(id, device: device)
+                    let key = try syncUnwrapKey(keys: keys, wrapped: w, context: id)
+                    let remote = try await a.syncGet(id, device: device)
+                    let plain = try syncOpen(key: key, syncId: id, epoch: UInt32(remote.epoch), blob: remote.data)
+                    guard let sd = JSON.decode(SyncedData.self, plain) else { throw ApiError(status: 0, message: "Sync data is damaged") }
+                    var d = ProfileData()
+                    d.settings = sd.settings
+                    d.likes = sd.likes
+                    d.playlists = sd.playlists
+                    d.clock = sd.clock
+                    d.profileT = sd.profile.t
+                    d.sync = SyncInfo(id: id, key: key, epoch: remote.epoch, device: device, deviceKeys: keys, version: remote.version, lastSynced: app.now())
+                    try app.importProfile(name: sd.profile.name, color: sd.profile.color, photo: sd.profile.photo, data: d)
+                    return
+                }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+        return (code, check, wait)
+    }
+}

@@ -1,0 +1,182 @@
+import Foundation
+
+struct ApiError: Error, LocalizedError {
+    let status: Int
+    let message: String
+    var errorDescription: String? { message }
+}
+
+/// Normalises a typed server address: adds http:// and strips trailing slashes.
+func normaliseUrl(_ input: String) -> String {
+    var u = input.trimmingCharacters(in: .whitespaces)
+    if u.isEmpty { return "" }
+    if !u.lowercased().hasPrefix("http://") && !u.lowercased().hasPrefix("https://") { u = "http://" + u }
+    guard let c = URLComponents(string: u), let host = c.host, !host.isEmpty, let scheme = c.scheme else { return "" }
+    var out = "\(scheme)://\(host)"
+    if let p = c.port { out += ":\(p)" }
+    var path = c.path
+    while path.hasSuffix("/") { path.removeLast() }
+    return out + path
+}
+
+func validToken(_ t: String) -> Bool {
+    let s = t.trimmingCharacters(in: .whitespaces)
+    return s.count == 67 && s.hasPrefix("fm_") && s.dropFirst(3).allSatisfy { "0123456789abcdef".contains($0) }
+}
+
+/// Client for the fluidmusic-server HTTP API.
+struct Api {
+    let conn: ServerConn
+
+    private func request(_ method: String, _ path: String, body: Data? = nil, headers: [String: String] = [:]) async throws -> (Int, Data, HTTPURLResponse) {
+        guard let url = URL(string: conn.url + path) else { throw ApiError(status: 0, message: "Bad address") }
+        var r = URLRequest(url: url, timeoutInterval: 30)
+        r.httpMethod = method
+        r.setValue("Bearer \(conn.token)", forHTTPHeaderField: "Authorization")
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
+        r.httpBody = body
+        let data: Data
+        let resp: URLResponse
+        do {
+            (data, resp) = try await URLSession.shared.data(for: r)
+        } catch {
+            throw ApiError(status: 0, message: "Can't reach the server")
+        }
+        guard let http = resp as? HTTPURLResponse else { throw ApiError(status: 0, message: "Can't reach the server") }
+        if !(200..<300).contains(http.statusCode) {
+            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            throw ApiError(status: http.statusCode, message: msg ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+        }
+        return (http.statusCode, data, http)
+    }
+
+    private func get<T: Decodable>(_ path: String) async throws -> T {
+        let (_, data, _) = try await request("GET", path)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+"))) ?? s }
+
+    func health() async throws -> Health { try await get("/api/health") }
+    func me() async throws -> Me { try await get("/api/me") }
+    func albums() async throws -> [Album] { try await get("/api/albums") }
+    func album(_ id: Int64) async throws -> AlbumDetail { try await get("/api/albums/\(id)") }
+    func artists() async throws -> [Artist] { try await get("/api/artists") }
+    func artist(_ id: Int64) async throws -> ArtistDetail { try await get("/api/artists/\(id)") }
+    func tracks() async throws -> [Track] { try await get("/api/tracks?limit=5000") }
+    func search(_ text: String) async throws -> SearchResults { try await get("/api/search?q=\(q(text))&limit=30") }
+
+    func streamURL(_ id: Int64, quality: String, canTranscode: Bool) -> URL? {
+        let kbps: Int? = ["High": 256, "Normal": 160, "Data saver": 96][quality]
+        var s = "\(conn.url)/api/tracks/\(id)/stream?token=\(q(conn.token))"
+        if let k = kbps, canTranscode { s += "&format=aac&bitrate=\(k)" }
+        return URL(string: s)
+    }
+
+    func coverURL(_ trackId: Int64) -> URL? { URL(string: "\(conn.url)/api/tracks/\(trackId)/cover?token=\(q(conn.token))") }
+
+    // MARK: sync
+
+    private func json(_ o: Any) -> Data { (try? JSONSerialization.data(withJSONObject: o)) ?? Data() }
+    private func obj(_ d: Data) -> [String: Any] { ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any]) ?? [:] }
+    private let jsonHeader = ["Content-Type": "application/json"]
+
+    func syncCreate(id: String, data: Data, device: [String: String]) async throws {
+        _ = try await request("POST", "/api/sync", body: json(["id": id, "data": data.base64EncodedString(), "device": device]), headers: jsonHeader)
+    }
+
+    struct Blob { let data: Data; let version: Int64; let epoch: Int }
+
+    func syncGet(_ id: String, device: String) async throws -> Blob {
+        let (_, data, http) = try await request("GET", "/api/sync/\(id)", headers: ["X-Device": device])
+        let v = Int64(http.value(forHTTPHeaderField: "x-version") ?? "") ?? 0
+        let e = Int(http.value(forHTTPHeaderField: "x-epoch") ?? "") ?? 0
+        return Blob(data: data, version: v, epoch: e)
+    }
+
+    func syncPut(_ id: String, device: String, version: Int64, epoch: Int, data: Data) async throws -> Int64 {
+        let (_, d, _) = try await request("PUT", "/api/sync/\(id)", body: data, headers: [
+            "X-Device": device, "X-Version": String(version), "X-Epoch": String(epoch), "Content-Type": "application/octet-stream",
+        ])
+        return (obj(d)["version"] as? NSNumber)?.int64Value ?? version + 1
+    }
+
+    func syncDelete(_ id: String, device: String) async throws {
+        _ = try await request("DELETE", "/api/sync/\(id)", headers: ["X-Device": device])
+    }
+
+    struct DeviceInfo: Codable, Identifiable { let id: String; let name: String; let added_at: Int64; let last_seen: Int64? }
+    struct PublicKey: Codable { let id: String; let public_key: String }
+
+    func syncDevices(_ id: String, device: String) async throws -> [DeviceInfo] {
+        let (_, d, _) = try await request("GET", "/api/sync/\(id)/devices", headers: ["X-Device": device])
+        return try JSONDecoder().decode([DeviceInfo].self, from: d)
+    }
+
+    func syncPublicKeys(_ id: String, device: String) async throws -> [PublicKey] {
+        let (_, d, _) = try await request("GET", "/api/sync/\(id)/public-keys", headers: ["X-Device": device])
+        return try JSONDecoder().decode([PublicKey].self, from: d)
+    }
+
+    func syncMyKey(_ id: String, device: String) async throws -> (String, Int) {
+        let (_, d, _) = try await request("GET", "/api/sync/\(id)/key", headers: ["X-Device": device])
+        let o = obj(d)
+        return (o["wrapped_key"] as? String ?? "", (o["epoch"] as? NSNumber)?.intValue ?? 0)
+    }
+
+    func syncAddDevice(_ id: String, device: String, epoch: Int, newDevice: [String: String]) async throws {
+        var h = jsonHeader
+        h["X-Device"] = device
+        _ = try await request("POST", "/api/sync/\(id)/devices", body: json(["epoch": epoch, "device": newDevice]), headers: h)
+    }
+
+    func syncRotate(_ id: String, device: String, body: [String: Any]) async throws -> (Int64, Int) {
+        var h = jsonHeader
+        h["X-Device"] = device
+        let (_, d, _) = try await request("POST", "/api/sync/\(id)/rotate", body: json(body), headers: h)
+        let o = obj(d)
+        return ((o["version"] as? NSNumber)?.int64Value ?? 0, (o["epoch"] as? NSNumber)?.intValue ?? 0)
+    }
+
+    func pairStart(publicKey: String, name: String) async throws -> String {
+        let (_, d, _) = try await request("POST", "/api/pair", body: json(["public_key": publicKey, "name": name]), headers: jsonHeader)
+        return obj(d)["code"] as? String ?? ""
+    }
+
+    func pairGet(_ code: String) async throws -> (String, String) {
+        let (_, d, _) = try await request("GET", "/api/pair/\(q(code))")
+        let o = obj(d)
+        return (o["public_key"] as? String ?? "", o["name"] as? String ?? "")
+    }
+
+    func pairAnswer(_ code: String, answer: String) async throws {
+        _ = try await request("POST", "/api/pair/\(q(code))/answer", body: json(["answer": answer]), headers: jsonHeader)
+    }
+
+    func pairTake(_ code: String) async throws -> String? {
+        let (status, d, _) = try await request("GET", "/api/pair/\(q(code))/answer")
+        if status == 204 || d.isEmpty { return nil }
+        return obj(d)["answer"] as? String
+    }
+
+    // MARK: backups
+
+    struct BackupItem: Codable, Identifiable { var id: String { name }; let name: String; let size: Int64; let created_at: Int64 }
+
+    func backupList(_ ns: String) async throws -> [BackupItem] {
+        let (_, d, _) = try await request("GET", "/api/backups/\(ns)")
+        return try JSONDecoder().decode([BackupItem].self, from: d)
+    }
+
+    func backupPut(_ ns: String, name: String, data: Data) async throws {
+        _ = try await request("PUT", "/api/backups/\(ns)/\(q(name))", body: data, headers: ["Content-Type": "application/octet-stream"])
+    }
+
+    func backupGet(_ ns: String, name: String) async throws -> Data {
+        try await request("GET", "/api/backups/\(ns)/\(q(name))").1
+    }
+
+    func backupDelete(_ ns: String, name: String) async throws {
+        _ = try await request("DELETE", "/api/backups/\(ns)/\(q(name))")
+    }
+}

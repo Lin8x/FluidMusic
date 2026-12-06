@@ -1,0 +1,451 @@
+import Foundation
+import Observation
+import FluidVault
+
+enum ServerStatus { case none, checking, ok, offline, denied }
+
+/// Everything the app knows. Profile data is encrypted by the Rust vault (the
+/// same code as the desktop and Android apps); records live in the app's
+/// Application Support folder with iOS file protection, and the device secret
+/// and server tokens live in the Keychain.
+@MainActor
+@Observable
+final class AppModel {
+    // MARK: storage
+
+    @ObservationIgnored private let dir: URL = {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("FluidMusic")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        // Profile records are already encrypted; also keep them out of iCloud backups.
+        var u = d
+        var rv = URLResourceValues()
+        rv.isExcludedFromBackup = true
+        try? u.setResourceValues(rv)
+        return d
+    }()
+
+    private func readFile(_ name: String) -> String? { try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8) }
+
+    private func writeFile(_ name: String, _ text: String?) {
+        let url = dir.appendingPathComponent(name)
+        if let text {
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    @ObservationIgnored private var cachedDeviceSecret: Data?
+
+    /// Random secret from the Keychain, mixed into profile keys.
+    var deviceSecret: Data {
+        if let d = cachedDeviceSecret { return d }
+        let d = Keychain.deviceSecret()
+        cachedDeviceSecret = d
+        return d
+    }
+
+    // MARK: server
+
+    var conn: ServerConn? = Keychain.get("conn").flatMap { try? JSONDecoder().decode(ServerConn.self, from: $0) }
+    var backupServers: [ServerConn] = Keychain.get("servers").flatMap { try? JSONDecoder().decode([ServerConn].self, from: $0) } ?? []
+    var usingBackup: ServerConn?
+    var api: Api? { (usingBackup ?? conn).map(Api.init) }
+
+    var status: ServerStatus = .none
+    var health: Health?
+    var me: Me?
+    var albums: [Album] = []
+    var artists: [Artist] = []
+    var tracks: [Track] = []
+    var libraryLoaded = false
+
+    func connect(_ c: ServerConn) {
+        conn = c
+        Keychain.set("conn", try? JSONEncoder().encode(c))
+        refreshLibrary()
+    }
+
+    func disconnect() {
+        conn = nil
+        usingBackup = nil
+        Keychain.set("conn", nil)
+        health = nil
+        me = nil
+        albums = []
+        artists = []
+        tracks = []
+        libraryLoaded = false
+        status = .none
+    }
+
+    func addBackupServer(_ c: ServerConn) {
+        backupServers.removeAll { $0.url == c.url }
+        backupServers.append(c)
+        Keychain.set("servers", try? JSONEncoder().encode(backupServers))
+    }
+
+    func removeBackupServer(_ url: String) {
+        backupServers.removeAll { $0.url == url }
+        Keychain.set("servers", try? JSONEncoder().encode(backupServers))
+    }
+
+    private func reachable(_ c: ServerConn) async -> Bool { (try? await Api(conn: c).me()) != nil }
+
+    func refreshLibrary() {
+        Task {
+            guard let main = conn else { return }
+            status = .checking
+            if await reachable(main) {
+                usingBackup = nil
+            } else {
+                usingBackup = nil
+                for b in backupServers {
+                    if await reachable(b) {
+                        usingBackup = b
+                        break
+                    }
+                }
+            }
+            guard let a = api else { return }
+            do {
+                health = try await a.health()
+                me = try await a.me()
+                albums = try await a.albums()
+                artists = try await a.artists()
+                tracks = try await a.tracks()
+                libraryLoaded = true
+                status = .ok
+            } catch let e as ApiError {
+                status = (e.status == 401 || e.status == 403) ? .denied : .offline
+            } catch {
+                status = .offline
+            }
+        }
+    }
+
+    /// Likes and playlists are keyed by the server's stable id.
+    var serverKey: String { health?.id ?? conn?.url ?? "" }
+    func trackKey(_ t: Track) -> String { "\(serverKey)|\(t.id)" }
+
+    // MARK: profiles
+
+    private var records: [String] = []
+    var profiles: [ProfileRecord] { records.compactMap { JSON.decode(ProfileRecord.self, $0) } }
+
+    init() {
+        records = readFile("profiles.json").flatMap { JSON.decode([String].self, $0) } ?? []
+        if conn != nil { status = .checking }
+    }
+
+    private func saveRecords() { writeFile("profiles.json", JSON.encode(records)) }
+    private func recordOf(_ id: String) -> String? { records.first { JSON.decode(ProfileRecord.self, $0)?.id == id } }
+
+    private func putRecord(_ r: String) {
+        guard let id = JSON.decode(ProfileRecord.self, r)?.id else { return }
+        if let i = records.firstIndex(where: { JSON.decode(ProfileRecord.self, $0)?.id == id }) { records[i] = r } else { records.append(r) }
+        saveRecords()
+    }
+
+    struct Active { var id: String; var session: Session; var mode: String; var preview = false }
+
+    private(set) var active: Active?
+    private(set) var data = ProfileData()
+    private var previewData: ProfileData?
+    var unlocking: String?
+
+    var activeProfile: ProfileRecord? { active.flatMap { a in profiles.first { $0.id == a.id } } }
+    var inDecoy: Bool { active.map { $0.mode == "decoy" || $0.preview } ?? false }
+    var viewData: ProfileData { previewData ?? data }
+    var settings: Settings { viewData.settings }
+
+    @ObservationIgnored var onChange: [() -> Void] = []
+    @ObservationIgnored var onActivated: [() -> Void] = []
+
+    func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+    func epoch() -> UInt64 { UInt64(Date().timeIntervalSince1970) }
+
+    private func activate(_ id: String, _ session: Session, _ mode: String) {
+        guard let r = recordOf(id) else { return }
+        data = (try? readData(profile: r, session: session)).flatMap { JSON.decode(ProfileData.self, $0) } ?? ProfileData()
+        previewData = nil
+        active = Active(id: id, session: session, mode: mode)
+        unlocking = nil
+        writeFile("last-profile", id)
+        onActivated.forEach { $0() }
+    }
+
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if !Task.isCancelled { saveNow() }
+        }
+    }
+
+    func saveNow() {
+        guard let a = active, !a.preview, let r = recordOf(a.id) else { return }
+        if let updated = try? writeData(profile: r, session: a.session, appData: JSON.encode(data)) { putRecord(updated) }
+    }
+
+    /// Changes the data, stamps what changed (for sync) and saves.
+    func update(_ f: (ProfileData) -> ProfileData) {
+        guard let a = active, !a.preview else { return }
+        let before = data
+        var after = f(before)
+        after.clock = stamp(before.clock ?? Clock(), before: before, after: after, t: now())
+        data = after
+        scheduleSave()
+        onChange.forEach { $0() }
+    }
+
+    /// Replaces the data without stamping (merged sync data, restores).
+    func replace(_ d: ProfileData) {
+        guard let a = active, !a.preview else { return }
+        data = d
+        scheduleSave()
+    }
+
+    func updateSettings(_ f: (inout Settings) -> Void) {
+        update { d in
+            var c = d
+            f(&c.settings)
+            return c
+        }
+    }
+
+    func createProfile(name: String, color: String, photo: String?, lockKind: String?, secret: String?) throws {
+        let r = try FluidVault.createProfile(name: name, color: color, photo: photo, lockKind: lockKind, secret: secret,
+                                             appData: JSON.encode(ProfileData()), now: epoch(), deviceSecret: deviceSecret)
+        putRecord(r.profile)
+        active?.session.forget()
+        if let id = JSON.decode(ProfileRecord.self, r.profile)?.id { activate(id, r.session, "normal") }
+    }
+
+    func importProfile(name: String, color: String, photo: String?, data d: ProfileData) throws {
+        let r = try FluidVault.createProfile(name: name, color: color, photo: photo, lockKind: nil, secret: nil,
+                                             appData: JSON.encode(d), now: epoch(), deviceSecret: deviceSecret)
+        putRecord(r.profile)
+        active?.session.forget()
+        if let id = JSON.decode(ProfileRecord.self, r.profile)?.id { activate(id, r.session, "normal") }
+    }
+
+    func choose(_ id: String) {
+        guard let p = profiles.first(where: { $0.id == id }), let r = recordOf(id) else { return }
+        if active?.id == id && active?.preview == false { return }
+        lockNow()
+        if p.lock != nil {
+            unlocking = id
+            return
+        }
+        if let s = try? openProfile(profile: r, deviceSecret: deviceSecret) { activate(id, s, "normal") }
+    }
+
+    /// Tries a PIN or password; returns the error, or nil when it opened.
+    func unlock(_ id: String, secret: String) -> VaultError? {
+        guard let r = recordOf(id) else { return .Damaged }
+        guard let out = try? unlockProfile(profile: r, secret: secret, now: epoch(), deviceSecret: deviceSecret) else { return .Damaged }
+        putRecord(out.profile)
+        guard let s = out.session else { return out.error ?? .Damaged }
+        activate(id, s, (try? s.mode()) ?? "normal")
+        return nil
+    }
+
+    func lockNow() {
+        guard let a = active else { return }
+        saveNow()
+        a.session.forget()
+        active = nil
+        previewData = nil
+        data = ProfileData()
+        if profiles.first(where: { $0.id == a.id })?.lock != nil { unlocking = a.id }
+    }
+
+    func switchProfile() {
+        lockNow()
+        unlocking = nil
+    }
+
+    func autoOpen() {
+        guard active == nil, unlocking == nil else { return }
+        if profiles.count == 1 {
+            choose(profiles[0].id)
+        } else if let last = readFile("last-profile"), let p = profiles.first(where: { $0.id == last && $0.lock == nil }) {
+            choose(p.id)
+        }
+    }
+
+    private func normal() throws -> Active {
+        guard let a = active, a.mode == "normal" else { throw VaultError.NotNormal }
+        return a
+    }
+
+    func setPublic(name: String, color: String, photo: String?) throws {
+        guard let a = active, let r = recordOf(a.id) else { return }
+        putRecord(try FluidVault.setPublic(profile: r, name: name, color: color, photo: photo))
+        if a.mode == "normal" {
+            data.profileT = now()
+            scheduleSave()
+            onChange.forEach { $0() }
+        }
+    }
+
+    func setLock(kind: String?, secret: String?) throws {
+        saveNow()
+        let a = try normal()
+        guard let r = recordOf(a.id) else { return }
+        let out = try FluidVault.setLock(profile: r, session: a.session, lockKind: kind, secret: secret, deviceSecret: deviceSecret)
+        putRecord(out.profile)
+        active?.session = out.session
+    }
+
+    func decoyOn() -> Bool {
+        guard let a = active, a.mode == "normal", let r = recordOf(a.id) else { return false }
+        return (try? decoyEnabled(profile: r, session: a.session)) ?? false
+    }
+
+    func setDecoy(_ secret: String?) throws {
+        saveNow()
+        let a = try normal()
+        guard let r = recordOf(a.id) else { return }
+        var initial = ProfileData()
+        initial.settings = data.settings
+        initial.show = [:]
+        putRecord(try FluidVault.setDecoy(profile: r, session: a.session, secret: secret, initialData: JSON.encode(initial), deviceSecret: deviceSecret))
+    }
+
+    func readDecoyData() -> ProfileData? {
+        guard let a = active, a.mode == "normal", let r = recordOf(a.id) else { return nil }
+        return ((try? readDecoy(profile: r, session: a.session)) ?? nil).flatMap { JSON.decode(ProfileData.self, $0) }
+    }
+
+    func writeDecoyData(_ d: ProfileData) throws {
+        let a = try normal()
+        guard let r = recordOf(a.id) else { return }
+        putRecord(try writeDecoy(profile: r, session: a.session, appData: JSON.encode(d)))
+    }
+
+    func startPreview() {
+        guard let a = active, a.mode == "normal", let d = readDecoyData() else { return }
+        saveNow()
+        previewData = d
+        active?.preview = true
+    }
+
+    func exitPreview() {
+        guard active?.preview == true else { return }
+        previewData = nil
+        active?.preview = false
+    }
+
+    func removeActiveProfile() throws {
+        let a = try normal()
+        a.session.forget()
+        records.removeAll { JSON.decode(ProfileRecord.self, $0)?.id == a.id }
+        saveRecords()
+        active = nil
+        data = ProfileData()
+    }
+
+    // MARK: likes and playlists
+
+    func isLiked(_ t: Track) -> Bool { viewData.likes.contains(trackKey(t)) }
+
+    func toggleLike(_ t: Track) {
+        let k = trackKey(t)
+        update { d in
+            var c = d
+            if let i = c.likes.firstIndex(of: k) { c.likes.remove(at: i) } else { c.likes.insert(k, at: 0) }
+            return c
+        }
+    }
+
+    @discardableResult
+    func createPlaylist(_ name: String, adding: [Track] = []) -> String {
+        let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16)
+        let n = name.trimmingCharacters(in: .whitespaces)
+        update { d in
+            var c = d
+            c.playlists.append(Playlist(id: String(id), name: n.isEmpty ? "New playlist" : n, tracks: adding.map(trackKey)))
+            return c
+        }
+        return String(id)
+    }
+
+    func addToPlaylist(_ id: String, _ add: [Track]) {
+        update { d in
+            var c = d
+            if let i = c.playlists.firstIndex(where: { $0.id == id }) { c.playlists[i].tracks += add.map(trackKey) }
+            return c
+        }
+    }
+
+    func removeFromPlaylist(_ id: String, at index: Int) {
+        update { d in
+            var c = d
+            if let i = c.playlists.firstIndex(where: { $0.id == id }), c.playlists[i].tracks.indices.contains(index) {
+                c.playlists[i].tracks.remove(at: index)
+            }
+            return c
+        }
+    }
+
+    func deletePlaylist(_ id: String) {
+        update { d in
+            var c = d
+            c.playlists.removeAll { $0.id == id }
+            return c
+        }
+    }
+
+    func resolve(_ keys: [String]) -> [Track] {
+        let prefix = "\(serverKey)|"
+        let byId = Dictionary(visibleTracks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return keys.compactMap { k in k.hasPrefix(prefix) ? Int64(k.dropFirst(prefix.count)).flatMap { byId[$0] } : nil }
+    }
+
+    // MARK: what decoy mode shows
+
+    private var visibleIds: Set<Int64>? { inDecoy ? Set(viewData.show?[serverKey] ?? []) : nil }
+
+    func albumVisible(_ id: Int64?) -> Bool {
+        guard let ids = visibleIds else { return true }
+        return id.map { ids.contains($0) } ?? false
+    }
+
+    var visibleAlbums: [Album] { visibleIds.map { ids in albums.filter { ids.contains($0.id) } } ?? albums }
+    var visibleTracks: [Track] {
+        guard let ids = visibleIds else { return tracks }
+        return tracks.filter { t in t.album_id.map { ids.contains($0) } ?? false }
+    }
+    var visibleArtists: [Artist] {
+        guard visibleIds != nil else { return artists }
+        let ids = Set(visibleTracks.compactMap(\.artist_id) + visibleAlbums.compactMap(\.album_artist_id))
+        return artists.filter { ids.contains($0.id) }
+    }
+
+    func filter(_ r: SearchResults) -> SearchResults {
+        guard visibleIds != nil else { return r }
+        let artistIds = Set(visibleArtists.map(\.id))
+        return SearchResults(tracks: r.tracks.filter { albumVisible($0.album_id) },
+                             albums: r.albums.filter { albumVisible($0.id) },
+                             artists: r.artists.filter { artistIds.contains($0.id) })
+    }
+
+    // MARK: toasts
+
+    var toast: String?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+
+    func showToast(_ text: String) {
+        toast = text
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(nanoseconds: 3_200_000_000)
+            if !Task.isCancelled { toast = nil }
+        }
+    }
+}

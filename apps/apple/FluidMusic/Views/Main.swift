@@ -1,0 +1,644 @@
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.colorScheme) private var scheme
+    @State private var adding = false
+
+    var body: some View {
+        let s = app.settings
+        let light = s.appear == "Light" || (s.appear == "Match system" && scheme == .light)
+        let pal = Pal(p: palette(s.theme, s.themeCustom, light: light))
+        ZStack(alignment: .bottom) {
+            gate
+            if let t = app.toast {
+                Text(t).font(.footnote.weight(.semibold)).foregroundStyle(pal.bg)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(pal.ink, in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.bottom, 110)
+            }
+        }
+        .environment(\.pal, pal)
+        .tint(pal.accent)
+        .preferredColorScheme(light ? .light : .dark)
+        .onAppear { app.autoOpen() }
+        .onChange(of: app.profiles.count) { _, _ in if !adding { app.autoOpen() } }
+        .onChange(of: app.active?.id) { _, id in if id != nil { adding = false } }
+        // Decoy mode (real or preview) only keeps decoy songs in the queue.
+        .onChange(of: app.inDecoy) { _, on in if on { player.restrict { app.albumVisible($0.album_id) } } }
+    }
+
+    @ViewBuilder private var gate: some View {
+        if app.profiles.isEmpty {
+            SetupView(first: true)
+        } else if adding {
+            SetupView(first: false) { adding = false }
+        } else if let id = app.unlocking {
+            LockView(id: id)
+        } else if app.active == nil {
+            if app.profiles.count == 1 { Color.clear } else { PickerView { adding = true } }
+        } else if app.conn == nil {
+            ConnectView()
+        } else {
+            MainView()
+        }
+    }
+}
+
+enum Dest: Hashable {
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, nowPlaying
+}
+
+enum AppSection: String, CaseIterable, Identifiable {
+    case home = "Home", search = "Search", albums = "Albums", artists = "Artists", songs = "Songs", liked = "Liked songs", settings = "Settings"
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .home: "house"
+        case .search: "magnifyingglass"
+        case .albums: "square.stack"
+        case .artists: "person"
+        case .songs: "music.note"
+        case .liked: "heart"
+        case .settings: "gearshape"
+        }
+    }
+}
+
+struct MainView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var size
+    @Environment(\.pal) private var pal
+    @State private var section: AppSection? = .home
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if app.active?.preview == true {
+                HStack {
+                    Text("Previewing decoy mode. This is what someone sees with your decoy PIN.").font(.footnote).foregroundStyle(.white)
+                    Spacer()
+                    FMButton(title: "Exit preview") { app.exitPreview() }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8).background(pal.accent)
+            }
+            if size == .regular {
+                // iPad: a sidebar like the desktop app.
+                NavigationSplitView {
+                    List(selection: $section) {
+                        ForEach(AppSection.allCases) { s in Label(s.rawValue, systemImage: s.icon).tag(s as AppSection?) }
+                        if !app.viewData.playlists.isEmpty {
+                            Section("Playlists") {
+                                ForEach(app.viewData.playlists) { p in
+                                    Button { path.append(Dest.playlist(p.id)) } label: { Label(p.name, systemImage: "music.note.list") }
+                                }
+                            }
+                        }
+                        SwiftUI.Section { ProfileRow() }
+                    }
+                    .navigationTitle("FluidMusic")
+                } detail: {
+                    NavigationStack(path: $path) {
+                        screen(section ?? .home).navigationDestination(for: Dest.self) { DestView(dest: $0) }
+                    }
+                }
+                .safeAreaInset(edge: .bottom) { MiniPlayer() }
+            } else {
+                // iPhone: tabs.
+                TabView {
+                    ForEach([AppSection.home, .search, .albums, .liked, .settings]) { s in
+                        NavigationStack {
+                            screen(s).navigationDestination(for: Dest.self) { DestView(dest: $0) }
+                        }
+                        .safeAreaInset(edge: .bottom) { MiniPlayer() }
+                        .tabItem { Label(s == .liked ? "Liked" : s.rawValue, systemImage: s.icon) }
+                    }
+                }
+            }
+        }
+        .background(pal.bg)
+        .foregroundStyle(pal.ink)
+    }
+
+    @ViewBuilder private func screen(_ s: AppSection) -> some View {
+        switch s {
+        case .home: HomeView()
+        case .search: SearchView()
+        case .albums: AlbumsView()
+        case .artists: ArtistsView()
+        case .songs: SongsView()
+        case .liked: LikedView()
+        case .settings: SettingsView()
+        }
+    }
+}
+
+struct ProfileRow: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let p = app.activeProfile {
+            Button { app.switchProfile() } label: {
+                HStack {
+                    AvatarView(name: p.name, color: p.color, photo: p.photo, size: 30)
+                    VStack(alignment: .leading) {
+                        Text(p.name).font(.subheadline.weight(.semibold))
+                        Text("Switch profile").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if p.lock != nil { Button { app.lockNow() } label: { Label("Lock FluidMusic", systemImage: "lock") } }
+        }
+    }
+}
+
+struct DestView: View {
+    let dest: Dest
+
+    var body: some View {
+        switch dest {
+        case let .album(id): AlbumView(id: id)
+        case let .artist(id): ArtistView(id: id)
+        case let .playlist(id): PlaylistView(id: id)
+        case .liked: LikedView()
+        case .queue: QueueView()
+        case .songs: SongsView()
+        case .artists: ArtistsView()
+        case .nowPlaying: NowPlayingView()
+        }
+    }
+}
+
+struct MiniPlayer: View {
+    @Environment(Player.self) private var player
+    @Environment(\.pal) private var pal
+    @State private var showNow = false
+
+    var body: some View {
+        if let t = player.current {
+            VStack(spacing: 0) {
+                ProgressView(value: player.duration > 0 ? min(1, player.position / player.duration) : 0).tint(pal.ink)
+                HStack(spacing: 10) {
+                    Button { showNow = true } label: {
+                        HStack {
+                            CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: 44, radius: 6)
+                            VStack(alignment: .leading) {
+                                Text(t.displayTitle).font(.subheadline.bold()).lineLimit(1)
+                                Text(t.displayArtist).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    LikeButton(track: t)
+                    Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title2) }
+                        .accessibilityLabel(player.playing ? "Pause" : "Play")
+                    Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3) }.accessibilityLabel("Next")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            }
+            .background(pal.bar)
+            .sheet(isPresented: $showNow) { NowPlayingView() }
+        }
+    }
+}
+
+// MARK: - Library screens
+
+struct HomeView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.pal) private var pal
+
+    var body: some View {
+        ScrollView {
+            if !app.libraryLoaded {
+                StatusView()
+            } else {
+                let recent = app.visibleAlbums.sorted { $0.id > $1.id }
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(greeting(Calendar.current.component(.hour, from: Date())) + (app.activeProfile.map { ", \($0.name)" } ?? ""))
+                        .font(.largeTitle.bold())
+                    if recent.isEmpty {
+                        Text(app.inDecoy ? "Nothing here yet" : "Your library is empty").font(.title2.bold())
+                        Text(app.inDecoy ? "Add some music to get started." : "Add music folders to the server and scan. Songs show up here as soon as the scan finishes.")
+                            .foregroundStyle(pal.muted)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+                            ForEach(recent.prefix(6)) { a in
+                                NavigationLink(value: Dest.album(a.id)) {
+                                    HStack {
+                                        CoverView(trackId: a.cover_track_id, seed: a.title, size: 56, radius: 0)
+                                        Text(a.title).font(.subheadline.bold()).lineLimit(1)
+                                        Spacer()
+                                    }
+                                    .background(pal.card, in: RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        Text("Recently added").font(.title2.bold())
+                        AlbumGrid(albums: Array(recent.prefix(12)))
+                        HStack {
+                            FMButton(title: "Shuffle everything", primary: true) { player.shufflePlay(app.visibleTracks) }
+                            NavigationLink(value: Dest.songs) { Text("All songs").font(.subheadline.bold()) }
+                        }
+                    }
+                }
+                .padding()
+            }
+        }
+        .refreshable { app.refreshLibrary() }
+    }
+}
+
+struct StatusView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+
+    var body: some View {
+        VStack(spacing: 12) {
+            switch app.status {
+            case .checking: ProgressView("Loading your library…")
+            case .denied:
+                Text("Sign in to your server again").font(.title2.bold())
+                Text("The server no longer accepts this device's token. It may have been revoked.").foregroundStyle(pal.muted)
+            default:
+                Text("Can't reach your server").font(.title2.bold())
+                Text("Check that the server is running and that this device is on the same network or VPN.").foregroundStyle(pal.muted)
+                FMButton(title: "Try again", primary: true) { app.refreshLibrary() }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(32)
+    }
+}
+
+struct AlbumGrid: View {
+    @Environment(\.pal) private var pal
+    let albums: [Album]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 18) {
+            ForEach(albums) { a in
+                NavigationLink(value: Dest.album(a.id)) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        CoverView(trackId: a.cover_track_id, seed: a.title, radius: 8)
+                        Text(a.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text("\(a.album_artist ?? "Unknown artist")\(a.year.map { " · \($0)" } ?? "")").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct AlbumsView: View {
+    @Environment(AppModel.self) private var app
+    @State private var sort = "Recently added"
+
+    var body: some View {
+        let list: [Album] = switch sort {
+        case "Title": app.visibleAlbums.sorted { $0.title.lowercased() < $1.title.lowercased() }
+        case "Artist": app.visibleAlbums.sorted { ($0.album_artist ?? "").lowercased() < ($1.album_artist ?? "").lowercased() }
+        case "Year": app.visibleAlbums.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+        default: app.visibleAlbums.sorted { $0.id > $1.id }
+        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ScrollView(.horizontal, showsIndicators: false) { Seg(options: ["Recently added", "Title", "Artist", "Year"], value: $sort) }
+                AlbumGrid(albums: list)
+            }
+            .padding()
+        }
+        .navigationTitle("Albums")
+    }
+}
+
+struct Hero<Extra: View>: View {
+    @Environment(\.pal) private var pal
+    let eyebrow: String
+    let title: String
+    let sub: String?
+    let meta: String
+    let cover: AnyView
+    let play: () -> Void
+    let shuffle: () -> Void
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        ViewThatFits {
+            HStack(alignment: .bottom, spacing: 24) { cover.frame(width: 220, height: 220); info }
+            VStack(alignment: .leading, spacing: 16) { cover.frame(width: 200, height: 200); info }
+        }
+    }
+
+    private var info: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(eyebrow.uppercased()).font(.caption.weight(.bold)).foregroundStyle(pal.ink2)
+            Text(title).font(.largeTitle.bold())
+            if let sub { Text(sub).font(.title3.bold()).foregroundStyle(pal.accentInk) }
+            Text(meta).foregroundStyle(pal.muted)
+            HStack {
+                FMButton(title: "Play", primary: true, action: play)
+                FMButton(title: "Shuffle", action: shuffle)
+                extra
+            }
+        }
+    }
+}
+
+struct AlbumView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    let id: Int64
+    @State private var detail: AlbumDetail?
+    @State private var missing = false
+
+    var body: some View {
+        ScrollView {
+            if missing {
+                Text("Album not found").font(.title2).padding(32)
+            } else if let d = detail {
+                VStack(alignment: .leading, spacing: 16) {
+                    Hero(eyebrow: "Album", title: d.album.title, sub: d.album.album_artist,
+                         meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
+                         cover: AnyView(CoverView(trackId: d.album.cover_track_id, seed: d.album.title, radius: 10)),
+                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { EmptyView() }
+                    LazyVStack { ForEach(d.tracks.indices, id: \.self) { i in TrackRow(list: d.tracks, i: i, numbered: true) } }
+                }
+                .padding()
+            } else {
+                ProgressView().padding(40)
+            }
+        }
+        .task(id: "\(id)-\(app.inDecoy)") {
+            guard app.albumVisible(id) else { missing = true; return }
+            do { detail = try await app.api?.album(id) } catch { missing = true }
+        }
+    }
+}
+
+struct ArtistsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+
+    var body: some View {
+        List(app.visibleArtists) { a in
+            NavigationLink(value: Dest.artist(a.id)) {
+                HStack {
+                    CoverView(trackId: app.visibleAlbums.first { $0.album_artist_id == a.id }?.cover_track_id ?? app.visibleTracks.first { $0.artist_id == a.id }?.id,
+                              seed: a.name, size: 48, round: true)
+                    VStack(alignment: .leading) {
+                        Text(a.name).font(.body.weight(.semibold))
+                        Text("\(a.album_count) albums · \(a.track_count) songs").font(.footnote).foregroundStyle(pal.muted)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Artists")
+    }
+}
+
+struct ArtistView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    let id: Int64
+    @State private var detail: ArtistDetail?
+
+    var body: some View {
+        ScrollView {
+            if let d = detail, !(d.tracks.isEmpty && d.albums.isEmpty) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Hero(eyebrow: "Artist", title: d.artist.name, sub: nil, meta: "\(d.albums.count) albums · \(d.tracks.count) songs",
+                         cover: AnyView(CoverView(trackId: d.albums.first?.cover_track_id ?? d.tracks.first?.id, seed: d.artist.name, round: true)),
+                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { EmptyView() }
+                    if !d.tracks.isEmpty {
+                        Text("Songs").font(.title2.bold())
+                        ForEach(Array(d.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: d.tracks, i: i) }
+                    }
+                    if !d.albums.isEmpty {
+                        Text("Albums").font(.title2.bold())
+                        AlbumGrid(albums: d.albums)
+                    }
+                }
+                .padding()
+            } else if detail != nil {
+                Text("Artist not found").font(.title2).padding(32)
+            } else {
+                ProgressView().padding(40)
+            }
+        }
+        .task(id: "\(id)-\(app.inDecoy)") {
+            guard let r = try? await app.api?.artist(id) else { return }
+            detail = ArtistDetail(artist: r.artist, albums: r.albums.filter { app.albumVisible($0.id) }, tracks: r.tracks.filter { app.albumVisible($0.album_id) })
+        }
+    }
+}
+
+struct SongsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+
+    var body: some View {
+        let list = app.visibleTracks
+        List {
+            HStack {
+                FMButton(title: "Play", primary: true) { player.play(list) }
+                FMButton(title: "Shuffle") { player.shufflePlay(list) }
+            }
+            ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Songs")
+    }
+}
+
+struct SearchView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    @State private var q = ""
+    @State private var res: SearchResults?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let r = res, !q.isEmpty {
+                    if r.tracks.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
+                        Text("No songs, albums or artists match. Check the spelling or try fewer words.").foregroundStyle(pal.muted)
+                    }
+                    if !r.tracks.isEmpty {
+                        Text("Songs").font(.title2.bold())
+                        ForEach(Array(r.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: r.tracks, i: i) }
+                    }
+                    if !r.albums.isEmpty {
+                        Text("Albums").font(.title2.bold())
+                        AlbumGrid(albums: r.albums)
+                    }
+                    if !r.artists.isEmpty {
+                        Text("Artists").font(.title2.bold())
+                        ForEach(r.artists) { a in NavigationLink(a.name, value: Dest.artist(a.id)) }
+                    }
+                } else {
+                    Text("Find songs, albums and artists on your server.").foregroundStyle(pal.muted)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Search")
+        .searchable(text: $q, prompt: "Songs, artists, albums")
+        .task(id: "\(q)-\(app.inDecoy)") {
+            let text = q.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { res = nil; return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if Task.isCancelled { return }
+            res = (try? await app.api?.search(text)).map(app.filter)
+        }
+    }
+}
+
+struct LikedView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.pal) private var pal
+
+    var body: some View {
+        let list = app.resolve(app.viewData.likes)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Hero(eyebrow: "Playlist", title: "Liked songs", sub: nil, meta: "\(list.count) songs",
+                     cover: AnyView(RoundedRectangle(cornerRadius: 10).fill(pal.accent).overlay(Image(systemName: "heart.fill").font(.system(size: 64)).foregroundStyle(.white))),
+                     play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) { EmptyView() }
+                if list.isEmpty { Text("Songs you like show up here. Press the heart next to any song.").foregroundStyle(pal.muted) }
+                LazyVStack { ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) } }
+            }
+            .padding()
+        }
+    }
+}
+
+struct PlaylistView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.pal) private var pal
+    let id: String
+
+    var body: some View {
+        ScrollView {
+            if let p = app.viewData.playlists.first(where: { $0.id == id }) {
+                let list = app.resolve(p.tracks)
+                VStack(alignment: .leading, spacing: 16) {
+                    Hero(eyebrow: "Playlist", title: p.name, sub: nil, meta: "\(list.count) songs",
+                         cover: AnyView(CoverView(trackId: list.first?.id, seed: p.name, radius: 10)),
+                         play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) {
+                        if app.active?.preview != true { FMButton(title: "Delete", danger: true) { app.deletePlaylist(id); dismiss() } }
+                    }
+                    if list.isEmpty { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
+                    LazyVStack {
+                        ForEach(list.indices, id: \.self) { i in
+                            TrackRow(list: list, i: i, onRemove: app.active?.preview == true ? nil : { app.removeFromPlaylist(id, at: i) })
+                        }
+                    }
+                }
+                .padding()
+            } else {
+                Text("Playlist not found").padding(32)
+            }
+        }
+    }
+}
+
+struct QueueView: View {
+    @Environment(Player.self) private var player
+    @Environment(\.pal) private var pal
+
+    var body: some View {
+        List {
+            if player.queue.isEmpty { Text("Nothing is playing. Play an album or a song and it shows up here.").foregroundStyle(pal.muted) }
+            ForEach(player.queue.indices, id: \.self) { i in
+                let t = player.queue[i]
+                Button { player.jump(to: i) } label: {
+                    HStack {
+                        CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: 40, radius: 4)
+                        VStack(alignment: .leading) {
+                            Text(t.displayTitle).foregroundStyle(i == player.index ? pal.accentInk : pal.ink).lineLimit(1)
+                            Text(t.displayArtist).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                        }
+                        Spacer()
+                        if i == player.index { Text("Now playing").font(.caption).foregroundStyle(pal.muted) }
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Queue")
+    }
+}
+
+struct NowPlayingView: View {
+    @Environment(Player.self) private var player
+    @Environment(\.pal) private var pal
+    @State private var showQueue = false
+
+    var body: some View {
+        if let t = player.current {
+            ViewThatFits {
+                HStack(spacing: 48) { art(t).frame(maxWidth: 420); info(t).frame(maxWidth: 460) }
+                VStack(spacing: 24) { art(t).frame(maxWidth: 360); info(t) }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(pal.bg)
+            .foregroundStyle(pal.ink)
+            .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
+        } else {
+            Text("Nothing is playing.").padding(32)
+        }
+    }
+
+    private func art(_ t: Track) -> some View {
+        CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, radius: 14).shadow(radius: 30)
+    }
+
+    private func info(_ t: Track) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(t.displayTitle).font(.title.bold()).lineLimit(2)
+            Text(t.displayArtist + (t.album.map { " · \($0)" } ?? "")).foregroundStyle(pal.ink2).lineLimit(2)
+            Slider(value: Binding(get: { player.position }, set: { player.seek($0) }), in: 0...max(1, player.duration))
+            HStack {
+                Text(formatTime(Int64(player.position))).font(.caption).monospacedDigit()
+                Spacer()
+                Text(formatTime(Int64(player.duration))).font(.caption).monospacedDigit()
+            }
+            .foregroundStyle(pal.muted)
+            HStack(spacing: 28) {
+                Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").foregroundStyle(player.shuffle ? pal.accentInk : pal.ink2) }
+                    .accessibilityLabel("Shuffle")
+                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title) }.accessibilityLabel("Previous")
+                Button { player.toggle() } label: {
+                    Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title).foregroundStyle(pal.bg)
+                        .frame(width: 68, height: 68).background(pal.ink, in: Circle())
+                }
+                .accessibilityLabel(player.playing ? "Pause" : "Play")
+                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title) }.accessibilityLabel("Next")
+                Button { player.cycleRepeat() } label: {
+                    Image(systemName: player.repeatMode == 2 ? "repeat.1" : "repeat").foregroundStyle(player.repeatMode == 0 ? pal.ink2 : pal.accentInk)
+                }
+                .accessibilityLabel("Repeat")
+            }
+            .frame(maxWidth: .infinity)
+            HStack {
+                Text(formatFormat(t)).font(.footnote).foregroundStyle(pal.muted)
+                Spacer()
+                LikeButton(track: t)
+                Button { showQueue = true } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Queue")
+                // Play on: AirPlay speakers and TVs, Bluetooth, this device.
+                RoutePicker(tint: pal.ink2).frame(width: 34, height: 34).accessibilityLabel("Play on")
+            }
+        }
+    }
+}

@@ -21,3 +21,9 @@ apps/android/build/
 apps/android/app/build/
 apps/android/local.properties
 apps/android/.kotlin/
+
+# Apple: built by apps/apple/scripts/build-rust.sh and xcodegen
+apps/apple/build/
+apps/apple/FluidVault/Sources/FluidVault/FluidVault.swift
+apps/apple/FluidMusic.xcodeproj/
+apps/apple/FluidMusic/Info.plist

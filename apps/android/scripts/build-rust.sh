@@ -27,6 +27,6 @@ build x86_64-linux-android x86_64 x86_64-linux-android
 
 # Bindings come from a host build, which keeps the metadata UniFFI reads.
 cargo build -p fluidmusic-ffi --lib
-cargo run -q -p fluidmusic-ffi --bin uniffi-bindgen -- generate --config ffi/uniffi.toml \
+cargo run -q -p fluidmusic-ffi --bin uniffi-bindgen -- generate \
   --library target/debug/libfluidmusic_ffi.so --language kotlin --out-dir "$APP/java" --no-format
 echo "Rust libraries and Kotlin bindings are in $APP"

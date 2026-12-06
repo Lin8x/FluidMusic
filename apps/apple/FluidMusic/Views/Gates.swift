@@ -1,0 +1,328 @@
+import PhotosUI
+import SwiftUI
+import FluidVault
+
+struct Backdrop<Content: View>: View {
+    @Environment(\.pal) private var pal
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ZStack {
+            pal.bg.ignoresSafeArea()
+            RadialGradient(colors: [pal.accent.opacity(0.3), .clear], center: .topLeading, startRadius: 0, endRadius: 700).ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 14) { content }
+                    .frame(maxWidth: 460)
+                    .padding(24)
+                    .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(pal.ink)
+    }
+}
+
+struct Swatches: View {
+    @Environment(\.pal) private var pal
+    @Binding var color: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(PROFILE_COLORS, id: \.self) { c in
+                Button { color = c } label: {
+                    Circle().fill(Color(hex: c)).frame(width: 32, height: 32)
+                        .overlay(Circle().stroke(c == color ? pal.ink : .clear, lineWidth: 3))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(c)
+                .accessibilityAddTraits(c == color ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// Picks a photo and shrinks it to a 256 px square JPEG data URL.
+struct PhotoButton: View {
+    @Environment(AppModel.self) private var app
+    @Binding var photo: String?
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        HStack {
+            PhotosPicker(selection: $item, matching: .images) {
+                Label(photo == nil ? "Add a photo" : "Change photo", systemImage: "camera")
+                    .font(.subheadline.bold())
+            }
+            if photo != nil { FMButton(title: "Remove photo") { photo = nil } }
+        }
+        .onChange(of: item) { _, it in
+            guard let it else { return }
+            Task {
+                guard let data = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: data) else {
+                    app.showToast("That image could not be opened")
+                    return
+                }
+                let side = min(img.size.width, img.size.height)
+                let crop = CGRect(x: (img.size.width - side) / 2, y: (img.size.height - side) / 2, width: side, height: side)
+                let r = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256))
+                let small = r.image { _ in img.draw(in: CGRect(x: -crop.minX * 256 / side, y: -crop.minY * 256 / side, width: img.size.width * 256 / side, height: img.size.height * 256 / side)) }
+                if let jpg = small.jpegData(compressionQuality: 0.85) { photo = "data:image/jpeg;base64," + jpg.base64EncodedString() }
+            }
+        }
+    }
+}
+
+struct SetupView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    let first: Bool
+    var onCancel: (() -> Void)? = nil
+    @State private var step = "name"
+    @State private var name = ""
+    @State private var color = PROFILE_COLORS[0]
+    @State private var photo: String?
+    @State private var kind = "pin"
+    @State private var secret = ""
+    @State private var err = ""
+
+    private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+
+    var body: some View {
+        if step == "link" {
+            LinkFromDeviceView { step = "name" }
+        } else {
+            Backdrop {
+                AvatarView(name: name.isEmpty ? "?" : name, color: color, photo: photo, size: 84)
+                Text(first ? "Welcome to FluidMusic" : "Add a profile").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                if step == "name" {
+                    Text("What should we call you? Each person who uses this \(device) gets their own profile, with their own likes, settings and PIN.")
+                        .multilineTextAlignment(.center).foregroundStyle(pal.muted)
+                    TextField("Your name", text: $name)
+                        .multilineTextAlignment(.center).font(.title3)
+                        .padding(.horizontal, 16).frame(height: 52)
+                        .background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
+                        .onChange(of: name) { _, v in if v.count > 40 { name = String(v.prefix(40)) } }
+                    Swatches(color: $color)
+                    PhotoButton(photo: $photo)
+                    if !err.isEmpty { Text(err).foregroundStyle(.red) }
+                    HStack {
+                        if let onCancel { FMButton(title: "Cancel", action: onCancel) }
+                        FMButton(title: "Continue", primary: true) {
+                            let n = name.trimmingCharacters(in: .whitespaces)
+                            if n.isEmpty { err = "Type a name first" } else if app.profiles.contains(where: { $0.name.lowercased() == n.lowercased() }) {
+                                err = "Someone on this device already uses that name"
+                            } else {
+                                err = ""
+                                step = "pin"
+                            }
+                        }
+                    }
+                    Text("Your name stays on this device and your own servers. FluidMusic has no accounts with us.")
+                        .font(.caption).foregroundStyle(pal.muted).multilineTextAlignment(.center)
+                    Button("Already use FluidMusic on another device? Get your profile from it") { step = "link" }
+                        .font(.footnote.weight(.semibold)).foregroundStyle(pal.accentInk)
+                } else {
+                    Text("Add a PIN or password?").font(.headline)
+                    Text("A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.")
+                        .multilineTextAlignment(.center).foregroundStyle(pal.muted)
+                    KindSeg(kind: $kind).onChange(of: kind) { _, _ in secret = ""; err = "" }
+                    SecretField(kind: kind, value: $secret)
+                    if !err.isEmpty { Text(err).foregroundStyle(.red) }
+                    HStack {
+                        FMButton(title: "Back") { step = "name" }
+                        FMButton(title: secret.isEmpty ? "Skip for now" : "Continue", primary: true) { finish() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func finish() {
+        if !secret.isEmpty, let code = try? validateSecret(lockKind: kind, secret: secret), !code.isEmpty {
+            err = ruleText(code)
+            return
+        }
+        do {
+            try app.createProfile(name: name.trimmingCharacters(in: .whitespaces), color: color, photo: photo,
+                                  lockKind: secret.isEmpty ? nil : kind, secret: secret.isEmpty ? nil : secret)
+        } catch {
+            err = "Something went wrong"
+        }
+    }
+}
+
+struct PickerView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    let onAdd: () -> Void
+
+    var body: some View {
+        Backdrop {
+            Text("Who's listening?").font(.largeTitle.bold())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110))], spacing: 20) {
+                ForEach(app.profiles) { p in
+                    Button { app.choose(p.id) } label: {
+                        VStack(spacing: 6) {
+                            AvatarView(name: p.name, color: p.color, photo: p.photo, size: 92)
+                            Text(p.name).font(.subheadline.bold())
+                            Text(p.lock == "pin" ? "PIN" : p.lock == "password" ? "Password" : " ").font(.caption).foregroundStyle(pal.muted)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(p.name)
+                }
+                Button(action: onAdd) {
+                    VStack(spacing: 6) {
+                        Circle().fill(pal.ctl).frame(width: 92, height: 92).overlay(Image(systemName: "plus").font(.title))
+                        Text("Add a profile").font(.subheadline.bold())
+                        Text(" ").font(.caption)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Each profile has its own lock, decoy mode, likes and settings on this device. Add everyone who listens here. Profiles stay on this device and your own servers.")
+                .font(.caption).foregroundStyle(pal.muted).multilineTextAlignment(.center)
+        }
+    }
+}
+
+struct LockView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    let id: String
+    @State private var secret = ""
+    @State private var msg: String?
+    @State private var now = Date()
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        if let p = app.profiles.first(where: { $0.id == id }), let kind = p.lock {
+            let kw = kind == "pin" ? "PIN" : "password"
+            let wait = max(0, (p.locked_until ?? 0) - Int64(now.timeIntervalSince1970))
+            Backdrop {
+                AvatarView(name: p.name, color: p.color, photo: p.photo, size: 88)
+                Text(p.name).font(.title2.bold())
+                Text(wait > 0 ? "Too many tries. Try again in \(waitText(wait))." : msg ?? "Enter your \(kw)")
+                    .foregroundStyle(pal.ink2).multilineTextAlignment(.center)
+                SecretField(kind: kind, value: $secret) { submit(kw: kw, wait: wait) }
+                Text(kind == "pin" ? "Type your PIN, then press Unlock" : "Type your password, then press Enter").font(.caption).foregroundStyle(pal.muted)
+                HStack {
+                    FMButton(title: "Switch profile") { app.unlocking = nil }
+                    FMButton(title: "Unlock", primary: true, enabled: !secret.isEmpty && wait == 0) { submit(kw: kw, wait: wait) }
+                }
+            }
+            .onReceive(timer) { now = $0 }
+        }
+    }
+
+    private func submit(kw: String, wait: Int64) {
+        guard !secret.isEmpty, wait == 0 else { return }
+        let e = app.unlock(id, secret: secret)
+        secret = ""
+        if case let .Wrong(waitSecs) = e, waitSecs == 0 { msg = "Wrong \(kw). Try again." } else { msg = nil }
+    }
+}
+
+func waitText(_ secs: Int64) -> String {
+    if secs >= 60 {
+        let m = (secs + 59) / 60
+        return "\(m) minute\(m == 1 ? "" : "s")"
+    }
+    return "\(secs) second\(secs == 1 ? "" : "s")"
+}
+
+struct ConnectView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    @State private var url = ""
+    @State private var token = ""
+    @State private var err = ""
+    @State private var busy = false
+
+    var body: some View {
+        Backdrop {
+            Text("Connect to your server").font(.largeTitle.bold()).multilineTextAlignment(.center)
+            Text("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.")
+                .multilineTextAlignment(.center).foregroundStyle(pal.muted)
+            TextField("fluid.home.lan:8920", text: $url)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
+            SecureField("Token (fm_…)", text: $token)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
+            Text("On a new server, the first token is in the file admin-token in the server's data folder. Make a separate token for each device in Settings › Server.")
+                .font(.caption).foregroundStyle(pal.muted)
+            if !err.isEmpty { Text(err).foregroundStyle(.red) }
+            FMButton(title: busy ? "Connecting…" : "Connect", primary: true, enabled: !busy) { connect() }
+            Text("Your server address and token stay on this device. FluidMusic has no accounts with us.")
+                .font(.caption).foregroundStyle(pal.muted).multilineTextAlignment(.center)
+        }
+    }
+
+    private func connect() {
+        let u = normaliseUrl(url)
+        let t = token.trimmingCharacters(in: .whitespaces)
+        if u.isEmpty { err = "Enter your server's address, for example fluid.home.lan:8920."; return }
+        if !validToken(t) { err = "That doesn't look like a FluidMusic token. It starts with fm_."; return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let api = Api(conn: ServerConn(url: u, token: t))
+                let h = try await api.health()
+                _ = try await api.me()
+                app.connect(ServerConn(url: u, token: t, name: h.name))
+            } catch let e as ApiError {
+                err = e.status == 401
+                    ? "The server didn't accept that token. Copy it again, or ask the server's owner for a new one."
+                    : "Can't reach a FluidMusic server at that address. Check the address and that the server is running."
+            } catch {
+                err = "Can't reach the server."
+            }
+        }
+    }
+}
+
+struct LinkFromDeviceView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(SyncEngine.self) private var sync
+    @Environment(\.pal) private var pal
+    let onCancel: () -> Void
+    @State private var code: String?
+    @State private var check: String?
+    @State private var err = ""
+
+    var body: some View {
+        if app.conn == nil {
+            ConnectView()
+        } else {
+            Backdrop {
+                Text("Get your profile from another device").font(.title.bold()).multilineTextAlignment(.center)
+                Text("On a device where you already use FluidMusic, open Settings › Sync, turn on sync, and type this code under “Link another device”.")
+                    .multilineTextAlignment(.center).foregroundStyle(pal.muted)
+                if let code {
+                    Text(code).font(.system(size: 34, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 18).padding(.vertical, 10).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
+                    Text("The other device then shows a check code. It should be:").foregroundStyle(pal.muted)
+                    Text(check ?? "").font(.system(size: 26, weight: .bold, design: .monospaced))
+                    Text("Waiting for the other device… The code works for 10 minutes.").font(.caption).foregroundStyle(pal.muted)
+                } else if err.isEmpty {
+                    Text("Getting a code from your server…").foregroundStyle(pal.muted)
+                }
+                if !err.isEmpty { Text(err).foregroundStyle(.red) }
+                FMButton(title: "Cancel", action: onCancel)
+                Text("Shown as “\(sync.deviceName)” on your other devices.").font(.caption).foregroundStyle(pal.muted)
+            }
+            .task(id: app.conn?.url) {
+                do {
+                    let (c, v, wait) = try await sync.startLinking()
+                    code = c
+                    check = v
+                    try await wait()
+                } catch {
+                    if !Task.isCancelled { err = "Linking stopped. Try again." }
+                }
+            }
+        }
+    }
+}

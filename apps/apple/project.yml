@@ -1,0 +1,44 @@
+# XcodeGen spec: run `xcodegen` in apps/apple to create FluidMusic.xcodeproj.
+name: FluidMusic
+options:
+  bundleIdPrefix: org.fluidmusic
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  FluidVault:
+    path: FluidVault
+targets:
+  FluidMusic:
+    type: application
+    platform: iOS
+    sources: [FluidMusic]
+    dependencies:
+      - package: FluidVault
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.fluidmusic.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.10"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: FluidMusic
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "FluidMusic connects to your own FluidMusic server on your network."
+    info:
+      path: FluidMusic/Info.plist
+      properties:
+        UIBackgroundModes: [audio]
+        # Self-hosted servers often run on plain HTTP inside a home network or VPN.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+  FluidMusicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [FluidMusicTests]
+    dependencies:
+      - target: FluidMusic
