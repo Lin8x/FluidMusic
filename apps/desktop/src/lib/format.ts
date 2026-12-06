@@ -45,3 +45,15 @@ export function greeting(hour: number): string {
   if (hour < 18) return 'Good afternoon';
   return 'Good evening';
 }
+
+/** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
+export function formatAgo(when: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - when) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} ${plural(m, 'minute')} ago`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h} ${plural(h, 'hour')} ago`;
+  const d = Math.round(h / 24);
+  return `${d} ${plural(d, 'day')} ago`;
+}

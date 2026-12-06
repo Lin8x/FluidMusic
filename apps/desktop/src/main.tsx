@@ -3,6 +3,7 @@ import { App } from './App';
 import { initVault } from './lib/vault';
 import { deviceSecret } from './lib/profiles';
 import { startRemoteTarget } from './lib/remote';
+import { available, startUpdates, updateStatus, VERSION } from './lib/updates/updater';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -28,6 +29,32 @@ async function start(): Promise<void> {
   }
   render(<App />, document.getElementById('app')!);
   startRemoteTarget();
+  registerServiceWorker();
+  void startUpdates();
+}
+
+/**
+ * The web app works offline and updates in the background. When a new
+ * version has downloaded, it waits for "Reload" (never mid-song on its own).
+ */
+function registerServiceWorker(): void {
+  if (!import.meta.env.PROD || '__TAURI_INTERNALS__' in window || !('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+  void navigator.serviceWorker.register('./sw.js').then((reg) => {
+    const waiting = () => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        void fetch('./version.json', { cache: 'no-store' })
+          .then((r) => r.json() as Promise<{ version: string }>)
+          .then((v) => {
+            available.value = { version: v.version, current: VERSION, notes: '', date: null, tag: `v${v.version}` };
+            updateStatus.value = 'ready';
+          })
+          .catch(() => undefined);
+      }
+    };
+    waiting();
+    reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', waiting));
+  });
 }
 
 void start();

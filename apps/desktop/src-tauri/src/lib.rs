@@ -2,6 +2,8 @@
 //! serves as the web app. The front end talks to your FluidMusic server
 //! directly over HTTP; this shell adds a native window and OS integration.
 
+mod update;
+
 /// Returns basic facts about the platform, so the front end can adapt (for
 /// example, which output-selection features the OS offers).
 #[tauri::command]
@@ -63,11 +65,24 @@ fn save_backup(name: String, data: Vec<u8>) -> Result<String, String> {
 }
 
 pub fn run() {
+    update::cleanup();
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Staged::default())
         .invoke_handler(tauri::generate_handler![
             platform_info,
             device_secret,
-            save_backup
+            save_backup,
+            update::update_install_info,
+            update::update_check,
+            update::update_download,
+            update::update_install,
+            update::update_run_command,
+            update::update_restart,
+            update::update_open_terminal,
+            update::update_verify_self,
+            update::update_snapshot_save,
+            update::update_snapshot_load,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FluidMusic");

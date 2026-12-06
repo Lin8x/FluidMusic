@@ -1,3 +1,4 @@
+import { inDecoy } from './profiles';
 import { computed, effect, signal } from '@preact/signals';
 import type { PlayerState, RemoteCommand, Track } from './api';
 import { suggestionTrack } from './api';
@@ -104,6 +105,7 @@ function loadCurrent(autoplay = true): void {
   duration.value = t.duration_ms / 1000;
   updateMediaSession(t);
   recordPlay(t);
+  keepForOffline(a, t);
   if (autoplay) {
     buffering.value = true;
     void e.play().catch(() => {
@@ -393,6 +395,16 @@ export async function setOutput(id: string): Promise<void> {
 }
 
 // ---------- media session (OS media keys, lock screen) ----------
+
+/**
+ * In the web app, asks the service worker to keep songs played at original
+ * quality for offline listening (not in decoy mode, and not suggestions).
+ */
+function keepForOffline(a: NonNullable<typeof api.value>, t: Track): void {
+  const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker?.controller : null;
+  if (!sw || t.external || inDecoy.value || settings.value.streamQ !== 'Original') return;
+  sw.postMessage({ type: 'keep-song', url: a.streamUrl(t.id, 'Original') });
+}
 
 function updateMediaSession(t: Track): void {
   const ms = navigator.mediaSession;

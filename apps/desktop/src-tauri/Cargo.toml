@@ -20,8 +20,21 @@ keyring = "4"
 getrandom = "0.4.3"
 base64 = "0.23.1"
 dirs = "7.0.0"
+fluidmusic-vault = { path = "../../../vault" }
+tauri-plugin-updater = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
+sha2 = "0.11"
+tar = "0.4"
+flate2 = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
+opt-level = "s"
+panic = "abort"
+
+# Argon2id at 256 MiB is far too slow unoptimised.
+[profile.dev.package.argon2]
+opt-level = 3

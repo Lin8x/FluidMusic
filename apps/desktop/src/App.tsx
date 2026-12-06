@@ -3,6 +3,7 @@ import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
+import { UpdateNotice } from './components/UpdateNotice';
 import { AlbumPage, Albums, ArtistPage, Artists, Home, QueuePage, Search, Songs } from './views/Library';
 import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
@@ -130,6 +131,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
         </main>
       </div>
       <PlayerBar />
+      <UpdateNotice />
       {ov === 'playon' && <PlayOn />}
       {ov === 'palette' && <CommandPalette />}
       {ov === 'profile' && <ProfileMenu />}

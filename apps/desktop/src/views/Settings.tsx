@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
+import { Row, Seg, Toggle } from '../components/SettingsUi';
+import { AboutUpdates } from './AboutUpdates';
 import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
@@ -41,40 +43,8 @@ const SECTIONS = [
   ['privacy', 'Privacy'],
   ['server', 'Server'],
   ['keys', 'Keyboard'],
-  ['about', 'About'],
+  ['about', 'About and updates'],
 ] as const;
-
-function Seg<T extends string>({ value, options, onPick, label }: { value: T; options: readonly T[]; onPick: (v: T) => void; label: string }) {
-  return (
-    <div class="seg" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button class={`b seg-i${value === o ? ' on' : ''}`} aria-pressed={value === o} onClick={() => onPick(o)}>
-          {o}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Toggle({ on, onFlip, label }: { on: boolean; onFlip: () => void; label: string }) {
-  return (
-    <button class={`b toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={onFlip}>
-      <span />
-    </button>
-  );
-}
-
-function Row({ title, sub, children }: { title: string; sub?: string; children?: preact.ComponentChildren }) {
-  return (
-    <div class="set-row">
-      <div class="set-l">
-        <div class="set-t">{title}</div>
-        {sub && <div class="set-s">{sub}</div>}
-      </div>
-      <div class="set-r">{children}</div>
-    </div>
-  );
-}
 
 function ColorEditor({ part, label }: { part: ThemePart; label: string }) {
   const s = settings.value;
@@ -429,15 +399,7 @@ export function SettingsPage({ section }: { section?: string }) {
             ))}
           </div>
         )}
-        {cur === 'about' && (
-          <div class="set-block">
-            <div class="set-t">FluidMusic {__APP_VERSION__}</div>
-            <p class="set-s">
-              A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your
-              servers, no accounts with us.
-            </p>
-          </div>
-        )}
+        {cur === 'about' && <AboutUpdates />}
       </div>
     </div>
   );
