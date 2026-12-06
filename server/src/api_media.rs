@@ -24,6 +24,10 @@ pub fn router() -> Router<AppState> {
         .route("/podcasts/feed", get(podcast_feed))
         .route("/podcasts/stream/{id}", get(podcast_stream))
         .route("/media/image/{id}", get(image))
+        .route(
+            "/listenbrainz/submit",
+            axum::routing::post(listenbrainz_submit),
+        )
 }
 
 fn off(what: &str) -> ApiError {
@@ -421,4 +425,91 @@ async fn relay(
     );
     out.body(Body::from_stream(up.bytes_stream()))
         .map_err(ApiError::internal)
+}
+
+pub const LISTENBRAINZ: &str = "https://api.listenbrainz.org/1";
+
+#[derive(Deserialize)]
+struct Listen {
+    listened_at: i64,
+    track: String,
+    artist: String,
+    #[serde(default)]
+    album: Option<String>,
+    #[serde(default)]
+    duration_ms: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ListenBody {
+    /// The person's ListenBrainz user token (kept in their profile, not here).
+    token: String,
+    listens: Vec<Listen>,
+    /// Just check the token.
+    #[serde(default)]
+    check: bool,
+}
+
+/// Sends listens to ListenBrainz for the app, so devices never contact it.
+/// The token passes through and is never stored or logged.
+async fn listenbrainz_submit(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(b): Json<ListenBody>,
+) -> ApiResult<Json<Value>> {
+    let token = b.token.trim();
+    if token.len() < 8
+        || token.len() > 100
+        || !token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err(ApiError::bad_request("that isn't a ListenBrainz token"));
+    }
+    if b.check {
+        let r = s
+            .inner
+            .open_http
+            .get(format!("{LISTENBRAINZ}/validate-token"))
+            .header("Authorization", format!("Token {token}"))
+            .send()
+            .await
+            .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "ListenBrainz didn't answer"))?;
+        let v: Value = r.json().await.unwrap_or_default();
+        return Ok(Json(
+            json!({ "valid": v["valid"].as_bool().unwrap_or(false), "user": v["user_name"], "lookups": [lookup("listenbrainz.org", "checked your token")] }),
+        ));
+    }
+    if b.listens.is_empty() || b.listens.len() > 500 {
+        return Err(ApiError::bad_request("send 1 to 500 listens"));
+    }
+    let payload: Vec<Value> = b
+        .listens
+        .iter()
+        .map(|l| {
+            let mut info = json!({ "media_player": "FluidMusic", "submission_client": "FluidMusic", "submission_client_version": env!("CARGO_PKG_VERSION") });
+            if let Some(d) = l.duration_ms {
+                info["duration_ms"] = json!(d);
+            }
+            json!({ "listened_at": l.listened_at, "track_metadata": { "artist_name": l.artist, "track_name": l.track, "release_name": l.album, "additional_info": info } })
+        })
+        .collect();
+    let body = json!({ "listen_type": if payload.len() == 1 { "single" } else { "import" }, "payload": payload });
+    let r = s
+        .inner
+        .open_http
+        .post(format!("{LISTENBRAINZ}/submit-listens"))
+        .header("Authorization", format!("Token {token}"))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "ListenBrainz didn't answer"))?;
+    if !r.status().is_success() {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            format!("ListenBrainz answered {}", r.status()),
+        ));
+    }
+    let n = b.listens.len();
+    Ok(Json(
+        json!({ "sent": n, "lookups": [lookup("listenbrainz.org", format!("{n} listen(s)"))] }),
+    ))
 }

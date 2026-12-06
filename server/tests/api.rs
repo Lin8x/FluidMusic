@@ -541,3 +541,34 @@ async fn wrong_tokens_are_rate_limited_per_address() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn imports_match_the_library() {
+    let f = scanned().await;
+    let csv = "Track Name,Artist Name(s),Album Name\nStatic Bloom,Harbor Lights,Salt & Static\nNot Here,Nobody,Nothing\n";
+    let (s, _, b) = call(
+        &f,
+        "POST",
+        "/api/import",
+        Some(&f.listener),
+        &[],
+        Some(serde_json::json!({ "name": "Road Trip.csv", "text": csv })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    let items = v["playlists"][0]["items"].as_array().unwrap();
+    assert_eq!(v["playlists"][0]["name"], "Road Trip");
+    assert!(items[0]["track_id"].as_i64().is_some(), "{v}");
+    assert!(items[1]["track_id"].is_null());
+    let (s, _, _) = call(
+        &f,
+        "POST",
+        "/api/import",
+        Some(&f.listener),
+        &[],
+        Some(serde_json::json!({ "name": "x.txt", "text": "" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}

@@ -136,6 +136,13 @@ private networks are refused. Turn each off under `[lookups]`.
 | GET | `/api/tracks/{id}/musicbrainz` | Tag suggestions from MusicBrainz |
 | PUT | `/api/albums/{id}/cover` | Save a Cover Art Archive cover (`{"release"}`) as cover.jpg |
 
+### Imports and ListenBrainz
+
+| Method | Path | |
+|---|---|---|
+| POST | `/api/import` | `{"name", "text"}`: reads an export (Spotify account data, Exportify/TuneMyMusic/YouTube Music CSV, Apple Music Library.xml, M3U, XSPF) and matches each song to this library. Nothing is stored |
+| POST | `/api/listenbrainz/submit` | `{"token", "listens"}`, or `{"token", "check": true}`: sends listens to ListenBrainz for the app; the token passes through and is never stored |
+
 ### Backup destinations (admin)
 
 | Method | Path | |

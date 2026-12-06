@@ -22,6 +22,11 @@ pub fn router() -> Router<AppState> {
         .route("/tracks/{id}/tags", put(edit_tags))
         .route("/tracks/{id}/musicbrainz", get(musicbrainz))
         .route("/albums/{id}/cover", put(set_cover))
+        .route(
+            "/import",
+            axum::routing::post(import)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
 }
 
 async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
@@ -304,4 +309,44 @@ async fn set_cover(
             }
         })?;
     Ok(Json(json!({ "saved": name, "lookups": lookups })))
+}
+
+#[derive(Deserialize)]
+struct ImportBody {
+    /// The file's name (for a playlist name when the file has none).
+    name: String,
+    /// The file's text.
+    text: String,
+}
+
+/// Reads an export from another service and matches it to this library.
+/// Anyone signed in can use it; nothing is stored here: the app saves the
+/// playlists and likes in the profile.
+async fn import(
+    _: crate::api::Auth,
+    State(s): State<AppState>,
+    Json(b): Json<ImportBody>,
+) -> ApiResult<Json<Value>> {
+    let imported =
+        fluidmusic_core::import::parse(&b.name, &b.text).map_err(ApiError::bad_request)?;
+    let out = s
+        .with_library(move |l| {
+            let lib = l.tracks(u32::MAX, 0)?;
+            let annotate = |items: &[fluidmusic_core::import::Item]| -> Vec<Value> {
+                let matches = fluidmusic_core::import::match_items(items, &lib);
+                items
+                    .iter()
+                    .zip(matches)
+                    .map(|(i, m)| json!({ "title": i.title, "artist": i.artist, "album": i.album, "track_id": m.track_id, "how": m.how }))
+                    .collect()
+            };
+            let playlists: Vec<Value> = imported
+                .playlists
+                .iter()
+                .map(|p| json!({ "name": p.name, "items": annotate(&p.items) }))
+                .collect();
+            Ok(json!({ "format": imported.format, "playlists": playlists, "likes": annotate(&imported.likes) }))
+        })
+        .await?;
+    Ok(Json(out))
 }
