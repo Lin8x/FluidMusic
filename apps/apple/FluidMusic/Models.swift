@@ -20,10 +20,66 @@ struct Track: Codable, Identifiable, Hashable {
     var sample_rate: Int?
     var bit_depth: Int?
     var bitrate: Int?
+    /// Set for songs suggested by discovery (not in your library).
+    var external: ExternalSong?
 
     var displayTitle: String { title ?? "Unknown song" }
     var displayArtist: String { artist ?? album_artist ?? "Unknown artist" }
 }
+
+struct ExternalSong: Codable, Hashable {
+    var id: String
+    var source: String
+    var license: String
+    var page: String?
+    var because: String
+    var has_cover: Bool
+}
+
+struct Suggestion: Codable, Identifiable {
+    var id: String
+    var title: String
+    var artist: String
+    var source: String
+    var license: String
+    var duration_ms: Int64
+    var page: String?
+    var genres: [String]
+    var because: String
+    var has_cover: Bool
+
+    /// A playable track with a stable negative id.
+    var track: Track {
+        var h: Int64 = 0
+        for u in id.unicodeScalars { h = (h &* 31 &+ Int64(u.value)) & 0x7fffffff }
+        return Track(id: -(h + 1), album_id: nil, artist_id: nil, title: title, artist: artist, album: nil, album_artist: nil,
+                     track_no: nil, disc_no: nil, year: nil, genre: genres.first, duration_ms: duration_ms, codec: "MP3",
+                     sample_rate: nil, bit_depth: nil, bitrate: nil,
+                     external: ExternalSong(id: id, source: source, license: license, page: page, because: because, has_cover: has_cover))
+    }
+}
+
+struct Lookup: Codable { var at: Int64; var to: String; var what: String }
+struct DiscoveryResult: Codable { var suggestions: [Suggestion]; var lookups: [Lookup] }
+
+struct PlayerState: Codable, Equatable {
+    var track_id: Int64?
+    var title: String?
+    var artist: String?
+    var position_ms: Int64 = 0
+    var duration_ms: Int64 = 0
+    var playing = false
+    var volume: Double = 1
+}
+
+struct RemotePlayer: Codable, Identifiable {
+    var id: String
+    var name: String
+    var kind: String
+    var state: PlayerState
+}
+
+struct LogEntry: Codable, Equatable { var at: Double; var to: String; var what: String }
 
 struct Album: Codable, Identifiable, Hashable {
     let id: Int64
@@ -86,10 +142,12 @@ struct Settings: Codable, Equatable {
     var normalize = true
     var visual = "Waves"
     var calm = false
+    /// Suggest songs you don't have yet (sends only genre and artist names).
+    var discover = true
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm }
+    enum CodingKeys: String, CodingKey { case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -102,6 +160,7 @@ struct Settings: Codable, Equatable {
         normalize = c.value(.normalize, d.normalize)
         visual = c.value(.visual, d.visual)
         calm = c.value(.calm, d.calm)
+        discover = c.value(.discover, d.discover)
     }
 }
 
@@ -164,10 +223,14 @@ struct ProfileData: Codable, Equatable {
     var profileT: Double?
     var sync: SyncInfo?
     var backups: BackupConf?
+    /// How often each song was played (track key → count).
+    var plays: [String: Int]?
+    /// Every request that left this device or your server for this profile.
+    var log: [LogEntry]?
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups }
+    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -180,6 +243,8 @@ struct ProfileData: Codable, Equatable {
         profileT = (try? c.decodeIfPresent(Double.self, forKey: .profileT)) ?? nil
         sync = (try? c.decodeIfPresent(SyncInfo.self, forKey: .sync)) ?? nil
         backups = (try? c.decodeIfPresent(BackupConf.self, forKey: .backups)) ?? nil
+        plays = (try? c.decodeIfPresent([String: Int].self, forKey: .plays)) ?? nil
+        log = (try? c.decodeIfPresent([LogEntry].self, forKey: .log)) ?? nil
     }
 }
 

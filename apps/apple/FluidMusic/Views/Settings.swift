@@ -14,6 +14,7 @@ struct SettingsView: View {
             }
             Section { NavigationLink("Appearance") { AppearanceSettings() } }
             Section { NavigationLink("Playback") { PlaybackSettings() } }
+            Section { NavigationLink("Privacy") { PrivacySettings() } }
             Section { NavigationLink("Server") { ServerSettings() } }
             Section("About") {
                 Text("FluidMusic 0.1.0")

@@ -75,6 +75,42 @@ struct Api {
 
     func coverURL(_ trackId: Int64) -> URL? { URL(string: "\(conn.url)/api/tracks/\(trackId)/cover?token=\(q(conn.token))") }
 
+    /// Cover for any track, including suggested ones.
+    func coverURL(for t: Track) -> URL? {
+        if let e = t.external {
+            return e.has_cover ? URL(string: "\(conn.url)/api/discover/cover/\(e.id)?token=\(q(conn.token))") : nil
+        }
+        return coverURL(t.id)
+    }
+
+    // MARK: discovery and remote playback
+
+    func discover(genres: [String], artists: [String], limit: Int = 12) async throws -> DiscoveryResult {
+        try await get("/api/discover?genres=\(q(genres.joined(separator: ",")))&artists=\(q(artists.joined(separator: ",")))&limit=\(limit)")
+    }
+
+    func externalStreamURL(_ e: ExternalSong) -> URL? { URL(string: "\(conn.url)/api/discover/stream/\(e.id)?token=\(q(conn.token))") }
+
+    func players() async throws -> [RemotePlayer] { try await get("/api/players") }
+    func player(_ id: String) async throws -> RemotePlayer { try await get("/api/players/\(id)") }
+
+    func registerPlayer(id: String, name: String, kind: String) async throws {
+        _ = try await request("POST", "/api/players", body: json(["id": id, "name": name, "kind": kind]), headers: jsonHeader)
+    }
+
+    func reportPlayer(_ id: String, state: PlayerState) async throws {
+        _ = try await request("PUT", "/api/players/\(id)/state", body: try JSONEncoder().encode(state), headers: jsonHeader)
+    }
+
+    func sendCommand(_ id: String, _ command: [String: Any]) async throws {
+        _ = try await request("POST", "/api/players/\(id)/commands", body: json(command), headers: jsonHeader)
+    }
+
+    func takeCommands(_ id: String, after: Int64, wait: Int = 25) async throws -> [[String: Any]] {
+        let (_, d, _) = try await request("GET", "/api/players/\(id)/commands?after=\(after)&wait=\(wait)")
+        return ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]]) ?? []
+    }
+
     // MARK: sync
 
     private func json(_ o: Any) -> Data { (try? JSONSerialization.data(withJSONObject: o)) ?? Data() }

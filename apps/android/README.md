@@ -17,6 +17,11 @@ backup crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   play, notification, lock screen, headset buttons). Formats the device
   can't decode fall back to a server transcode. "Play on" opens Android's
   output switcher (speaker, wired, Bluetooth, Cast routes the system knows).
+- **Discovery**: "Made for you" mixes, "New to you" and "Mix from this song"
+  (Creative Commons songs through your server; only genre and artist names
+  are sent, logged under Settings › Privacy, never in decoy mode).
+- **Play on other FluidMusic devices**: pick one in the Play on sheet, or let
+  other devices play on this one.
 - **Sync and backups**: link with the desktop app using a link code and a
   matching check code; likes, playlists and settings merge both ways.
   Backups to your server with a dry-run restore.

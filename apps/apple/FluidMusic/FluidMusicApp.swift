@@ -5,13 +5,23 @@ struct FluidMusicApp: App {
     @State private var app: AppModel
     @State private var sync: SyncEngine
     @State private var player: Player
+    @State private var discovery: DiscoveryEngine
+    @State private var remote: RemoteEngine
     private let backups: BackupEngine
 
     init() {
         let a = AppModel()
         _app = State(initialValue: a)
         _sync = State(initialValue: SyncEngine(app: a))
-        _player = State(initialValue: Player(app: a))
+        let p = Player(app: a)
+        let d = DiscoveryEngine(app: a)
+        let r = RemoteEngine(app: a)
+        p.discovery = d
+        p.remote = r
+        r.player = p
+        _player = State(initialValue: p)
+        _discovery = State(initialValue: d)
+        _remote = State(initialValue: r)
         backups = BackupEngine(app: a)
         if a.conn != nil { a.refreshLibrary() }
     }
@@ -22,6 +32,8 @@ struct FluidMusicApp: App {
                 .environment(app)
                 .environment(sync)
                 .environment(player)
+                .environment(discovery)
+                .environment(remote)
                 .environment(\.backups, backups)
         }
     }

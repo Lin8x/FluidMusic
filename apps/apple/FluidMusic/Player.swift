@@ -21,6 +21,9 @@ final class Player {
 
     @ObservationIgnored private let player = AVQueuePlayer()
     @ObservationIgnored private weak var app: AppModel?
+    /// Set by the app: routes controls to another device during "Play on".
+    @ObservationIgnored weak var remote: RemoteEngine?
+    @ObservationIgnored weak var discovery: DiscoveryEngine?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var fallbackTried = Set<Int64>()
     @ObservationIgnored private var order: [Int] = []
@@ -49,6 +52,7 @@ final class Player {
 
     private func url(_ t: Track, forceTranscode: Bool = false) -> URL? {
         guard let app, let api = app.api else { return nil }
+        if let e = t.external { return api.externalStreamURL(e) }
         let q = forceTranscode ? "High" : app.settings.streamQ
         return api.streamURL(t.id, quality: q, canTranscode: app.health?.transcoding ?? false)
     }
@@ -64,6 +68,8 @@ final class Player {
         player.insert(item, after: nil)
         duration = Double(t.duration_ms) / 1000
         position = 0
+        discovery?.recordPlay(t)
+        remote?.report()
         // Watch for formats AVFoundation can't play (e.g. Opus): ask the server for AAC.
         Task { [weak self] in
             for await status in item.publisher(for: \.status).values {
@@ -79,7 +85,7 @@ final class Player {
     }
 
     private func fallback() {
-        guard let t = current, let app, app.health?.transcoding == true, fallbackTried.insert(t.id).inserted,
+        guard let t = current, t.external == nil, let app, app.health?.transcoding == true, fallbackTried.insert(t.id).inserted,
               let u = url(t, forceTranscode: true) else {
             if let t = current { app?.showToast("Can't play \(t.displayTitle)") }
             return
@@ -91,8 +97,15 @@ final class Player {
         player.play()
     }
 
-    func play(_ list: [Track], start: Int = 0) {
+    /// The device being controlled, unless this call came from it.
+    private func routed(_ fromRemote: Bool) -> RemoteEngine? {
+        guard !fromRemote, let r = remote, r.target != nil else { return nil }
+        return r
+    }
+
+    func play(_ list: [Track], start: Int = 0, fromRemote: Bool = false) {
         guard !list.isEmpty else { return }
+        if let r = routed(fromRemote) { return r.load(list, start: start) }
         queue = list
         fallbackTried = []
         index = min(max(0, start), list.count - 1)
@@ -112,7 +125,8 @@ final class Player {
         order = rest
     }
 
-    func toggle() {
+    func toggle(fromRemote: Bool = false) {
+        if let r = routed(fromRemote) { return r.send(["action": (r.targetState?.playing ?? false) ? "pause" : "play"]) }
         if player.rate > 0 { player.pause() } else {
             if player.currentItem == nil { load() } else { player.play() }
         }
@@ -139,9 +153,13 @@ final class Player {
         load()
     }
 
-    func next() { advance(auto: false) }
+    func next(fromRemote: Bool = false) {
+        if let r = routed(fromRemote) { return r.send(["action": "next"]) }
+        advance(auto: false)
+    }
 
-    func previous() {
+    func previous(fromRemote: Bool = false) {
+        if let r = routed(fromRemote) { return r.send(["action": "previous"]) }
         if position > 3 {
             player.seek(to: .zero)
             return
@@ -151,7 +169,8 @@ final class Player {
         load()
     }
 
-    func seek(_ seconds: Double) {
+    func seek(_ seconds: Double, fromRemote: Bool = false) {
+        if let r = routed(fromRemote) { return r.send(["action": "seek", "position_ms": Int64(seconds * 1000)]) }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         position = seconds
     }

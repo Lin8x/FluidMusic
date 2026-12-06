@@ -184,7 +184,7 @@ struct LikeButton: View {
     let track: Track
 
     var body: some View {
-        if app.active?.preview != true {
+        if app.active?.preview != true && track.external == nil {
             let liked = app.isLiked(track)
             Button { app.toggleLike(track) } label: {
                 Image(systemName: liked ? "heart.fill" : "heart").foregroundStyle(liked ? Color(red: 1, green: 0.3, blue: 0.43) : pal.muted)
@@ -198,6 +198,7 @@ struct LikeButton: View {
 struct TrackRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(DiscoveryEngine.self) private var discovery
     @Environment(\.pal) private var pal
     let list: [Track]
     let i: Int
@@ -211,11 +212,11 @@ struct TrackRow: View {
             if numbered {
                 Text(cur && player.playing ? "▶︎" : "\(t.track_no ?? i + 1)").foregroundStyle(cur ? pal.accentInk : pal.muted).frame(width: 28)
             } else {
-                CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: 44, radius: 4)
+                TrackCoverView(t: t, size: 44)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
-                Text("\(t.displayArtist) · \(formatFormat(t))").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                Text("\(t.displayArtist) · \(t.external.map { "\($0.source) · \($0.license)" } ?? formatFormat(t))").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
             }
             Spacer()
             Text(formatTime(t.duration_ms / 1000)).font(.footnote).foregroundStyle(pal.muted).monospacedDigit()
@@ -223,7 +224,13 @@ struct TrackRow: View {
             Menu {
                 Button("Play next") { player.playNext(t) }
                 Button("Add to queue") { player.addToQueue(t) }
-                if app.active?.preview != true {
+                Button("Mix from this song") {
+                    Task {
+                        player.play(await discovery.songMix(t))
+                        app.showToast("Playing a mix from \(t.displayTitle)")
+                    }
+                }
+                if app.active?.preview != true && t.external == nil {
                     ForEach(app.viewData.playlists) { p in
                         Button("Add to \(p.name)") { app.addToPlaylist(p.id, [t]); app.showToast("Added to \(p.name)") }
                     }

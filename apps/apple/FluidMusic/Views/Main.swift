@@ -172,17 +172,26 @@ struct DestView: View {
 
 struct MiniPlayer: View {
     @Environment(Player.self) private var player
+    @Environment(RemoteEngine.self) private var remote
+    @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @State private var showNow = false
 
+    /// While another device plays, show what it's playing.
+    private var shown: Track? {
+        if remote.target != nil, let id = remote.targetState?.track_id { return app.tracks.first { $0.id == id } }
+        return player.current
+    }
+
     var body: some View {
-        if let t = player.current {
+        if let t = shown {
             VStack(spacing: 0) {
+                PlayingOnBar()
                 ProgressView(value: player.duration > 0 ? min(1, player.position / player.duration) : 0).tint(pal.ink)
                 HStack(spacing: 10) {
                     Button { showNow = true } label: {
                         HStack {
-                            CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: 44, radius: 6)
+                            TrackCoverView(t: t, size: 44, radius: 6)
                             VStack(alignment: .leading) {
                                 Text(t.displayTitle).font(.subheadline.bold()).lineLimit(1)
                                 Text(t.displayArtist).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
@@ -192,8 +201,9 @@ struct MiniPlayer: View {
                     }
                     .buttonStyle(.plain)
                     LikeButton(track: t)
-                    Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title2) }
-                        .accessibilityLabel(player.playing ? "Pause" : "Play")
+                    let isPlaying = remote.target != nil ? (remote.targetState?.playing ?? false) : player.playing
+                    Button { player.toggle() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2) }
+                        .accessibilityLabel(isPlaying ? "Pause" : "Play")
                     Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3) }.accessibilityLabel("Next")
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -238,6 +248,7 @@ struct HomeView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+                        DiscoverySections()
                         Text("Recently added").font(.title2.bold())
                         AlbumGrid(albums: Array(recent.prefix(12)))
                         HStack {
@@ -583,6 +594,7 @@ struct NowPlayingView: View {
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     @State private var showQueue = false
+    @State private var showPlayOn = false
 
     var body: some View {
         if let t = player.current {
@@ -595,13 +607,14 @@ struct NowPlayingView: View {
             .background(pal.bg)
             .foregroundStyle(pal.ink)
             .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
+            .sheet(isPresented: $showPlayOn) { PlayOnSheet() }
         } else {
             Text("Nothing is playing.").padding(32)
         }
     }
 
     private func art(_ t: Track) -> some View {
-        CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, radius: 14).shadow(radius: 30)
+        TrackCoverView(t: t, radius: 14).shadow(radius: 30)
     }
 
     private func info(_ t: Track) -> some View {
@@ -632,12 +645,12 @@ struct NowPlayingView: View {
             }
             .frame(maxWidth: .infinity)
             HStack {
-                Text(formatFormat(t)).font(.footnote).foregroundStyle(pal.muted)
+                Text(t.external.map { "\($0.source) · \($0.license)" } ?? formatFormat(t)).font(.footnote).foregroundStyle(pal.muted)
                 Spacer()
                 LikeButton(track: t)
                 Button { showQueue = true } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Queue")
-                // Play on: AirPlay speakers and TVs, Bluetooth, this device.
-                RoutePicker(tint: pal.ink2).frame(width: 34, height: 34).accessibilityLabel("Play on")
+                // Play on: this device (AirPlay, Bluetooth) and other FluidMusic devices.
+                Button { showPlayOn = true } label: { Image(systemName: "hifispeaker.2") }.accessibilityLabel("Play on")
             }
         }
     }

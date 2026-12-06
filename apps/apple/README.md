@@ -25,6 +25,12 @@ crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   lock screen and remote commands. Files iOS can't decode (Opus) fall back to
   an AAC transcode from the server. **Play on** uses the system route picker
   (AirPlay speakers and TVs, Bluetooth, this device).
+- **Discovery**: "Made for you" mixes and "New to you" (free and Creative
+  Commons songs from Openverse, through your server; only genre and artist
+  names are sent, every lookup is listed under Settings › Privacy, never in
+  decoy mode), and "Mix from this song".
+- **Play on other FluidMusic devices**: the Play on sheet lists them next to
+  AirPlay and Bluetooth; this device is also a target others can play on.
 - **Sync and backups**: link with another device by code with a matching
   check code; likes, playlists and settings merge with the same rules as the
   desktop and Android apps; backups to your server with a dry-run restore.
