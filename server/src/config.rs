@@ -33,6 +33,52 @@ pub struct Config {
     /// Seconds between mirroring rounds.
     pub mirror_interval_secs: u64,
     pub discovery: DiscoveryConfig,
+    pub updates: UpdatesConfig,
+    /// Serve Prometheus metrics at `/metrics` (counts only, no names).
+    pub metrics: bool,
+    /// Failed sign-ins allowed per minute from one address before it has to
+    /// wait (0 turns the limit off).
+    pub auth_failures_per_minute: u32,
+}
+
+/// Whether the server looks for new versions and may update itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateMode {
+    /// Never check.
+    Off,
+    /// Check and tell admins in the apps (the default).
+    Notify,
+    /// Also let an admin update from the app (Docker, with the socket mounted).
+    Auto,
+}
+
+/// Updates for the server itself (see `update.rs`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct UpdatesConfig {
+    pub mode: UpdateMode,
+    /// The release metadata to check.
+    pub release_url: String,
+    /// This server's image, shown to admins.
+    pub image: String,
+    /// The Docker socket, for updating from the app.
+    pub docker_socket: PathBuf,
+    /// The one-shot updater that recreates the container.
+    pub watchtower_image: String,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            mode: UpdateMode::Notify,
+            release_url: "https://github.com/Lin8x/FluidMusic/releases/latest/download/latest.json"
+                .into(),
+            image: "ghcr.io/lin8x/fluidmusic:latest".into(),
+            docker_socket: PathBuf::from("/var/run/docker.sock"),
+            watchtower_image: "nickfedor/watchtower:latest".into(),
+        }
+    }
 }
 
 /// Song suggestions from free and Creative Commons catalogues (Openverse).
@@ -82,6 +128,9 @@ impl Default for Config {
             mirrors: Vec::new(),
             mirror_interval_secs: 300,
             discovery: DiscoveryConfig::default(),
+            updates: UpdatesConfig::default(),
+            metrics: false,
+            auth_failures_per_minute: 30,
         }
     }
 }

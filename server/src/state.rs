@@ -29,6 +29,11 @@ pub struct Inner {
     pub ffmpeg: Option<PathBuf>,
     /// Held while a scan runs, so only one runs at a time.
     pub scan_lock: tokio::sync::Mutex<()>,
+    /// Failed sign-ins per address.
+    pub auth_limiter: crate::ratelimit::Limiter,
+    /// The server's own updates.
+    pub updates: crate::update::Checker,
+    pub started: std::time::Instant,
 }
 
 impl AppState {
@@ -58,6 +63,7 @@ impl AppState {
         server_id: String,
     ) -> Self {
         let http = crate::discover::client(config.tor.socks_proxy);
+        let auth_limiter = crate::ratelimit::Limiter::new(config.auth_failures_per_minute);
         Self {
             inner: Arc::new(Inner {
                 config,
@@ -70,6 +76,9 @@ impl AppState {
                 http,
                 ffmpeg,
                 scan_lock: tokio::sync::Mutex::new(()),
+                auth_limiter,
+                updates: Default::default(),
+                started: std::time::Instant::now(),
             }),
         }
     }

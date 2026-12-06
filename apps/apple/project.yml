@@ -34,7 +34,10 @@ targets:
     info:
       path: FluidMusic/Info.plist
       properties:
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.lin8x.fluidmusic.refresh]
+        LSApplicationQueriesSchemes: [altstore, sidestore, itms-beta, itms-apps]
+        ITSAppUsesNonExemptEncryption: false
         # Self-hosted servers often run on plain HTTP inside a home network or VPN.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

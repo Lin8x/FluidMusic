@@ -16,11 +16,7 @@ struct SettingsView: View {
             Section { NavigationLink("Playback") { PlaybackSettings() } }
             Section { NavigationLink("Privacy") { PrivacySettings() } }
             Section { NavigationLink("Server") { ServerSettings() } }
-            Section("About") {
-                Text("FluidMusic 0.1.0")
-                Text("A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your servers, no accounts with us.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
+            Section { NavigationLink("About and updates") { AboutUpdatesView() } }
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Settings")

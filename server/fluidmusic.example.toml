@@ -45,3 +45,15 @@ scan_on_start = true
 # Creative Commons songs, no account. Only genre and artist names are sent.
 # [discovery]
 # enabled = true
+
+# Prometheus metrics at /metrics (counts only). /healthz and /readyz are always on.
+# metrics = false
+
+# Wrong tokens allowed per minute from one address (0 = no limit).
+# auth_failures_per_minute = 30
+
+# The server's own updates. "notify" (default) tells admins in the apps;
+# "auto" also lets an admin update from the app when running in Docker with
+# the Docker socket mounted; "off" never checks. Also FLUIDMUSIC_UPDATE.
+# [updates]
+# mode = "notify"

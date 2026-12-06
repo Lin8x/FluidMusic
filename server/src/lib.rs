@@ -9,10 +9,13 @@ pub mod config;
 pub mod discover;
 pub mod error;
 pub mod mirror;
+pub mod ops;
 pub mod players;
+pub mod ratelimit;
 pub mod state;
 pub mod stream;
 pub mod sync;
+pub mod update;
 
 use std::path::Path;
 
@@ -25,12 +28,15 @@ pub use state::AppState;
 
 /// Builds the HTTP app: `/api/...` plus the web app (if `web_dir` is set).
 pub fn app(state: AppState) -> Router {
-    let mut router = Router::new().nest(
-        "/api",
-        api::router()
-            .merge(api_sync::router())
-            .merge(api_m8::router()),
-    );
+    let mut router = Router::new()
+        .nest(
+            "/api",
+            api::router()
+                .merge(api_sync::router())
+                .merge(api_m8::router())
+                .merge(ops::api_router()),
+        )
+        .merge(ops::root_router(&state));
     if let Some(dir) = state.inner.config.web_dir.clone() {
         // Single-page app: unknown paths get index.html.
         let index = ServeFile::new(dir.join("index.html"));

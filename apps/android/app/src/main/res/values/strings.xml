@@ -1,4 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FluidMusic</string>
+
+    <!-- About and updates (Settings). New screens put their text here so it can be translated. -->
+    <string name="about_title">About and updates</string>
+    <string name="about_app">FluidMusic %1$s</string>
+    <string name="about_app_tv">FluidMusic for Android TV</string>
+    <string name="about_version">Version %1$s · Apache-2.0 · %2$s</string>
+    <string name="about_blurb">A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your servers, no accounts with us.</string>
+    <string name="source_direct">installed from an APK</string>
+    <string name="source_fdroid">installed from F-Droid</string>
+    <string name="source_obtainium">installed from Obtainium</string>
+    <string name="source_play">installed from Google Play</string>
+
+    <string name="updates_header">Updates</string>
+    <string name="update_idle">Check for updates</string>
+    <string name="update_checking">Checking</string>
+    <string name="update_available">FluidMusic %1$s is ready</string>
+    <string name="update_getting">Backing up, then downloading</string>
+    <string name="update_ready">Ready to install</string>
+    <string name="update_none">Up to date</string>
+    <string name="update_failed">Couldn\'t update</string>
+    <string name="update_last_checked">Last checked %1$s</string>
+    <string name="update_never_checked">Not checked yet</string>
+    <string name="update_ready_sub">FluidMusic %1$s was downloaded and its signature checked. Android asks you to confirm the install.</string>
+    <string name="btn_check">Check</string>
+    <string name="btn_update_now">Update now</string>
+    <string name="btn_install">Install</string>
+    <string name="btn_open_github">Open GitHub</string>
+    <string name="btn_try_again">Try again</string>
+
+    <string name="update_from_fdroid">Updates come from F-Droid</string>
+    <string name="update_from_obtainium">Updates come from Obtainium</string>
+    <string name="update_from_play">Updates come from Google Play</string>
+    <string name="update_from_store_sub">FluidMusic was installed from there, so that\'s where it updates.</string>
+    <string name="btn_open">Open</string>
+    <string name="store_open_failed">Couldn\'t open it. Update FluidMusic from there when you can.</string>
+
+    <string name="update_cant_verify">This build can\'t verify updates; download the new version from GitHub</string>
+    <string name="update_no_files">This release doesn\'t have the Android app attached yet. Try again later, or get it from GitHub.</string>
+    <string name="update_bad_signature">The download didn\'t pass its signature check, so it wasn\'t installed (%1$s).</string>
+    <string name="update_bad_cert">The download isn\'t signed with the same key as this app, so it wasn\'t installed.</string>
+    <string name="update_download_failed">Couldn\'t download the update. Check your connection and try again.</string>
+    <string name="update_check_failed">Couldn\'t reach GitHub. Check your connection and try again.</string>
+    <string name="update_install_failed">Android didn\'t install the update. %1$s</string>
+    <string name="update_allow_title">Allow FluidMusic to install its updates</string>
+    <string name="update_allow_sub">Android asks once. Turn on “Allow from this source” for FluidMusic, come back, then choose Install again.</string>
+    <string name="btn_open_settings">Open settings</string>
+    <string name="update_notes">What\'s new in %1$s</string>
+    <string name="update_how">FluidMusic downloads the signed update, backs up your data, then Android asks you to confirm the install. If it fails, it rolls back.</string>
+
+    <string name="auto_title">Check automatically</string>
+    <string name="auto_sub_daily">About once a day, at a random time</string>
+    <string name="auto_sub_weekly">About once a week, at a random time</string>
+    <string name="auto_sub_manual">Only when you choose Check</string>
+    <string name="auto_daily">Every day</string>
+    <string name="auto_weekly">Every week</string>
+    <string name="auto_manual">Only when I check</string>
+    <string name="mode_title">When an update is found</string>
+    <string name="mode_notify">Tell me when one is ready</string>
+    <string name="mode_download">Download it, then ask before installing</string>
+    <string name="channel_title">Channel</string>
+    <string name="channel_sub">Beta comes from GitHub pre-releases</string>
+    <string name="channel_stable">Stable</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_beta_toast">Beta builds come from GitHub pre-releases. They can have bugs.</string>
+
+    <string name="verification_header">Verification</string>
+    <string name="verify_match">Matches the official FluidMusic key</string>
+    <string name="verify_mismatch">Not the official FluidMusic key</string>
+    <string name="verify_unset">Official key not set up in this build</string>
+    <string name="verify_unknown">Android didn\'t share this app\'s signing key</string>
+    <string name="verify_verified">Verified</string>
+    <string name="verify_this_build">This build: %1$s</string>
+    <string name="updates_signed">Update signatures</string>
+    <string name="updates_signed_yes">Checked with the official FluidMusic updater key before anything installs</string>
+    <string name="updates_signed_no">This build has no updater key, so it can\'t check updates and won\'t install them</string>
+    <string name="value_yes">On</string>
+    <string name="value_no">Off</string>
+
+    <string name="privacy_header">Privacy</string>
+    <string name="analytics_title">Analytics and tracking</string>
+    <string name="analytics_sub">None. FluidMusic never sends usage data anywhere.</string>
+    <string name="analytics_value">None</string>
+    <string name="language_title">Language</string>
+    <string name="language_sub">More languages are coming</string>
+    <string name="language_value">English</string>
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_sub">Version and settings details for a bug report, with private details left out</string>
+    <string name="diag_label">FluidMusic diagnostics</string>
+    <string name="btn_copy">Copy</string>
+    <string name="diag_copied">Diagnostics copied. Names, addresses and keys are left out.</string>
+
+    <string name="notif_channel">Updates</string>
+    <string name="notif_channel_desc">When a new version of FluidMusic is out</string>
+    <string name="notif_available">FluidMusic %1$s is available</string>
+    <string name="notif_ready">FluidMusic %1$s is ready to install</string>
+    <string name="notif_text">Open About and updates to see what\'s new.</string>
 </resources>

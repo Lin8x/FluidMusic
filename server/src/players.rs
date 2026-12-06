@@ -98,6 +98,12 @@ pub enum PlayerError {
 const KINDS: &[&str] = &["computer", "web", "phone", "tablet", "tv"];
 
 impl Registry {
+    /// Players seen recently.
+    pub fn count(&self) -> usize {
+        let m = self.players.lock().unwrap_or_else(|p| p.into_inner());
+        m.values().filter(|p| p.seen.elapsed() < ONLINE).count()
+    }
+
     fn sweep(m: &mut HashMap<String, Player>) {
         // Forget players gone for much longer than the online window.
         m.retain(|_, p| p.seen.elapsed() < ONLINE * 20);

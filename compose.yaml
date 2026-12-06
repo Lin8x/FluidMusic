@@ -12,7 +12,15 @@ services:
       - fm-data:/data
       # Your music folder, read only. Change the left side to your path.
       - ${FLUIDMUSIC_MUSIC:-./demo/music}:/music:ro
+      # - /var/run/docker.sock:/var/run/docker.sock   # only with FLUIDMUSIC_UPDATE=auto
     restart: unless-stopped
+    environment:
+      # notify (default): admins see new versions in the app. auto: an admin
+      # can also update from the app; then uncomment the socket below. Mounting
+      # the Docker socket lets FluidMusic control Docker, so only do it if you
+      # accept that. off: never check.
+      FLUIDMUSIC_UPDATE: notify
+    # group_add: ["${DOCKER_GID:-999}"]   # with auto: the socket's group
 
 volumes:
   fm-data:

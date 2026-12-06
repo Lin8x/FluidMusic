@@ -717,6 +717,7 @@ dependencies = [
  "base64",
  "clap",
  "fluidmusic-core",
+ "fluidmusic-vault",
  "futures-core",
  "getrandom 0.4.3",
  "hex",

@@ -56,17 +56,38 @@ impl FromRequestParts<AppState> for Auth {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
+        let ip = client_ip(parts);
+        let fail = || {
+            // Count wrong tokens per address; past the limit, it has to wait.
+            if let Some(ip) = ip
+                && !state.inner.auth_limiter.allow(ip)
+            {
+                return ApiError::new(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "too many wrong tokens; wait a minute",
+                );
+            }
+            ApiError::unauthorized()
+        };
         let token = token_from_parts(parts).ok_or_else(ApiError::unauthorized)?;
         // Tokens are fm_ + 64 hex chars; reject anything else without a lookup.
         if token.len() != 67 || !token.starts_with("fm_") {
-            return Err(ApiError::unauthorized());
+            return Err(fail());
         }
         state
             .with_tokens(move |t| t.check(&token))
             .await?
             .map(Auth)
-            .ok_or_else(ApiError::unauthorized)
+            .ok_or_else(fail)
     }
+}
+
+/// The caller's address, when the server was started with connection info.
+pub fn client_ip(parts: &Parts) -> Option<std::net::IpAddr> {
+    parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip())
 }
 
 /// An authenticated admin.

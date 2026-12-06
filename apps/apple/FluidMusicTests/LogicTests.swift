@@ -52,4 +52,16 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(formatTime(257), "4:17")
         XCTAssertEqual(SyncEngine.linkDeviceId(code: "K7Q2-M9XD", publicKey: "pk").count, 32)
     }
+
+    func testUpdateChoiceFollowsTheChannel() {
+        let list: [(tag: String, draft: Bool, pre: Bool, notes: String)] = [
+            ("v0.3.0-beta.1", false, true, "beta"),
+            ("v0.2.0", false, false, "stable"),
+            ("v0.9.0", true, false, "draft"),
+            ("v0.1.0", false, false, "old"),
+        ]
+        XCTAssertEqual(UpdateEngine.pick(list, current: "0.1.0", beta: false)?.version, "0.2.0")
+        XCTAssertEqual(UpdateEngine.pick(list, current: "0.1.0", beta: true)?.version, "0.3.0-beta.1")
+        XCTAssertNil(UpdateEngine.pick(list, current: "0.2.0", beta: false))
+    }
 }

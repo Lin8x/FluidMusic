@@ -29,10 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.fluidmusic.android.R
 import org.fluidmusic.android.data.Api
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.Backups
@@ -49,7 +51,7 @@ import org.fluidmusic.vault.VaultException
 import org.fluidmusic.vault.validateSecret
 
 @Composable
-private fun SetRow(title: String, sub: String? = null, right: @Composable () -> Unit = {}) {
+internal fun SetRow(title: String, sub: String? = null, right: @Composable () -> Unit = {}) {
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -84,7 +86,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                     Box(
                         Modifier.tappable(RoundedCornerShape(17.dp)) { cur = s }.background(if (on) P.pal.ink.color() else Color.Transparent)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) { T(s, 14.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
+                    ) { T(if (s == "About") stringResource(R.string.about_title) else s, 14.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -100,7 +102,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                     "Playback" -> PlaybackSection()
                     "Privacy" -> PrivacySection()
                     "Server" -> ServerSection()
-                    "About" -> SetRow("FluidMusic 0.1.0", "A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your servers, no accounts with us.")
+                    "About" -> AboutSection()
                 }
             }
         }

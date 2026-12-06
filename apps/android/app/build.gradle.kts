@@ -19,6 +19,11 @@ android {
         val (maj, min, pat) = appVersion.substringBefore("-").split(".").map { it.toInt() }
         versionCode = maj * 1_000_000 + min * 1_000 + pat
         versionName = appVersion
+        // SHA-256 of the official release signing certificate (as apksigner
+        // prints it), shown in About and updates. Empty until it exists.
+        val certFile = rootProject.file("../../docs/android-cert.sha256")
+        val officialCert = if (certFile.exists()) certFile.readText().uppercase().filter { it in "0123456789ABCDEF:" } else ""
+        buildConfigField("String", "OFFICIAL_CERT_SHA256", "\"$officialCert\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -72,6 +77,7 @@ dependencies {
     implementation("androidx.tv:tv-material:1.1.0")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")

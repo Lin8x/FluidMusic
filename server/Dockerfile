@@ -35,5 +35,10 @@ EXPOSE 8920
 ENV FLUIDMUSIC_BIND=0.0.0.0:8920 \
     FLUIDMUSIC_DATA_DIR=/data \
     FLUIDMUSIC_WEB_DIR=/usr/share/fluidmusic/web
+HEALTHCHECK --interval=30s --timeout=6s --start-period=20s --retries=3 CMD ["fluidmusic-server", "healthcheck"]
+LABEL org.opencontainers.image.title="FluidMusic server" \
+      org.opencontainers.image.description="Your music, on your terms: a self-hosted music server" \
+      org.opencontainers.image.source="https://github.com/Lin8x/FluidMusic" \
+      org.opencontainers.image.licenses="Apache-2.0"
 ENTRYPOINT ["fluidmusic-server"]
 CMD ["--library", "/music"]

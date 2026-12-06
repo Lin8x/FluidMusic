@@ -6,6 +6,24 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- In-app updates for the APK from GitHub (F-Droid, Obtainium and Play builds update through them). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- The app stores FluidMusic can be installed from, so "Updates come from …" can open them. -->
+    <queries>
+        <package android:name="org.fdroid.fdroid" />
+        <package android:name="org.fdroid.basic" />
+        <package android:name="com.looker.droidify" />
+        <package android:name="com.machiav3lli.fdroid" />
+        <package android:name="in.sunilpaulmathew.izzyondroid" />
+        <package android:name="dev.imranr.obtainium" />
+        <package android:name="dev.imranr.obtainium.fdroid" />
+        <package android:name="com.android.vending" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
+    </queries>
 
     <!-- Runs on phones, tablets and Android TV (no touchscreen required). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -34,6 +52,10 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".data.InstallReceiver"
+            android:exported="false" />
 
         <service
             android:name=".playback.PlaybackService"

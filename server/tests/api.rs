@@ -447,3 +447,97 @@ async fn deleted_file_is_gone_not_500() {
     .await;
     assert_eq!(s, StatusCode::GONE);
 }
+
+#[tokio::test]
+async fn health_ready_and_metrics() {
+    let f = scanned().await;
+    let (s, _, b) = call(&f, "GET", "/healthz", None, &[], None).await;
+    assert_eq!((s, b.as_slice()), (StatusCode::OK, &b"ok"[..]));
+    let (s, _, b) = call(&f, "GET", "/readyz", None, &[], None).await;
+    assert_eq!((s, b.as_slice()), (StatusCode::OK, &b"ready"[..]));
+    // Metrics are off unless turned on; the SPA fallback answers instead.
+    let (_, h, _) = call(&f, "GET", "/metrics", None, &[], None).await;
+    assert!(
+        !h[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/plain")
+    );
+
+    let mut config = f.state.inner.config.clone();
+    config.metrics = true;
+    let on = AppState::new(
+        config,
+        Library::open_in_memory().unwrap(),
+        Tokens::open_in_memory().unwrap(),
+        fluidmusic_server::sync::SyncStore::open_in_memory(f._backups.path()).unwrap(),
+        None,
+    );
+    let req = Request::builder()
+        .uri("/metrics")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app(on).oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let text = String::from_utf8(
+        resp.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(text.contains("fluidmusic_tracks 0"));
+    assert!(text.contains("fluidmusic_build_info{version="));
+}
+
+#[tokio::test]
+async fn server_update_is_for_admins_and_off_without_docker() {
+    let f = scanned().await;
+    let (s, _) = json(&f, "GET", "/api/server/update", Some(&f.listener)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = json(&f, "GET", "/api/server/update", None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    // The default mode only tells; updating from the app needs mode "auto".
+    let (s, v) = json(&f, "POST", "/api/server/update", Some(&f.admin)).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert!(
+        v["error"]
+            .as_str()
+            .unwrap()
+            .contains("FLUIDMUSIC_UPDATE=auto")
+    );
+}
+
+#[tokio::test]
+async fn wrong_tokens_are_rate_limited_per_address() {
+    let f = scanned().await;
+    let send = |ip: [u8; 4], token: String| {
+        let mut req = Request::builder()
+            .uri("/api/me")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                ip, 40000,
+            ))));
+        app(f.state.clone()).oneshot(req)
+    };
+    let wrong = format!("fm_{}", "0".repeat(64));
+    let mut statuses = Vec::new();
+    for _ in 0..31 {
+        statuses.push(send([192, 0, 2, 1], wrong.clone()).await.unwrap().status());
+    }
+    assert_eq!(statuses[0], StatusCode::UNAUTHORIZED);
+    assert_eq!(*statuses.last().unwrap(), StatusCode::TOO_MANY_REQUESTS);
+    // Another address isn't affected, and the right token still works there.
+    assert_eq!(
+        send([192, 0, 2, 2], f.admin.clone())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+}

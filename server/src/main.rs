@@ -25,6 +25,12 @@ struct Args {
     /// Folder with the built web app (overrides the config).
     #[arg(long, env = "FLUIDMUSIC_WEB_DIR")]
     web_dir: Option<PathBuf>,
+    /// Server updates: off, notify (default) or auto (update from the app in Docker).
+    #[arg(long, env = "FLUIDMUSIC_UPDATE")]
+    update: Option<String>,
+    /// Serve Prometheus metrics at /metrics.
+    #[arg(long, env = "FLUIDMUSIC_METRICS")]
+    metrics: bool,
 }
 
 #[derive(clap::Subcommand)]
@@ -36,6 +42,8 @@ enum Command {
         /// Folder to write into (created if missing).
         to: PathBuf,
     },
+    /// Exit 0 if a server answers on the bind address (for Docker's HEALTHCHECK).
+    Healthcheck,
 }
 
 #[tokio::main]
@@ -61,7 +69,25 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
         config.web_dir = Some(w);
     }
     config.libraries.extend(args.libraries);
+    if let Some(m) = args.update {
+        config.updates.mode = match m.as_str() {
+            "off" => fluidmusic_server::config::UpdateMode::Off,
+            "notify" => fluidmusic_server::config::UpdateMode::Notify,
+            "auto" => fluidmusic_server::config::UpdateMode::Auto,
+            other => {
+                return Err(format!(
+                    "FLUIDMUSIC_UPDATE must be off, notify or auto, not {other:?}"
+                )
+                .into());
+            }
+        };
+    }
+    config.metrics |= args.metrics;
     config.validate()?;
+
+    if let Some(Command::Healthcheck) = args.command {
+        return healthcheck(config.bind).await;
+    }
 
     if let Some(Command::Backup { to }) = args.command {
         let written = fluidmusic_server::backup_databases(&config.data_dir, &to)?;
@@ -100,10 +126,37 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("listening on http://{bind}");
-    axum::serve(listener, fluidmusic_server::app(state))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    axum::serve(
+        listener,
+        fluidmusic_server::app(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
     Ok(())
+}
+
+/// Asks the local server for /healthz.
+async fn healthcheck(bind: std::net::SocketAddr) -> fluidmusic_server::anyhow_like::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addr = if bind.ip().is_unspecified() {
+        std::net::SocketAddr::from(([127, 0, 0, 1], bind.port()))
+    } else {
+        bind
+    };
+    let mut s = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::net::TcpStream::connect(addr),
+    )
+    .await??;
+    s.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .await?;
+    let mut buf = Vec::new();
+    tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut buf)).await??;
+    if buf.starts_with(b"HTTP/1.1 200") || buf.starts_with(b"HTTP/1.0 200") {
+        Ok(())
+    } else {
+        Err("the server didn't answer /healthz".into())
+    }
 }

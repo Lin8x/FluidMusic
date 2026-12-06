@@ -10,7 +10,12 @@ import android.content.res.Configuration
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.Discovery
 import org.fluidmusic.android.data.Remote
+import org.fluidmusic.android.data.SecureBox
+import org.fluidmusic.android.data.Snapshot
 import org.fluidmusic.android.data.Sync
+import org.fluidmusic.android.data.Updater
+import org.fluidmusic.android.data.dataLoads
+import java.io.File
 import org.fluidmusic.android.playback.Playback
 
 class FluidApp : Application() {
@@ -24,6 +29,8 @@ class FluidApp : Application() {
         private set
     lateinit var remote: Remote
         private set
+    lateinit var updater: Updater
+        private set
     var tv = false
         private set
 
@@ -34,7 +41,11 @@ class FluidApp : Application() {
         // TV boxes and low-memory phones get 64 MiB keys instead of 256 MiB.
         val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         setLightKeys(tv || am.isLowRamDevice)
+        // After an update: keep the data if it loads, or put back the copy made before installing.
+        Snapshot.recover(filesDir, File(applicationInfo.dataDir, "shared_prefs"), BuildConfig.VERSION_NAME) { dataLoads(filesDir, SecureBox::open) }
         state = AppState(this)
+        updater = Updater(this)
+        Updater.schedule(this, updater.auto, replace = false)
         sync = Sync(state)
         backups = Backups(state)
         discovery = Discovery(state)
