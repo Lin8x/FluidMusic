@@ -1,0 +1,16 @@
+//! Shared core for FluidMusic.
+//!
+//! - [`scan`]: find audio files in a folder.
+//! - [`tags`]: read and write tags into a [`tags::Track`].
+//! - [`db`]: the SQLite library database and rescans.
+//! - [`decode`]: decode the start of a file to prove it plays.
+//! - [`lock`]: profile lock secrets (PIN or password) hashed with Argon2id.
+
+pub mod db;
+pub mod decode;
+pub mod error;
+pub mod lock;
+pub mod scan;
+pub mod tags;
+
+pub use error::{Error, Result};

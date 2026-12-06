@@ -1,0 +1,182 @@
+//! Read and write tags with lofty.
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+
+use lofty::config::{ParseOptions, WriteOptions};
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::mp4::{Mp4Codec, Mp4File};
+use lofty::tag::{Accessor, ItemKey, Tag, TagExt as _, items::Timestamp};
+
+use crate::{Error, Result};
+
+/// One audio file with its tags and technical properties.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Track {
+    pub path: PathBuf,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub track_no: Option<u32>,
+    pub disc_no: Option<u32>,
+    pub year: Option<u16>,
+    pub genre: Option<String>,
+    pub duration_ms: u64,
+    /// Short codec name, for example `FLAC`, `ALAC`, `AAC`, `MP3`, `Opus`, `Vorbis`, `PCM`.
+    pub codec: String,
+    pub sample_rate: Option<u32>,
+    pub bit_depth: Option<u8>,
+    /// Audio bitrate in kbit/s.
+    pub bitrate: Option<u32>,
+}
+
+fn non_empty(s: Option<std::borrow::Cow<'_, str>>) -> Option<String> {
+    s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+fn codec_name(path: &Path, file_type: FileType) -> Result<String> {
+    let name = match file_type {
+        FileType::Flac => "FLAC",
+        FileType::Mpeg => "MP3",
+        FileType::Aac => "AAC",
+        FileType::Opus => "Opus",
+        FileType::Vorbis => "Vorbis",
+        FileType::Speex => "Speex",
+        FileType::Wav => "PCM",
+        FileType::Aiff => "PCM",
+        FileType::Mp4 => {
+            let mp4 = Mp4File::read_from(&mut File::open(path)?, ParseOptions::new())?;
+            match mp4.properties().codec() {
+                Some(Mp4Codec::AAC) => "AAC",
+                Some(Mp4Codec::ALAC) => "ALAC",
+                Some(Mp4Codec::MP3) => "MP3",
+                Some(Mp4Codec::FLAC) => "FLAC",
+                _ => "MP4",
+            }
+        }
+        other => {
+            return Ok(format!("{other:?}"));
+        }
+    };
+    Ok(name.to_owned())
+}
+
+/// Reads tags and properties from `path`.
+pub fn read_track(path: &Path) -> Result<Track> {
+    let tagged = lofty::read_from_path(path)?;
+    let props = tagged.properties();
+    let codec = codec_name(path, tagged.file_type())?;
+
+    let mut track = Track {
+        path: path.to_path_buf(),
+        duration_ms: u64::try_from(props.duration().as_millis()).unwrap_or(u64::MAX),
+        codec,
+        sample_rate: props.sample_rate(),
+        bit_depth: props.bit_depth(),
+        bitrate: props.audio_bitrate().or(props.overall_bitrate()),
+        ..Track::default()
+    };
+
+    if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+        track.title = non_empty(tag.title());
+        track.artist = non_empty(tag.artist());
+        track.album = non_empty(tag.album());
+        track.genre = non_empty(tag.genre());
+        track.album_artist = tag
+            .get_string(ItemKey::AlbumArtist)
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        track.track_no = tag.track();
+        track.disc_no = tag.disk();
+        track.year = tag.date().map(|d| d.year).or_else(|| {
+            tag.get_string(ItemKey::Year)
+                .and_then(|y| y.trim().get(..4))
+                .and_then(|y| y.parse().ok())
+        });
+    }
+    Ok(track)
+}
+
+fn set_or_remove(
+    tag: &mut Tag,
+    value: Option<&str>,
+    set: fn(&mut Tag, String),
+    remove: fn(&mut Tag),
+) {
+    match value {
+        Some(v) if !v.is_empty() => set(tag, v.to_owned()),
+        _ => remove(tag),
+    }
+}
+
+/// Writes the editable fields of `track` (title, artist, album, album artist,
+/// track and disc number, year, genre) to the file at `track.path`.
+///
+/// `None` removes the field from the file. Technical fields (duration, codec,
+/// sample rate, ...) are ignored.
+pub fn write_track(track: &Track) -> Result<()> {
+    let path = &track.path;
+    let mut tagged = lofty::read_from_path(path)?;
+    let tag_type = tagged.primary_tag_type();
+    if tagged.primary_tag().is_none() {
+        tagged.insert_tag(Tag::new(tag_type));
+    }
+    let tag = tagged.primary_tag_mut().ok_or_else(|| Error::Unsupported {
+        path: path.clone(),
+        reason: "file format does not support tags".into(),
+    })?;
+
+    set_or_remove(
+        tag,
+        track.title.as_deref(),
+        Tag::set_title,
+        Tag::remove_title,
+    );
+    set_or_remove(
+        tag,
+        track.artist.as_deref(),
+        Tag::set_artist,
+        Tag::remove_artist,
+    );
+    set_or_remove(
+        tag,
+        track.album.as_deref(),
+        Tag::set_album,
+        Tag::remove_album,
+    );
+    set_or_remove(
+        tag,
+        track.genre.as_deref(),
+        Tag::set_genre,
+        Tag::remove_genre,
+    );
+    match track.album_artist.as_deref() {
+        Some(v) if !v.is_empty() => {
+            tag.insert_text(ItemKey::AlbumArtist, v.to_owned());
+        }
+        _ => tag.remove_key(ItemKey::AlbumArtist),
+    }
+    match track.track_no {
+        Some(n) => tag.set_track(n),
+        None => tag.remove_track(),
+    }
+    match track.disc_no {
+        Some(n) => tag.set_disk(n),
+        None => tag.remove_disk(),
+    }
+    match track.year {
+        Some(year) => tag.set_date(Timestamp {
+            year,
+            month: None,
+            day: None,
+            hour: None,
+            minute: None,
+            second: None,
+        }),
+        None => tag.remove_date(),
+    }
+
+    tag.save_to_path(path, WriteOptions::default())?;
+    Ok(())
+}

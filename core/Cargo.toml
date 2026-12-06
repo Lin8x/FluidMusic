@@ -1,0 +1,17 @@
+[package]
+name = "fluidmusic-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Shared core for FluidMusic: library scan, tags, database, decoding and profile locks"
+
+[dependencies]
+argon2 = "0.6.0"
+lofty = "0.26.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+symphonia = { version = "0.6.1", features = ["all"] }
+thiserror = "2.0.21"
+walkdir = "2.5.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
