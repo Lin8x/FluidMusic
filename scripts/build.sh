@@ -7,7 +7,7 @@ source "$(dirname "$0")/lib.sh"
 target=${1:-all}
 web() { step "Web app"; npm_deps; ( cd apps/desktop && npm run build ); }
 server() { step "Server"; cargo build --release -p fluidmusic-server; echo "  target/release/fluidmusic-server"; }
-desktop() { web; step "Desktop app"; ( cd apps/desktop/src-tauri && cargo build --release ); echo "  apps/desktop/src-tauri/target/release/fluidmusic-desktop"; }
+desktop() { web; step "Desktop app"; ( cd apps/desktop/src-tauri && cargo build --release ); echo "  apps/desktop/src-tauri/target/release/fluidmusic"; }
 android() {
   android_sdk || { echo "Android SDK not found (set ANDROID_HOME)"; return 1; }
   step "Android app"; ( cd apps/android && ./gradlew -q :app:assembleDebug ); echo "  apps/android/app/build/outputs/apk/debug/"

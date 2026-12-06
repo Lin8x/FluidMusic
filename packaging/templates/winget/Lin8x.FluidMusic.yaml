@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
+# Reference manifest. Releases are submitted to winget-pkgs by the release workflow (WINGET_TOKEN).
+PackageIdentifier: Lin8x.FluidMusic
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: FluidMusic
+PackageName: FluidMusic
+License: Apache-2.0
+LicenseUrl: https://github.com/Lin8x/FluidMusic/blob/main/LICENSE
+PackageUrl: https://github.com/Lin8x/FluidMusic
+ShortDescription: Free, local-first music player for the music you own. No account, no ads, no tracking.
+Tags: [music, music-player, audio, flac, self-hosted, privacy]
+Installers:
+  - Architecture: x64
+    InstallerType: wix
+    InstallerUrl: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Windows-x64.msi
+    InstallerSha256: {{SHA256:FluidMusic-Windows-x64.msi}}
+  - Architecture: arm64
+    InstallerType: nullsoft
+    InstallerUrl: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Windows-arm64-setup.exe
+    InstallerSha256: {{SHA256:FluidMusic-Windows-arm64-setup.exe}}
+ManifestType: singleton
+ManifestVersion: 1.6.0

@@ -37,3 +37,4 @@ apps/apple/Signing.xcconfig
 # Release output (scripts/build.sh, scripts/ios.sh, CI)
 /build/
 /release/
+packaging/dist/

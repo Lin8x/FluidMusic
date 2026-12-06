@@ -1,0 +1,43 @@
+# F-Droid metadata (submit to https://gitlab.com/fdroid/fdroiddata as metadata/io.github.lin8x.fluidmusic.yml).
+# F-Droid builds from source with its own key; an F-Droid build hands updates to F-Droid instead
+# of updating itself.
+Categories:
+  - Multimedia
+License: Apache-2.0
+AuthorName: FluidMusic contributors
+SourceCode: https://github.com/Lin8x/FluidMusic
+IssueTracker: https://github.com/Lin8x/FluidMusic/issues
+Changelog: https://github.com/Lin8x/FluidMusic/blob/main/CHANGELOG.md
+
+AutoName: FluidMusic
+Summary: Your music, on your terms
+Description: |-
+  A free, local-first music player for the music you own, played from your own FluidMusic
+  server. Profiles with PIN or password locks and decoy mode, end-to-end encrypted sync and
+  backups, Play on between your devices, and Android TV support. No account, no ads, no tracking.
+
+RepoType: git
+Repo: https://github.com/Lin8x/FluidMusic.git
+
+Builds:
+  - versionName: '{{VERSION}}'
+    versionCode: {{VERSION_CODE}}
+    commit: v{{VERSION}}
+    subdir: apps/android/app
+    output: build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - rustup@1.28.2
+    build:
+      - $$rustup$$/rustup-init.sh -y --profile minimal
+      - source $HOME/.cargo/env
+      - rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - export ANDROID_NDK_HOME=$$NDK$$
+      - cd .. && ./gradlew :app:assembleRelease
+    gradle:
+      - yes
+    ndk: r28c
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: '{{VERSION}}'
+CurrentVersionCode: {{VERSION_CODE}}

@@ -1,0 +1,38 @@
+# Flatpak manifest (repackages the official .deb). Build with:
+#   flatpak-builder --user --install build packaging/dist/flatpak/io.github.lin8x.fluidmusic.yml
+app-id: io.github.lin8x.fluidmusic
+runtime: org.gnome.Platform
+runtime-version: "47"
+sdk: org.gnome.Sdk
+command: fluidmusic
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --filesystem=home
+modules:
+  - name: fluidmusic
+    buildsystem: simple
+    sources:
+      - type: file
+        url: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/io.github.lin8x.fluidmusic.metainfo.xml
+        sha256: {{SHA256:io.github.lin8x.fluidmusic.metainfo.xml}}
+      - type: file
+        dest-filename: fluidmusic.deb
+        only-arches: [x86_64]
+        url: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Linux-x86_64.deb
+        sha256: {{SHA256:FluidMusic-Linux-x86_64.deb}}
+      - type: file
+        dest-filename: fluidmusic.deb
+        only-arches: [aarch64]
+        url: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Linux-aarch64.deb
+        sha256: {{SHA256:FluidMusic-Linux-aarch64.deb}}
+    build-commands:
+      - ar -x fluidmusic.deb
+      - tar -xf data.tar.gz
+      - install -Dm755 usr/bin/fluidmusic /app/bin/fluidmusic
+      - install -Dm644 usr/share/applications/FluidMusic.desktop /app/share/applications/io.github.lin8x.fluidmusic.desktop
+      - desktop-file-edit --set-icon=io.github.lin8x.fluidmusic /app/share/applications/io.github.lin8x.fluidmusic.desktop
+      - install -Dm644 usr/share/icons/hicolor/128x128/apps/fluidmusic.png /app/share/icons/hicolor/128x128/apps/io.github.lin8x.fluidmusic.png
+      - install -Dm644 io.github.lin8x.fluidmusic.metainfo.xml /app/share/metainfo/io.github.lin8x.fluidmusic.metainfo.xml

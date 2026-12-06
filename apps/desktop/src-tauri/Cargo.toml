@@ -1,9 +1,13 @@
 [package]
-name = "fluidmusic-desktop"
+name = "fluidmusic"
 version = "0.0.0" # unused: the app version comes from package.json (scripts/version.sh)
 edition = "2024"
 license = "Apache-2.0"
 description = "FluidMusic desktop app (Tauri shell around the web front end)"
+
+[lib]
+name = "fluidmusic_lib"
+crate-type = ["rlib"]
 
 # Built on its own (not part of the root workspace) because Tauri embeds the
 # front end at compile time: run `npm run build` in apps/desktop first.

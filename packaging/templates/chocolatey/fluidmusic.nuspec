@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>fluidmusic</id>
+    <version>{{VERSION}}</version>
+    <title>FluidMusic</title>
+    <authors>FluidMusic contributors</authors>
+    <projectUrl>https://github.com/Lin8x/FluidMusic</projectUrl>
+    <licenseUrl>https://github.com/Lin8x/FluidMusic/blob/main/LICENSE</licenseUrl>
+    <projectSourceUrl>https://github.com/Lin8x/FluidMusic</projectSourceUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <tags>music player audio flac self-hosted privacy</tags>
+    <summary>Free, local-first music player for the music you own.</summary>
+    <description>Play the music you own from your own computer or server: FLAC, ALAC, AAC, MP3, Ogg, Opus and WAV. Profiles with PIN or password locks and decoy mode, end-to-end encrypted sync and backups, and Play on between your devices. No account, no ads, no tracking.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

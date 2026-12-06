@@ -1,0 +1,24 @@
+{
+  "name": "FluidMusic",
+  "identifier": "io.github.lin8x.fluidmusic.source",
+  "subtitle": "Your music, on your terms",
+  "description": "Official source for FluidMusic. Updated by the release workflow on every release.",
+  "iconURL": "https://raw.githubusercontent.com/Lin8x/FluidMusic/main/apps/desktop/public/icon-512.png",
+  "website": "https://github.com/Lin8x/FluidMusic",
+  "tintColor": "#5E5CE6",
+  "news": [],
+  "apps": [
+    {
+      "name": "FluidMusic",
+      "bundleIdentifier": "io.github.lin8x.fluidmusic",
+      "developerName": "FluidMusic contributors",
+      "subtitle": "Your music, on your terms",
+      "localizedDescription": "A free, local-first music player for the music you own, played from your own FluidMusic server. Profiles with PIN or password locks and decoy mode, end-to-end encrypted sync and backups, and Play on between your devices. No account, no ads, no tracking.",
+      "iconURL": "https://raw.githubusercontent.com/Lin8x/FluidMusic/main/apps/desktop/public/icon-512.png",
+      "tintColor": "#5E5CE6",
+      "category": "entertainment",
+      "appPermissions": { "entitlements": [], "privacy": { "NSLocalNetworkUsageDescription": "FluidMusic connects to your own FluidMusic server on your network." } },
+      "versions": []
+    }
+  ]
+}

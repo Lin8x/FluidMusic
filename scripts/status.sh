@@ -8,7 +8,7 @@ REPO=Lin8x/FluidMusic
 FETCH=1; JSON=0
 for a in "$@"; do case "$a" in --no-fetch) FETCH=0 ;; --json) JSON=1 ;; esac; done
 # The release files every release must have (shared with the release scripts once they exist).
-EXPECTED_ASSETS_FILE=scripts/release-assets.txt
+EXPECTED_ASSETS_FILE=scripts/release-files.txt
 
 online=1
 if [ $FETCH = 1 ]; then git fetch -q origin main --tags 2>/dev/null || online=0; fi

@@ -1,0 +1,19 @@
+# Maintainer: FluidMusic contributors
+pkgname=fluidmusic-bin
+pkgver={{VERSION}}
+pkgrel=1
+pkgdesc="Free, local-first music player for the music you own. No account, no ads, no tracking."
+arch=('x86_64' 'aarch64')
+url="https://github.com/Lin8x/FluidMusic"
+license=('Apache-2.0')
+depends=('webkit2gtk-4.1' 'gtk3')
+provides=('fluidmusic')
+conflicts=('fluidmusic')
+source_x86_64=("https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Linux-x86_64.deb")
+source_aarch64=("https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Linux-aarch64.deb")
+sha256sums_x86_64=('{{SHA256:FluidMusic-Linux-x86_64.deb}}')
+sha256sums_aarch64=('{{SHA256:FluidMusic-Linux-aarch64.deb}}')
+
+package() {
+  bsdtar -xf data.tar.gz -C "$pkgdir" 2>/dev/null || bsdtar -xf data.tar.* -C "$pkgdir"
+}

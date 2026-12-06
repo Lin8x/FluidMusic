@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FluidMusic
+GenericName=Music Player
+Comment=Your music, on your terms
+Exec=fluidmusic
+Icon=fluidmusic
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+Keywords=music;player;audio;flac;library;self-hosted;
+StartupWMClass=fluidmusic

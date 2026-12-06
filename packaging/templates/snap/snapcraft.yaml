@@ -1,0 +1,28 @@
+# Snap (repackages the official .deb). Build with: snapcraft --destructive-mode
+name: fluidmusic
+base: core22
+version: "{{VERSION}}"
+summary: Free, local-first music player for the music you own
+description: |
+  Play the music you own from your own computer or server. Profiles with
+  PIN or password locks and decoy mode, end-to-end encrypted sync and
+  backups, and Play on between your devices. No account, no ads, no tracking.
+grade: stable
+confinement: strict
+license: Apache-2.0
+architectures:
+  - build-on: amd64
+  - build-on: arm64
+apps:
+  fluidmusic:
+    command: usr/bin/fluidmusic
+    extensions: [gnome]
+    plugs: [home, network, removable-media, audio-playback, password-manager-service]
+parts:
+  fluidmusic:
+    plugin: dump
+    source:
+      - on amd64: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Linux-x86_64.deb
+      - on arm64: https://github.com/Lin8x/FluidMusic/releases/download/v{{VERSION}}/FluidMusic-Linux-aarch64.deb
+    source-type: deb
+    prime: [usr/bin/fluidmusic, usr/share]

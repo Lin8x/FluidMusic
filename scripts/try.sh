@@ -86,7 +86,7 @@ mkdir -p "$DEMO/data"
 
 if [ "$DESKTOP" = 1 ]; then
   echo "==> Building the desktop app"
-  ( cd apps/desktop/src-tauri && cargo build -q --release ) && DESKTOP_BIN="$ROOT/apps/desktop/src-tauri/target/release/fluidmusic-desktop"
+  ( cd apps/desktop/src-tauri && cargo build -q --release ) && DESKTOP_BIN="$ROOT/apps/desktop/src-tauri/target/release/fluidmusic"
 fi
 
 PORT=${BIND##*:}

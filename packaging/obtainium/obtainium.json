@@ -1,0 +1,7 @@
+{
+  "id": "io.github.lin8x.fluidmusic",
+  "url": "https://github.com/Lin8x/FluidMusic",
+  "author": "Lin8x",
+  "name": "FluidMusic",
+  "additionalSettings": "{\"includePrereleases\":false,\"fallbackToOlderReleases\":true,\"apkFilterRegEx\":\"^FluidMusic\\\\.apk$\",\"verifyLatestTag\":true}"
+}

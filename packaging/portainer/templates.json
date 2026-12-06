@@ -1,0 +1,18 @@
+{
+  "version": "3",
+  "templates": [
+    {
+      "type": 3,
+      "title": "FluidMusic",
+      "description": "Self-hosted music server for the music you own, with apps for every device. No account, no ads, no tracking.",
+      "categories": ["Media", "Music"],
+      "platform": "linux",
+      "logo": "https://raw.githubusercontent.com/Lin8x/FluidMusic/main/apps/desktop/public/icon-512.png",
+      "repository": { "url": "https://github.com/Lin8x/FluidMusic", "stackfile": "packaging/portainer/stack.yml" },
+      "env": [
+        { "name": "FLUIDMUSIC_MUSIC", "label": "Music folder on the host", "default": "/srv/music" },
+        { "name": "FLUIDMUSIC_PORT", "label": "Port", "default": "8920" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- Unraid Community Applications template. Add the URL of this file under Docker > Template repositories. -->
+<Container version="2">
+  <Name>FluidMusic</Name>
+  <Repository>ghcr.io/lin8x/fluidmusic:latest</Repository>
+  <Registry>https://github.com/Lin8x/FluidMusic/pkgs/container/fluidmusic</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Lin8x/FluidMusic/issues</Support>
+  <Project>https://github.com/Lin8x/FluidMusic</Project>
+  <Overview>Your music, on your terms: a self-hosted music server for the music you own (FLAC, ALAC, AAC, MP3, Ogg, Opus, WAV), with apps for desktop, the web, Android, Android TV, iPhone and iPad. Encrypted sync and backups. No account, no ads, no tracking.</Overview>
+  <Category>MediaServer:Music</Category>
+  <WebUI>http://[IP]:[PORT:8920]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Lin8x/FluidMusic/main/packaging/unraid/fluidmusic.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Lin8x/FluidMusic/main/apps/desktop/public/icon-512.png</Icon>
+  <ExtraParams>--cap-drop ALL --security-opt no-new-privileges:true</ExtraParams>
+  <Config Name="Port" Target="8920" Default="8920" Mode="tcp" Description="Web app and API" Type="Port" Display="always" Required="true">8920</Config>
+  <Config Name="Music" Target="/music" Default="/mnt/user/media/music" Mode="ro" Description="Your music folder (read only)" Type="Path" Display="always" Required="true">/mnt/user/media/music</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/fluidmusic" Mode="rw" Description="Library database, tokens, encrypted sync data and backups. Owned by UID 10001. The admin token is in admin-token here." Type="Path" Display="always" Required="true">/mnt/user/appdata/fluidmusic</Config>
+  <Config Name="Updates" Target="FLUIDMUSIC_UPDATE" Default="notify|off" Description="Unraid updates containers itself; notify only shows new releases in the app" Type="Variable" Display="advanced" Required="false">notify</Config>
+</Container>

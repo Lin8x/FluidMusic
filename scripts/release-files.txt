@@ -1,0 +1,33 @@
+# Every file a release must have. Shared by the release workflow (it checks the list) and
+# scripts/status.sh. Never rename these: download links and updaters depend on them.
+FluidMusic-macOS.dmg
+FluidMusic-macOS.app.tar.gz
+FluidMusic-Windows-x64-setup.exe
+FluidMusic-Windows-x64.msi
+FluidMusic-Windows-x64-portable.zip
+FluidMusic-Windows-arm64-setup.exe
+FluidMusic-Windows-arm64-portable.zip
+FluidMusic-Linux-x86_64.AppImage
+FluidMusic-Linux-x86_64.deb
+FluidMusic-Linux-x86_64.rpm
+FluidMusic-Linux-x86_64.tar.gz
+FluidMusic-Linux-aarch64.AppImage
+FluidMusic-Linux-aarch64.deb
+FluidMusic-Linux-aarch64.rpm
+FluidMusic-Linux-aarch64.tar.gz
+FluidMusic.apk
+FluidMusic-iOS.ipa
+FluidMusic-iOS-Xcode.zip
+FluidMusic-web.zip
+FluidMusic-Server-Linux-x86_64.tar.gz
+FluidMusic-Server-Linux-aarch64.tar.gz
+FluidMusic-sbom.spdx.json
+io.github.lin8x.fluidmusic.metainfo.xml
+altstore-source.json
+install.sh
+install.ps1
+latest.json
+BINARIES.sha256
+SHA256SUMS
+SHA256SUMS.asc
+SHA256SUMS.sig

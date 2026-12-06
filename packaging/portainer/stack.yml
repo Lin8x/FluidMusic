@@ -1,0 +1,18 @@
+# Portainer stack: Stacks > Add stack > Repository (or paste this). Set FLUIDMUSIC_MUSIC to your
+# music folder. The admin token is in the data volume: docker exec fluidmusic cat /data/admin-token
+services:
+  fluidmusic:
+    image: ghcr.io/lin8x/fluidmusic:latest
+    container_name: fluidmusic
+    restart: unless-stopped
+    ports:
+      - "${FLUIDMUSIC_PORT:-8920}:8920"
+    environment:
+      FLUIDMUSIC_UPDATE: notify
+    volumes:
+      - fm-data:/data
+      - ${FLUIDMUSIC_MUSIC:-/srv/music}:/music:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  fm-data:
