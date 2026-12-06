@@ -1,50 +1,30 @@
 # FluidMusic
 
-FluidMusic is a local-first, self-hostable music app. Your music lives on your
-own disks and your own server. The apps for desktop, the web, Android phones,
-tablets and TV, and iPhone and iPad talk to that server and nothing else
-you didn't choose. There are no accounts with us, no analytics and no ads.
+**A local-first, self-hostable music app.** Your music lives on your own disks
+and your own server. The desktop, web, Android (phone, tablet, TV) and
+iPhone/iPad apps talk to that server and nothing else you didn't choose.
+No accounts with us, no analytics, no ads.
 
-> **Status: early development.** Milestones 1 to 8 are built. Everything
-> except the iPhone and iPad app is built and tested; the Apple app is
-> written but **has not been compiled yet** (it needs a Mac with Xcode).
-> There are no installers or signed releases yet (milestone 9). See
-> [What's not built yet](#whats-not-built-yet).
+> [!WARNING]
+> **Early development.** Milestones 1 to 8 of the [plan](docs/PLAN.md) are
+> built. The iPhone and iPad app is written but **has not been compiled
+> yet**. There are no installers or signed releases yet. See the
+> [Roadmap](#roadmap).
 
-## Try it
+## Contents
 
-```bash
-scripts/try.sh
-```
+- [Features](#features)
+- [Platforms](#platforms)
+- [Getting started](#getting-started)
+- [Usage](#usage)
+- [Development](#development)
+- [Project structure](#project-structure)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 
-This builds the server and the web app, makes a small demo library of
-made-up artists (sine-wave tones, in FLAC, ALAC, AAC and MP3 when `ffmpeg` is
-installed), and starts everything on <http://127.0.0.1:8920>. Open that in
-your browser, set up a profile, then connect with the address it shows and
-the token from `demo/data/admin-token`.
-
-| Option | |
-|---|---|
-| `--music ~/Music` | Use your own music folder (read only; nothing is moved or changed) |
-| `--lan` | Also reachable from phones and TVs on your network |
-| `--desktop` | Also build and open the desktop app (Tauri) |
-
-Needs Rust and Node.js; `ffmpeg` is optional (it enables transcoding).
-Everything the script creates is in `demo/`; delete that folder to start
-over.
-
-**Android:** run `scripts/try.sh --lan`, then in `apps/android` run
-`./gradlew installDebug` with a phone, tablet or TV (or emulator) connected.
-In the app, use your computer's address, or `10.0.2.2:8920` from an
-emulator. See [apps/android/README.md](apps/android/README.md).
-
-**Run every check** (Rust, front end, desktop shell, Android):
-
-```bash
-scripts/check.sh
-```
-
-## What it does
+## Features
 
 ### Your library
 - Scans your music folders: FLAC, ALAC and AAC (`.m4a`), MP3, Ogg Vorbis,
@@ -104,90 +84,171 @@ scripts/check.sh
 - Desktop: command palette (Ctrl/⌘ K) and keyboard shortcuts. Layouts for
   tablets, narrow windows and short windows. Android TV: remote-friendly
   focus and an on-screen QWERTY keyboard.
+## Platforms
 
-## Apps
-
-| App | Where | Built here? |
+| App | Source | Status |
 |---|---|---|
-| Server (Rust, Docker image) | [`server/`](server/README.md) | Yes, tested |
-| Web app | served by the server | Yes, tested |
-| Desktop app (Tauri 2) for Linux, macOS, Windows | [`apps/desktop`](apps/desktop/README.md) | Yes on Linux; macOS and Windows not tried yet |
-| Android phone, tablet and TV (Kotlin, Compose) | [`apps/android`](apps/android/README.md) | Yes, tested on emulators |
-| iPhone and iPad (SwiftUI) | [`apps/apple`](apps/apple/README.md) | **No: not compiled yet** |
+| Server (Rust, Docker image) | [`server/`](server/README.md) | Built and tested |
+| Web app | served by the server | Built and tested |
+| Desktop (Tauri 2): Linux, macOS, Windows | [`apps/desktop`](apps/desktop/README.md) | Built and tested on Linux; macOS and Windows not tried |
+| Android phone, tablet and TV (Kotlin, Compose) | [`apps/android`](apps/android/README.md) | Built and tested on emulators |
+| iPhone and iPad (SwiftUI) | [`apps/apple`](apps/apple/README.md) | **Not compiled yet** (needs a Mac with Xcode) |
 
-## Repository layout
+## Getting started
 
-| Path | What it is |
+### Prerequisites
+
+| Tool | Needed for |
 |---|---|
-| `core/` | `fluidmusic-core`: scanning, tags, the library database, decoding |
-| `vault/` | `fluidmusic-vault`: profiles, locks, decoy mode, sync and backup crypto ([README](vault/README.md)) |
-| `ffi/` | `fluidmusic-ffi`: the vault for Kotlin and Swift (UniFFI) |
-| `server/` | `fluidmusic-server`: library, streaming, sync, backups, discovery and Play on API ([README](server/README.md)) |
-| `apps/desktop` | Desktop (Tauri) and web app, one TypeScript front end |
-| `apps/android` | Android phone, tablet and TV app |
-| `apps/apple` | iPhone and iPad app |
-| `mockups/fluidmusic` | The approved design mockup |
-| `scripts/` | `try.sh` (run it locally) and `check.sh` (every check) |
-| `docs/` | [The plan](docs/PLAN.md) |
+| [Rust](https://rustup.rs) (stable, 2024 edition) | Server and shared core |
+| [Node.js](https://nodejs.org) 20 or newer | Web and desktop app |
+| `ffmpeg` (optional) | Transcoding, and demo songs in several formats |
+| Android SDK and JDK 17+ (optional) | Android app |
+| Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (optional) | iPhone and iPad app |
 
-## What's not built yet
+### Quick start
 
-These are in the approved mockup or the plan but not in the apps yet.
+```bash
+git clone https://github.com/Lin8x/FluidMusic.git
+cd FluidMusic
+scripts/try.sh
+```
+
+The script builds the server and the web app, creates a small demo library
+of made-up artists in `demo/music`, and starts everything on
+<http://127.0.0.1:8920>.
+
+1. Open <http://127.0.0.1:8920> in your browser.
+2. Set up your profile (name, colour, optional photo and lock).
+3. Connect with the address shown and the token in `demo/data/admin-token`.
+
+Everything the script creates is in `demo/` (ignored by git). Delete that
+folder to start over.
+
+## Usage
+
+### `scripts/try.sh` options
+
+| Option | Effect |
+|---|---|
+| `--music <dir>` | Use your own music folder (read only; nothing is moved or changed) |
+| `--lan` | Listen on your network so phones and TVs can connect |
+| `--desktop` | Also build and open the desktop app (Tauri) |
+
+### Android
+
+```bash
+scripts/try.sh --lan
+cd apps/android && ./gradlew installDebug
+```
+
+With a phone, tablet or TV (or an emulator) connected. In the app, use your
+computer's address, or `10.0.2.2:8920` from an emulator. See
+[apps/android/README.md](apps/android/README.md).
+
+### Running the server yourself
+
+```bash
+cargo run --release -p fluidmusic-server -- --library /path/to/music
+```
+
+Configuration (TOML file or environment variables), Docker, Tor and the full
+HTTP API are documented in [server/README.md](server/README.md).
+
+## Development
+
+Run every check that must pass before a change is pushed:
+
+```bash
+scripts/check.sh
+```
+
+| Step | Command |
+|---|---|
+| Format | `cargo fmt --all --check` |
+| Lint | `cargo clippy --all-targets -- -D warnings` |
+| Rust tests | `cargo test` |
+| Front-end tests and build | `npm test` and `npm run build` in `apps/desktop` |
+| Desktop shell | `cargo clippy` and `cargo test` in `apps/desktop/src-tauri` |
+| Android (if the SDK is installed) | `./gradlew assembleDebug testDebugUnitTest lintDebug` |
+
+Tests generate their own audio at run time; no audio files are committed.
+
+## Project structure
+
+```
+core/                fluidmusic-core: scanning, tags, library database, decoding
+vault/               fluidmusic-vault: profiles, locks, decoy mode, sync and backup crypto
+ffi/                 fluidmusic-ffi: the vault for Kotlin and Swift (UniFFI)
+server/              fluidmusic-server: library, streaming, sync, backups, discovery, Play on
+apps/desktop/        desktop (Tauri) and web app: one TypeScript front end
+apps/android/        Android phone, tablet and TV app
+apps/apple/          iPhone and iPad app
+mockups/fluidmusic/  the approved design mockup (open index.html)
+scripts/             try.sh and check.sh
+docs/                the plan
+```
+
+Crypto design details: [vault/README.md](vault/README.md).
+
+## Roadmap
+
+Built: milestones 1 to 8 (core, server, desktop and web, profiles and locks,
+sync and backups, Android, Apple, discovery and Play on). Still to do, from
+the approved mockup and the plan:
 
 **Not compiled or not tried**
-- The iPhone and iPad app has never been compiled or run (no Mac here).
-  Expect compiler fixes on its first build.
-- The desktop app has only been built on Linux, not macOS or Windows.
+- [ ] Compile and run the iPhone and iPad app (no Mac here; expect compiler fixes)
+- [ ] Build and test the desktop app on macOS and Windows
 
 **Listening**
-- Radio (internet stations, Radio Browser) and podcasts (RSS feeds).
-- Downloads for offline listening on phones, tablets and laptops.
-- Lyrics (LRCLIB), metadata lookups and tag editing in the apps
-  (MusicBrainz, AcoustID, Cover Art Archive, Discogs).
-- Rewind (your year in music) and play history beyond play counts.
-- Gapless playback, crossfade, loudness normalisation and playback speed
-  (some of these are settings that don't do anything yet).
-- The now-playing visualisers (Waves, Bars, Pulse, Orbit) are a simple
-  animation, not the mockup's.
-- Importing playlists and likes from Spotify, Apple Music, YouTube Music,
-  Tidal and Deezer; more services (Jamendo, Bandcamp, Internet Archive,
-  Free Music Archive, Navidrome or Subsonic servers, ListenBrainz).
-- Music videos.
+- [ ] Radio (internet stations, Radio Browser) and podcasts (RSS)
+- [ ] Downloads for offline listening on phones, tablets and laptops
+- [ ] Lyrics (LRCLIB), metadata lookups and tag editing in the apps (MusicBrainz, AcoustID, Cover Art Archive, Discogs)
+- [ ] Rewind (your year in music) and full play history
+- [ ] Gapless playback, crossfade, loudness normalisation, playback speed (some are settings that don't do anything yet)
+- [ ] The mockup's now-playing visualisers (Waves, Bars, Pulse, Orbit); today it's a simple animation
+- [ ] Importing playlists and likes from Spotify, Apple Music, YouTube Music, Tidal and Deezer
+- [ ] More sources: Jamendo, Bandcamp, Internet Archive, Free Music Archive, Navidrome/Subsonic, ListenBrainz
+- [ ] Music videos
 
 **Profiles and privacy**
-- Face ID, Touch ID and fingerprint unlock.
-- Sample profile pictures on Android TV (TV profiles use the initial and
-  colour).
-- The built-in VPN and proxy settings from the mockup (WireGuard, OpenVPN,
-  Mullvad, Proton, Tailscale).
-- Private session, "Export everything" and "Delete history everywhere".
+- [ ] Face ID, Touch ID and fingerprint unlock
+- [ ] Sample profile pictures on Android TV
+- [ ] Built-in VPN and proxy settings (WireGuard, OpenVPN, Mullvad, Proton, Tailscale)
+- [ ] Private session, "Export everything" and "Delete history everywhere"
 
 **Sync, backups and servers**
-- Music files in backups (backups hold likes, playlists and settings).
-- Backup destinations other than your server or a file: S3, MinIO,
-  Backblaze B2, Cloudflare R2, Wasabi, WebDAV/Nextcloud, SFTP, USB drives
-  and folders picked in the app. Custom (cron) schedules and keeping daily,
-  weekly and monthly copies.
-- Decoy mode doesn't sync between devices (by design for now: set it up on
-  each device).
-- Managing music folders, watched folders and folder layouts from the apps
-  (set them in the server's config for now).
-- Finding servers on your network automatically.
-- Server-to-server mirroring copies sync data and backups, not your music.
+- [ ] Music files in backups (today: likes, playlists and settings)
+- [ ] More backup destinations: S3, MinIO, Backblaze B2, Cloudflare R2, Wasabi, WebDAV/Nextcloud, SFTP, USB drives, folders picked in the app
+- [ ] Custom (cron) backup schedules; daily, weekly and monthly retention
+- [ ] Decoy mode syncing between devices (set it up per device for now)
+- [ ] Managing music folders and watched folders from the apps (server config for now)
+- [ ] Finding servers on your network automatically
+- [ ] Mirroring music files between servers (today: sync data and backups)
 
 **Play on and discovery**
-- Control between FluidMusic devices updates every few seconds rather than
-  instantly, and only songs from your library can be sent to another device.
-- Pairing new Bluetooth devices from inside the app (use the system's
-  Bluetooth settings).
-- CarPlay and Android Auto screens, widgets and lock-screen extras.
-- Discovery uses Openverse only, and its levels ("Balanced" and so on) and
-  store previews (Bandcamp) aren't built.
+- [ ] Instant control between FluidMusic devices (today it updates every few seconds), and sending songs that aren't in your library
+- [ ] Pairing Bluetooth devices from inside the app
+- [ ] CarPlay, Android Auto, widgets and lock-screen extras
+- [ ] Discovery sources beyond Openverse, discovery levels ("Balanced" and so on), store previews
 
 **Releases (milestone 9, waiting for a go-ahead)**
-- Installers, app store builds, signing keys, automatic updates with
-  signature checks, CI, and translations.
+- [ ] Installers and app store builds
+- [ ] Signed releases and automatic updates with signature checks
+- [ ] CI
+- [ ] Translations
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: run `scripts/check.sh`
+before pushing, keep tests passing, and use only made-up sample data.
+
+## Security
+
+Please don't report security problems in public issues. See
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Licensed under the [Apache License 2.0](LICENSE). See also [NOTICE](NOTICE).
