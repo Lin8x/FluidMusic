@@ -278,7 +278,7 @@ jobs:
           provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
         if: env.DRY != 'true'
       - name: Sign the image (keyless, GitHub OIDC)
         if: env.DRY != 'true'
