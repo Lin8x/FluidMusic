@@ -54,7 +54,31 @@ environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
 | `[[mirror]]` | | Other servers to copy sync data and backups to |
 | `[discovery]` | on | `enabled = false` turns off Openverse suggestions |
 
-Health check: `GET /api/health`.
+| `watch` | `true` | Rescan when files change in a music folder |
+| `announce` | `true` | Announce the server on the local network (mDNS) so apps find it; only when `bind` isn't 127.0.0.1 |
+| `metrics` | `false` | Prometheus metrics at `/metrics` |
+| `[lookups]` | on | `lyrics`, `radio`, `podcasts`: online lookups the server makes for the apps |
+| `[updates]` | `mode = "notify"` | `off`, `notify`, or `auto` (update the container from the app) |
+
+Health checks: `GET /healthz` (up) and `GET /readyz` (databases answer).
+
+## Music folders
+
+Folders in the config (or `--library`) are always scanned. Admins can also
+add and remove folders from the apps (Settings › Server › Music folders),
+browsing the server's folders to pick one; those are kept in
+`data_dir/libraries.json`. Removing a folder only forgets its songs: files
+are never moved or deleted. New and changed files are picked up on their
+own a few seconds after copying stops.
+
+To edit tags or save covers from the apps, the folder must be writable by
+the server (in Docker, mount it without `:ro`).
+
+## Backup copies
+
+Admins add destinations from the apps (Settings › Server › Backup copies):
+a folder or USB drive on the server, S3-compatible storage, WebDAV or SFTP.
+See [backups.md](backups.md#copies-of-the-server-to-other-places).
 
 ## HTTPS
 
