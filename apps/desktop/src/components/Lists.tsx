@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { Cover, TrackCover } from './Cover';
-import type { Album, Artist, Track } from '../lib/api';
+import { isLibraryTrack, type Album, type Artist, type Track } from '../lib/api';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/player';
 import { api, go, showToast } from '../lib/store';
@@ -10,7 +10,7 @@ import { addToPlaylist, createPlaylist, isLiked, toggleLike, viewData, active } 
 
 export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
   const liked = isLiked(t);
-  if (active.value?.preview || t.external) return null;
+  if (active.value?.preview || !isLibraryTrack(t)) return null;
   return (
     <button
       class={`b hv round sm like${liked ? ' on' : ''}`}

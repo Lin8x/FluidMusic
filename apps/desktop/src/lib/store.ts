@@ -11,8 +11,16 @@ export interface Settings {
   appear: Appearance;
   streamQ: StreamQuality;
   volume: number;
-  /** Lower volume of loud songs (ReplayGain-style). Applied in the player later. */
+  /** Even out volume: apply each song's ReplayGain (track gain, else album gain). */
   normalize: boolean;
+  /** Start the next song the moment this one ends, with no silence between. */
+  gapless: boolean;
+  /** Seconds to blend one song into the next (0 = off). */
+  crossfade: Crossfade;
+  /** Playback speed for podcast episodes only. */
+  podcastSpeed: PodcastSpeed;
+  /** Look for lyrics on LRCLIB (through your server) when a song has none. */
+  lyricsOnline: boolean;
   /** Animated visual on Now playing. */
   visual: 'Off' | 'Waves' | 'Bars' | 'Pulse' | 'Orbit';
   /** Reduce motion regardless of OS setting. */
@@ -21,6 +29,11 @@ export interface Settings {
   discover: boolean;
 }
 
+export const CROSSFADES = [0, 3, 6, 12] as const;
+export type Crossfade = (typeof CROSSFADES)[number];
+export const PODCAST_SPEEDS = [1, 1.25, 1.5, 2] as const;
+export type PodcastSpeed = (typeof PODCAST_SPEEDS)[number];
+
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'fluid',
   themeCustom: {},
@@ -28,6 +41,10 @@ export const DEFAULT_SETTINGS: Settings = {
   streamQ: 'Original',
   volume: 0.8,
   normalize: true,
+  gapless: true,
+  crossfade: 0,
+  podcastSpeed: 1,
+  lyricsOnline: true,
   visual: 'Waves',
   calm: false,
   discover: true,
@@ -139,6 +156,9 @@ export type Route =
   | { name: 'queue' }
   | { name: 'liked' }
   | { name: 'playlist'; id: string }
+  | { name: 'radio' }
+  | { name: 'podcasts' }
+  | { name: 'podcast'; feed: string }
   | { name: 'settings'; section?: string };
 
 const nav = signal<{ stack: Route[]; at: number }>({ stack: [{ name: 'home' }], at: 0 });

@@ -24,7 +24,7 @@ export function Cover({
   radius?: number;
   round?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const a = api.value;
   const h = hue(seed);
   const px = (v: number | string) => (typeof v === 'number' ? `${v}px` : v);
@@ -36,7 +36,7 @@ export function Cover({
     background: `linear-gradient(150deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 22%))`,
   };
   const url = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) : null;
-  if (!a || !url || failed) {
+  if (!a || !url || failedUrl === url) {
     return (
       <span class="cover" style={style} aria-hidden="true">
         <span class="cover-initial">{seed.trim().charAt(0).toUpperCase()}</span>
@@ -51,7 +51,7 @@ export function Cover({
       loading="lazy"
       decoding="async"
       style={style}
-      onError={() => setFailed(true)}
+      onError={() => setFailedUrl(url)}
     />
   );
 }
@@ -60,8 +60,9 @@ import type { Track } from '../lib/api';
 
 /** Cover for any track, including songs suggested by discovery. */
 export function TrackCover({ t, size, radius = 4 }: { t: Track; size?: number | string; radius?: number }) {
-  if (t.external) {
-    return <Cover src={api.value?.coverFor(t) ?? null} trackId={null} seed={t.title ?? '?'} size={size} radius={radius} />;
+  if (t.external || t.radio || t.podcast) {
+    const seed = t.podcast ? t.podcast.show : (t.title ?? '?');
+    return <Cover src={api.value?.coverFor(t) ?? null} trackId={null} seed={seed} size={size} radius={radius} />;
   }
   return <Cover trackId={t.id} seed={t.album ?? t.title ?? '?'} size={size} radius={radius} />;
 }

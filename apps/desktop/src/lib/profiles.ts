@@ -14,12 +14,68 @@ export interface Playlist {
   tracks: string[];
 }
 
-/** What a profile stores (encrypted) in each mode. */
+/**
+ * A favourite radio station. Keyed by Radio Browser's `uuid`, which never
+ * changes (the server's stream ids expire, so play it via /api/radio/station/{uuid}).
+ */
+export interface SavedStation {
+  uuid: string;
+  name: string;
+  tags: string[];
+  country: string | null;
+  codec: string | null;
+  bitrate: number | null;
+  homepage: string | null;
+  /** When it was added, in milliseconds since 1970. */
+  added_at: number;
+}
+
+/** A podcast you follow. Keyed by its RSS feed URL. */
+export interface PodcastSub {
+  feed: string;
+  title: string;
+  author: string | null;
+  /** When you followed it, in milliseconds since 1970. */
+  added_at: number;
+}
+
+/** How far you got in one episode. */
+export interface EpisodeProgress {
+  /** Position in seconds. */
+  pos_s: number;
+  /** Played to the end, or marked as played. */
+  done: boolean;
+  /** When this changed, in milliseconds since 1970. The newest wins when merging. */
+  at: number;
+}
+
+/** Key for an episode in `episodes`: the feed URL, a "|", then the episode's guid. */
+export const episodeKey = (feed: string, guid: string) => `${feed}|${guid}`;
+
+/**
+ * What a profile stores (encrypted) in each mode. Decoy mode has its own copy,
+ * so nothing here leaks between the two.
+ *
+ * Radio, podcasts and episode progress (synced; the phone apps use the same JSON):
+ *
+ *   "stations": [{ "uuid", "name", "tags": [..], "country", "codec", "bitrate", "homepage", "added_at" }],
+ *   "podcasts": [{ "feed", "title", "author", "added_at" }],
+ *   "episodes": { "<feed>|<guid>": { "pos_s", "done", "at" } },
+ *   "clock": { ..., "stations": { "<uuid>": t }, "podcasts": { "<feed>": t } }
+ *
+ * Merge rules are in merge.ts.
+ */
 export interface ProfileData {
   v: 1;
   settings: Settings;
   likes: string[];
   playlists: Playlist[];
+  /** Favourite radio stations, newest first. */
+  stations?: SavedStation[];
+  /** Podcasts you follow, newest first. */
+  podcasts?: PodcastSub[];
+  /** Episode progress by `episodeKey(feed, guid)`. */
+  episodes?: Record<string, EpisodeProgress>;
   /** Decoy mode only: album ids it shows, per server address. */
   show?: Record<string, number[]>;
   /** When each like, playlist and the settings last changed (for sync). */

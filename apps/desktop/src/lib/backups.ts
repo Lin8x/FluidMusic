@@ -2,7 +2,7 @@
 // (Argon2id + XChaCha20-Poly1305, zstd), kept on your server or saved as a
 // file. Decoy mode is never included, so a backup can't reveal it exists.
 import { signal } from '@preact/signals';
-import { emptyClock } from './merge';
+import { emptyClock, mergeEpisodes, mergeKeyed } from './merge';
 import { active, activeProfile, data, replaceData, type BackupConf, type ProfileData } from './profiles';
 import { api, showToast } from './store';
 import { backup as B, sync as S } from './vault';
@@ -12,7 +12,7 @@ export interface Payload {
   v: 1;
   created_at: number;
   profile: { name: string; color: string; photo: string | null };
-  data: Pick<ProfileData, 'settings' | 'likes' | 'playlists' | 'clock'>;
+  data: Pick<ProfileData, 'settings' | 'likes' | 'playlists' | 'clock' | 'stations' | 'podcasts' | 'episodes'>;
 }
 
 export const backupBusy = signal(false);
@@ -38,7 +38,15 @@ export function makePayload(): string {
     v: 1,
     created_at: Date.now(),
     profile: { name: p.name, color: p.color, photo: p.photo },
-    data: { settings: d.settings, likes: d.likes, playlists: d.playlists, clock: d.clock ?? emptyClock() },
+    data: {
+      settings: d.settings,
+      likes: d.likes,
+      playlists: d.playlists,
+      clock: d.clock ?? emptyClock(),
+      stations: d.stations ?? [],
+      podcasts: d.podcasts ?? [],
+      episodes: d.episodes ?? {},
+    },
   };
   return JSON.stringify(payload);
 }
@@ -134,7 +142,23 @@ export async function restore(p: Payload): Promise<void> {
   for (const k of likes) if (!(clock.likes[k] > 0)) clock.likes[k] = t;
   for (const pl of playlists) clock.playlists[pl.id] = Math.max(clock.playlists[pl.id] ?? 0, t);
   clock.settings = t;
-  replaceData({ ...d, likes, playlists, settings: { ...d.settings, ...p.data.settings }, clock });
+  // Stations and podcasts: like likes, everything in either copy comes back.
+  const st = mergeKeyed(d.stations ?? [], p.data.stations ?? [], {}, {}, (x) => x.uuid);
+  const pc = mergeKeyed(d.podcasts ?? [], p.data.podcasts ?? [], {}, {}, (x) => x.feed);
+  clock.stations = { ...(clock.stations ?? {}) };
+  clock.podcasts = { ...(clock.podcasts ?? {}) };
+  for (const x of st.list) if (!(clock.stations[x.uuid] > 0)) clock.stations[x.uuid] = t;
+  for (const x of pc.list) if (!(clock.podcasts[x.feed] > 0)) clock.podcasts[x.feed] = t;
+  replaceData({
+    ...d,
+    likes,
+    playlists,
+    settings: { ...d.settings, ...p.data.settings },
+    clock,
+    stations: st.list,
+    podcasts: pc.list,
+    episodes: mergeEpisodes(d.episodes, p.data.episodes),
+  });
   showToast('Restored. Your current data was backed up first, just in case.');
 }
 

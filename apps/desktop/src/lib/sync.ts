@@ -28,6 +28,9 @@ const toSynced = (d: ProfileData): SyncedData => {
     playlists: d.playlists,
     clock: d.clock ?? emptyClock(),
     profile: { name: p?.name ?? '', color: p?.color ?? '#5E5CE6', photo: p?.photo ?? null, t: d.profileT ?? 0 },
+    stations: d.stations ?? [],
+    podcasts: d.podcasts ?? [],
+    episodes: d.episodes ?? {},
   };
 };
 
@@ -100,6 +103,9 @@ function applyRemote(remote: SyncedData): void {
     playlists: merged.playlists,
     clock: merged.clock,
     profileT: merged.profile.t,
+    stations: merged.stations,
+    podcasts: merged.podcasts,
+    episodes: merged.episodes,
   });
 }
 
@@ -255,6 +261,9 @@ export async function startLinking(a: Api): Promise<{ code: string; verification
             playlists: synced.playlists,
             clock: synced.clock,
             profileT: synced.profile.t,
+            stations: synced.stations ?? [],
+            podcasts: synced.podcasts ?? [],
+            episodes: synced.episodes ?? {},
             sync: { id, key, epoch: remote.epoch, device, deviceKeys, version: remote.version, lastSynced: Date.now() },
           },
         });

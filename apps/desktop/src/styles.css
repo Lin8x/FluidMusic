@@ -1353,6 +1353,7 @@ span.cover {
   z-index: 48;
   background: var(--bg);
   display: flex;
+  flex-direction: column;
   animation: fmIn 0.2s;
   overflow: hidden;
 }
@@ -1393,13 +1394,6 @@ span.cover {
   width: min(420px, 60vh, 80vw);
   border-radius: 14px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
-}
-
-.np-art.vis-pulse,
-.np-art.vis-waves,
-.np-art.vis-bars,
-.np-art.vis-orbit {
-  animation: fmPulse 1.8s ease-in-out infinite;
 }
 
 .np-info {
@@ -2571,4 +2565,696 @@ kbd {
   font-size: 13px;
   font-weight: 600;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- visualiser (Now playing), from the mockup ---------- */
+
+@keyframes vBar {
+  from {
+    transform: scaleY(0.22);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes vWave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes vBeatY {
+  0%,
+  100% {
+    transform: scaleY(0.72);
+  }
+  50% {
+    transform: scaleY(1.08);
+  }
+}
+
+@keyframes vPulse {
+  from {
+    transform: translate(-50%, -50%) scale(0.12);
+    opacity: 0.95;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes vOrbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vBeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+.np-vis {
+  position: absolute;
+  inset: 0;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.np-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.25), transparent 30%, transparent 60%, rgba(0, 0, 0, 0.55));
+}
+
+.vis {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vis.paused,
+.vis.paused * {
+  animation-play-state: paused !important;
+}
+
+/* Bars */
+.vis-bars {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  bottom: 0;
+  height: 72%;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.vis-bar {
+  flex: 1;
+  background: linear-gradient(to top, var(--accent), var(--accent-ink));
+  border-radius: 6px 6px 0 0;
+  transform-origin: bottom;
+}
+
+.vis.beat .vis-bar {
+  animation: vBar var(--dur) ease-in-out infinite alternate;
+}
+
+.vis.live .vis-bar {
+  height: 100% !important;
+  transform: scaleY(0.06);
+  transition: transform 0.07s linear;
+}
+
+/* Waves */
+.vis-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22%;
+  bottom: 22%;
+}
+
+.vis.beat .vis-waves {
+  animation: vBeatY var(--dur) ease-in-out infinite;
+}
+
+.vis.live .vis-waves {
+  transform: scaleY(calc(0.2 + var(--lv, 0) * 1.2));
+  transition: transform 0.1s linear;
+}
+
+.vis-waves svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200%;
+  height: 100%;
+  animation: vWave var(--wdur) linear infinite;
+}
+
+.vis-waves .w2 {
+  animation-direction: reverse;
+}
+
+.vis-waves path {
+  stroke: var(--accent);
+  stroke-width: 4;
+  opacity: 0.9;
+}
+
+.vis-waves .w2 path {
+  stroke: var(--accent-ink);
+  stroke-width: 3;
+  opacity: 0.6;
+}
+
+.vis-waves .w3 path {
+  stroke-width: 2;
+  opacity: 0.45;
+}
+
+/* Pulse */
+.vis-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 90%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  transform: translate(-50%, -50%) scale(0.15);
+  animation: vPulse calc(var(--dur) * 4) ease-out infinite;
+}
+
+.vis-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  aspect-ratio: 1;
+  margin: -11% 0 0 -11%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--accent-ink), var(--accent) 60%, transparent 72%);
+}
+
+.vis.beat .vis-core {
+  animation: vBeat var(--dur) ease-in-out infinite;
+}
+
+.vis.live .vis-core {
+  transform: scale(calc(0.65 + var(--bass, 0) * 1.2));
+  transition: transform 0.08s linear;
+}
+
+/* Orbit */
+.vis-orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(80%, 80vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+
+.vis-spin {
+  position: absolute;
+  inset: 0;
+  animation: vOrbit var(--odur) linear infinite;
+}
+
+.vis-dot {
+  position: absolute;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  box-shadow: 0 0 18px var(--accent);
+}
+
+.vis-loop {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  opacity: 0.5;
+}
+
+.vis.beat .vis-dot,
+.vis.beat .vis-loop {
+  animation: vBeat var(--dur) ease-in-out infinite;
+}
+
+.vis.live .vis-dot {
+  transform: scale(calc(0.6 + var(--lv, 0) * 1.3));
+  transition: transform 0.08s linear;
+}
+
+.vis.live .vis-loop {
+  transform: scale(calc(0.9 + var(--bass, 0) * 0.35));
+  transition: transform 0.08s linear;
+}
+
+/* ---------- Now playing: top bar, lyrics, live ---------- */
+
+.np-top {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px 0;
+}
+
+.np-x {
+  width: 40px;
+  height: 40px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.np-x.on {
+  background: var(--ink) !important;
+  color: var(--bg);
+}
+
+.np-top-t {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.np-pick {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 20px;
+  padding: 4px 6px 4px 12px;
+}
+
+.np-pick span {
+  font-size: 12px;
+  color: var(--ink2);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.np-pick button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.np-pick button.on {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.nowplaying .np-body {
+  min-height: 0;
+}
+
+.nowplaying.with-lyrics .np-art {
+  width: min(320px, 40vh, 80vw);
+}
+
+.np-line {
+  margin: -8px 0 22px;
+}
+
+.np-line-now {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.np-line-next {
+  font-size: 17px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--ink) 45%, transparent);
+  margin-top: 4px;
+}
+
+.np-lyrics {
+  width: min(420px, 90vw);
+  height: min(560px, 70vh);
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 16px;
+  padding: 14px 6px 12px 20px;
+}
+
+.lyr-box {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px 14px 45% 0;
+}
+
+.lyr-line {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--ink) 42%, transparent);
+  transition: color 0.3s;
+}
+
+.lyr-line.past {
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.lyr-line.on,
+.lyr-line:hover {
+  color: var(--ink);
+}
+
+.lyr-plain {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lyr-src {
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 8px;
+}
+
+.seek.live {
+  min-height: 16px;
+}
+
+.live-pill {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: #d70015;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.live-line {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: #ff6961;
+}
+
+.seek.live.big .live-line {
+  height: 5px;
+}
+
+.live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ff6961;
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 10px;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff453a;
+}
+
+.speed {
+  height: 28px;
+  min-width: 42px;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: var(--ctl);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.skip span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -42%);
+  font-size: 7px;
+  font-weight: 800;
+}
+
+.ctl-row.big .skip {
+  width: 44px;
+  height: 44px;
+}
+
+/* ---------- radio and podcasts ---------- */
+
+.searchbox.wide {
+  flex: none;
+  max-width: 560px;
+  height: 40px;
+  margin: 0 0 14px;
+}
+
+.searchbox.wide input {
+  font-size: 14px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-b {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--ctl);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.chip-b.on {
+  background: var(--ink) !important;
+  color: var(--bg);
+}
+
+.station-art {
+  position: relative;
+}
+
+.live-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #d70015;
+  color: #fff;
+}
+
+.live-badge.playing {
+  background: var(--accent);
+}
+
+.st-fav {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 32px;
+  height: 32px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.st-fav:hover {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.st-fav.on {
+  color: #ff6482;
+}
+
+.card.station.on .card-t {
+  color: var(--accent-ink);
+}
+
+.footnote {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 36px;
+  max-width: 720px;
+}
+
+.pod-hits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 6px 16px;
+}
+
+.pod-hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.pod-hit:hover {
+  background: var(--card);
+}
+
+.pod-hit-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pod-desc {
+  color: var(--ink2);
+  line-height: 1.5;
+  max-width: 680px;
+  margin: 12px 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.eps {
+  display: flex;
+  flex-direction: column;
+}
+
+.ep-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ep-art {
+  flex: none;
+}
+
+.ep-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.ep-t {
+  font-weight: 600;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ep-row.on .ep-t {
+  color: var(--accent-ink);
+}
+
+.ep-row.done .ep-t {
+  color: var(--ink2);
+}
+
+.ep-s {
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ep-state {
+  font-weight: 600;
+}
+
+.ep-state.left {
+  color: var(--accent-ink);
+}
+
+.ep-d {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ep-bar {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line2);
+  margin-top: 4px;
+}
+
+.ep-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.ep-mark {
+  color: var(--muted);
+}
+
+.ep-mark.on {
+  color: var(--ok);
+}
+
+.ep-play {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 860px) {
+  .np-pick span {
+    display: none;
+  }
+  .np-pick button {
+    padding: 0 8px;
+  }
+  .np-top-t {
+    display: none;
+  }
 }

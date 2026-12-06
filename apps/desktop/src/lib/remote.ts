@@ -2,7 +2,7 @@
 // registers with the server while open, reports what it's playing, and
 // follows commands (play these songs, pause, next, seek).
 import { effect, signal } from '@preact/signals';
-import type { RemotePlayer, Track } from './api';
+import { isLibraryTrack, type RemotePlayer, type Track } from './api';
 import { filterTracks } from './library';
 import { duration, nextTrack, nowPlaying, playTracks, playing, position, prevTrack, remote, seek, toggle } from './player';
 import { active } from './profiles';
@@ -49,7 +49,7 @@ function report(): void {
   const t = nowPlaying.value;
   void a
     .reportPlayer(playerId, {
-      track_id: t && !t.external ? t.id : null,
+      track_id: t && isLibraryTrack(t) ? t.id : null,
       title: t?.title ?? null,
       artist: t?.artist ?? null,
       position_ms: Math.round(position.value * 1000),

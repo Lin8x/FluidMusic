@@ -28,7 +28,7 @@ pub const LRCLIB: &str = "https://lrclib.net/api/get";
 pub const RADIO_BROWSER: &str = "https://de1.api.radio-browser.info/json/stations/search";
 pub const ITUNES: &str = "https://itunes.apple.com/search";
 /// Biggest feed or image this server reads.
-pub const MAX_FEED: usize = 8 * 1024 * 1024;
+pub const MAX_FEED: usize = 40 * 1024 * 1024;
 
 pub fn lookup(to: &str, what: impl Into<String>) -> Lookup {
     Lookup {

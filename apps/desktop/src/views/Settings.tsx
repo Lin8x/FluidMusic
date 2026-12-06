@@ -9,7 +9,11 @@ import { clearLog, discoveryAllowed, loadSuggestions } from '../lib/discovery';
 import { viewData } from '../lib/profiles';
 import type { StreamQuality, TokenInfo } from '../lib/api';
 import { plural } from '../lib/format';
+import { t } from '../lib/i18n';
+import { speedLabel } from '../lib/playback';
 import {
+  CROSSFADES,
+  PODCAST_SPEEDS,
   api,
   conn,
   disconnect,
@@ -150,6 +154,8 @@ function Appearance() {
   );
 }
 
+const fadeName = (c: number) => (c === 0 ? t('playback.crossfadeOff') : t('playback.crossfadeSecs', { n: c }));
+
 function Playback() {
   const s = settings.value;
   const canTranscode = health.value?.transcoding ?? false;
@@ -170,8 +176,30 @@ function Playback() {
           onPick={(v) => canTranscode && updateSettings({ streamQ: v })}
         />
       </Row>
-      <Row title="Visual" sub="The animation behind the artwork on Now playing.">
-        <Seg<S['visual']> label="Visual" value={s.visual} options={['Off', 'Waves', 'Bars', 'Pulse', 'Orbit']} onPick={(v) => updateSettings({ visual: v })} />
+      <Row title={t('playback.gapless')} sub={t('playback.gaplessSub')}>
+        <Toggle label={t('playback.gapless')} on={s.gapless} onFlip={() => updateSettings({ gapless: !s.gapless })} />
+      </Row>
+      <Row title={t('playback.crossfade')} sub={t('playback.crossfadeSub')}>
+        <Seg<string>
+          label={t('playback.crossfade')}
+          value={fadeName(s.crossfade)}
+          options={CROSSFADES.map(fadeName)}
+          onPick={(v) => updateSettings({ crossfade: CROSSFADES.find((c) => fadeName(c) === v) ?? 0 })}
+        />
+      </Row>
+      <Row title={t('playback.normalize')} sub={t('playback.normalizeSub')}>
+        <Toggle label={t('playback.normalize')} on={s.normalize} onFlip={() => updateSettings({ normalize: !s.normalize })} />
+      </Row>
+      <Row title={t('playback.podcastSpeed')} sub={t('playback.podcastSpeedSub')}>
+        <Seg<string>
+          label={t('playback.podcastSpeed')}
+          value={speedLabel(s.podcastSpeed)}
+          options={PODCAST_SPEEDS.map(speedLabel)}
+          onPick={(v) => updateSettings({ podcastSpeed: PODCAST_SPEEDS.find((x) => speedLabel(x) === v) ?? 1 })}
+        />
+      </Row>
+      <Row title={t('visual.title')} sub={t('visual.sub')}>
+        <Seg<S['visual']> label={t('visual.title')} value={s.visual} options={['Off', 'Waves', 'Bars', 'Pulse', 'Orbit']} onPick={(v) => updateSettings({ visual: v })} />
       </Row>
       <Row title="Calm motion" sub="Fewer animations everywhere.">
         <Toggle label="Calm motion" on={s.calm} onFlip={() => updateSettings({ calm: !s.calm })} />
@@ -327,6 +355,14 @@ function Privacy() {
         />
       </Row>
       <Row title="Only free and Creative Commons songs" sub="Suggestions only come from catalogues that need no account and let you play songs in full." />
+      <Row title={t('privacy.lyrics')} sub={inDecoy.value ? t('privacy.offInDecoy') : t('privacy.lyricsSub')}>
+        <Toggle
+          label={t('privacy.lyrics')}
+          on={s.lyricsOnline && !inDecoy.value}
+          onFlip={() => !inDecoy.value && updateSettings({ lyricsOnline: !s.lyricsOnline })}
+        />
+      </Row>
+      {!inDecoy.value && <Row title={t('privacy.radioPodcasts')} sub={t('privacy.radioPodcastsSub')} />}
       <div class="set-block">
         <div class="set-head">
           <div class="set-t">What left this computer</div>

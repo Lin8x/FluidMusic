@@ -17,8 +17,104 @@ export interface Track {
   sample_rate: number | null;
   bit_depth: number | null;
   bitrate: number | null;
+  /** ReplayGain in hundredths of a dB, or null when the file has none. */
+  gain_track?: number | null;
+  gain_album?: number | null;
   /** Set for songs suggested by discovery (not in your library). */
   external?: ExternalSong;
+  /** Set for a live radio station played through your server. */
+  radio?: RadioRef;
+  /** Set for a podcast episode played through your server. */
+  podcast?: EpisodeRef;
+}
+
+/** What the player needs to play a radio station. */
+export interface RadioRef {
+  /** Server id for /api/radio/stream/{id} (expires after a day). */
+  id: string;
+  uuid: string;
+  image: string | null;
+  homepage: string | null;
+  country: string | null;
+  codec: string | null;
+  bitrate: number | null;
+  tags: string[];
+}
+
+/** What the player needs to play a podcast episode. */
+export interface EpisodeRef {
+  /** Server id for /api/podcasts/stream/{id}. */
+  id: string;
+  feed: string;
+  guid: string;
+  show: string;
+  image: string | null;
+  /** Publication date as the feed gives it (usually RFC 2822). */
+  published: string | null;
+}
+
+/** An episode's date in milliseconds, or null when it can't be read. */
+export function publishedMs(p: string | number | null | undefined): number | null {
+  if (p == null || p === '') return null;
+  if (typeof p === 'number') return p * 1000;
+  const t = Date.parse(p);
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Songs from your own library (not suggestions, radio or podcasts). */
+export const isLibraryTrack = (t: Pick<Track, 'external' | 'radio' | 'podcast'>) => !t.external && !t.radio && !t.podcast;
+
+/** A stable negative id for things that aren't library songs. */
+export function negId(key: string): number {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) | 0;
+  return -Math.abs(h || 1);
+}
+
+export interface Station {
+  id: string;
+  uuid: string;
+  name: string;
+  tags: string[];
+  country: string | null;
+  codec: string | null;
+  bitrate: number | null;
+  homepage: string | null;
+  image: string | null;
+}
+
+export interface PodcastHit {
+  title: string;
+  author: string | null;
+  feed: string;
+  image: string | null;
+}
+
+export interface Episode {
+  guid: string;
+  id: string;
+  title: string;
+  /** Publication date as the feed gives it (usually RFC 2822). */
+  published: string | null;
+  duration_s: number | null;
+  description: string | null;
+  mime: string | null;
+}
+
+export interface Feed {
+  title: string;
+  author: string | null;
+  description: string | null;
+  image: string | null;
+  link: string | null;
+  episodes: Episode[];
+}
+
+export interface Lyrics {
+  /** LRC text with [mm:ss.xx] times. */
+  synced: string | null;
+  plain: string | null;
+  source: 'file' | 'LRCLIB';
 }
 
 /** A song you don't have yet, from a free or Creative Commons catalogue. */
@@ -77,10 +173,8 @@ export type RemoteCommand =
 
 /** Turns a suggestion into a playable track (with a negative, stable id). */
 export function suggestionTrack(s: Suggestion): Track {
-  let h = 0;
-  for (let i = 0; i < s.id.length; i++) h = (Math.imul(h, 31) + s.id.charCodeAt(i)) | 0;
   return {
-    id: -Math.abs(h || 1),
+    id: negId(s.id),
     album_id: null,
     artist_id: null,
     title: s.title,
@@ -370,6 +464,25 @@ export class Api {
       `/api/discover?genres=${encodeURIComponent(genres.join(','))}&artists=${encodeURIComponent(artists.join(','))}&limit=${limit}`,
     );
 
+  track = (id: number) => this.req<Track>('GET', `/api/tracks/${id}`);
+  /** Lyrics from the file, or from LRCLIB through the server when `online`. */
+  lyrics = (id: number, online: boolean) =>
+    this.req<{ lyrics: Lyrics | null; lookups: Lookup[] }>('GET', `/api/tracks/${id}/lyrics?online=${online ? 1 : 0}`);
+
+  // ---------- radio and podcasts (outside lookups through the server) ----------
+
+  radioSearch(o: { q?: string; tag?: string; country?: string; limit?: number } = {}) {
+    const p = new URLSearchParams();
+    if (o.q) p.set('q', o.q);
+    if (o.tag) p.set('tag', o.tag);
+    if (o.country) p.set('country', o.country);
+    p.set('limit', String(o.limit ?? 40));
+    return this.req<{ stations: Station[]; lookups: Lookup[] }>('GET', `/api/radio/search?${p}`);
+  }
+  radioStation = (uuid: string) => this.req<{ station: Station; lookups: Lookup[] }>('GET', `/api/radio/station/${encodeURIComponent(uuid)}`);
+  podcastSearch = (q: string) => this.req<{ podcasts: PodcastHit[]; lookups: Lookup[] }>('GET', `/api/podcasts/search?q=${encodeURIComponent(q)}`);
+  podcastFeed = (url: string) => this.req<{ feed: Feed; lookups: Lookup[] }>('GET', `/api/podcasts/feed?url=${encodeURIComponent(url)}`);
+
   players = () => this.req<RemotePlayer[]>('GET', '/api/players');
   player = (id: string) => this.req<RemotePlayer>('GET', `/api/players/${id}`);
   registerPlayer = (id: string, name: string, kind: RemotePlayer['kind']) => this.req<void>('POST', '/api/players', { id, name, kind });
@@ -391,12 +504,27 @@ export class Api {
     return `${this.conn.url}/api/tracks/${id}/stream?${q}`;
   }
 
+  /** What `<audio src>` plays for any track: a song, a suggestion, a station or an episode. */
+  playUrl(t: Track, quality: StreamQuality = 'Original', canTranscode = true): string {
+    const tok = `token=${encodeURIComponent(this.conn.token)}`;
+    if (t.radio) return `${this.conn.url}/api/radio/stream/${encodeURIComponent(t.radio.id)}?${tok}`;
+    if (t.podcast) return `${this.conn.url}/api/podcasts/stream/${encodeURIComponent(t.podcast.id)}?${tok}`;
+    return this.streamUrl(t.id, quality, canTranscode, t.external);
+  }
+
+  /** Station and podcast artwork, fetched by your server. */
+  mediaImageUrl(id: string): string {
+    return `${this.conn.url}/api/media/image/${encodeURIComponent(id)}?token=${encodeURIComponent(this.conn.token)}`;
+  }
+
   coverUrl(trackId: number): string {
     return `${this.conn.url}/api/tracks/${trackId}/cover?token=${encodeURIComponent(this.conn.token)}`;
   }
 
   /** Cover for any track, including suggested ones (null if there's none). */
-  coverFor(t: Pick<Track, 'id' | 'external'>): string | null {
+  coverFor(t: Pick<Track, 'id' | 'external' | 'radio' | 'podcast'>): string | null {
+    const img = t.radio?.image ?? t.podcast?.image;
+    if (t.radio || t.podcast) return img ? this.mediaImageUrl(img) : null;
     if (t.external) return t.external.has_cover ? `${this.conn.url}/api/discover/cover/${t.external.id}?token=${encodeURIComponent(this.conn.token)}` : null;
     return this.coverUrl(t.id);
   }

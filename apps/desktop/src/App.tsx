@@ -9,6 +9,8 @@ import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
 import { ProfileGate } from './views/Profiles';
 import { LikedPage, PlaylistPage } from './views/Playlists';
+import { RadioPage } from './views/Radio';
+import { PodcastPage, PodcastsPage } from './views/Podcasts';
 import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
 import { back, conn, forward, overlay, refreshLibrary, route, settings } from './lib/store';
@@ -57,6 +59,12 @@ function View() {
       return <PlaylistPage id={r.id} />;
     case 'settings':
       return <SettingsPage section={r.section} />;
+    case 'radio':
+      return <RadioPage />;
+    case 'podcasts':
+      return <PodcastsPage />;
+    case 'podcast':
+      return <PodcastPage feed={r.feed} />;
   }
 }
 

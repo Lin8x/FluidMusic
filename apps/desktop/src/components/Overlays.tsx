@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './Icon';
 import { TrackCover } from './Cover';
-import { Slider } from './PlayerBar';
+import { LiveBar, PodcastButtons, Slider } from './PlayerBar';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import {
   duration,
@@ -35,7 +35,13 @@ import {
   toast,
   updateSettings,
   type Route,
+  type Settings as S,
 } from '../lib/store';
+import { isLibraryTrack, publishedMs } from '../lib/api';
+import { t } from '../lib/i18n';
+import { lyricsOpen } from '../lib/lyrics';
+import { Visualiser } from './Visualiser';
+import { LyricsPanel, currentLines, useLyrics } from './Lyrics';
 import { THEMES } from '../lib/theme';
 import { activeProfile, inDecoy, lockNow, switchProfile } from '../lib/profiles';
 import { otherPlayers, refreshPlayers } from '../lib/remote';
@@ -204,6 +210,15 @@ export function CommandPalette() {
       nav('Artists', { name: 'artists' }, 'artist'),
       nav('Songs', { name: 'songs' }, 'songs'),
       nav('Queue', { name: 'queue' }, 'queue'),
+      ...(inDecoy.value
+        ? []
+        : [
+            { id: 'go:radio', label: t('palette.radio'), icon: 'radio' as IconName, run: () => go({ name: 'radio' }) },
+            { id: 'go:podcasts', label: t('palette.podcasts'), icon: 'podcast' as IconName, run: () => go({ name: 'podcasts' }) },
+          ]),
+      ...(nowPlaying.value && isLibraryTrack(nowPlaying.value)
+        ? [{ id: 'lyrics', label: t('palette.lyrics'), icon: 'lyrics' as IconName, run: () => setTimeout(() => ((lyricsOpen.value = true), (overlay.value = 'nowplaying'))) }]
+        : []),
       nav('Settings', { name: 'settings' }, 'settings'),
       { id: 'playon', label: 'Play on…', icon: 'cast', run: () => setTimeout(() => (overlay.value = 'playon')) },
       {
@@ -215,7 +230,7 @@ export function CommandPalette() {
       ...THEMES.map((t) => ({ id: 'theme:' + t.id, label: `Theme: ${t.n}`, icon: 'palette' as IconName, run: () => updateSettings({ theme: t.id, themeCustom: {} }) })),
       { id: 'refresh', label: 'Refresh library', icon: 'refresh', run: () => void refreshLibrary() },
     ];
-  }, [playing.value, settings.value]);
+  }, [playing.value, settings.value, inDecoy.value, nowPlaying.value]);
 
   const items: Cmd[] = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -338,52 +353,114 @@ export function ProfileMenu() {
 
 // ---------- Now playing ----------
 
+const VISUALS: S['visual'][] = ['Off', 'Waves', 'Bars', 'Pulse', 'Orbit'];
+
 export function NowPlaying() {
   useEscape(close);
-  const t = nowPlaying.value;
-  if (!t) return null;
+  const tr = nowPlaying.value;
+  const lib = !!tr && isLibraryTrack(tr);
+  // Lyrics load while Now playing is open (for the line under the title too).
+  const lyr = useLyrics(lib ? tr : null);
+  if (!tr) return null;
   const vis = settings.value.visual;
+  const live = !!tr.radio;
+  const showLyrics = lib && lyricsOpen.value;
+  const lines = showLyrics ? null : currentLines(lyr);
+  const top = tr.radio ? t('radio.liveRadio') : tr.podcast ? tr.podcast.show : (tr.album ?? '');
   return (
-    <div role="dialog" aria-label="Now playing" class="nowplaying">
+    <div role="dialog" aria-label="Now playing" class={`nowplaying${showLyrics ? ' with-lyrics' : ''}`}>
       <div class="np-bg">
-        <TrackCover t={t} radius={0} />
+        <TrackCover t={tr} radius={0} />
       </div>
-      <button class="b hv round np-close" aria-label="Close" onClick={close}>
-        <Icon name="close" size={18} stroke={2.2} />
-      </button>
+      <div class="np-vis">
+        <Visualiser style={vis} playing={playing.value} bpm={live ? 104 : 100} />
+      </div>
+      <div class="np-shade" />
+      <div class="np-top">
+        <button class="b hv round np-x" aria-label="Close" onClick={close}>
+          <Icon name="close" size={18} stroke={2.2} />
+        </button>
+        <div class="np-top-t">{top}</div>
+        <div class="np-pick" role="group" aria-label={t('visual.title')}>
+          <span>{t('visual.title')}</span>
+          {VISUALS.map((v) => (
+            <button class={`b${vis === v ? ' on' : ''}`} aria-pressed={vis === v} onClick={() => updateSettings({ visual: v })}>
+              {t(`visual.${v}`)}
+            </button>
+          ))}
+        </div>
+        {lib && (
+          <button
+            class={`b hv round np-x${lyricsOpen.value ? ' on' : ''}`}
+            aria-label={lyricsOpen.value ? t('lyrics.hide') : t('lyrics.show')}
+            aria-pressed={lyricsOpen.value}
+            title={t('lyrics.title')}
+            onClick={() => (lyricsOpen.value = !lyricsOpen.value)}
+          >
+            <Icon name="lyrics" size={18} />
+          </button>
+        )}
+      </div>
       <div class="np-body scr">
-        <div class={`np-art${playing.value && vis !== 'Off' && !settings.value.calm ? ` vis-${vis.toLowerCase()}` : ''}`}>
-          <TrackCover t={t} radius={14} />
+        <div class="np-art">
+          <TrackCover t={tr} radius={14} />
         </div>
         <div class="np-info">
-          <div class="np-big">{trackTitle(t)}</div>
+          <div class="np-big">{trackTitle(tr)}</div>
           <div class="np-sub">
-            {trackArtist(t)}
-            {t.album ? ` · ${t.album}` : ''}
+            {live ? (
+              <span class="live-tag">
+                <span class="live-dot" />
+                {playing.value ? t('live.playing') : t('live')}
+              </span>
+            ) : null}
+            {trackArtist(tr)}
+            {!live && !tr.podcast && tr.album ? ` · ${tr.album}` : ''}
           </div>
-          <div class="seek big">
-            <span class="t">{fmtTime(position.value)}</span>
-            <Slider value={position.value} max={duration.value} onChange={seek} label="Seek" />
-            <span class="t">{fmtTime(duration.value)}</span>
-          </div>
+          {lines && (
+            <div class="np-line" aria-live="off">
+              <div class="np-line-now">{lines.now}</div>
+              {lines.next && <div class="np-line-next">{lines.next}</div>}
+            </div>
+          )}
+          {live ? (
+            <LiveBar big />
+          ) : (
+            <div class="seek big">
+              <span class="t">{fmtTime(position.value)}</span>
+              <Slider value={position.value} max={duration.value} onChange={seek} label="Seek" />
+              <span class="t">{fmtTime(duration.value)}</span>
+            </div>
+          )}
           <div class="ctl-row big">
-            <button class="b hv round" aria-label="Previous" onClick={prevTrack}>
+            <PodcastButtons which="before" />
+            <button class="b hv round" aria-label="Previous" onClick={prevTrack} disabled={live}>
               <Icon name="prev" size={24} fill />
             </button>
             <button class="b playbtn big" aria-label={playing.value ? 'Pause' : 'Play'} onClick={toggle}>
               <Icon name={playing.value ? 'pause' : 'play'} size={26} fill />
             </button>
-            <button class="b hv round" aria-label="Next" onClick={nextTrack}>
+            <button class="b hv round" aria-label="Next" onClick={nextTrack} disabled={live}>
               <Icon name="next" size={24} fill />
             </button>
+            <PodcastButtons which="after" />
           </div>
           <div class="np-tech">
-            {t.external ? `${t.external.source} · ${t.external.license}` : fmtFormat(t)}
-            {t.sample_rate ? ` · ${(t.sample_rate / 1000).toLocaleString()} kHz` : ''}
-            {t.year ? ` · ${t.year}` : ''}
-            {t.genre ? ` · ${t.genre}` : ''}
+            {tr.radio
+              ? [tr.radio.codec, tr.radio.bitrate ? t('radio.kbps', { n: tr.radio.bitrate }) : null, tr.genre].filter(Boolean).join(' · ')
+              : tr.podcast
+                ? [publishedMs(tr.podcast.published) ? new Date(publishedMs(tr.podcast.published)!).toLocaleDateString() : null, tr.album].filter(Boolean).join(' · ')
+                : (
+                  <>
+                    {tr.external ? `${tr.external.source} · ${tr.external.license}` : fmtFormat(tr)}
+                    {tr.sample_rate ? ` · ${(tr.sample_rate / 1000).toLocaleString()} kHz` : ''}
+                    {tr.year ? ` · ${tr.year}` : ''}
+                    {tr.genre ? ` · ${tr.genre}` : ''}
+                  </>
+                )}
           </div>
         </div>
+        {showLyrics && <LyricsPanel tr={tr} />}
       </div>
     </div>
   );

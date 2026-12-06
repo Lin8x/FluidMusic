@@ -1,7 +1,9 @@
-import { inDecoy } from './profiles';
+import { active as profileActive, data, episodeKey, inDecoy, replaceData, updateData, viewData, type ProfileData } from './profiles';
 import { computed, effect, signal } from '@preact/signals';
 import type { PlayerState, RemoteCommand, Track } from './api';
-import { suggestionTrack } from './api';
+import { isLibraryTrack, suggestionTrack } from './api';
+import { deckVolume, fadeGains, gainFactor, planTransition } from './playback';
+import { t } from './i18n';
 import * as Q from './queue';
 import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
 import { discoveryAllowed, loadSuggestions, recordPlay, suggestions } from './discovery';
@@ -41,71 +43,227 @@ export const outputs = signal<Output[]>([]);
 export const outputId = signal<string>('default');
 export const outputsSupported = signal(false);
 
-let audio: HTMLAudioElement | null = null;
-/** Set when the current source is a transcoded fallback. */
-let usingFallback = false;
+// ---------- the two players ----------
+//
+// Two audio elements ("decks"): one plays, the other loads the next song
+// ahead of time so it can start with no gap, or fade in over the end of the
+// current one (crossfade). After a switch they swap roles. Only the playing
+// deck updates position, duration and play state.
 
-function el(): HTMLAudioElement {
-  if (audio) return audio;
+interface Deck {
+  el: HTMLAudioElement;
+  /** What's loaded (playing, or preloaded on the spare deck). */
+  track: Track | null;
+  /** Set when the source is a transcoded fallback. */
+  fallback: boolean;
+  /** Fade multiplier, 0..1. */
+  fade: number;
+}
+
+let decks: [Deck, Deck] | null = null;
+let cur = 0;
+let fading: { from: Deck; to: Deck; start: number; len: number; timer: ReturnType<typeof setInterval> } | null = null;
+let gapTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** True while the current item is live radio (no seeking, no next/previous). */
+export const isLive = computed(() => !!nowPlaying.value?.radio);
+/** True while the current item is a podcast episode (speed and skip buttons). */
+export const isPodcast = computed(() => !!nowPlaying.value?.podcast);
+
+function makeDeck(): Deck {
   const a = new Audio();
   a.preload = 'auto';
-  a.volume = settings.value.volume;
-  a.addEventListener('timeupdate', () => (position.value = a.currentTime));
+  // Lets Web Audio read levels for the visualiser; the server allows any origin.
+  a.crossOrigin = 'anonymous';
+  const d: Deck = { el: a, track: null, fallback: false, fade: 1 };
+  const isCur = () => decks?.[cur] === d;
+  a.addEventListener('timeupdate', () => {
+    if (!isCur()) return;
+    position.value = a.currentTime;
+    saveProgressSoon(d);
+    plan();
+  });
   // Transcoded streams have no known length; keep the length from the library.
   a.addEventListener('durationchange', () => {
-    if (Number.isFinite(a.duration) && a.duration > 0) duration.value = a.duration;
+    if (isCur() && Number.isFinite(a.duration) && a.duration > 0 && !d.track?.radio) duration.value = a.duration;
   });
   a.addEventListener('playing', () => {
+    if (!isCur()) return;
     playing.value = true;
     buffering.value = false;
   });
-  a.addEventListener('pause', () => (playing.value = false));
-  a.addEventListener('waiting', () => (buffering.value = true));
-  a.addEventListener('ended', () => advance(true));
-  a.addEventListener('error', onError);
-  audio = a;
-  outputsSupported.value = typeof (a as HTMLAudioElement & { setSinkId?: unknown }).setSinkId === 'function';
-  return a;
+  a.addEventListener('pause', () => {
+    if (!isCur()) return;
+    playing.value = false;
+    saveProgress(d, false, true);
+  });
+  a.addEventListener('waiting', () => isCur() && (buffering.value = true));
+  a.addEventListener('seeking', () => isCur() && clearTimeout(gapTimer));
+  a.addEventListener('ended', () => {
+    if (fading?.from === d) return finishFade();
+    if (!isCur()) return;
+    if (d.track?.podcast) saveProgress(d, true, true);
+    if (d.track?.radio) {
+      playing.value = false;
+      showToast(t('radio.stopped', { name: trackTitle(d.track) }));
+      return;
+    }
+    advance(true);
+  });
+  a.addEventListener('error', () => onError(d));
+  return d;
 }
 
-function onError(): void {
-  const t = nowPlaying.value;
+function allDecks(): [Deck, Deck] {
+  if (!decks) {
+    decks = [makeDeck(), makeDeck()];
+    outputsSupported.value = typeof (decks[0].el as HTMLAudioElement & { setSinkId?: unknown }).setSinkId === 'function';
+    applyVolumes();
+  }
+  return decks;
+}
+const curDeck = (): Deck => allDecks()[cur];
+const spare = (): Deck => allDecks()[1 - cur];
+/** The playing audio element. */
+function el(): HTMLAudioElement {
+  return curDeck().el;
+}
+
+/** Applies your volume, ReplayGain and any fade to both decks. */
+function applyVolumes(): void {
+  if (!decks) return;
+  const s = settings.value;
+  for (const d of decks) {
+    d.el.volume = deckVolume(s.volume, gainFactor(d.track, s.normalize), d.fade);
+    d.el.muted = muted.value;
+  }
+}
+effect(() => {
+  void settings.value.volume;
+  void settings.value.normalize;
+  void muted.value;
+  applyVolumes();
+});
+
+const rateFor = (tr: Track | null) => (tr?.podcast ? settings.value.podcastSpeed : 1);
+effect(() => {
+  void settings.value.podcastSpeed;
+  if (!decks) return;
+  for (const d of decks) {
+    const r = rateFor(d.track);
+    d.el.defaultPlaybackRate = r;
+    d.el.playbackRate = r;
+  }
+});
+
+function setSource(d: Deck, tr: Track, a: NonNullable<typeof api.value>): void {
+  d.track = tr;
+  d.fallback = false;
+  d.fade = 1;
+  d.el.src = a.playUrl(tr, settings.value.streamQ, health.value?.transcoding ?? false);
+  const r = rateFor(tr);
+  d.el.defaultPlaybackRate = r;
+  d.el.playbackRate = r;
+  // Podcasts carry on where you left off.
+  const at = resumeAt(tr);
+  if (at > 0) d.el.addEventListener('loadedmetadata', () => d.el.src && d.track === tr && (d.el.currentTime = at), { once: true });
+  applyVolumes();
+}
+
+function stopDeck(d: Deck): void {
+  d.el.pause();
+  d.el.removeAttribute('src');
+  d.el.load();
+  d.track = null;
+  d.fallback = false;
+  d.fade = 1;
+}
+
+const same = (x: Track | null | undefined, y: Track | null | undefined) => !!x && !!y && x.id === y.id;
+
+function onError(d: Deck): void {
+  const tr = d.track;
   const a = api.value;
-  if (!t || !a) return;
+  if (!tr || !a) return;
+  if (decks?.[cur] !== d) {
+    // A preload failed: forget it; the song loads normally when its turn comes.
+    if (fading?.from === d) finishFade();
+    else d.track = null;
+    return;
+  }
   // This browser can't play the original format (for example ALAC): ask the
   // server for a transcoded copy instead, once.
-  if (!usingFallback && health.value?.transcoding && !t.external) {
-    usingFallback = true;
-    const at = audio?.currentTime ?? 0;
-    el().src = a.streamUrl(t.id, 'High');
-    el().currentTime = at;
-    void el().play().catch(() => undefined);
+  if (!d.fallback && health.value?.transcoding && isLibraryTrack(tr)) {
+    d.fallback = true;
+    const at = d.el.currentTime;
+    d.el.src = a.streamUrl(tr.id, 'High');
+    d.el.currentTime = at;
+    void d.el.play().catch(() => undefined);
     return;
   }
   playing.value = false;
   buffering.value = false;
-  showToast(`Can't play ${trackTitle(t)}`);
+  showToast(tr.radio ? t('radio.cantPlay', { name: trackTitle(tr) }) : `Can't play ${trackTitle(tr)}`);
+}
+
+/** Things to do whenever a new item becomes the current one. */
+function started(tr: Track, a: NonNullable<typeof api.value>): void {
+  position.value = resumeAt(tr);
+  duration.value = tr.radio ? 0 : tr.duration_ms / 1000;
+  updateMediaSession(tr);
+  recordPlay(tr);
+  keepForOffline(a, tr);
+}
+
+/** Ends any crossfade at once: the outgoing song stops, the new one is at full volume. */
+function finishFade(): void {
+  if (!fading) return;
+  const f = fading;
+  fading = null;
+  clearInterval(f.timer);
+  if (f.from.track?.podcast) saveProgress(f.from, true, true);
+  stopDeck(f.from);
+  f.to.fade = 1;
+  applyVolumes();
+}
+
+/** Stops transitions in progress and anything preloaded. */
+function cancelTransitions(keepPreload = false): void {
+  clearTimeout(gapTimer);
+  gapTimer = undefined;
+  finishFade();
+  if (!keepPreload && decks && spare().track) stopDeck(spare());
 }
 
 function loadCurrent(autoplay = true): void {
-  const t = nowPlaying.value;
+  const tr = nowPlaying.value;
   const a = api.value;
-  const e = el();
-  usingFallback = false;
-  if (!t || !a) {
-    e.removeAttribute('src');
-    e.load();
+  allDecks();
+  const old = curDeck();
+  if (old.track?.podcast) saveProgress(old, false, true);
+  const preloaded = spare();
+  cancelTransitions(true);
+  if (!tr || !a) {
+    stopDeck(old);
+    if (preloaded.track) stopDeck(preloaded);
     playing.value = false;
     position.value = 0;
     duration.value = 0;
     return;
   }
-  e.src = a.streamUrl(t.id, settings.value.streamQ, health.value?.transcoding ?? false, t.external);
-  position.value = 0;
-  duration.value = t.duration_ms / 1000;
-  updateMediaSession(t);
-  recordPlay(t);
-  keepForOffline(a, t);
+  if (same(preloaded.track, tr) && preloaded.el.getAttribute('src')) {
+    // Already loaded on the spare deck (you pressed Next near the end): use it.
+    cur = 1 - cur;
+    stopDeck(old);
+    preloaded.fade = 1;
+    preloaded.el.currentTime = resumeAt(tr);
+    applyVolumes();
+  } else {
+    if (preloaded.track) stopDeck(preloaded);
+    setSource(old, tr, a);
+  }
+  started(tr, a);
+  const e = curDeck().el;
   if (autoplay) {
     buffering.value = true;
     void e.play().catch(() => {
@@ -115,20 +273,177 @@ function loadCurrent(autoplay = true): void {
   }
 }
 
+/** The item that plays after the current one ends by itself, if it can be loaded ahead. */
+function upcoming(): Track | null {
+  const q = queue.value;
+  const n = Q.next(q, true);
+  if (!n || n.pos === q.pos) return null;
+  const tr = Q.current(n);
+  return tr && !tr.radio ? tr : null;
+}
+
+/** Called on every position update: preloads, schedules or starts the next item. */
+function plan(): void {
+  const d = curDeck();
+  const tr = d.track;
+  if (!tr || tr.radio || remote.value || fading || d.el.paused) return;
+  const next = upcoming();
+  const s = settings.value;
+  const p = planTransition({
+    position: d.el.currentTime,
+    duration: duration.value,
+    rate: d.el.playbackRate || 1,
+    crossfade: s.crossfade,
+    gapless: s.gapless,
+    hasNext: !!next,
+    canFade: !tr.podcast && !next?.podcast,
+  });
+  if (p.action === 'none' || !next) return;
+  preload(next);
+  if (p.action === 'fade') switchTo(next, p.fade);
+  else if (p.action === 'schedule' && !gapTimer) {
+    gapTimer = setTimeout(() => {
+      gapTimer = undefined;
+      if (same(upcoming(), next) && !curDeck().el.paused) switchTo(next, 0);
+    }, p.wait * 1000);
+  }
+}
+
+function preload(tr: Track): void {
+  const a = api.value;
+  const s = spare();
+  if (!a || same(s.track, tr)) return;
+  setSource(s, tr, a);
+  s.el.load();
+}
+
+/** Starts `next` on the spare deck and makes it current, fading over `fade` seconds (0 = cut). */
+function switchTo(next: Track, fade: number): void {
+  const a = api.value;
+  const n = Q.next(queue.value, true);
+  if (!a || !n) return;
+  clearTimeout(gapTimer);
+  gapTimer = undefined;
+  const from = curDeck();
+  const to = spare();
+  if (!same(to.track, next)) setSource(to, next, a);
+  queue.value = n;
+  cur = 1 - cur;
+  started(next, a);
+  if (from.track?.podcast) saveProgress(from, fade === 0 || from.el.ended, true);
+  if (fade > 0) {
+    to.fade = 0;
+    from.fade = 1;
+    const start = performance.now();
+    fading = {
+      from,
+      to,
+      start,
+      len: fade,
+      timer: setInterval(() => {
+        const f = fading;
+        if (!f) return;
+        const g = fadeGains((performance.now() - f.start) / (f.len * 1000));
+        f.from.fade = g.out;
+        f.to.fade = g.in;
+        applyVolumes();
+        if (g.in >= 1) finishFade();
+      }, 50),
+    };
+  } else {
+    to.fade = 1;
+    stopDeck(from);
+  }
+  applyVolumes();
+  buffering.value = to.el.readyState < 3;
+  void to.el.play().catch(() => {
+    buffering.value = false;
+    playing.value = false;
+  });
+}
+
+// Drop a preload that's no longer next (queue edited, shuffle, repeat).
+effect(() => {
+  void queue.value;
+  if (!decks || fading) return;
+  const s = spare();
+  // (While switching, the spare deck holds what just became current: keep it.)
+  if (s.track && !same(s.track, upcoming()) && !same(s.track, nowPlaying.value)) {
+    clearTimeout(gapTimer);
+    gapTimer = undefined;
+    stopDeck(s);
+  }
+});
+
 function advance(auto: boolean): void {
   const n = Q.next(queue.value, auto);
   if (!n) {
+    cancelTransitions();
     playing.value = false;
     el().currentTime = 0;
     el().pause();
     return;
   }
-  const same = n.pos === queue.value.pos;
+  const again = n.pos === queue.value.pos;
   queue.value = n;
-  if (same) {
+  if (again) {
     el().currentTime = 0;
     void el().play();
   } else loadCurrent();
+}
+
+// ---------- podcast progress ----------
+
+function episodeKeyOf(tr: Track): string | null {
+  return tr.podcast ? episodeKey(tr.podcast.feed, tr.podcast.guid) : null;
+}
+
+/** Where to start an episode: where you left off, unless you finished it. */
+export function resumeAt(tr: Track): number {
+  const k = episodeKeyOf(tr);
+  if (!k) return 0;
+  const p = viewData.value.episodes?.[k];
+  if (!p || p.done) return 0;
+  const len = tr.duration_ms / 1000;
+  return p.pos_s > 5 && (!len || p.pos_s < len - 10) ? p.pos_s : 0;
+}
+
+let lastSaved = { key: '', at: 0 };
+
+/**
+ * Saves how far you got. Pauses, endings and switches save and sync right
+ * away; while playing it saves every 30 s and syncs with the next regular sync.
+ */
+function saveProgress(d: Deck, done: boolean, now: boolean): void {
+  const tr = d.track;
+  const k = tr && episodeKeyOf(tr);
+  if (!k || !tr || !profileActive.value) return;
+  const len = Number.isFinite(d.el.duration) && d.el.duration > 0 ? d.el.duration : tr.duration_ms / 1000;
+  const pos = d.el.currentTime || 0;
+  if (pos < 1 && !done) return;
+  // Within the last half minute counts as played.
+  const finished = done || (len > 0 && pos >= len - 30 && len > 60);
+  const entry = { pos_s: Math.round(finished ? len : pos), done: finished, at: Date.now() };
+  const prev = viewData.value.episodes?.[k];
+  if (prev && prev.done === entry.done && Math.abs(prev.pos_s - entry.pos_s) < 2) return;
+  lastSaved = { key: k, at: Date.now() };
+  const patch = (x: ProfileData): ProfileData => ({ ...x, episodes: { ...(x.episodes ?? {}), [k]: entry } });
+  if (now) updateData(patch);
+  else replaceData(patch(data.value));
+}
+
+function saveProgressSoon(d: Deck): void {
+  const k = d.track && episodeKeyOf(d.track);
+  if (!k || d.el.paused) return;
+  if (lastSaved.key === k && Date.now() - lastSaved.at < 30_000) return;
+  if (lastSaved.key !== k) lastSaved = { key: k, at: Date.now() };
+  else saveProgress(d, false, false);
+}
+
+/** Marks an episode played or not played. */
+export function markEpisode(feed: string, guid: string, done: boolean): void {
+  const k = episodeKey(feed, guid);
+  updateData((x) => ({ ...x, episodes: { ...(x.episodes ?? {}), [k]: { pos_s: done ? (x.episodes?.[k]?.pos_s ?? 0) : 0, done, at: Date.now() } } }));
 }
 
 // ---------- public controls ----------
@@ -140,8 +455,8 @@ function send(c: RemoteCommand): void {
   a.sendCommand(r.id, c).catch(() => showToast(`Can't reach ${r.name}`));
 }
 
-/** Library songs only: other devices can't play suggestions by id. */
-const remoteIds = (list: Track[]) => list.filter((t) => !t.external).map((t) => t.id);
+/** Library songs only: other devices can't play suggestions, radio or podcasts by id. */
+const remoteIds = (list: Track[]) => list.filter(isLibraryTrack).map((t) => t.id);
 
 export function playTracks(list: Track[], start = 0): void {
   if (remote.value) {
@@ -165,20 +480,28 @@ export function toggle(): void {
     send({ action: remoteState.value?.playing ? 'pause' : 'play' });
     return;
   }
-  if (!nowPlaying.value) return;
+  const tr = nowPlaying.value;
+  if (!tr) return;
+  resumeGraph();
   const e = el();
-  if (!e.src) loadCurrent();
+  finishFade();
+  // A live stream paused for a while is stale: rejoin it live.
+  if (!e.getAttribute('src') || (tr.radio && e.paused)) loadCurrent();
   else if (e.paused) void e.play();
   else e.pause();
 }
 
 export function nextTrack(): void {
   if (remote.value) return send({ action: 'next' });
+  if (isLive.value) return;
+  finishFade();
   advance(false);
 }
 
 export function prevTrack(): void {
   if (remote.value) return send({ action: 'previous' });
+  if (isLive.value) return;
+  finishFade();
   // Like most players: restart the song if more than 3 s in.
   if (el().currentTime > 3) {
     el().currentTime = 0;
@@ -194,22 +517,28 @@ export function seek(seconds: number): void {
     position.value = seconds;
     return;
   }
+  if (isLive.value) return;
+  finishFade();
+  clearTimeout(gapTimer);
+  gapTimer = undefined;
   const e = el();
   e.currentTime = Math.max(0, Math.min(seconds, duration.value || seconds));
   position.value = e.currentTime;
 }
 
+/** Skips back or forward by `delta` seconds (podcasts: −15 / +30). */
+export function skipBy(delta: number): void {
+  seek(Math.max(0, position.value + delta));
+}
+
 export function setVolume(v: number): void {
   const vol = Math.max(0, Math.min(1, v));
-  el().volume = vol;
   muted.value = false;
-  el().muted = false;
   updateSettings({ volume: vol });
 }
 
 export function toggleMute(): void {
   muted.value = !muted.value;
-  el().muted = muted.value;
 }
 
 /** Off → on → discovery shuffle (when discovery is allowed) → off. */
@@ -312,6 +641,7 @@ export async function selectRemote(target: { id: string; name: string } | null):
         .sendCommand(target.id, { action: 'load', track_ids: ids, index: 0, position_ms: Math.round(el().currentTime * 1000), play: playing.value })
         .catch(() => showToast(`Can't reach ${target.name}`));
     }
+    cancelTransitions();
     el().pause();
     remotePoll = setInterval(() => void pollRemote(), 2000);
     void pollRemote();
@@ -383,11 +713,18 @@ export async function refreshOutputs(): Promise<void> {
   }));
 }
 
+type Sinkable = { setSinkId?: (id: string) => Promise<void> };
+
 export async function setOutput(id: string): Promise<void> {
-  const e = el() as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+  const [d1, d2] = allDecks();
+  const e = d1.el as HTMLAudioElement & Sinkable;
   if (!e.setSinkId) return;
+  const sink = id === 'default' ? '' : id;
   try {
-    await e.setSinkId(id === 'default' ? '' : id);
+    await e.setSinkId(sink);
+    await (d2.el as HTMLAudioElement & Sinkable).setSinkId?.(sink);
+    // Once the visualiser routes audio through Web Audio, the output is chosen there.
+    if (graph) await (graph.ctx as AudioContext & Sinkable).setSinkId?.(sink);
     outputId.value = id;
   } catch {
     showToast("Couldn't switch to that output");
@@ -402,7 +739,7 @@ export async function setOutput(id: string): Promise<void> {
  */
 function keepForOffline(a: NonNullable<typeof api.value>, t: Track): void {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker?.controller : null;
-  if (!sw || t.external || inDecoy.value || settings.value.streamQ !== 'Original') return;
+  if (!sw || !isLibraryTrack(t) || inDecoy.value || settings.value.streamQ !== 'Original') return;
   sw.postMessage({ type: 'keep-song', url: a.streamUrl(t.id, 'Original') });
 }
 
@@ -410,12 +747,66 @@ function updateMediaSession(t: Track): void {
   const ms = navigator.mediaSession;
   if (!ms) return;
   const a = api.value;
+  const art = a?.coverFor(t);
   ms.metadata = new MediaMetadata({
     title: trackTitle(t),
     artist: trackArtist(t),
     album: t.album ?? '',
-    artwork: a ? [{ src: a.coverUrl(t.id), sizes: '512x512' }] : [],
+    artwork: art ? [{ src: art, sizes: '512x512' }] : [],
   });
+}
+
+// ---------- levels for the visualiser (Web Audio) ----------
+
+let graph: { ctx: AudioContext; analyser: AnalyserNode } | null = null;
+let graphFailed = false;
+
+/**
+ * An AnalyserNode fed by both decks, created the first time the visualiser
+ * asks (after a click, so the browser lets audio start). Null where it isn't
+ * available, or where routing through Web Audio would stop "Play on" from
+ * choosing an output; the visualiser then falls back to a steady beat.
+ */
+export function audioAnalyser(): AnalyserNode | null {
+  if (graph) {
+    resumeGraph();
+    return graph.analyser;
+  }
+  if (graphFailed || typeof window === 'undefined') return null;
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return null;
+  const ctxSink = 'setSinkId' in AC.prototype;
+  // Without a user gesture the context would start suspended and silence playback.
+  const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  if (ua && !ua.isActive) return null;
+  if (outputsSupported.value && !ctxSink) {
+    graphFailed = true;
+    return null;
+  }
+  try {
+    const ctx = new AC();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.78;
+    analyser.connect(ctx.destination);
+    for (const d of allDecks()) ctx.createMediaElementSource(d.el).connect(analyser);
+    if (outputId.value !== 'default') void (ctx as AudioContext & Sinkable).setSinkId?.(outputId.value).catch(() => undefined);
+    graph = { ctx, analyser };
+    resumeGraph();
+    return analyser;
+  } catch {
+    graphFailed = true;
+    return null;
+  }
+}
+
+function resumeGraph(): void {
+  if (graph && graph.ctx.state === 'suspended') void graph.ctx.resume().catch(() => undefined);
+}
+
+if (typeof window !== 'undefined') {
+  // Browsers may suspend audio until the next click or key press.
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, resumeGraph, { capture: true });
 }
 
 export function initMediaSession(): void {

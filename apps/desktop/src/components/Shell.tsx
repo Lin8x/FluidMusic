@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, Logo, type IconName } from './Icon';
-import { activeProfile, createPlaylist, viewData, active } from '../lib/profiles';
+import { activeProfile, createPlaylist, viewData, active, inDecoy } from '../lib/profiles';
+import { t } from '../lib/i18n';
 import { Avatar } from '../views/Profiles';
 import {
   back,
@@ -17,19 +18,23 @@ import {
   type Route,
 } from '../lib/store';
 
-const NAV: { label: string; icon: IconName; to: Route }[] = [
-  { label: 'Home', icon: 'home', to: { name: 'home' } },
-  { label: 'Search', icon: 'search', to: { name: 'search' } },
-  { label: 'Albums', icon: 'album', to: { name: 'albums' } },
-  { label: 'Artists', icon: 'artist', to: { name: 'artists' } },
-  { label: 'Songs', icon: 'songs', to: { name: 'songs' } },
-  { label: 'Settings', icon: 'settings', to: { name: 'settings' } },
+/** `outside`: looks things up outside your server, so it's hidden in decoy mode. */
+const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean }[] = [
+  { label: () => 'Home', icon: 'home', to: { name: 'home' } },
+  { label: () => 'Search', icon: 'search', to: { name: 'search' } },
+  { label: () => 'Albums', icon: 'album', to: { name: 'albums' } },
+  { label: () => 'Artists', icon: 'artist', to: { name: 'artists' } },
+  { label: () => 'Songs', icon: 'songs', to: { name: 'songs' } },
+  { label: () => t('nav.radio'), icon: 'radio', to: { name: 'radio' }, outside: true },
+  { label: () => t('nav.podcasts'), icon: 'podcast', to: { name: 'podcasts' }, outside: true },
+  { label: () => 'Settings', icon: 'settings', to: { name: 'settings' } },
 ];
 
 function isCurrent(to: Route): boolean {
   const r = route.value.name;
   if (to.name === 'albums') return r === 'albums' || r === 'album';
   if (to.name === 'artists') return r === 'artists' || r === 'artist';
+  if (to.name === 'podcasts') return r === 'podcasts' || r === 'podcast';
   return r === to.name;
 }
 
@@ -47,7 +52,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           <Logo />
           <span>FluidMusic</span>
         </div>
-        {NAV.map((n) => {
+        {NAV.filter((n) => !(n.outside && inDecoy.value)).map((n) => {
           const cur = isCurrent(n.to);
           return (
             <button
@@ -59,7 +64,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               }}
             >
               <Icon name={n.icon} />
-              <span>{n.label}</span>
+              <span>{n.label()}</span>
             </button>
           );
         })}
