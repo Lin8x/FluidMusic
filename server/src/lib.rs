@@ -6,6 +6,7 @@ pub mod api_library;
 pub mod api_m8;
 pub mod api_media;
 pub mod api_sync;
+pub mod api_targets;
 pub mod auth;
 pub mod config;
 pub mod discover;
@@ -19,6 +20,7 @@ pub mod ratelimit;
 pub mod state;
 pub mod stream;
 pub mod sync;
+pub mod targets;
 pub mod update;
 
 use std::path::Path;
@@ -40,6 +42,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_m8::router())
                 .merge(api_media::router())
                 .merge(api_library::router())
+                .merge(api_targets::router())
                 .merge(ops::api_router()),
         )
         .merge(ops::root_router(&state));
@@ -140,4 +143,70 @@ pub fn backup_databases(
         out.push(dest);
     }
     Ok(out)
+}
+
+/// Restores a server backup made by a backup destination into `data_dir`.
+pub fn restore(data_dir: &Path, file: &Path, dry_run: bool) -> anyhow_like::Result<()> {
+    use base64::Engine as _;
+    let bytes = std::fs::read(file)?;
+    let header = fluidmusic_vault::backup::inspect(&bytes).map_err(|e| e.to_string())?;
+    let password = if header.encrypted() {
+        eprint!("Backup password: ");
+        let mut line = String::new();
+        // Read without echo where possible.
+        let _ = std::process::Command::new("stty").arg("-echo").status();
+        std::io::stdin().read_line(&mut line)?;
+        let _ = std::process::Command::new("stty").arg("echo").status();
+        eprintln!();
+        Some(fluidmusic_vault::lock::Secret::from(
+            line.trim_end_matches(['\r', '\n']),
+        ))
+    } else {
+        None
+    };
+    let payload =
+        fluidmusic_vault::backup::open(&bytes, password.as_ref()).map_err(|e| e.to_string())?;
+    let v: serde_json::Value = serde_json::from_str(&payload)?;
+    let files = v["files"].as_object().ok_or("this isn't a server backup")?;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let stamp = sync::now();
+    for (name, data) in files {
+        let rel = name.strip_prefix("db/").unwrap_or(name);
+        if rel.split('/').any(|p| p == ".." || p.is_empty()) {
+            return Err(format!("unsafe path in backup: {name}").into());
+        }
+        let target = data_dir.join(rel);
+        println!(
+            "{}{}",
+            if dry_run {
+                "would restore "
+            } else {
+                "restoring "
+            },
+            target.display()
+        );
+        if dry_run {
+            continue;
+        }
+        let bytes = b64.decode(data.as_str().unwrap_or_default())?;
+        if target.exists() {
+            std::fs::rename(
+                &target,
+                target.with_extension(format!("before-restore-{stamp}")),
+            )?;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&target, bytes)?;
+    }
+    println!(
+        "{}",
+        if dry_run {
+            "Dry run: nothing changed."
+        } else {
+            "Restored. Start the server again."
+        }
+    );
+    Ok(())
 }

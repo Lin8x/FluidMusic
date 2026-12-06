@@ -44,6 +44,15 @@ enum Command {
     },
     /// Exit 0 if a server answers on the bind address (for Docker's HEALTHCHECK).
     Healthcheck,
+    /// Puts back a server backup (.fmbackup) into the data folder. Stop the
+    /// server first. Asks for the backup password; --dry-run only lists what's
+    /// inside. Existing files are moved aside, never deleted.
+    Restore {
+        /// The backup file.
+        file: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[tokio::main]
@@ -88,6 +97,9 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     if let Some(Command::Healthcheck) = args.command {
         return healthcheck(config.bind).await;
     }
+    if let Some(Command::Restore { file, dry_run }) = args.command {
+        return fluidmusic_server::restore(&config.data_dir, &file, dry_run);
+    }
 
     if let Some(Command::Backup { to }) = args.command {
         let written = fluidmusic_server::backup_databases(&config.data_dir, &to)?;
@@ -128,6 +140,7 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
         fluidmusic_server::library::watch(state.clone());
     }
     let _announce = fluidmusic_server::library::announce(&state);
+    tokio::spawn(fluidmusic_server::targets::scheduler(state.clone()));
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("listening on http://{bind}");

@@ -44,6 +44,8 @@ pub struct Inner {
     pub folders: crate::library::Folders,
     /// Bumped to retire the folder watcher when folders change.
     pub watch_generation: std::sync::atomic::AtomicU64,
+    /// Backup destinations.
+    pub targets: crate::targets::Targets,
 }
 
 impl AppState {
@@ -76,6 +78,7 @@ impl AppState {
         let auth_limiter = crate::ratelimit::Limiter::new(config.auth_failures_per_minute);
         let open_http = crate::media::open_client(config.tor.socks_proxy);
         let folders = crate::library::Folders::load(&config.data_dir);
+        let targets = crate::targets::Targets::load(&config.data_dir);
         Self {
             inner: Arc::new(Inner {
                 config,
@@ -96,6 +99,7 @@ impl AppState {
                 lyrics_cache: Default::default(),
                 folders,
                 watch_generation: Default::default(),
+                targets,
             }),
         }
     }

@@ -421,7 +421,7 @@ jobs:
           name: package-manifests
           path: manifests
       - if: env.AUR_SSH_KEY != ''
-        uses: KSXGitHub/github-actions-deploy-aur@v4
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
         with:
           pkgname: fluidmusic-bin
           pkgbuild: manifests/aur/PKGBUILD

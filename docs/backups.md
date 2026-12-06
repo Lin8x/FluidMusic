@@ -31,9 +31,43 @@ deletes anything.
 
 See [self-hosting.md](self-hosting.md#backing-up-the-server).
 
+## Copies of the server to other places
+
+The server copies everything it keeps (its databases and the encrypted
+backups the apps stored on it) to destinations an admin adds:
+
+| Destination | What you need |
+|---|---|
+| A folder or USB drive on the server | Its full path, for example `/backups` |
+| S3 and S3-compatible: AWS, MinIO, Backblaze B2, Cloudflare R2, Wasabi | Endpoint, region, bucket, access key and secret (path-style for MinIO) |
+| WebDAV, for example Nextcloud | The folder URL, user name and password (an app password for Nextcloud) |
+| SFTP | Host, port, user, password or private key; the server's key is remembered on first use |
+
+- **When:** hourly, daily (03:30 UTC), weekly, or any cron expression
+  (`minute hour day month weekday`, in UTC). Runs are skipped when nothing
+  changed. A failed run is retried after 5 minutes, 30 minutes and 2 hours,
+  and the last 20 runs are listed with how they went.
+- **How many to keep:** the newest few, plus one a day, a week and a month
+  for as long as you choose (by default 3, 7, 4 and 6). A copy stays if any
+  rule keeps it.
+- **Encrypted:** each copy is one `.fmbackup` encrypted with that
+  destination's backup password. You can turn it off, with a warning.
+- **Adding one tests it first:** a small file is written, listed and
+  removed.
+
+To put a copy back, stop the server and run:
+
+```bash
+fluidmusic-server --data-dir /path/to/data restore fluidmusic-server-2026-12-06T03-30-00Z.fmbackup --dry-run
+fluidmusic-server --data-dir /path/to/data restore fluidmusic-server-2026-12-06T03-30-00Z.fmbackup
+```
+
+It asks for the backup password. Files already there are renamed, never
+deleted.
+
 ## Not built yet
 
-S3 and S3-compatible storage, Google Drive, OneDrive, Dropbox, iCloud Drive,
-WebDAV, FTP, SFTP, SMB and NFS destinations; cron schedules; daily, weekly
-and monthly retention; Wi-Fi-only and charging-only options; and music files
-in backups.
+Google Drive, OneDrive, Dropbox and iCloud Drive (they need app
+registrations with those companies), FTP, SMB and NFS (mount them on the
+server and use a folder), Wi-Fi-only and charging-only options on phones, and
+your music files in backups (back them up as ordinary files).
