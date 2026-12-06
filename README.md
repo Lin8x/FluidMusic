@@ -21,7 +21,7 @@ A free music player for the music you own, served from your own computer or serv
 <br>
 
 > [!WARNING]
-> **Early development.** Milestones 1 to 8 of the [plan](docs/PLAN.md) are built and tested, except the iPhone and iPad app, which is written but **has not been compiled yet**. There are no releases yet, so for now every app is built from source. See the [Roadmap](#roadmap).
+> **Early development.** Every milestone of the [plan](docs/PLAN.md) is built. Release files appear with the first release; until then, build from source. See the [Roadmap](#roadmap).
 
 **Contents:** [Overview](#what-is-fluidmusic) · [Features](#features) · [Installation](#installation) ([Windows](#windows) · [Mac](#mac) · [Linux](#linux) · [Android](#android) · [iPhone and iPad](#iphone-and-ipad) · [Web](#in-your-browser) · [Docker](#docker-and-self-hosting)) · [Updating](#updating-and-uninstalling) · [Verifying downloads](#verifying-downloads) · [Sync](#sync-between-your-devices) · [Backups](#backups) · [Encryption and privacy](#encryption-and-privacy) · [Building from source](#building-from-source) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
@@ -368,19 +368,19 @@ the approved mockup and the plan:
 - [ ] Discovery sources beyond Openverse, discovery levels ("Balanced" and so on), store previews
 
 **Apps and the web**
-- [ ] The web app as an installable PWA (manifest, offline service worker, "Update ready, reload")
-- [ ] The web app working on its own in the browser, without a server
-- [ ] Translations (the i18n framework, English only at first)
-- [ ] Copy diagnostics, `/healthz` and `/readyz`, Prometheus metrics, OIDC sign-in
+- [x] The web app as an installable PWA: opens offline, keeps played songs for offline listening, "Update ready, reload"
+- [ ] The web app playing music without any server (today it needs your server, which holds the music)
+- [x] The translation framework, English only for now
+- [ ] Other languages, and moving the older screens' text into the framework
+- [x] Copy diagnostics, `/healthz` and `/readyz`, Prometheus metrics, rate limits on wrong tokens
+- [ ] OIDC/SSO sign-in (today: one token per device; put the server behind your reverse proxy's sign-in if you need SSO)
+- [ ] Native notifications on desktop and Web Push (update notices show inside the app; Android and iOS use system notifications)
 
-**Releases (milestone 9, waiting for a go-ahead)**
-- [ ] Installers and app store builds: .exe, .msi, .dmg, .deb, .rpm, AppImage, Snap, Flatpak, APK, .ipa, and the package managers and stores above
-- [ ] In-app updates on every platform, with signature checks
-- [ ] A published Docker image (`ghcr.io/lin8x/fluidmusic`), signed with cosign
-- [ ] `install.sh` and `install.ps1` one-line installers
-- [ ] Signed releases (`SHA256SUMS.asc`), the release key, `docs/verify.md` and `scripts/verify.sh`
-- [ ] CI (GitHub Actions), Dependabot, the changelog and `scripts/release.sh`
-- [ ] Translations
+**Releases (milestone 9)**
+- [x] Installers for every platform, in-app updates with signature checks, the signed Docker image, one-line installers, signed `SHA256SUMS`, CI, Dependabot, the changelog and `scripts/release.sh`
+- [ ] The first release: needs the release keys (`scripts/keys.sh`, run by the maintainer)
+- [ ] Publishing to Flathub, the Snap Store, the AUR, COPR, OBS, winget, Chocolatey and F-Droid (the packaging is in [`packaging/`](packaging))
+- [ ] Paid signing: Apple Developer ID and notarization, Windows code signing, TestFlight and the App Store
 
 ## Contributing
 

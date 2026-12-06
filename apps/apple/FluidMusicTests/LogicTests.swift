@@ -44,6 +44,7 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(d?.likes, ["x|1"])
     }
 
+    @MainActor
     func testAddresses() {
         XCTAssertEqual(normaliseUrl("fluid.home.lan:8920/"), "http://fluid.home.lan:8920")
         XCTAssertEqual(normaliseUrl("  "), "")
