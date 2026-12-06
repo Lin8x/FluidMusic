@@ -84,7 +84,7 @@ was revoked, gets 403.
 | GET | `/api/discover?genres=&artists=&limit=` | Songs you don't have yet, from Openverse (free and Creative Commons, no account). Sends only the genre and artist names, at most 5 of each, and returns every lookup it made |
 | GET | `/api/discover/stream/{id}`, `/api/discover/cover/{id}` | Play a suggestion through the server (only ids it handed out; allowlisted hosts; Range passes through) |
 | GET, POST | `/api/players` | Open apps that can play ("Play on"); register or refresh one |
-| GET, DELETE | `/api/players/{id}` | A player's state; forget it |
+| GET, DELETE | `/api/players/{id}?after=&wait=` | A player's state (with `after`, waits up to 25 s for a newer `rev`, so controllers update at once); forget it |
 | PUT | `/api/players/{id}/state` | What a player is playing |
 | POST | `/api/players/{id}/commands` | `load`, `play`, `pause`, `next`, `previous`, `seek`, `volume` |
 | GET | `/api/players/{id}/commands?after=&wait=` | Collect commands (long poll, up to 25 s) |
@@ -109,3 +109,44 @@ fluidmusic-server --data-dir /var/lib/fluidmusic backup /mnt/backups/fluidmusic
 writes consistent copies of `library.sqlite`, `server.sqlite` and
 `sync.sqlite` (safe while the server runs). Back up the `backups/` folder,
 `server-id` and your music as ordinary files.
+
+### Lyrics, radio and podcasts
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/tracks/{id}/lyrics?online=0\|1` | Embedded lyrics, or LRCLIB with `online=1` |
+| GET | `/api/radio/search?q=&tag=&country=&limit=` | Stations from Radio Browser |
+| GET | `/api/radio/station/{uuid}` | A saved station again |
+| GET | `/api/radio/stream/{id}` | A station's live stream, through the server |
+| GET | `/api/podcasts/search?q=` | Shows from the iTunes podcast directory |
+| GET | `/api/podcasts/feed?url=` | A show's episodes (the server reads the RSS feed) |
+| GET | `/api/podcasts/stream/{id}` | An episode, through the server (Range works) |
+| GET | `/api/media/image/{id}` | Station and show images |
+
+Every response lists the outside lookups it made. Feeds and streams on
+private networks are refused. Turn each off under `[lookups]`.
+
+### Library (admin)
+
+| Method | Path | |
+|---|---|---|
+| GET, POST, DELETE | `/api/libraries` | Music folders; add `{"path"}`, remove `?path=` (files are never touched) |
+| GET | `/api/fs?path=` | Folders on the server, for picking one |
+| PUT | `/api/tracks/{id}/tags` | Write tags into the file |
+| GET | `/api/tracks/{id}/musicbrainz` | Tag suggestions from MusicBrainz |
+| PUT | `/api/albums/{id}/cover` | Save a Cover Art Archive cover (`{"release"}`) as cover.jpg |
+
+### Backup destinations (admin)
+
+| Method | Path | |
+|---|---|---|
+| GET, POST | `/api/targets` | Destinations (secrets never returned); add one (tested first) |
+| POST | `/api/targets/test` | Test a destination without saving it |
+| GET, PUT, DELETE | `/api/targets/{id}` | One destination |
+| POST | `/api/targets/{id}/run` | Copy now |
+| GET | `/api/targets/{id}/backups` | Copies at the destination |
+
+### Operations
+
+`/healthz`, `/readyz`, `/metrics` (with `metrics = true`), and
+`/api/server/update` (admin; see self-hosting).

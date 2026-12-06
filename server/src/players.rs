@@ -63,6 +63,8 @@ pub struct PlayerInfo {
     pub kind: String,
     pub state: PlayerState,
     pub seen_secs_ago: u64,
+    /// Goes up every time the player reports its state (for long polling).
+    pub rev: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -80,6 +82,8 @@ struct Player {
     commands: Vec<Queued>,
     next_seq: u64,
     notify: Arc<Notify>,
+    rev: u64,
+    state_notify: Arc<Notify>,
 }
 
 #[derive(Default)]
@@ -131,6 +135,8 @@ impl Registry {
             commands: Vec::new(),
             next_seq: 1,
             notify: Arc::new(Notify::new()),
+            rev: 0,
+            state_notify: Arc::new(Notify::new()),
         });
         p.name = name.to_owned();
         p.kind = kind.to_owned();
@@ -150,6 +156,8 @@ impl Registry {
         let p = m.get_mut(id).ok_or(PlayerError::NotFound)?;
         p.state = state;
         p.seen = Instant::now();
+        p.rev += 1;
+        p.state_notify.notify_waiters();
         Ok(())
     }
 
@@ -165,6 +173,7 @@ impl Registry {
                 kind: p.kind.clone(),
                 state: p.state.clone(),
                 seen_secs_ago: p.seen.elapsed().as_secs(),
+                rev: p.rev,
             })
             .collect();
         v.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
@@ -173,6 +182,22 @@ impl Registry {
 
     pub fn get(&self, id: &str) -> Option<PlayerInfo> {
         self.list().into_iter().find(|p| p.id == id)
+    }
+
+    /// A player's state once it's newer than `after`, waiting up to `wait`
+    /// (so a controller sees changes the moment they happen).
+    pub async fn wait_state(&self, id: &str, after: u64, wait: Duration) -> Option<PlayerInfo> {
+        let notify = {
+            let m = self.players.lock().unwrap_or_else(|p| p.into_inner());
+            let p = m.get(id)?;
+            if p.rev > after {
+                drop(m);
+                return self.get(id);
+            }
+            p.state_notify.clone()
+        };
+        let _ = tokio::time::timeout(wait, notify.notified()).await;
+        self.get(id)
     }
 
     /// Queues a command for a player and wakes its long poll.
@@ -340,5 +365,28 @@ mod tests {
                 play: true
             }
         );
+    }
+
+    #[tokio::test]
+    async fn controllers_see_state_changes_at_once() {
+        let r = std::sync::Arc::new(Registry::default());
+        r.register(A, "Kitchen", "web").unwrap();
+        let rev = r.get(A).unwrap().rev;
+        // Nothing new: waits, then returns the same state.
+        let same = r
+            .wait_state(A, rev, Duration::from_millis(50))
+            .await
+            .unwrap();
+        assert_eq!(same.rev, rev);
+        // A report wakes a waiting controller right away.
+        let r2 = r.clone();
+        let waiter =
+            tokio::spawn(async move { r2.wait_state(A, rev, Duration::from_secs(10)).await });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let started = Instant::now();
+        r.report(A, PlayerState::default()).unwrap();
+        let got = waiter.await.unwrap().unwrap();
+        assert!(got.rev > rev);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

@@ -183,16 +183,28 @@ async fn list_players(_: Auth, State(s): State<AppState>) -> impl IntoResponse {
     Json(s.inner.players.list())
 }
 
+#[derive(Deserialize)]
+struct StateWait {
+    /// Return once the state's `rev` is newer than this.
+    after: Option<u64>,
+    /// Seconds to wait for a change (at most 25).
+    wait: Option<u64>,
+}
+
 async fn get_player(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
+    Query(q): Query<StateWait>,
 ) -> ApiResult<impl IntoResponse> {
-    s.inner
-        .players
-        .get(&id)
-        .map(Json)
-        .ok_or_else(|| ApiError::not_found("player"))
+    let found = match q.after {
+        Some(after) => {
+            let wait = std::time::Duration::from_secs(q.wait.unwrap_or(25).min(25));
+            s.inner.players.wait_state(&id, after, wait).await
+        }
+        None => s.inner.players.get(&id),
+    };
+    found.map(Json).ok_or_else(|| ApiError::not_found("player"))
 }
 
 async fn report(
