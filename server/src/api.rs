@@ -1,0 +1,316 @@
+//! HTTP API routes under `/api`.
+
+use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::auth::{Role, TokenInfo};
+use crate::error::{ApiError, ApiResult};
+use crate::state::AppState;
+use crate::stream;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(health))
+        .route("/stats", get(stats))
+        .route("/tracks", get(tracks))
+        .route("/tracks/{id}", get(track))
+        .route("/tracks/{id}/stream", get(stream_track))
+        .route("/tracks/{id}/cover", get(cover))
+        .route("/albums", get(albums))
+        .route("/albums/{id}", get(album))
+        .route("/artists", get(artists))
+        .route("/artists/{id}", get(artist))
+        .route("/search", get(search))
+        .route("/scan", post(scan))
+        .route("/tokens", get(list_tokens).post(create_token))
+        .route("/tokens/{id}", delete(revoke_token))
+        .route("/me", get(me))
+}
+
+/// An authenticated caller. Accepts `Authorization: Bearer <token>`, or a
+/// `token` query parameter for media URLs used directly by `<audio>`/`<img>`.
+pub struct Auth(pub TokenInfo);
+
+fn token_from_parts(parts: &Parts) -> Option<String> {
+    if let Some(v) = parts.headers.get(header::AUTHORIZATION)
+        && let Ok(v) = v.to_str()
+        && let Some(t) = v.strip_prefix("Bearer ")
+    {
+        return Some(t.trim().to_owned());
+    }
+    parts.uri.query().and_then(|q| {
+        q.split('&')
+            .filter_map(|kv| kv.split_once('='))
+            .find(|(k, _)| *k == "token")
+            .map(|(_, v)| v.to_owned())
+    })
+}
+
+impl FromRequestParts<AppState> for Auth {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
+        let token = token_from_parts(parts).ok_or_else(ApiError::unauthorized)?;
+        // Tokens are fm_ + 64 hex chars; reject anything else without a lookup.
+        if token.len() != 67 || !token.starts_with("fm_") {
+            return Err(ApiError::unauthorized());
+        }
+        state
+            .with_tokens(move |t| t.check(&token))
+            .await?
+            .map(Auth)
+            .ok_or_else(ApiError::unauthorized)
+    }
+}
+
+/// An authenticated admin.
+pub struct Admin(pub TokenInfo);
+
+impl FromRequestParts<AppState> for Admin {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
+        let Auth(info) = Auth::from_request_parts(parts, state).await?;
+        if info.role == Role::Admin {
+            Ok(Admin(info))
+        } else {
+            Err(ApiError::forbidden())
+        }
+    }
+}
+
+async fn health(State(s): State<AppState>) -> Json<Value> {
+    let c = &s.inner.config;
+    Json(json!({
+        "ok": true,
+        "name": c.name,
+        "version": env!("CARGO_PKG_VERSION"),
+        "onion_address": c.tor.onion_address,
+        "transcoding": s.inner.ffmpeg.is_some(),
+    }))
+}
+
+async fn me(Auth(info): Auth) -> Json<TokenInfo> {
+    Json(info)
+}
+
+async fn stats(_: Auth, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.with_library(|l| l.stats()).await?))
+}
+
+#[derive(Deserialize)]
+struct Page {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn tracks(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(p): Query<Page>,
+) -> ApiResult<impl IntoResponse> {
+    let limit = p.limit.unwrap_or(500).min(5000);
+    let offset = p.offset.unwrap_or(0);
+    Ok(Json(
+        s.with_library(move |l| l.tracks(limit, offset)).await?,
+    ))
+}
+
+async fn track(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<impl IntoResponse> {
+    s.with_library(move |l| l.track(id))
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("track"))
+}
+
+#[derive(Deserialize)]
+struct StreamQuery {
+    format: Option<String>,
+    bitrate: Option<u32>,
+}
+
+async fn stream_track(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<StreamQuery>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let path = row.track.path;
+    match q.format.as_deref() {
+        None | Some("original" | "") => stream::serve_file(&path, &headers).await,
+        Some(f) => {
+            let fmt = stream::TranscodeFormat::parse(f).ok_or_else(|| {
+                ApiError::bad_request("format must be original, opus, mp3 or aac")
+            })?;
+            let ffmpeg = s.inner.ffmpeg.clone().ok_or_else(|| {
+                ApiError::new(
+                    StatusCode::NOT_IMPLEMENTED,
+                    "transcoding needs ffmpeg on the server; use format=original",
+                )
+            })?;
+            stream::transcode(&ffmpeg, &path, fmt, stream::clamp_bitrate(q.bitrate)).await
+        }
+    }
+}
+
+async fn cover(_: Auth, State(s): State<AppState>, Path(id): Path<i64>) -> ApiResult<Response> {
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let path = row.track.path;
+    let cover = tokio::task::spawn_blocking(move || fluidmusic_core::tags::read_cover(&path))
+        .await?
+        // An unreadable file simply has no cover.
+        .unwrap_or(None)
+        .ok_or_else(|| ApiError::not_found("cover"))?;
+    let mut r = cover.data.into_response();
+    let h = r.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&cover.mime) {
+        h.insert(header::CONTENT_TYPE, v);
+    }
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=86400"),
+    );
+    Ok(r)
+}
+
+async fn albums(_: Auth, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.with_library(|l| l.albums()).await?))
+}
+
+async fn album(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<impl IntoResponse> {
+    s.with_library(move |l| l.album(id))
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("album"))
+}
+
+async fn artists(_: Auth, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.with_library(|l| l.artists()).await?))
+}
+
+async fn artist(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<impl IntoResponse> {
+    s.with_library(move |l| l.artist(id))
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("artist"))
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    limit: Option<u32>,
+}
+
+async fn search(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(q): Query<SearchQuery>,
+) -> ApiResult<impl IntoResponse> {
+    if q.q.chars().count() > 200 {
+        return Err(ApiError::bad_request("search is limited to 200 characters"));
+    }
+    let limit = q.limit.unwrap_or(50).min(200);
+    Ok(Json(s.with_library(move |l| l.search(&q.q, limit)).await?))
+}
+
+/// Rescans every configured library folder.
+pub async fn run_scan(s: &AppState) -> ApiResult<Value> {
+    let _guard = s.inner.scan_lock.lock().await;
+    let roots = s.inner.config.libraries.clone();
+    let reports = s
+        .with_library(move |l| {
+            let mut out = Vec::new();
+            for root in &roots {
+                let r = l.rescan(root)?;
+                out.push(json!({
+                    "folder": root,
+                    "added": r.added,
+                    "updated": r.updated,
+                    "unchanged": r.unchanged,
+                    "removed": r.removed,
+                    "failed": r.failed.len(),
+                }));
+            }
+            Ok(out)
+        })
+        .await?;
+    Ok(json!({ "libraries": reports }))
+}
+
+async fn scan(_: Admin, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(run_scan(&s).await?))
+}
+
+async fn list_tokens(_: Admin, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.with_tokens(|t| t.list()).await?))
+}
+
+#[derive(Deserialize)]
+struct NewToken {
+    name: String,
+    #[serde(default)]
+    admin: bool,
+}
+
+async fn create_token(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(req): Json<NewToken>,
+) -> ApiResult<impl IntoResponse> {
+    let name = req.name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 64 {
+        return Err(ApiError::bad_request("name must be 1 to 64 characters"));
+    }
+    let role = if req.admin {
+        Role::Admin
+    } else {
+        Role::Listener
+    };
+    let (info, secret) = s.with_tokens(move |t| t.create(&name, role)).await?;
+    // The secret is returned once and never stored or logged.
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "token": secret, "info": info })),
+    ))
+}
+
+async fn revoke_token(
+    Admin(me): Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    if id == me.id {
+        return Err(ApiError::bad_request("a token can't revoke itself"));
+    }
+    if s.with_tokens(move |t| t.revoke(id)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found("token"))
+    }
+}

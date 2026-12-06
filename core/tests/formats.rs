@@ -173,3 +173,47 @@ fn decode_rejects_non_audio() {
     std::fs::write(&path, b"this is not audio at all").unwrap();
     assert!(decode_first_second(&path).is_err());
 }
+
+#[test]
+fn reads_embedded_and_folder_covers() {
+    use fluidmusic_core::tags::read_cover;
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::tag::Tag;
+
+    let dir = tempfile::tempdir().unwrap();
+    // Made-up bytes standing in for an image; read_cover doesn't decode them.
+    let fake_png = b"\x89PNG\r\n\x1a\nnot-a-real-image".to_vec();
+
+    // No cover anywhere.
+    let bare = dir.path().join("bare.wav");
+    write_plain_wav(&bare, 1);
+    assert_eq!(read_cover(&bare).unwrap(), None);
+
+    // Embedded cover.
+    let mut tagged = lofty::read_from_path(&bare).unwrap();
+    let tt = tagged.primary_tag_type();
+    tagged.insert_tag(Tag::new(tt));
+    tagged.primary_tag_mut().unwrap().push_picture(
+        Picture::unchecked(fake_png.clone())
+            .pic_type(PictureType::CoverFront)
+            .mime_type(MimeType::Png)
+            .build(),
+    );
+    tagged.save_to_path(&bare, WriteOptions::default()).unwrap();
+    let c = read_cover(&bare).unwrap().unwrap();
+    assert_eq!((c.mime.as_str(), c.data), ("image/png", fake_png));
+
+    // Folder cover for a track with none embedded.
+    let sub = dir.path().join("album");
+    std::fs::create_dir(&sub).unwrap();
+    let t = sub.join("t.wav");
+    write_plain_wav(&t, 1);
+    std::fs::write(sub.join("cover.jpg"), b"jpeg-ish").unwrap();
+    let c = read_cover(&t).unwrap().unwrap();
+    assert_eq!(
+        (c.mime.as_str(), c.data.as_slice()),
+        ("image/jpeg", &b"jpeg-ish"[..])
+    );
+}

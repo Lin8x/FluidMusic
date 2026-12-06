@@ -1,0 +1,438 @@
+//! End-to-end API tests against an in-process router (no network).
+
+use std::path::Path;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use fluidmusic_core::db::Library;
+use fluidmusic_core::tags::{Track, read_track, write_track};
+use fluidmusic_server::auth::{Role, Tokens};
+use fluidmusic_server::config::Config;
+use fluidmusic_server::{AppState, app, stream};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tower::ServiceExt;
+
+fn write_wav(path: &Path, seconds: u32) {
+    let (rate, ch, bits) = (44_100u32, 2u16, 16u16);
+    let block = ch * bits / 8;
+    let data = rate * seconds * u32::from(block);
+    let mut b = Vec::new();
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&ch.to_le_bytes());
+    b.extend_from_slice(&rate.to_le_bytes());
+    b.extend_from_slice(&(rate * u32::from(block)).to_le_bytes());
+    b.extend_from_slice(&block.to_le_bytes());
+    b.extend_from_slice(&bits.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data.to_le_bytes());
+    // A ramp, so byte ranges are distinguishable.
+    b.extend((0..data).map(|i| (i % 251) as u8));
+    std::fs::write(path, b).unwrap();
+}
+
+struct Fixture {
+    _music: tempfile::TempDir,
+    _web: tempfile::TempDir,
+    state: AppState,
+    admin: String,
+    listener: String,
+}
+
+fn fixture() -> Fixture {
+    let music = tempfile::tempdir().unwrap();
+    for (f, title, artist, album, n) in [
+        (
+            "01.wav",
+            "Low Tide Letters",
+            "Harbor Lights",
+            "Salt & Static",
+            1,
+        ),
+        (
+            "02.wav",
+            "Static Bloom",
+            "Harbor Lights",
+            "Salt & Static",
+            2,
+        ),
+        (
+            "03.wav",
+            "Orbit for Two",
+            "Mira Okafor",
+            "Paper Satellites",
+            1,
+        ),
+    ] {
+        let p = music.path().join(f);
+        write_wav(&p, 1);
+        let t = read_track(&p).unwrap();
+        write_track(&Track {
+            title: Some(title.into()),
+            artist: Some(artist.into()),
+            album: Some(album.into()),
+            track_no: Some(n),
+            ..t
+        })
+        .unwrap();
+    }
+    std::fs::write(music.path().join("cover.jpg"), b"made-up cover bytes").unwrap();
+
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(
+        web.path().join("index.html"),
+        "<!doctype html><title>FM</title>",
+    )
+    .unwrap();
+    std::fs::write(web.path().join("app.js"), "console.log(1)").unwrap();
+
+    let config = Config {
+        libraries: vec![music.path().to_path_buf()],
+        web_dir: Some(web.path().to_path_buf()),
+        ..Config::default()
+    };
+    let tokens = Tokens::open_in_memory().unwrap();
+    let (_, admin) = tokens.create("admin", Role::Admin).unwrap();
+    let (_, listener) = tokens.create("phone", Role::Listener).unwrap();
+    let ffmpeg = stream::find_ffmpeg(None);
+    let state = AppState::new(config, Library::open_in_memory().unwrap(), tokens, ffmpeg);
+    Fixture {
+        _music: music,
+        _web: web,
+        state,
+        admin,
+        listener,
+    }
+}
+
+async fn call(
+    f: &Fixture,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    extra: &[(&str, &str)],
+    body: Option<Value>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(t) = token {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    for (k, v) in extra {
+        req = req.header(*k, *v);
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let resp = app(f.state.clone()).oneshot(req).await.unwrap();
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let bytes = resp
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
+    (status, headers, bytes)
+}
+
+async fn json(f: &Fixture, method: &str, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+    let (s, _, b) = call(f, method, uri, token, &[], None).await;
+    (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
+}
+
+async fn scanned() -> Fixture {
+    let f = fixture();
+    let (s, v) = json(&f, "POST", "/api/scan", Some(&f.admin)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["libraries"][0]["added"], 3);
+    f
+}
+
+#[tokio::test]
+async fn health_is_public_everything_else_needs_a_token() {
+    let f = fixture();
+    let (s, v) = json(&f, "GET", "/api/health", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["name"], "FluidMusic");
+
+    for uri in [
+        "/api/stats",
+        "/api/tracks",
+        "/api/albums",
+        "/api/search?q=a",
+        "/api/tracks/1/stream",
+    ] {
+        assert_eq!(
+            json(&f, "GET", uri, None).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{uri}"
+        );
+        assert_eq!(
+            json(&f, "GET", uri, Some("fm_nope")).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{uri}"
+        );
+        let fake = format!("fm_{}", "0".repeat(64));
+        assert_eq!(
+            json(&f, "GET", uri, Some(&fake)).await.0,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    // Listeners can't scan or manage tokens.
+    assert_eq!(
+        json(&f, "POST", "/api/scan", Some(&f.listener)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        json(&f, "GET", "/api/tokens", Some(&f.listener)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (s, v) = json(&f, "GET", "/api/me", Some(&f.listener)).await;
+    assert_eq!((s, v["role"].as_str()), (StatusCode::OK, Some("listener")));
+}
+
+#[tokio::test]
+async fn browse_and_search() {
+    let f = scanned().await;
+    let t = Some(f.listener.as_str());
+    let (_, stats) = json(&f, "GET", "/api/stats", t).await;
+    assert_eq!(
+        (stats["tracks"].as_u64(), stats["albums"].as_u64()),
+        (Some(3), Some(2))
+    );
+
+    let (_, albums) = json(&f, "GET", "/api/albums", t).await;
+    let salt = albums
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["title"] == "Salt & Static")
+        .unwrap();
+    let (s, album) = json(&f, "GET", &format!("/api/albums/{}", salt["id"]), t).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(album["tracks"].as_array().unwrap().len(), 2);
+    assert_eq!(album["tracks"][0]["title"], "Low Tide Letters");
+    // Server file paths never reach clients.
+    assert!(album["tracks"][0].get("path").is_none());
+    assert_eq!(
+        json(&f, "GET", "/api/albums/999", t).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (_, artists) = json(&f, "GET", "/api/artists", t).await;
+    assert_eq!(artists.as_array().unwrap().len(), 2);
+    let (_, a) = json(&f, "GET", &format!("/api/artists/{}", artists[0]["id"]), t).await;
+    assert!(a["artist"]["name"].is_string());
+
+    let (_, r) = json(&f, "GET", "/api/search?q=orbit", t).await;
+    assert_eq!(r["tracks"][0]["title"], "Orbit for Two");
+    let (_, page) = json(&f, "GET", "/api/tracks?limit=2&offset=1", t).await;
+    assert_eq!(page.as_array().unwrap().len(), 2);
+    let long = "x".repeat(201);
+    assert_eq!(
+        json(&f, "GET", &format!("/api/search?q={long}"), t).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn streams_with_ranges() {
+    let f = scanned().await;
+    let (_, tracks) = json(&f, "GET", "/api/tracks", Some(&f.listener)).await;
+    let id = &tracks[0]["id"];
+    let uri = format!("/api/tracks/{id}/stream");
+    let tok = Some(f.listener.as_str());
+
+    let (s, h, full) = call(&f, "GET", &uri, tok, &[], None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(h[header::CONTENT_TYPE], "audio/wav");
+    assert_eq!(h[header::ACCEPT_RANGES], "bytes");
+    let len = full.len();
+    assert_eq!(h[header::CONTENT_LENGTH], len.to_string().as_str());
+    assert_eq!(&full[..4], b"RIFF");
+
+    let (s, h, part) = call(&f, "GET", &uri, tok, &[("range", "bytes=100-199")], None).await;
+    assert_eq!(s, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        h[header::CONTENT_RANGE],
+        format!("bytes 100-199/{len}").as_str()
+    );
+    assert_eq!(part, full[100..200]);
+
+    let (s, _, tail) = call(&f, "GET", &uri, tok, &[("range", "bytes=-10")], None).await;
+    assert_eq!(s, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(tail, full[len - 10..]);
+
+    let (s, h, _) = call(
+        &f,
+        "GET",
+        &uri,
+        tok,
+        &[("range", &format!("bytes={len}-"))],
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(h[header::CONTENT_RANGE], format!("bytes */{len}").as_str());
+
+    // Token in the query string, for <audio src>.
+    let (s, _, _) = call(
+        &f,
+        "GET",
+        &format!("{uri}?token={}", f.listener),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    let (s, _) = json(&f, "GET", &format!("{uri}?format=flac"), tok).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn transcodes_when_ffmpeg_exists() {
+    let f = scanned().await;
+    let (_, tracks) = json(&f, "GET", "/api/tracks", Some(&f.listener)).await;
+    let uri = format!(
+        "/api/tracks/{}/stream?format=mp3&bitrate=128",
+        tracks[0]["id"]
+    );
+    let (s, h, body) = call(&f, "GET", &uri, Some(&f.listener), &[], None).await;
+    if f.state.inner.ffmpeg.is_none() {
+        println!("SKIP transcoding: ffmpeg is not installed");
+        assert_eq!(s, StatusCode::NOT_IMPLEMENTED);
+        return;
+    }
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(h[header::CONTENT_TYPE], "audio/mpeg");
+    assert!(body.len() > 1000, "only {} bytes", body.len());
+    // MP3 frame sync or ID3 header.
+    assert!(body.starts_with(b"ID3") || (body[0] == 0xFF && body[1] & 0xE0 == 0xE0));
+}
+
+#[tokio::test]
+async fn covers() {
+    let f = scanned().await;
+    let (_, tracks) = json(&f, "GET", "/api/tracks", Some(&f.listener)).await;
+    let (s, h, body) = call(
+        &f,
+        "GET",
+        &format!("/api/tracks/{}/cover", tracks[0]["id"]),
+        Some(&f.listener),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(h[header::CONTENT_TYPE], "image/jpeg");
+    assert_eq!(body, b"made-up cover bytes");
+}
+
+#[tokio::test]
+async fn manage_tokens() {
+    let f = fixture();
+    let admin = Some(f.admin.as_str());
+    let (s, _, b) = call(
+        &f,
+        "POST",
+        "/api/tokens",
+        admin,
+        &[],
+        Some(serde_json::json!({ "name": "living room tv" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    let secret = v["token"].as_str().unwrap().to_owned();
+    let id = v["info"]["id"].as_i64().unwrap();
+    assert_eq!(v["info"]["role"], "listener");
+    assert_eq!(
+        json(&f, "GET", "/api/stats", Some(&secret)).await.0,
+        StatusCode::OK
+    );
+
+    let (_, list) = json(&f, "GET", "/api/tokens", admin).await;
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    assert!(
+        !list.to_string().contains(&secret[3..]),
+        "token list leaks a secret"
+    );
+
+    let (s, _, _) = call(
+        &f,
+        "POST",
+        "/api/tokens",
+        admin,
+        &[],
+        Some(serde_json::json!({ "name": "  " })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    assert_eq!(
+        json(&f, "DELETE", &format!("/api/tokens/{id}"), admin)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        json(&f, "GET", "/api/stats", Some(&secret)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        json(&f, "DELETE", &format!("/api/tokens/{id}"), admin)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn serves_web_app_with_spa_fallback() {
+    let f = fixture();
+    let (s, _, b) = call(&f, "GET", "/", None, &[], None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&b).contains("<title>FM</title>"));
+    let (s, _, b) = call(&f, "GET", "/app.js", None, &[], None).await;
+    assert_eq!((s, b.as_slice()), (StatusCode::OK, &b"console.log(1)"[..]));
+    // Client-side routes get index.html.
+    let (s, _, b) = call(&f, "GET", "/albums/12", None, &[], None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&b).contains("FM"));
+    // No escaping the web folder.
+    let (_, _, b) = call(&f, "GET", "/../../etc/passwd", None, &[], None).await;
+    assert!(!String::from_utf8_lossy(&b).contains("root:"));
+}
+
+#[tokio::test]
+async fn deleted_file_is_gone_not_500() {
+    let f = scanned().await;
+    let (_, tracks) = json(&f, "GET", "/api/tracks", Some(&f.listener)).await;
+    let id = tracks[0]["id"].clone();
+    for e in std::fs::read_dir(&f.state.inner.config.libraries[0]).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "wav") {
+            std::fs::remove_file(p).unwrap();
+        }
+    }
+    let (s, _) = json(
+        &f,
+        "GET",
+        &format!("/api/tracks/{id}/stream"),
+        Some(&f.listener),
+    )
+    .await;
+    assert_eq!(s, StatusCode::GONE);
+}

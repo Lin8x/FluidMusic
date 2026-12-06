@@ -61,10 +61,150 @@ pub struct RescanReport {
 }
 
 /// A track row joined with its artist and album names.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct TrackRow {
     pub id: i64,
+    pub album_id: Option<i64>,
+    pub artist_id: Option<i64>,
+    #[serde(flatten)]
     pub track: Track,
+}
+
+/// An album with totals.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AlbumSummary {
+    pub id: i64,
+    pub title: String,
+    pub album_artist: Option<String>,
+    pub album_artist_id: Option<i64>,
+    pub year: Option<u16>,
+    pub track_count: u32,
+    pub duration_ms: u64,
+    /// A track whose cover stands for the album.
+    pub cover_track_id: Option<i64>,
+}
+
+/// An artist with totals.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ArtistSummary {
+    pub id: i64,
+    pub name: String,
+    pub album_count: u32,
+    pub track_count: u32,
+}
+
+/// An album with its tracks.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AlbumDetail {
+    pub album: AlbumSummary,
+    pub tracks: Vec<TrackRow>,
+}
+
+/// An artist with their albums and the tracks they appear on.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ArtistDetail {
+    pub artist: ArtistSummary,
+    pub albums: Vec<AlbumSummary>,
+    pub tracks: Vec<TrackRow>,
+}
+
+/// Results of [`Library::search`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct SearchResults {
+    pub tracks: Vec<TrackRow>,
+    pub albums: Vec<AlbumSummary>,
+    pub artists: Vec<ArtistSummary>,
+}
+
+/// Library totals.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct LibraryStats {
+    pub tracks: u64,
+    pub albums: u64,
+    pub artists: u64,
+    pub duration_ms: u64,
+}
+
+const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name, al.title, aa.name,
+        t.track_no, t.disc_no, t.year, t.genre, t.duration_ms,
+        t.codec, t.sample_rate, t.bit_depth, t.bitrate, t.album_id, t.artist_id
+     FROM tracks t
+     LEFT JOIN artists ar ON ar.id = t.artist_id
+     LEFT JOIN albums al ON al.id = t.album_id
+     LEFT JOIN artists aa ON aa.id = al.album_artist_id";
+
+const TRACK_ORDER: &str = "ORDER BY aa.name COLLATE NOCASE, al.title COLLATE NOCASE,
+        t.disc_no, t.track_no, t.title COLLATE NOCASE, t.id";
+
+fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
+    Ok(TrackRow {
+        id: r.get(0)?,
+        album_id: r.get(15)?,
+        artist_id: r.get(16)?,
+        track: Track {
+            path: PathBuf::from(r.get::<_, String>(1)?),
+            title: r.get(2)?,
+            artist: r.get(3)?,
+            album: r.get(4)?,
+            album_artist: r.get(5)?,
+            track_no: r.get(6)?,
+            disc_no: r.get(7)?,
+            year: r.get(8)?,
+            genre: r.get(9)?,
+            duration_ms: r.get::<_, i64>(10)?.try_into().unwrap_or(0),
+            codec: r.get(11)?,
+            sample_rate: r.get(12)?,
+            bit_depth: r.get(13)?,
+            bitrate: r.get(14)?,
+        },
+    })
+}
+
+const ALBUM_SELECT: &str = "SELECT al.id, al.title, aa.name, al.album_artist_id, al.year,
+        COUNT(t.id), COALESCE(SUM(t.duration_ms), 0), MIN(t.id)
+     FROM albums al
+     LEFT JOIN artists aa ON aa.id = al.album_artist_id
+     LEFT JOIN tracks t ON t.album_id = al.id";
+
+fn album_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AlbumSummary> {
+    Ok(AlbumSummary {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        album_artist: r.get(2)?,
+        album_artist_id: r.get(3)?,
+        year: r.get(4)?,
+        track_count: r.get(5)?,
+        duration_ms: r.get::<_, i64>(6)?.try_into().unwrap_or(0),
+        cover_track_id: r.get(7)?,
+    })
+}
+
+const ARTIST_SELECT: &str = "SELECT ar.id, ar.name,
+        (SELECT COUNT(*) FROM albums al WHERE al.album_artist_id = ar.id),
+        (SELECT COUNT(*) FROM tracks t WHERE t.artist_id = ar.id)
+     FROM artists ar";
+
+fn artist_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ArtistSummary> {
+    Ok(ArtistSummary {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        album_count: r.get(2)?,
+        track_count: r.get(3)?,
+    })
+}
+
+/// Escapes `%`, `_` and `\` for a `LIKE ... ESCAPE '\'` pattern.
+fn like_pattern(q: &str) -> String {
+    let mut out = String::with_capacity(q.len() + 2);
+    out.push('%');
+    for c in q.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    out
 }
 
 /// The FluidMusic library database.
@@ -182,41 +322,137 @@ impl Library {
     /// Looks up a track by path.
     pub fn track_by_path(&self, path: &Path) -> Result<Option<TrackRow>> {
         let p = path_str(path)?;
-        Ok(self
+        let sql = format!("{TRACK_SELECT} WHERE t.path = ?1");
+        Ok(self.conn.query_row(&sql, [p], track_from_row).optional()?)
+    }
+
+    /// Looks up a track by id.
+    pub fn track(&self, id: i64) -> Result<Option<TrackRow>> {
+        let sql = format!("{TRACK_SELECT} WHERE t.id = ?1");
+        Ok(self.conn.query_row(&sql, [id], track_from_row).optional()?)
+    }
+
+    /// All tracks, ordered by album artist, album, disc and track number.
+    pub fn tracks(&self, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
+        let sql = format!("{TRACK_SELECT} {TRACK_ORDER} LIMIT ?1 OFFSET ?2");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![limit, offset], track_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// All albums, ordered by album artist then title.
+    pub fn albums(&self) -> Result<Vec<AlbumSummary>> {
+        let sql = format!(
+            "{ALBUM_SELECT} GROUP BY al.id ORDER BY aa.name COLLATE NOCASE, al.title COLLATE NOCASE"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], album_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// One album and its tracks in disc/track order.
+    pub fn album(&self, id: i64) -> Result<Option<AlbumDetail>> {
+        let sql = format!("{ALBUM_SELECT} WHERE al.id = ?1 GROUP BY al.id");
+        let Some(album) = self.conn.query_row(&sql, [id], album_from_row).optional()? else {
+            return Ok(None);
+        };
+        let sql = format!("{TRACK_SELECT} WHERE t.album_id = ?1 {TRACK_ORDER}");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let tracks = stmt
+            .query_map([id], track_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(AlbumDetail { album, tracks }))
+    }
+
+    /// All artists, ordered by name.
+    pub fn artists(&self) -> Result<Vec<ArtistSummary>> {
+        let sql = format!("{ARTIST_SELECT} ORDER BY ar.name COLLATE NOCASE");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], artist_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// One artist, their albums, and tracks they appear on.
+    pub fn artist(&self, id: i64) -> Result<Option<ArtistDetail>> {
+        let sql = format!("{ARTIST_SELECT} WHERE ar.id = ?1");
+        let Some(artist) = self
             .conn
-            .query_row(
-                "SELECT t.id, t.path, t.title, ar.name, al.title, aa.name,
-                        t.track_no, t.disc_no, t.year, t.genre, t.duration_ms,
-                        t.codec, t.sample_rate, t.bit_depth, t.bitrate
-                 FROM tracks t
-                 LEFT JOIN artists ar ON ar.id = t.artist_id
-                 LEFT JOIN albums al ON al.id = t.album_id
-                 LEFT JOIN artists aa ON aa.id = al.album_artist_id
-                 WHERE t.path = ?1",
-                [p],
-                |r| {
-                    Ok(TrackRow {
-                        id: r.get(0)?,
-                        track: Track {
-                            path: PathBuf::from(r.get::<_, String>(1)?),
-                            title: r.get(2)?,
-                            artist: r.get(3)?,
-                            album: r.get(4)?,
-                            album_artist: r.get(5)?,
-                            track_no: r.get(6)?,
-                            disc_no: r.get(7)?,
-                            year: r.get(8)?,
-                            genre: r.get(9)?,
-                            duration_ms: r.get::<_, i64>(10)?.try_into().unwrap_or(0),
-                            codec: r.get(11)?,
-                            sample_rate: r.get(12)?,
-                            bit_depth: r.get(13)?,
-                            bitrate: r.get(14)?,
-                        },
-                    })
-                },
-            )
-            .optional()?)
+            .query_row(&sql, [id], artist_from_row)
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        let sql = format!(
+            "{ALBUM_SELECT} WHERE al.album_artist_id = ?1 GROUP BY al.id ORDER BY al.year, al.title COLLATE NOCASE"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let albums = stmt
+            .query_map([id], album_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        let sql = format!("{TRACK_SELECT} WHERE t.artist_id = ?1 {TRACK_ORDER}");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let tracks = stmt
+            .query_map([id], track_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(ArtistDetail {
+            artist,
+            albums,
+            tracks,
+        }))
+    }
+
+    /// Case-insensitive substring search over track titles, album titles and
+    /// artist names. At most `limit` results of each kind.
+    pub fn search(&self, query: &str, limit: u32) -> Result<SearchResults> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(SearchResults::default());
+        }
+        let pat = like_pattern(q);
+        let sql = format!(
+            "{TRACK_SELECT} WHERE t.title LIKE ?1 ESCAPE '\\' OR ar.name LIKE ?1 ESCAPE '\\'
+                OR al.title LIKE ?1 ESCAPE '\\' {TRACK_ORDER} LIMIT ?2"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let tracks = stmt
+            .query_map(params![pat, limit], track_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        let sql = format!(
+            "{ALBUM_SELECT} WHERE al.title LIKE ?1 ESCAPE '\\' OR aa.name LIKE ?1 ESCAPE '\\'
+             GROUP BY al.id ORDER BY al.title COLLATE NOCASE LIMIT ?2"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let albums = stmt
+            .query_map(params![pat, limit], album_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        let sql = format!(
+            "{ARTIST_SELECT} WHERE ar.name LIKE ?1 ESCAPE '\\' ORDER BY ar.name COLLATE NOCASE LIMIT ?2"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let artists = stmt
+            .query_map(params![pat, limit], artist_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(SearchResults {
+            tracks,
+            albums,
+            artists,
+        })
+    }
+
+    /// Library totals.
+    pub fn stats(&self) -> Result<LibraryStats> {
+        let (tracks, albums, artists) = self.counts()?;
+        let duration: i64 = self.conn.query_row(
+            "SELECT COALESCE(SUM(duration_ms), 0) FROM tracks",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(LibraryStats {
+            tracks,
+            albums,
+            artists,
+            duration_ms: duration.try_into().unwrap_or(0),
+        })
     }
 }
 

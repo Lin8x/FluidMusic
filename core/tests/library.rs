@@ -164,3 +164,105 @@ fn rescan_generated_formats() {
     assert_eq!(tracks as usize, made);
     assert!(artists >= 1);
 }
+
+#[test]
+fn browse_and_search() {
+    let music = tempfile::tempdir().unwrap();
+    let root = music.path();
+    let files = [
+        (
+            "a1.wav",
+            "Low Tide Letters",
+            "Harbor Lights",
+            "Salt & Static",
+            1,
+        ),
+        (
+            "a2.wav",
+            "Static Bloom",
+            "Harbor Lights",
+            "Salt & Static",
+            2,
+        ),
+        (
+            "b1.wav",
+            "Orbit for Two",
+            "Mira Okafor",
+            "Paper Satellites",
+            1,
+        ),
+        (
+            "c1.wav",
+            "100% Pure_Tone",
+            "Mira Okafor",
+            "Glass Orchard",
+            1,
+        ),
+    ];
+    for (f, title, artist, album, n) in files {
+        let p = root.join(f);
+        write_plain_wav(&p, 1);
+        let t = read_track(&p).unwrap();
+        write_track(&Track {
+            title: Some(title.into()),
+            artist: Some(artist.into()),
+            album: Some(album.into()),
+            track_no: Some(n),
+            ..t
+        })
+        .unwrap();
+    }
+    let mut lib = Library::open_in_memory().unwrap();
+    lib.rescan(root).unwrap();
+
+    let stats = lib.stats().unwrap();
+    assert_eq!((stats.tracks, stats.albums, stats.artists), (4, 3, 2));
+    assert_eq!(stats.duration_ms, 4000);
+
+    let albums = lib.albums().unwrap();
+    let titles: Vec<_> = albums.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Salt & Static", "Glass Orchard", "Paper Satellites"]
+    );
+    let salt = &albums[0];
+    assert_eq!(salt.track_count, 2);
+    assert_eq!(salt.album_artist.as_deref(), Some("Harbor Lights"));
+
+    let fluidmusic_core::db::AlbumDetail { album, tracks } = lib.album(salt.id).unwrap().unwrap();
+    assert_eq!(album.duration_ms, 2000);
+    let names: Vec<_> = tracks
+        .iter()
+        .map(|t| t.track.title.clone().unwrap())
+        .collect();
+    assert_eq!(names, ["Low Tide Letters", "Static Bloom"]);
+    assert!(lib.album(9999).unwrap().is_none());
+
+    let artists = lib.artists().unwrap();
+    assert_eq!(artists.len(), 2);
+    let mira = artists.iter().find(|a| a.name == "Mira Okafor").unwrap();
+    let d = lib.artist(mira.id).unwrap().unwrap();
+    let (mira_albums, mira_tracks) = (d.albums, d.tracks);
+    assert_eq!((mira_albums.len(), mira_tracks.len()), (2, 2));
+
+    let r = lib.search("static", 50).unwrap();
+    assert_eq!(r.tracks.len(), 2); // "Static Bloom" + album "Salt & Static"
+    assert_eq!(r.albums.len(), 1);
+    assert!(r.artists.is_empty());
+    let r = lib.search("mira", 50).unwrap();
+    assert_eq!((r.artists.len(), r.albums.len(), r.tracks.len()), (1, 2, 2));
+    // LIKE wildcards are matched literally.
+    assert_eq!(lib.search("100%", 50).unwrap().tracks.len(), 1);
+    assert_eq!(lib.search("e_T", 50).unwrap().tracks.len(), 1);
+    assert_eq!(lib.search("%", 50).unwrap().tracks.len(), 1);
+    assert!(lib.search("   ", 50).unwrap().tracks.is_empty());
+
+    let page = lib.tracks(2, 1).unwrap();
+    assert_eq!(page.len(), 2);
+    let one = lib.track(page[0].id).unwrap().unwrap();
+    assert_eq!(one, page[0]);
+    // The path is never serialized.
+    let json = serde_json::to_string(&one).unwrap();
+    assert!(!json.contains(root.to_str().unwrap()), "{json}");
+    assert!(json.contains("\"title\""));
+}

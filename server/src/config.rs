@@ -1,0 +1,157 @@
+//! Server configuration, from a TOML file and command-line overrides.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+/// Default port. Chosen to avoid common media-server ports.
+pub const DEFAULT_PORT: u16 = 8920;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Config {
+    /// Name shown to clients (for example in the server list).
+    pub name: String,
+    /// Address to listen on. Keep it on 127.0.0.1 behind a reverse proxy or
+    /// Tor hidden service; use 0.0.0.0 to serve the local network directly.
+    pub bind: SocketAddr,
+    /// Where the server keeps its databases and the admin token.
+    pub data_dir: PathBuf,
+    /// Music folders to scan.
+    pub libraries: Vec<PathBuf>,
+    /// Folder with the built web app to serve at `/` (optional).
+    pub web_dir: Option<PathBuf>,
+    /// Path to ffmpeg for transcoding. If unset, `ffmpeg` is looked up on PATH.
+    pub ffmpeg: Option<PathBuf>,
+    /// Scan the libraries when the server starts.
+    pub scan_on_start: bool,
+    pub tor: TorConfig,
+}
+
+/// Optional Tor settings. FluidMusic does not bundle Tor: run your own Tor
+/// daemon with a hidden service pointing at `bind`, then put its address here
+/// so clients are offered it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct TorConfig {
+    /// The `.onion` address of your hidden service, for example
+    /// `abcdef...xyz.onion` (without a scheme).
+    pub onion_address: Option<String>,
+    /// SOCKS5 proxy (your Tor daemon) used for any outgoing lookups,
+    /// for example `127.0.0.1:9050`.
+    pub socks_proxy: Option<SocketAddr>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            name: "FluidMusic".into(),
+            bind: SocketAddr::from(([127, 0, 0, 1], DEFAULT_PORT)),
+            data_dir: PathBuf::from("fluidmusic-data"),
+            libraries: Vec::new(),
+            web_dir: None,
+            ffmpeg: None,
+            scan_on_start: true,
+            tor: TorConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("could not read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("invalid config {path}: {source}")]
+    Parse {
+        path: PathBuf,
+        source: Box<toml::de::Error>,
+    },
+    #[error("invalid onion address {0:?}: expected a v3 address ending in .onion")]
+    Onion(String),
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+            path: path.into(),
+            source,
+        })?;
+        Self::parse(&text).map_err(|e| match e {
+            ConfigError::Parse { source, .. } => ConfigError::Parse {
+                path: path.into(),
+                source,
+            },
+            other => other,
+        })
+    }
+
+    pub fn parse(text: &str) -> Result<Self, ConfigError> {
+        let cfg: Config = toml::from_str(text).map_err(|source| ConfigError::Parse {
+            path: PathBuf::new(),
+            source: Box::new(source),
+        })?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if let Some(onion) = &self.tor.onion_address
+            && !is_v3_onion(onion)
+        {
+            return Err(ConfigError::Onion(onion.clone()));
+        }
+        Ok(())
+    }
+}
+
+/// A v3 onion address: 56 base32 characters followed by `.onion`.
+pub fn is_v3_onion(addr: &str) -> bool {
+    addr.strip_suffix(".onion").is_some_and(|host| {
+        host.len() == 56
+            && host
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_full_config() {
+        let onion = format!("{}.onion", "a".repeat(56));
+        let cfg = Config::parse(&format!(
+            r#"
+            name = "Living room"
+            bind = "0.0.0.0:9000"
+            data_dir = "/var/lib/fluidmusic"
+            libraries = ["/music", "/more"]
+            scan_on_start = false
+            [tor]
+            onion_address = "{onion}"
+            socks_proxy = "127.0.0.1:9050"
+            "#
+        ))
+        .unwrap();
+        assert_eq!(cfg.name, "Living room");
+        assert_eq!(cfg.bind.port(), 9000);
+        assert_eq!(cfg.libraries.len(), 2);
+        assert_eq!(cfg.tor.onion_address.as_deref(), Some(onion.as_str()));
+    }
+
+    #[test]
+    fn defaults_and_rejections() {
+        let cfg = Config::parse("").unwrap();
+        assert_eq!(cfg.bind.port(), DEFAULT_PORT);
+        assert!(cfg.bind.ip().is_loopback());
+        assert!(Config::parse("nope = 1").is_err());
+        assert!(Config::parse("[tor]\nonion_address = \"example.com\"").is_err());
+        assert!(!is_v3_onion(&format!("{}.onion", "A".repeat(56))));
+        assert!(!is_v3_onion("short.onion"));
+    }
+}

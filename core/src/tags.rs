@@ -6,13 +6,18 @@ use std::path::{Path, PathBuf};
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::mp4::{Mp4Codec, Mp4File};
+use lofty::picture::PictureType;
 use lofty::tag::{Accessor, ItemKey, Tag, TagExt as _, items::Timestamp};
 
 use crate::{Error, Result};
 
 /// One audio file with its tags and technical properties.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// When serialized (for APIs), the file path is left out so server paths are
+/// never exposed to clients.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Track {
+    #[serde(skip_serializing)]
     pub path: PathBuf,
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -179,4 +184,66 @@ pub fn write_track(track: &Track) -> Result<()> {
 
     tag.save_to_path(path, WriteOptions::default())?;
     Ok(())
+}
+
+/// Cover art for a track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cover {
+    /// MIME type, for example `image/jpeg`.
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
+/// Image file names checked next to a track when it has no embedded cover.
+const FOLDER_COVERS: &[&str] = &[
+    "cover.jpg",
+    "cover.jpeg",
+    "cover.png",
+    "folder.jpg",
+    "folder.png",
+    "front.jpg",
+    "front.png",
+];
+
+fn mime_for(name: &str) -> &'static str {
+    if name.ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    }
+}
+
+/// Returns the track's cover: the embedded front cover (or first picture),
+/// otherwise a `cover.jpg`/`folder.jpg`-style image in the same folder.
+pub fn read_cover(path: &Path) -> Result<Option<Cover>> {
+    let tagged = lofty::read_from_path(path)?;
+    for tag in tagged.tags() {
+        let pics = tag.pictures();
+        let pic = pics
+            .iter()
+            .find(|p| p.pic_type() == PictureType::CoverFront)
+            .or_else(|| pics.first());
+        if let Some(pic) = pic {
+            let mime = pic
+                .mime_type()
+                .map_or("image/jpeg", |m| m.as_str())
+                .to_owned();
+            return Ok(Some(Cover {
+                mime,
+                data: pic.data().to_vec(),
+            }));
+        }
+    }
+    if let Some(dir) = path.parent() {
+        for name in FOLDER_COVERS {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Ok(Some(Cover {
+                    mime: mime_for(name).to_owned(),
+                    data: std::fs::read(candidate)?,
+                }));
+            }
+        }
+    }
+    Ok(None)
 }

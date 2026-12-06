@@ -1,0 +1,6 @@
+target
+**/node_modules
+apps/android
+apps/apple
+mockups
+.git

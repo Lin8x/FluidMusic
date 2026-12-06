@@ -1,0 +1,33 @@
+# FluidMusic server configuration. Copy to fluidmusic.toml and run:
+#   fluidmusic-server --config fluidmusic.toml
+
+# Name shown in the apps' server list.
+name = "FluidMusic"
+
+# Keep 127.0.0.1 when using a reverse proxy or a Tor hidden service.
+# Use 0.0.0.0:8920 to serve your local network directly.
+bind = "127.0.0.1:8920"
+
+# Databases and the first admin token live here.
+data_dir = "fluidmusic-data"
+
+# Music folders to scan.
+libraries = ["/path/to/music"]
+
+# Built web app (apps/desktop/dist) to serve at http://host:8920/
+# web_dir = "apps/desktop/dist"
+
+# ffmpeg for transcoding. Leave unset to look it up on PATH.
+# ffmpeg = "/usr/bin/ffmpeg"
+
+scan_on_start = true
+
+[tor]
+# FluidMusic does not bundle Tor. To reach your server over Tor, add to torrc:
+#   HiddenServiceDir /var/lib/tor/fluidmusic/
+#   HiddenServicePort 80 127.0.0.1:8920
+# then put the address from /var/lib/tor/fluidmusic/hostname here so the apps
+# are offered it.
+# onion_address = "<56 characters>.onion"
+# Your Tor SOCKS proxy, used for outgoing lookups (discovery, metadata).
+# socks_proxy = "127.0.0.1:9050"
