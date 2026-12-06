@@ -1,0 +1,9 @@
+# Rust build output
+/target/
+**/target/
+
+# Editor and OS clutter
+.DS_Store
+*.swp
+.idea/
+.vscode/

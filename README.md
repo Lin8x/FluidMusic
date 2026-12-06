@@ -1,1 +1,34 @@
 # FluidMusic
+
+FluidMusic is a local-first, self-hostable music app. Your library lives on
+your own disks and your own server; every device works offline first and
+syncs when it can. Nothing depends on a third-party cloud account.
+
+Status: early development. Milestone 1 (the shared Rust core) is in progress.
+See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
+
+## Repository layout
+
+| Path                 | What it is                                                          |
+|----------------------|---------------------------------------------------------------------|
+| `core/`              | `fluidmusic-core`: shared Rust library (scan, tags, database, decode, profile locks) |
+| `server/`            | Self-hosted server (planned, milestone 2)                           |
+| `apps/desktop`       | Desktop and web app (planned, milestone 3)                          |
+| `apps/android`       | Android phone, tablet and TV app (planned, milestone 6)             |
+| `apps/apple`         | iPhone and iPad app (planned, milestone 7)                          |
+| `mockups/fluidmusic` | The approved interactive design mockup (open `index.html`)          |
+| `docs/`              | Plan and design notes                                               |
+
+## Building the core
+
+```bash
+cargo test
+```
+
+Tests generate their audio fixtures at run time with `ffmpeg` when it is
+installed; formats that can't be generated are skipped with a printed reason.
+No audio files are committed to this repository.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
