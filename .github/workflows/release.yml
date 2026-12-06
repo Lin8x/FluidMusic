@@ -358,7 +358,8 @@ jobs:
           node scripts/release-assets.mjs altstore --version "$VERSION" --dir assets --notes notes.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add packaging/altstore/source.json packaging/scoop-fluidmusic.json
+          cp packaging/dist/nix/package.nix packaging/nix/package.nix
+          git add packaging/altstore/source.json packaging/scoop-fluidmusic.json packaging/nix/package.nix
           git diff --cached --quiet || (git commit -m "chore(release): package manifests for v$VERSION" && git push origin HEAD:main)
       - uses: actions/upload-artifact@v7
         with:
