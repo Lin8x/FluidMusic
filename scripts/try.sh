@@ -5,6 +5,7 @@
 #   scripts/try.sh --lan       # also reachable from phones/TVs on your network
 #   scripts/try.sh --music DIR # use your own music folder instead of the demo
 #   scripts/try.sh --desktop   # also open the desktop app (Tauri)
+#   scripts/try.sh --demo-only # only make the demo library, then stop
 #
 # Needs Rust (cargo) and Node.js (npm). ffmpeg is optional: with it the demo
 # library has real tones in several formats and transcoding works.
@@ -16,13 +17,15 @@ DEMO=$ROOT/demo
 BIND=127.0.0.1:8920
 MUSIC=""
 DESKTOP=0
+DEMO_ONLY=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --lan) BIND=0.0.0.0:8920 ;;
     --music) MUSIC="$2"; shift ;;
     --desktop) DESKTOP=1 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    --demo-only) DEMO_ONLY=1 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)"; exit 1 ;;
   esac
   shift
@@ -32,8 +35,8 @@ need() { command -v "$1" >/dev/null || { echo "Please install $1 first ($2)."; e
 need cargo "https://rustup.rs"
 need npm "https://nodejs.org"
 
-echo "==> Building the web app"
-( cd apps/desktop && { [ -d node_modules ] || npm ci --silent; } && npm run build --silent >/dev/null )
+[ "$DEMO_ONLY" = 1 ] || { echo "==> Building the web app"
+( cd apps/desktop && { [ -d node_modules ] || npm ci --silent; } && npm run build --silent >/dev/null ); }
 
 if [ -z "$MUSIC" ]; then
   MUSIC=$DEMO/music
@@ -75,6 +78,7 @@ PY
     fi
   fi
 fi
+[ "$DEMO_ONLY" = 1 ] && { echo "Demo library: $MUSIC"; exit 0; }
 
 echo "==> Building and starting the server (first build takes a few minutes)"
 cargo build --release -q -p fluidmusic-server

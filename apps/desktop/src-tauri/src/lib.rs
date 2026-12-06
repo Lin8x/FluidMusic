@@ -41,7 +41,9 @@ fn valid_backup_name(name: &str) -> bool {
     (1..=100).contains(&name.len())
         && !name.starts_with('.')
         && name.ends_with(".fmbackup")
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// Saves a backup into Documents/FluidMusic Backups and returns its path.
@@ -62,7 +64,11 @@ fn save_backup(name: String, data: Vec<u8>) -> Result<String, String> {
 
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![platform_info, device_secret, save_backup])
+        .invoke_handler(tauri::generate_handler![
+            platform_info,
+            device_secret,
+            save_backup
+        ])
         .run(tauri::generate_context!())
         .expect("error while running FluidMusic");
 }
