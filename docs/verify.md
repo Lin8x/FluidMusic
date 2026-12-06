@@ -12,8 +12,8 @@ the official one and wasn't changed on the way.
 | Android signing certificate | `FluidMusic.apk`, the same certificate forever | SHA-256 in [`docs/android-cert.sha256`](android-cert.sha256) |
 | Docker image | `ghcr.io/lin8x/fluidmusic`, keyless (Sigstore cosign) | built by `.github/workflows/release.yml` |
 
-These files appear with the first release. The release key's fingerprint is
-also shown in the README, SECURITY.md and each app's About and updates
+The release key's fingerprint is `5CF5 77F6 52D7 2881 790E 85DF F8D5 ECAE B1A4 77F0`, and the Android certificate's
+SHA-256 is `21:23:4F:4D:F3:ED:20:00:2B:8B:98:BD:6D:AB:55:2C:EC:B8:E7:1A:D2:76:71:D2:E4:03:5B:F3:6A:86:B0:58`. The fingerprint is also shown in the README, SECURITY.md and each app's About and updates
 screen.
 
 ## The quick way

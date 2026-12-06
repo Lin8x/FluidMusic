@@ -30,5 +30,12 @@ been reviewed by a third party yet.
 
 ## Verifying downloads
 
-There are no releases yet. The release signing key's fingerprint will be
-listed here, in the README and in `docs/verify.md` with the first release.
+Releases are signed with the **FluidMusic Releases** OpenPGP key
+([`docs/release-key.asc`](docs/release-key.asc), also on keys.openpgp.org):
+
+```
+5CF5 77F6 52D7 2881 790E 85DF F8D5 ECAE B1A4 77F0
+```
+
+The Android app is signed with one certificate, kept forever:
+`21:23:4F:4D:F3:ED:20:00:2B:8B:98:BD:6D:AB:55:2C:EC:B8:E7:1A:D2:76:71:D2:E4:03:5B:F3:6A:86:B0:58` (SHA-256). How to check a download: [docs/verify.md](docs/verify.md).

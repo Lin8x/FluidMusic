@@ -21,7 +21,7 @@ A free music player for the music you own, served from your own computer or serv
 <br>
 
 > [!WARNING]
-> **Early development.** Every milestone of the [plan](docs/PLAN.md) is built. Release files appear with the first release; until then, build from source. See the [Roadmap](#roadmap).
+> **Early development.** Every milestone of the [plan](docs/PLAN.md) is built. Expect rough edges, and please [report them](https://github.com/Lin8x/FluidMusic/issues/new/choose). See the [Roadmap](#roadmap).
 
 **Contents:** [Overview](#what-is-fluidmusic) · [Features](#features) · [Installation](#installation) ([Windows](#windows) · [Mac](#mac) · [Linux](#linux) · [Android](#android) · [iPhone and iPad](#iphone-and-ipad) · [Web](#in-your-browser) · [Docker](#docker-and-self-hosting)) · [Updating](#updating-and-uninstalling) · [Verifying downloads](#verifying-downloads) · [Sync](#sync-between-your-devices) · [Backups](#backups) · [Encryption and privacy](#encryption-and-privacy) · [Building from source](#building-from-source) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
@@ -273,7 +273,13 @@ Every app checks for updates by itself (daily by default, at a random time) and 
 
 ## Verifying downloads
 
-Every release has `SHA256SUMS` signed with the **FluidMusic Releases** key (`SHA256SUMS.asc`; the key and its fingerprint are in [`docs/release-key.asc`](docs/release-key.asc) and [`docs/release-key.fingerprint`](docs/release-key.fingerprint), and on keys.openpgp.org), an updater signature the apps check before every update, an APK signed with one certificate kept forever ([`docs/android-cert.sha256`](docs/android-cert.sha256)), a cosign-signed container image, an SBOM and build attestations.
+Every release has `SHA256SUMS` signed with the **FluidMusic Releases** key, fingerprint
+
+```
+5CF5 77F6 52D7 2881 790E 85DF F8D5 ECAE B1A4 77F0
+```
+
+ (`SHA256SUMS.asc`; the key and its fingerprint are in [`docs/release-key.asc`](docs/release-key.asc) and [`docs/release-key.fingerprint`](docs/release-key.fingerprint), and on keys.openpgp.org), an updater signature the apps check before every update, an APK signed with one certificate kept forever (SHA-256 `21:23:4F:4D:F3:ED:20:00:2B:8B:98:BD:6D:AB:55:2C:EC:B8:E7:1A:D2:76:71:D2:E4:03:5B:F3:6A:86:B0:58`), a cosign-signed container image, an SBOM and build attestations.
 
 ```bash
 scripts/verify.sh FluidMusic-macOS.dmg
@@ -378,7 +384,7 @@ the approved mockup and the plan:
 
 **Releases (milestone 9)**
 - [x] Installers for every platform, in-app updates with signature checks, the signed Docker image, one-line installers, signed `SHA256SUMS`, CI, Dependabot, the changelog and `scripts/release.sh`
-- [ ] The first release: needs the release keys (`scripts/keys.sh`, run by the maintainer)
+- [x] Release keys and the first release
 - [ ] Publishing to Flathub, the Snap Store, the AUR, COPR, OBS, winget, Chocolatey and F-Droid (the packaging is in [`packaging/`](packaging))
 - [ ] Paid signing: Apple Developer ID and notarization, Windows code signing, TestFlight and the App Store
 
