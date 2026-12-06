@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -110,6 +109,7 @@ fun Home() {
                 }
             }
         }
+        if (recent.isNotEmpty()) item { DiscoverySections() }
         if (recent.isNotEmpty()) item { Section("Recently added") { AlbumGrid(recent.take(12)) } }
         if (app.visibleTracks.isNotEmpty()) item {
             Section("Jump back in", "${app.visibleTracks.size} songs") {
@@ -373,13 +373,21 @@ fun QueueScreen() {
 /** Current position, polled while visible. */
 @Composable
 fun rememberPosition(): Pair<Float, Float> {
+    val r = remote()
     var pos by remember { mutableFloatStateOf(0f) }
     var dur by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         while (true) {
-            pos = Playback.player.currentPosition.toFloat()
-            val d = Playback.player.duration
-            dur = if (d > 0) d.toFloat() else ((Playback.current?.duration_ms ?: 0L).toFloat())
+            val st = r.targetState
+            if (r.target != null && st != null) {
+                // Another device is playing: show its place in the song.
+                pos = st.position_ms.toFloat()
+                dur = st.duration_ms.toFloat()
+            } else {
+                pos = Playback.player.currentPosition.toFloat()
+                val d = Playback.player.duration
+                dur = if (d > 0) d.toFloat() else ((Playback.current?.duration_ms ?: 0L).toFloat())
+            }
             delay(500)
         }
     }
@@ -388,6 +396,8 @@ fun rememberPosition(): Pair<Float, Float> {
 
 @Composable
 fun Controls(big: Boolean) {
+    val r = remote()
+    val isPlaying = if (r.target != null) r.targetState?.playing == true else Playback.playing
     val s = if (big) 34.dp else 26.dp
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 4.dp)) {
         if (big) IconButton(onClick = Playback::toggleShuffle) {
@@ -399,7 +409,7 @@ fun Controls(big: Boolean) {
                 .background(P.pal.ink.color(), androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (Playback.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (Playback.playing) "Pause" else "Play", tint = P.pal.bg.color(), modifier = Modifier.size(s))
+            Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (isPlaying) "Pause" else "Play", tint = P.pal.bg.color(), modifier = Modifier.size(s))
         }
         IconButton(onClick = Playback::next) { Icon(Icons.Filled.SkipNext, "Next", tint = P.pal.ink.color(), modifier = Modifier.size(s)) }
         if (big) IconButton(onClick = Playback::cycleRepeat) {
@@ -414,11 +424,12 @@ fun Controls(big: Boolean) {
 @Composable
 fun NowPlaying() {
     val t: Track = Playback.current ?: return Muted("Nothing is playing.", 18.sp, Modifier.padding(32.dp))
-    val ctx = LocalContext.current
+    var playOn by remember { mutableStateOf(false) }
+    if (playOn) PlayOnDialog { playOn = false }
     val (pos, dur) = rememberPosition()
     BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp)) {
         val wide = maxWidth > maxHeight
-        val art = @Composable { Box(Modifier.size(if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp))) { Cover(t.id, t.album ?: t.displayTitle, radius = 14.dp) } }
+        val art = @Composable { Box(Modifier.size(if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp))) { TrackCover(t, radius = 14.dp) } }
         val info = @Composable {
             Column(Modifier.widthIn(max = 480.dp)) {
                 T(t.displayTitle, 26.sp, FontWeight.ExtraBold, maxLines = 2)
@@ -436,10 +447,10 @@ fun NowPlaying() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Controls(big = true) }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Muted(formatFormat(t) + (t.sample_rate?.let { " · ${it / 1000.0} kHz" } ?: ""), 13.sp, Modifier.weight(1f))
+                    Muted(t.external?.let { "${it.source} · ${it.license}" } ?: (formatFormat(t) + (t.sample_rate?.let { " · ${it / 1000.0} kHz" } ?: "")), 13.sp, Modifier.weight(1f))
                     LikeButton(t)
                     IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
-                    IconButton(onClick = { Playback.openOutputSwitcher(ctx) }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
+                    IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
                 }
             }
         }

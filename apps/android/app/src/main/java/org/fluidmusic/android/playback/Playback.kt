@@ -70,6 +70,8 @@ object Playback {
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 index = player.currentMediaItemIndex
+                current?.let { discovery?.recordPlay(it) }
+                remote?.report()
             }
 
             override fun onShuffleModeEnabledChanged(on: Boolean) {
@@ -84,7 +86,7 @@ object Playback {
                 // This device can't play the original format: ask the server for a transcode, once.
                 val t = current ?: return
                 val api = state.api ?: return
-                if (state.health?.transcoding == true && fallbackTried.add(t.id)) {
+                if (t.external == null && state.health?.transcoding == true && fallbackTried.add(t.id)) {
                     val at = player.currentPosition
                     player.replaceMediaItem(index, item(t, api.streamUrl(t.id, "High", true)))
                     player.prepare()
@@ -101,25 +103,37 @@ object Playback {
         f.addListener({ controller = runCatching { f.get() }.getOrNull() }, ctx.mainExecutor)
     }
 
+    /** Set by the app: routes controls to another device during "Play on". */
+    var remote: org.fluidmusic.android.data.Remote? = null
+    var discovery: org.fluidmusic.android.data.Discovery? = null
+
+    private fun urlFor(t: Track): String? {
+        val api = state.api ?: return null
+        t.external?.let { return api.externalStreamUrl(it) }
+        return api.streamUrl(t.id, state.settings.streamQ, state.health?.transcoding == true)
+    }
+
     private fun item(t: Track, url: String): MediaItem {
         val api = state.api
         val meta = MediaMetadata.Builder()
             .setTitle(t.displayTitle)
             .setArtist(t.displayArtist)
             .setAlbumTitle(t.album)
-            .apply { if (api != null) setArtworkUri(Uri.parse(api.coverUrl(t.id))) }
+            .apply {
+                val art = if (t.external != null) api?.externalCoverUrl(t.external) else api?.coverUrl(t.id)
+                if (art != null) setArtworkUri(Uri.parse(art))
+            }
             .build()
         return MediaItem.Builder().setMediaId(t.id.toString()).setUri(url).setMediaMetadata(meta).build()
     }
 
-    fun playTracks(list: List<Track>, start: Int = 0) {
-        val api = state.api ?: return
+    /** `external` is true for commands from another device (never re-routed). */
+    fun playTracks(list: List<Track>, start: Int = 0, external: Boolean = false) {
         if (list.isEmpty()) return
-        val q = state.settings.streamQ
-        val canT = state.health?.transcoding == true
+        remote?.takeIf { !external && it.target != null }?.let { return it.load(list, start) }
         queue = list
         fallbackTried.clear()
-        player.setMediaItems(list.map { item(it, api.streamUrl(it.id, q, canT)) }, start.coerceIn(0, list.lastIndex), 0)
+        player.setMediaItems(list.mapNotNull { t -> urlFor(t)?.let { item(t, it) } }, start.coerceIn(0, list.lastIndex), 0)
         player.prepare()
         player.play()
         index = start
@@ -131,10 +145,32 @@ object Playback {
         playTracks(list, list.indices.random())
     }
 
-    fun toggle() = if (player.isPlaying) player.pause() else player.play()
-    fun next() = player.seekToNextMediaItem()
-    fun previous() = player.seekToPrevious()
-    fun seek(ms: Long) = player.seekTo(ms)
+    private fun remoteTarget() = remote?.takeIf { it.target != null }
+
+    fun toggle() {
+        remoteTarget()?.let { r -> return r.command(if (r.targetState?.playing == true) "pause" else "play") }
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    fun next(external: Boolean = false) {
+        if (!external) remoteTarget()?.let { return it.command("next") }
+        player.seekToNextMediaItem()
+    }
+
+    fun previous(external: Boolean = false) {
+        if (!external) remoteTarget()?.let { return it.command("previous") }
+        player.seekToPrevious()
+    }
+
+    fun seek(ms: Long, external: Boolean = false) {
+        if (!external) remoteTarget()?.let {
+            return it.send(kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("seek"))
+                put("position_ms", kotlinx.serialization.json.JsonPrimitive(ms))
+            })
+        }
+        player.seekTo(ms)
+    }
     fun toggleShuffle() {
         player.shuffleModeEnabled = !player.shuffleModeEnabled
     }
@@ -148,18 +184,18 @@ object Playback {
     }
 
     fun playNext(t: Track) {
-        val api = state.api ?: return
         if (queue.isEmpty()) return playTracks(listOf(t))
+        val url = urlFor(t) ?: return
         val at = (player.currentMediaItemIndex + 1).coerceAtMost(queue.size)
-        player.addMediaItem(at, item(t, api.streamUrl(t.id, state.settings.streamQ, state.health?.transcoding == true)))
+        player.addMediaItem(at, item(t, url))
         queue = queue.toMutableList().apply { add(at, t) }
         state.showToast("${t.displayTitle} plays next")
     }
 
     fun addToQueue(t: Track) {
-        val api = state.api ?: return
         if (queue.isEmpty()) return playTracks(listOf(t))
-        player.addMediaItem(item(t, api.streamUrl(t.id, state.settings.streamQ, state.health?.transcoding == true)))
+        val url = urlFor(t) ?: return
+        player.addMediaItem(item(t, url))
         queue = queue + t
         state.showToast("Added ${t.displayTitle} to the queue")
     }

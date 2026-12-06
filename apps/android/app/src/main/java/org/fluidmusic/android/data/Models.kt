@@ -28,10 +28,58 @@ data class Track(
     val sample_rate: Int? = null,
     val bit_depth: Int? = null,
     val bitrate: Int? = null,
+    /** Set for songs suggested by discovery (not in your library). */
+    val external: ExternalSong? = null,
 ) {
     val displayTitle get() = title ?: "Unknown song"
     val displayArtist get() = artist ?: album_artist ?: "Unknown artist"
 }
+
+@Serializable
+data class ExternalSong(val id: String, val source: String, val license: String, val page: String? = null, val because: String, val has_cover: Boolean = false)
+
+@Serializable
+data class Suggestion(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val source: String,
+    val license: String,
+    val duration_ms: Long = 0,
+    val page: String? = null,
+    val genres: List<String> = emptyList(),
+    val because: String = "",
+    val has_cover: Boolean = false,
+) {
+    /** A playable track with a stable negative id. */
+    fun toTrack() = Track(
+        id = -((id.hashCode().toLong() and 0x7fffffff) + 1), title = title, artist = artist, genre = genres.firstOrNull(),
+        duration_ms = duration_ms, codec = "MP3", external = ExternalSong(id, source, license, page, because, has_cover),
+    )
+}
+
+@Serializable
+data class Lookup(val at: Long, val to: String, val what: String)
+
+@Serializable
+data class DiscoveryResult(val suggestions: List<Suggestion> = emptyList(), val lookups: List<Lookup> = emptyList())
+
+@Serializable
+data class PlayerState(
+    val track_id: Long? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val position_ms: Long = 0,
+    val duration_ms: Long = 0,
+    val playing: Boolean = false,
+    val volume: Float = 1f,
+)
+
+@Serializable
+data class RemotePlayer(val id: String, val name: String, val kind: String, val state: PlayerState = PlayerState(), val seen_secs_ago: Long = 0)
+
+@Serializable
+data class LogEntry(val at: Double, val to: String, val what: String)
 
 @Serializable
 data class Album(
@@ -89,6 +137,8 @@ data class Settings(
     val normalize: Boolean = true,
     val visual: String = "Waves",
     val calm: Boolean = false,
+    /** Suggest songs you don't have yet (sends only genre and artist names). */
+    val discover: Boolean = true,
 )
 
 @Serializable
@@ -135,6 +185,10 @@ data class ProfileData(
     val profileT: Double? = null,
     val sync: SyncInfo? = null,
     val backups: BackupConf? = null,
+    /** How often each song was played (track key → count). */
+    val plays: Map<String, Int>? = null,
+    /** Every request that left this device or your server for this profile. */
+    val log: List<LogEntry>? = null,
 )
 
 /** The public part of a stored profile record (the rest is encrypted). */

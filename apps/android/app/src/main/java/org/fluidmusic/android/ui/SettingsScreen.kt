@@ -71,7 +71,7 @@ private fun Err(text: String) {
 fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
     val app = LocalApp.current
     val decoy = app.inDecoy
-    val sections = listOf("Profile", "Lock", "Sync", "Backups", "Appearance", "Playback", "Server", "About")
+    val sections = listOf("Profile", "Lock", "Sync", "Backups", "Appearance", "Playback", "Privacy", "Server", "About")
         .filter { !(decoy && (it == "Sync" || it == "Backups")) }
     var cur by remember(section) { mutableStateOf(section?.replaceFirstChar { it.uppercase() }?.takeIf { it in sections } ?: "Profile") }
     Page {
@@ -98,6 +98,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                     "Backups" -> BackupsSection(backups)
                     "Appearance" -> AppearanceSection()
                     "Playback" -> PlaybackSection()
+                    "Privacy" -> PrivacySection()
                     "Server" -> ServerSection()
                     "About" -> SetRow("FluidMusic 0.1.0", "A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your servers, no accounts with us.")
                 }

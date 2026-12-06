@@ -40,7 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,8 +90,13 @@ private fun Body(sync: Sync, backups: Backups) {
 
 @Composable
 fun MiniPlayer(compact: Boolean = false) {
-    val t = Playback.current ?: return
-    val ctx = LocalContext.current
+    val r = remote()
+    var playOn by remember { mutableStateOf(false) }
+    if (playOn) PlayOnDialog { playOn = false }
+    PlayingOnBar { playOn = true }
+    val app = LocalApp.current
+    // While another device plays, show what it's playing.
+    val t = r.target?.let { r.targetState?.track_id?.let { id -> app.tracks.firstOrNull { it.id == id } } } ?: Playback.current ?: return
     val (pos, dur) = rememberPosition()
     Column(Modifier.fillMaxWidth().background(P.pal.bar.color())) {
         LinearProgressIndicator(
@@ -97,7 +105,7 @@ fun MiniPlayer(compact: Boolean = false) {
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).tappable { Nav.go(Route.NowPlaying) }, verticalAlignment = Alignment.CenterVertically) {
-                Cover(t.id, t.album ?: t.displayTitle, 44.dp, 6.dp)
+                TrackCover(t, 44.dp, 6.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     T(t.displayTitle, 14.sp, FontWeight.Bold, maxLines = 1)
@@ -107,7 +115,7 @@ fun MiniPlayer(compact: Boolean = false) {
             LikeButton(t)
             // On phones these live in Now playing, leaving room for the title.
             if (!compact) {
-                IconButton(onClick = { Playback.openOutputSwitcher(ctx) }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
+                IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = if (r.target != null) P.pal.accentInk.color() else P.pal.ink2.color()) }
                 IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
             }
             Controls(big = false)

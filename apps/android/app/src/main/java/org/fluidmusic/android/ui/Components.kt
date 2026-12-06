@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Palette
 import org.fluidmusic.android.data.ProfileRecord
@@ -118,6 +119,20 @@ fun Cover(trackId: Long?, seed: String, size: androidx.compose.ui.unit.Dp? = nul
         if (api != null && trackId != null) {
             AsyncImage(model = api.coverUrl(trackId), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
+    }
+}
+
+/** Cover for any track, including songs suggested by discovery. */
+@Composable
+fun TrackCover(t: Track, size: androidx.compose.ui.unit.Dp? = null, radius: androidx.compose.ui.unit.Dp = 4.dp) {
+    val ext = t.external
+    if (ext == null) return Cover(t.id, t.album ?: t.displayTitle, size, radius)
+    val app = LocalApp.current
+    val shape = RoundedCornerShape(radius)
+    val mod = (if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(1f)).clip(shape).background(P.pal.ctl.color())
+    Box(mod, contentAlignment = Alignment.Center) {
+        T(t.displayTitle.take(1).uppercase(), 18.sp, FontWeight.Bold, P.pal.ink2.color())
+        app.api?.externalCoverUrl(ext)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
     }
 }
 
@@ -259,7 +274,7 @@ fun ruleText(code: String) = when (code) {
 @Composable
 fun LikeButton(t: Track) {
     val app = LocalApp.current
-    if (app.active?.preview == true) return
+    if (app.active?.preview == true || t.external != null) return
     val liked = app.isLiked(t)
     IconButton(onClick = { app.toggleLike(t) }) {
         Icon(
@@ -286,12 +301,12 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
                 else Muted("${t.track_no ?: (i + 1)}")
             }
         } else {
-            Cover(t.id, t.album ?: t.displayTitle, 44.dp, 4.dp)
+            TrackCover(t, 44.dp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            Muted("${t.displayArtist} · ${formatFormat(t)}", maxLines = 1)
+            Muted("${t.displayArtist} · ${t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)}", maxLines = 1)
         }
         Muted(formatTime(t.duration_ms / 1000))
         LikeButton(t)
@@ -300,7 +315,12 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Play next") }, { menu = false; Playback.playNext(t) })
                 DropdownMenuItem({ Text("Add to queue") }, { menu = false; Playback.addToQueue(t) })
-                if (app.active?.preview != true) {
+                DropdownMenuItem({ Text("Mix from this song") }, {
+                    menu = false
+                    val d = Playback.discovery
+                    if (d != null) app.scope.launch { Playback.playTracks(d.songMix(t)); app.showToast("Playing a mix from ${t.displayTitle}") }
+                })
+                if (app.active?.preview != true && t.external == null) {
                     app.viewData.playlists.forEach { p ->
                         DropdownMenuItem({ Text("Add to ${p.name}") }, { menu = false; app.addToPlaylist(p.id, listOf(t)); app.showToast("Added to ${p.name}") })
                     }

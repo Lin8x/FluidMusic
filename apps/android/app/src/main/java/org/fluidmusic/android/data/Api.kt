@@ -41,13 +41,13 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
-        private val JSON = "application/json".toMediaType()
+        internal val JSON = "application/json".toMediaType()
         private val OCTET = "application/octet-stream".toMediaType()
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private suspend fun call(
+    internal suspend fun call(
         method: String,
         path: String,
         body: RequestBody? = null,
@@ -72,7 +72,7 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         }
     }
 
-    private suspend inline fun <reified T> get(path: String): T =
+    internal suspend inline fun <reified T> get(path: String): T =
         json.decodeFromString(call("GET", path).second.decodeToString())
 
     suspend fun health(): Health = get("/api/health")
@@ -83,6 +83,36 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun artist(id: Long): ArtistDetail = get("/api/artists/$id")
     suspend fun tracks(): List<Track> = get("/api/tracks?limit=5000")
     suspend fun search(q: String): SearchResults = get("/api/search?q=${enc(q)}&limit=30")
+
+    // ---------- discovery and remote playback ----------
+
+    suspend fun discover(genres: List<String>, artists: List<String>, limit: Int = 12): DiscoveryResult =
+        get("/api/discover?genres=${enc(genres.joinToString(","))}&artists=${enc(artists.joinToString(","))}&limit=$limit")
+
+    fun externalStreamUrl(e: ExternalSong) = "${conn.url}/api/discover/stream/${e.id}?token=${enc(conn.token)}"
+
+    fun externalCoverUrl(e: ExternalSong) = if (e.has_cover) "${conn.url}/api/discover/cover/${e.id}?token=${enc(conn.token)}" else null
+
+    suspend fun players(): List<RemotePlayer> = get("/api/players")
+    suspend fun player(id: String): RemotePlayer = get("/api/players/$id")
+
+    suspend fun registerPlayer(id: String, name: String, kind: String) {
+        val body = buildJsonObject { put("id", id); put("name", name); put("kind", kind) }
+        call("POST", "/api/players", body.toString().toRequestBody(JSON))
+    }
+
+    suspend fun reportPlayer(id: String, state: PlayerState) {
+        call("PUT", "/api/players/$id/state", json.encodeToString(PlayerState.serializer(), state).toRequestBody(JSON))
+    }
+
+    suspend fun sendCommand(id: String, command: JsonObject) {
+        call("POST", "/api/players/$id/commands", command.toString().toRequestBody(JSON))
+    }
+
+    suspend fun takeCommands(id: String, after: Long, wait: Int = 25): List<JsonObject> {
+        val text = call("GET", "/api/players/$id/commands?after=$after&wait=$wait").second.decodeToString()
+        return json.parseToJsonElement(text).let { e -> (e as kotlinx.serialization.json.JsonArray).map { it.jsonObject } }
+    }
 
     fun streamUrl(id: Long, quality: String, canTranscode: Boolean): String {
         val kbps = when (quality) { "High" -> 256; "Normal" -> 160; "Data saver" -> 96; else -> null }
