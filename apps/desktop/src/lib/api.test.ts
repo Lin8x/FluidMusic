@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Api, ApiError, normaliseUrl } from './api';
+
+const conn = { url: 'http://fm.test:8920', token: 'fm_' + 'a'.repeat(64) };
+
+describe('api', () => {
+  it('normalises addresses', () => {
+    expect(normaliseUrl('fluid.home.lan:8920/')).toBe('http://fluid.home.lan:8920');
+    expect(normaliseUrl('https://x.example/music//')).toBe('https://x.example/music');
+    expect(normaliseUrl('  ')).toBe('');
+    expect(normaliseUrl('http://')).toBe('');
+  });
+
+  it('sends the bearer token and parses JSON', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ tracks: 1 }), { status: 200 }));
+    const api = new Api(conn, f as unknown as typeof fetch);
+    expect(await api.stats()).toEqual({ tracks: 1 });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://fm.test:8920/api/stats');
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${conn.token}`);
+  });
+
+  it('turns errors into ApiError', async () => {
+    const api401 = new Api(conn, (async () =>
+      new Response(JSON.stringify({ error: 'missing or invalid token' }), { status: 401 })) as unknown as typeof fetch);
+    await expect(api401.stats()).rejects.toMatchObject({ status: 401, message: 'missing or invalid token' });
+    const down = new Api(conn, (async () => {
+      throw new TypeError('network');
+    }) as unknown as typeof fetch);
+    const err = await down.stats().catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+  });
+
+  it('builds media URLs', () => {
+    const api = new Api(conn);
+    expect(api.streamUrl(7)).toBe(`http://fm.test:8920/api/tracks/7/stream?token=${conn.token}`);
+    expect(api.streamUrl(7, 'Normal')).toContain('format=opus&bitrate=160');
+    expect(api.streamUrl(7, 'Normal', false)).not.toContain('format=');
+    expect(api.coverUrl(3)).toBe(`http://fm.test:8920/api/tracks/3/cover?token=${conn.token}`);
+    expect(api.search.toString()).toBeTruthy();
+  });
+});

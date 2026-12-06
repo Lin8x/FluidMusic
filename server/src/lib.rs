@@ -30,7 +30,11 @@ pub fn app(state: AppState) -> Router {
         // Tokens travel in headers, never cookies, so any origin may call the
         // API (the desktop app runs on its own origin).
         .layer(CorsLayer::permissive())
-        .layer(TraceLayer::new_for_http())
+        // Log the path only: media URLs carry the token in the query string,
+        // and tokens must never reach the logs.
+        .layer(TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
+            tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
+        }))
 }
 
 /// Opens the databases in `data_dir` and makes sure an admin token exists.

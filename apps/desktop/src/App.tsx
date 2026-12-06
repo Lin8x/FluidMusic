@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { PlayerBar } from './components/PlayerBar';
+import { Sidebar, TopBar } from './components/Shell';
+import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
+import { AlbumPage, Albums, ArtistPage, Artists, Home, QueuePage, Search, Songs } from './views/Library';
+import { SettingsPage } from './views/Settings';
+import { Connect } from './views/Connect';
+import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
+import { back, conn, forward, overlay, refreshLibrary, route, settings } from './lib/store';
+import { isLight, themeVars } from './lib/theme';
+
+const prefersLight = signal(typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+if (typeof matchMedia === 'function') {
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => (prefersLight.value = e.matches));
+}
+
+function applyTheme(): void {
+  const s = settings.value;
+  const vars = themeVars(s.theme, s.themeCustom, isLight(s.appear, prefersLight.value));
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.dataset.calm = s.calm ? 'true' : 'false';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', vars['--bg']);
+}
+
+function isTyping(t: EventTarget | null): boolean {
+  return t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
+}
+
+function View() {
+  const r = route.value;
+  switch (r.name) {
+    case 'home':
+      return <Home />;
+    case 'search':
+      return <Search q={r.q} />;
+    case 'albums':
+      return <Albums />;
+    case 'album':
+      return <AlbumPage id={r.id} />;
+    case 'artists':
+      return <Artists />;
+    case 'artist':
+      return <ArtistPage id={r.id} />;
+    case 'songs':
+      return <Songs />;
+    case 'queue':
+      return <QueuePage />;
+    case 'settings':
+      return <SettingsPage section={r.section} />;
+  }
+}
+
+export function App() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  applyTheme();
+
+  useEffect(() => {
+    initMediaSession();
+    if (conn.value) void refreshLibrary();
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        overlay.value = overlay.value === 'palette' ? null : 'palette';
+        return;
+      }
+      if (isTyping(e.target)) return;
+      if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        toggle();
+      } else if (mod && e.key === 'ArrowRight') nextTrack();
+      else if (mod && e.key === 'ArrowLeft') prevTrack();
+      else if (e.altKey && e.key === 'ArrowLeft') back();
+      else if (e.altKey && e.key === 'ArrowRight') forward();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Scroll to top when the page changes.
+  useEffect(() => {
+    document.querySelector('.content')?.scrollTo({ top: 0 });
+  }, [route.value]);
+
+  if (!conn.value) {
+    return (
+      <div class="app">
+        <Connect />
+        <Toast />
+      </div>
+    );
+  }
+  const ov = overlay.value;
+  return (
+    <div class="app">
+      <div class="body">
+        <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
+        <main class="main">
+          <TopBar onMenu={() => setMenuOpen(true)} />
+          <div class="content scr">
+            <View />
+          </div>
+        </main>
+      </div>
+      <PlayerBar />
+      {ov === 'playon' && <PlayOn />}
+      {ov === 'palette' && <CommandPalette />}
+      {ov === 'profile' && <ProfileMenu />}
+      {ov === 'nowplaying' && <NowPlaying />}
+      <Toast />
+    </div>
+  );
+}

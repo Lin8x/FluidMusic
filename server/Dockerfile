@@ -3,6 +3,13 @@
 # Run:
 #   docker run -p 8920:8920 -v fm-data:/data -v /path/to/music:/music:ro fluidmusic-server
 
+FROM node:22-slim AS web
+WORKDIR /web
+COPY apps/desktop/package.json apps/desktop/package-lock.json ./
+RUN npm ci
+COPY apps/desktop/ ./
+RUN npm run build
+
 FROM rust:1-slim AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -19,10 +26,12 @@ RUN apt-get update \
     && mkdir -p /data /music \
     && chown fluidmusic /data
 COPY --from=build /src/target/release/fluidmusic-server /usr/local/bin/fluidmusic-server
+COPY --from=web /web/dist /usr/share/fluidmusic/web
 USER fluidmusic
 VOLUME ["/data"]
 EXPOSE 8920
 ENV FLUIDMUSIC_BIND=0.0.0.0:8920 \
-    FLUIDMUSIC_DATA_DIR=/data
+    FLUIDMUSIC_DATA_DIR=/data \
+    FLUIDMUSIC_WEB_DIR=/usr/share/fluidmusic/web
 ENTRYPOINT ["fluidmusic-server"]
 CMD ["--library", "/music"]

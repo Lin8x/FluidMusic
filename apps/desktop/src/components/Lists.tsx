@@ -1,0 +1,174 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Icon } from './Icon';
+import { Cover } from './Cover';
+import type { Album, Artist, Track } from '../lib/api';
+import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
+import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/player';
+import { api, go } from '../lib/store';
+
+function RowMenu({ t, onClose }: { t: Track; onClose: () => void }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  const act = (f: () => void) => () => {
+    onClose();
+    f();
+  };
+  return (
+    <>
+      <div class="scrim clear" onClick={onClose} />
+      <div class="pop rowmenu" role="menu">
+        <button role="menuitem" class="b hv menu-i" onClick={act(() => addNext([t]))}>Play next</button>
+        <button role="menuitem" class="b hv menu-i" onClick={act(() => addToQueue([t]))}>Add to queue</button>
+        {t.album_id != null && (
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>
+        )}
+        {t.artist_id != null && (
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: t.artist_id! }))}>Go to artist</button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function TrackList({
+  list,
+  showAlbum = false,
+  showCover = true,
+  numbered = false,
+}: {
+  list: Track[];
+  showAlbum?: boolean;
+  showCover?: boolean;
+  numbered?: boolean;
+}) {
+  const [menu, setMenu] = useState<number | null>(null);
+  const cur = nowPlaying.value;
+  if (!list.length) return <div class="empty-s">No songs here yet.</div>;
+  return (
+    <div class={`tracks${showAlbum ? ' with-album' : ''}`} role="table" aria-label="Songs">
+      <div class="tr head" role="row">
+        <span role="columnheader">#</span>
+        <span role="columnheader">Title</span>
+        {showAlbum && <span role="columnheader" class="c-album">Album</span>}
+        <span role="columnheader" class="c-fmt">Format</span>
+        <span role="columnheader" class="c-time">Time</span>
+        <span />
+      </div>
+      {list.map((t, i) => {
+        const isCur = cur?.id === t.id;
+        return (
+          <div
+            class={`tr row${isCur ? ' cur' : ''}`}
+            role="row"
+            onDblClick={() => playTracks(list, i)}
+            onKeyDown={(e) => e.key === 'Enter' && playTracks(list, i)}
+          >
+            <span class="c-n" role="cell">
+              {isCur && playing.value ? (
+                <span class="eq" aria-label="Playing">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              ) : (
+                <span class="rn">{numbered ? (t.track_no ?? i + 1) : i + 1}</span>
+              )}
+              <button class="b rp" aria-label={`Play ${trackTitle(t)}`} onClick={() => playTracks(list, i)}>
+                <Icon name="play" size={13} fill />
+              </button>
+            </span>
+            <span class="c-title" role="cell">
+              {showCover && <Cover trackId={t.id} seed={t.album ?? trackTitle(t)} size={40} radius={4} />}
+              <span class="tt">
+                <span class="tn">{trackTitle(t)}</span>
+                <span class="ta">{trackArtist(t)}</span>
+              </span>
+            </span>
+            {showAlbum && (
+              <span class="c-album" role="cell">
+                {t.album_id != null ? (
+                  <button class="b lnk" onClick={() => go({ name: 'album', id: t.album_id! })}>
+                    {t.album}
+                  </button>
+                ) : (
+                  t.album
+                )}
+              </span>
+            )}
+            <span class="c-fmt" role="cell">{fmtFormat(t)}</span>
+            <span class="c-time" role="cell">{fmtTime(t.duration_ms / 1000)}</span>
+            <span class="c-more" role="cell">
+              <button
+                class="b hv round sm ra"
+                aria-label={`More for ${trackTitle(t)}`}
+                aria-expanded={menu === t.id}
+                onClick={() => setMenu(menu === t.id ? null : t.id)}
+              >
+                <Icon name="more" size={18} stroke={3} />
+              </button>
+              {menu === t.id && <RowMenu t={t} onClose={() => setMenu(null)} />}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AlbumCard({ a }: { a: Album }) {
+  return (
+    <div class="card">
+      <button class="b card-main" onClick={() => go({ name: 'album', id: a.id })}>
+        <span class="card-art">
+          <Cover trackId={a.cover_track_id} seed={a.title} radius={8} />
+        </span>
+        <span class="card-t">{a.title}</span>
+        <span class="card-s">
+          {a.album_artist ?? 'Unknown artist'}
+          {a.year ? ` · ${a.year}` : ''}
+        </span>
+      </button>
+      <button
+        class="b cp"
+        aria-label={`Play ${a.title}`}
+        onClick={async () => {
+          const d = await api.value?.album(a.id);
+          if (d) playTracks(d.tracks);
+        }}
+      >
+        <Icon name="play" size={16} fill />
+      </button>
+    </div>
+  );
+}
+
+export function AlbumGrid({ list }: { list: Album[] }) {
+  if (!list.length) return <div class="empty-s">No albums here yet.</div>;
+  return (
+    <div class="grid">
+      {list.map((a) => (
+        <AlbumCard a={a} key={a.id} />
+      ))}
+    </div>
+  );
+}
+
+export function ArtistGrid({ list, coverFor }: { list: Artist[]; coverFor: (id: number) => number | null }) {
+  if (!list.length) return <div class="empty-s">No artists here yet.</div>;
+  return (
+    <div class="grid">
+      {list.map((a) => (
+        <button class="b card artist-card" key={a.id} onClick={() => go({ name: 'artist', id: a.id })}>
+          <span class="card-art">
+            <Cover trackId={coverFor(a.id)} seed={a.name} round />
+          </span>
+          <span class="card-t">{a.name}</span>
+          <span class="card-s">Artist</span>
+        </button>
+      ))}
+    </div>
+  );
+}
