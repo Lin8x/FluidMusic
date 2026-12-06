@@ -433,7 +433,7 @@ struct AppearanceSettings: View {
                 if !s.themeCustom.isEmpty {
                     Button("Reset to \(THEMES.first { $0.id == s.theme }?.name ?? "theme")") { app.updateSettings { $0.themeCustom = [:] } }
                 }
-                let ratio = contrast(colors["ink"] ?? "#FFFFFF", colors["bg"] ?? "#000000")
+                let ratio = FluidMusic.contrast(colors["ink"] ?? "#FFFFFF", colors["bg"] ?? "#000000")
                 if ratio < 4.5 {
                     Text("Text and background are hard to tell apart (contrast \(String(format: "%.1f", ratio)):1). Aim for at least 4.5:1.").foregroundStyle(.orange)
                 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs or updates FluidMusic for the current user on Linux and macOS. No root needed.
 #
-#   curl -fsSL https://github.com/Lin8x/FluidMusic/releases/latest/download/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Lin8x/FluidMusic/main/install.sh | bash
 #   ... | bash -s -- --version 0.2.0      install a specific version
 #   ... | bash -s -- --uninstall          remove it (your profiles and data are kept)
 #

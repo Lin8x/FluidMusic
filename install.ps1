@@ -1,6 +1,6 @@
 # Installs or updates FluidMusic for the current user on Windows. No admin needed.
 #
-#   irm https://github.com/Lin8x/FluidMusic/releases/latest/download/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Lin8x/FluidMusic/main/install.ps1 | iex
 #   & ([scriptblock]::Create((irm .../install.ps1))) -Version 0.2.0
 #   & ([scriptblock]::Create((irm .../install.ps1))) -Uninstall
 #
