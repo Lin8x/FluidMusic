@@ -266,3 +266,35 @@ fn browse_and_search() {
     assert!(!json.contains(root.to_str().unwrap()), "{json}");
     assert!(json.contains("\"title\""));
 }
+
+#[test]
+fn finds_music_videos_and_links_them_to_songs() {
+    let music = tempfile::tempdir().unwrap();
+    let root = music.path();
+    let song = root.join("01.wav");
+    write_plain_wav(&song, 1);
+    tag(&song, "Low Tide Letters", "Harbor Lights", "Salt & Static");
+    // Not a real video: the name gives artist and title.
+    fs::write(
+        root.join("Harbor Lights - Low Tide Letters (Official Video).mkv"),
+        b"made-up",
+    )
+    .unwrap();
+    fs::write(root.join("Someone - Unknown Song.webm"), b"made-up").unwrap();
+    let db_dir = tempfile::tempdir().unwrap();
+    let mut lib = Library::open(&db_dir.path().join("library.sqlite")).unwrap();
+    lib.rescan(root).unwrap();
+    let v = lib.videos().unwrap();
+    assert_eq!(v.len(), 2);
+    let linked = v
+        .iter()
+        .find(|v| v.artist.as_deref() == Some("Harbor Lights"))
+        .unwrap();
+    let song_id = lib.track_by_path(&song).unwrap().unwrap().id;
+    assert_eq!(linked.track_id, Some(song_id));
+    assert!(v.iter().any(|v| v.track_id.is_none()));
+    // Removing a video file removes it on the next scan.
+    fs::remove_file(root.join("Someone - Unknown Song.webm")).unwrap();
+    lib.rescan(root).unwrap();
+    assert_eq!(lib.videos().unwrap().len(), 1);
+}

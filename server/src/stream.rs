@@ -80,6 +80,10 @@ pub fn content_type(path: &Path) -> &'static str {
         Some("ogg") => "audio/ogg",
         Some("opus") => "audio/ogg; codecs=opus",
         Some("wav") => "audio/wav",
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("webm") => "video/webm",
+        Some("mkv") => "video/x-matroska",
         _ => "application/octet-stream",
     }
 }

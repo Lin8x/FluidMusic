@@ -52,7 +52,67 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE tracks ADD COLUMN gain_album INTEGER;
     UPDATE tracks SET mtime_ns = 0;
     "#,
+    // 3: music videos found next to the music.
+    r#"
+    CREATE TABLE videos (
+        id          INTEGER PRIMARY KEY,
+        path        TEXT NOT NULL UNIQUE,
+        mtime_ns    INTEGER NOT NULL,
+        size        INTEGER NOT NULL,
+        title       TEXT NOT NULL,
+        artist      TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0
+    );
+    "#,
 ];
+
+/// A music video in the library.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct VideoRow {
+    pub id: i64,
+    #[serde(skip_serializing)]
+    pub path: PathBuf,
+    pub title: String,
+    pub artist: Option<String>,
+    pub duration_ms: u64,
+    /// The song this video is for, when one matches by title and artist.
+    pub track_id: Option<i64>,
+}
+
+/// Title and artist of a video: from its tags when the format has them
+/// (MP4, M4V, MOV), otherwise from a file name like "Artist - Title.mkv".
+pub fn video_info(path: &Path) -> (String, Option<String>, u64) {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let (mut artist, mut title) = match stem.split_once(" - ") {
+        Some((a, t)) => (Some(a.trim().to_owned()), t.trim().to_owned()),
+        None => (None, stem.trim().to_owned()),
+    };
+    let mut duration = 0;
+    if let Ok(tagged) = lofty::read_from_path(path) {
+        use lofty::prelude::*;
+        duration = u64::try_from(tagged.properties().duration().as_millis()).unwrap_or(0);
+        if let Some(tag) = tagged.primary_tag() {
+            if let Some(t) = tag
+                .title()
+                .map(|t| t.trim().to_owned())
+                .filter(|t| !t.is_empty())
+            {
+                title = t;
+            }
+            if let Some(a) = tag
+                .artist()
+                .map(|a| a.trim().to_owned())
+                .filter(|a| !a.is_empty())
+            {
+                artist = Some(a);
+            }
+        }
+    }
+    (title, artist, duration)
+}
 
 /// Counts from a [`Library::rescan`].
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -310,8 +370,50 @@ impl Library {
         }
 
         prune_orphans(&tx)?;
+        sync_videos(&tx, root)?;
         tx.commit()?;
         Ok(report)
+    }
+
+    /// Music videos, each linked to its song when one matches.
+    pub fn videos(&self) -> Result<Vec<VideoRow>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, path, title, artist, duration_ms FROM videos ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE")?;
+        let mut rows: Vec<VideoRow> = stmt
+            .query_map([], |r| {
+                Ok(VideoRow {
+                    id: r.get(0)?,
+                    path: PathBuf::from(r.get::<_, String>(1)?),
+                    title: r.get(2)?,
+                    artist: r.get(3)?,
+                    duration_ms: r.get::<_, i64>(4)?.try_into().unwrap_or(0),
+                    track_id: None,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        if !rows.is_empty() {
+            let items: Vec<crate::import::Item> = rows
+                .iter()
+                .map(|v| crate::import::Item {
+                    title: v.title.clone(),
+                    artist: v.artist.clone(),
+                    album: None,
+                })
+                .collect();
+            let lib = self.tracks(u32::MAX, 0)?;
+            for (v, m) in rows
+                .iter_mut()
+                .zip(crate::import::match_items(&items, &lib))
+            {
+                v.track_id = m.track_id;
+            }
+        }
+        Ok(rows)
+    }
+
+    pub fn video(&self, id: i64) -> Result<Option<VideoRow>> {
+        Ok(self.videos()?.into_iter().find(|v| v.id == id))
     }
 
     /// Every track's path (for counting songs per folder).
@@ -335,6 +437,16 @@ impl Library {
         let mut n = 0;
         for p in &paths {
             n += tx.execute("DELETE FROM tracks WHERE path = ?1", [p])?;
+        }
+        let videos: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT path FROM videos")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            rows.filter_map(|r| r.ok())
+                .filter(|p| Path::new(p).starts_with(root))
+                .collect()
+        };
+        for p in &videos {
+            tx.execute("DELETE FROM videos WHERE path = ?1", [p])?;
         }
         prune_orphans(&tx)?;
         tx.commit()?;
@@ -606,6 +718,48 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
             track.gain_album,
         ],
     )?;
+    Ok(())
+}
+
+/// Brings the `videos` table under `root` in line with the files there.
+fn sync_videos(tx: &Transaction<'_>, root: &Path) -> Result<()> {
+    let files = crate::scan::scan_videos(root)?;
+    let mut existing: HashMap<String, (i64, i64)> = HashMap::new();
+    {
+        let mut stmt = tx.prepare("SELECT path, mtime_ns, size FROM videos")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (p, m, s) = row?;
+            if Path::new(&p).starts_with(root) {
+                existing.insert(p, (m, s));
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    for f in &files {
+        let Some(p) = f.path.to_str() else { continue };
+        seen.insert(p.to_owned());
+        let size = i64::try_from(f.size).unwrap_or(i64::MAX);
+        if existing.get(p) == Some(&(f.mtime_ns, size)) {
+            continue;
+        }
+        let (title, artist, duration) = video_info(&f.path);
+        tx.execute(
+            "INSERT INTO videos(path, mtime_ns, size, title, artist, duration_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(path) DO UPDATE SET mtime_ns = excluded.mtime_ns, size = excluded.size,
+                title = excluded.title, artist = excluded.artist, duration_ms = excluded.duration_ms",
+            params![p, f.mtime_ns, size, title, artist, i64::try_from(duration).unwrap_or(0)],
+        )?;
+    }
+    for p in existing.keys().filter(|p| !seen.contains(*p)) {
+        tx.execute("DELETE FROM videos WHERE path = ?1", [p])?;
+    }
     Ok(())
 }
 

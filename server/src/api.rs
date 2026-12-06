@@ -31,6 +31,26 @@ pub fn router() -> Router<AppState> {
         .route("/tokens", get(list_tokens).post(create_token))
         .route("/tokens/{id}", delete(revoke_token))
         .route("/me", get(me))
+        .route("/videos", get(videos))
+        .route("/videos/{id}/stream", get(stream_video))
+}
+
+async fn videos(_: Auth, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.with_library(|l| l.videos()).await?))
+}
+
+/// Streams a music video file (Range requests work).
+async fn stream_video(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let v = s
+        .with_library(move |l| l.video(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("video"))?;
+    stream::serve_file(&v.path, &headers).await
 }
 
 /// An authenticated caller. Accepts `Authorization: Bearer <token>`, or a

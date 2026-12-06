@@ -10,6 +10,15 @@ use crate::Result;
 /// File extensions picked up by a scan (compared case-insensitively).
 pub const AUDIO_EXTENSIONS: &[&str] = &["flac", "m4a", "mp3", "ogg", "opus", "wav"];
 
+/// Music video file extensions.
+pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mkv", "webm", "mov"];
+
+pub fn is_video_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
+}
+
 /// An audio file found by [`scan_dir`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScannedFile {
@@ -40,13 +49,22 @@ fn is_hidden(entry: &DirEntry) -> bool {
 /// Hidden files and folders (names starting with `.`) are skipped. Symlinks are
 /// not followed.
 pub fn scan_dir(root: &Path) -> Result<Vec<ScannedFile>> {
+    scan_matching(root, is_audio_file)
+}
+
+/// Walks `root` for music videos, like [`scan_dir`].
+pub fn scan_videos(root: &Path) -> Result<Vec<ScannedFile>> {
+    scan_matching(root, is_video_file)
+}
+
+fn scan_matching(root: &Path, keep: fn(&Path) -> bool) -> Result<Vec<ScannedFile>> {
     let mut out = Vec::new();
     for entry in WalkDir::new(root)
         .into_iter()
         .filter_entry(|e| !is_hidden(e))
     {
         let entry = entry?;
-        if !entry.file_type().is_file() || !is_audio_file(entry.path()) {
+        if !entry.file_type().is_file() || !keep(entry.path()) {
             continue;
         }
         let meta = entry.metadata()?;

@@ -49,6 +49,8 @@ Media URLs used directly by `<audio>` or `<img>` may pass `?token=` instead.
 | GET | `/api/albums`, `/api/albums/{id}` | Albums, and one album with its tracks |
 | GET | `/api/artists`, `/api/artists/{id}` | Artists, and one artist with albums and tracks |
 | GET | `/api/search?q=&limit=` | Tracks, albums and artists matching `q` |
+| GET | `/api/videos` | Music videos found next to your music (MP4, M4V, MKV, WebM, MOV), each with the `track_id` it matches |
+| GET | `/api/videos/{id}/stream` | A video, with `Range` support |
 | POST | `/api/scan` | Rescan all libraries (admin) |
 | GET, POST | `/api/tokens` | List or create tokens (admin). A new token is shown once |
 | DELETE | `/api/tokens/{id}` | Revoke a token (admin) |
