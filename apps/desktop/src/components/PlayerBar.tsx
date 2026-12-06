@@ -1,5 +1,5 @@
 import { Icon, type IconName } from './Icon';
-import { Cover } from './Cover';
+import { TrackCover } from './Cover';
 import { LikeButton } from './Lists';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import {
@@ -15,7 +15,9 @@ import {
   position,
   prevTrack,
   queue,
+  remote,
   seek,
+  shuffleMode,
   setVolume,
   toggle,
   toggleMute,
@@ -24,6 +26,7 @@ import {
 import { go, overlay, route, settings } from '../lib/store';
 
 export function outputName(): string {
+  if (remote.value) return remote.value.name;
   const o = outputs.value.find((x) => x.id === outputId.value);
   return !o || o.id === 'default' ? 'This computer' : o.label;
 }
@@ -60,7 +63,8 @@ export function Slider({
 export function PlayerBar() {
   const t = nowPlaying.value;
   const q = queue.value;
-  const remote = outputId.value !== 'default';
+  const away = outputId.value !== 'default' || !!remote.value;
+  const sm = shuffleMode.value;
   const rep: IconName = 'repeat';
   return (
     <div class="playerwrap">
@@ -69,7 +73,7 @@ export function PlayerBar() {
           {t ? (
             <>
               <button class="b np-cover" aria-label="Open now playing" onClick={() => (overlay.value = 'nowplaying')}>
-                <Cover trackId={t.id} seed={t.album ?? trackTitle(t)} size={52} />
+                <TrackCover t={t} size={52} radius={6} />
               </button>
               <div class="np-text">
                 <button class="b lnk np-title" onClick={() => t.album_id != null && go({ name: 'album', id: t.album_id })}>
@@ -88,12 +92,13 @@ export function PlayerBar() {
         <div class="ctl">
           <div class="ctl-row">
             <button
-              class={`b hv round sm${q.shuffle ? ' on' : ''}`}
-              aria-label="Shuffle"
-              aria-pressed={q.shuffle}
+              class={`b hv round sm${sm !== 'off' ? ' on' : ''}`}
+              aria-label={sm === 'discovery' ? 'Shuffle: discovery shuffle' : sm === 'on' ? 'Shuffle: on' : 'Shuffle: off'}
+              title={sm === 'discovery' ? 'Discovery shuffle' : 'Shuffle'}
               onClick={toggleShuffle}
             >
               <Icon name="shuffle" size={17} />
+              {sm === 'discovery' && <span class="rep1">+</span>}
             </button>
             <button class="b hv round" aria-label="Previous" onClick={prevTrack} disabled={!t}>
               <Icon name="prev" size={18} fill />
@@ -120,13 +125,13 @@ export function PlayerBar() {
           </div>
         </div>
         <div class="right">
-          {t && (
+          {t && !t.external && (
             <span class="chip fmt" title={`${t.codec}${t.sample_rate ? ` · ${t.sample_rate / 1000} kHz` : ''}`}>
               {settings.value.streamQ === 'Original' ? fmtFormat(t) : `Opus · ${settings.value.streamQ}`}
             </span>
           )}
           <button
-            class={`b hv sq${overlay.value === 'playon' || remote ? ' on' : ''}`}
+            class={`b hv sq${overlay.value === 'playon' || away ? ' on' : ''}`}
             aria-label={`Play on: ${outputName()}`}
             title={`Play on: ${outputName()}`}
             aria-expanded={overlay.value === 'playon'}
@@ -152,7 +157,7 @@ export function PlayerBar() {
           </div>
         </div>
       </footer>
-      {remote && (
+      {away && (
         <button class="b playing-on" onClick={() => (overlay.value = 'playon')}>
           <Icon name="cast" size={13} />
           Playing on {outputName()}

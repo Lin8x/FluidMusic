@@ -30,6 +30,10 @@ export interface ProfileData {
   sync?: SyncInfo;
   /** Backup settings and password (normal mode only). */
   backups?: BackupConf;
+  /** How often each song was played (track key → count). */
+  plays?: Record<string, number>;
+  /** Every request that left this device or your server for this profile. */
+  log?: { at: number; to: string; what: string }[];
 }
 
 export interface SyncInfo {

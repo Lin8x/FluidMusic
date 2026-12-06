@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './Icon';
-import { Cover } from './Cover';
+import { TrackCover } from './Cover';
 import { Slider } from './PlayerBar';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import {
@@ -15,7 +15,9 @@ import {
   position,
   prevTrack,
   refreshOutputs,
+  remote,
   seek,
+  selectRemote,
   setOutput,
   toggle,
   toggleShuffle,
@@ -36,6 +38,7 @@ import {
 } from '../lib/store';
 import { THEMES } from '../lib/theme';
 import { activeProfile, inDecoy, lockNow, switchProfile } from '../lib/profiles';
+import { otherPlayers, refreshPlayers } from '../lib/remote';
 import { Avatar } from '../views/Profiles';
 
 function useEscape(close: () => void) {
@@ -64,9 +67,14 @@ export function PlayOn() {
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     void refreshOutputs();
+    void refreshPlayers();
+    const poll = setInterval(() => void refreshPlayers(), 8000);
     const onChange = () => void refreshOutputs();
     navigator.mediaDevices?.addEventListener?.('devicechange', onChange);
-    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', onChange);
+    return () => {
+      clearInterval(poll);
+      navigator.mediaDevices?.removeEventListener?.('devicechange', onChange);
+    };
   }, []);
   const outs = outputs.value;
   const named = outs.some((o) => o.id !== 'default' && !o.label.startsWith('Output '));
@@ -75,9 +83,16 @@ export function PlayOn() {
   const wired = outs.filter((o) => o.kind !== 'bluetooth' && o.id !== 'default');
   const curOut = outs.find((o) => o.id === cur);
   const item = (o: Output, name: string, sub: string) => {
-    const on = cur === o.id;
+    const on = !remote.value && cur === o.id;
     return (
-      <button class={`b hv out${on ? ' on' : ''}`} aria-pressed={on} onClick={() => void setOutput(o.id)}>
+      <button
+        class={`b hv out${on ? ' on' : ''}`}
+        aria-pressed={on}
+        onClick={() => {
+          if (remote.value) void selectRemote(null);
+          void setOutput(o.id);
+        }}
+      >
         <span class="out-ic">
           <Icon name={OUT_ICON[o.kind]} size={18} />
         </span>
@@ -99,6 +114,31 @@ export function PlayOn() {
         {wired.map((o) => item(o, o.label, o.kind === 'hdmi' ? 'Display or TV' : 'Output on this computer'))}
         {bt.length > 0 && <div class="grp">Bluetooth</div>}
         {bt.map((o) => item(o, o.label, 'Bluetooth'))}
+        {otherPlayers.value.length > 0 && <div class="grp">FluidMusic on your server</div>}
+        {otherPlayers.value.map((p) => {
+          const on = remote.value?.id === p.id;
+          return (
+            <button
+              class={`b hv out${on ? ' on' : ''}`}
+              aria-pressed={on}
+              onClick={() => void selectRemote(on ? null : { id: p.id, name: p.name })}
+            >
+              <span class="out-ic">
+                <Icon name={p.kind === 'tv' ? 'tv' : p.kind === 'phone' || p.kind === 'tablet' ? 'speaker' : 'computer'} size={18} />
+              </span>
+              <span class="out-text">
+                <span class="out-n">{p.name}</span>
+                <span class="out-s">
+                  {p.state.playing && p.state.title ? `Playing ${p.state.title}` : 'FluidMusic on your server'}
+                </span>
+              </span>
+              {on && <Icon name="check" size={18} stroke={2.4} />}
+            </button>
+          );
+        })}
+        {remote.value && (
+          <p class="note">Your controls here change what plays on {remote.value.name}. Each device keeps its own volume.</p>
+        )}
         {!outputsSupported.value && (
           <p class="note">This browser can't choose an output. Pick one in your system's sound settings.</p>
         )}
@@ -306,14 +346,14 @@ export function NowPlaying() {
   return (
     <div role="dialog" aria-label="Now playing" class="nowplaying">
       <div class="np-bg">
-        <Cover trackId={t.id} seed={t.album ?? trackTitle(t)} />
+        <TrackCover t={t} radius={0} />
       </div>
       <button class="b hv round np-close" aria-label="Close" onClick={close}>
         <Icon name="close" size={18} stroke={2.2} />
       </button>
       <div class="np-body scr">
         <div class={`np-art${playing.value && vis !== 'Off' && !settings.value.calm ? ` vis-${vis.toLowerCase()}` : ''}`}>
-          <Cover trackId={t.id} seed={t.album ?? trackTitle(t)} radius={14} />
+          <TrackCover t={t} radius={14} />
         </div>
         <div class="np-info">
           <div class="np-big">{trackTitle(t)}</div>
@@ -338,7 +378,7 @@ export function NowPlaying() {
             </button>
           </div>
           <div class="np-tech">
-            {fmtFormat(t)}
+            {t.external ? `${t.external.source} · ${t.external.license}` : fmtFormat(t)}
             {t.sample_rate ? ` · ${(t.sample_rate / 1000).toLocaleString()} kHz` : ''}
             {t.year ? ` · ${t.year}` : ''}
             {t.genre ? ` · ${t.genre}` : ''}

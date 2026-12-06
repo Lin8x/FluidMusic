@@ -17,6 +17,8 @@ export interface Settings {
   visual: 'Off' | 'Waves' | 'Bars' | 'Pulse' | 'Orbit';
   /** Reduce motion regardless of OS setting. */
   calm: boolean;
+  /** Suggest songs you don't have yet (sends only genre and artist names). */
+  discover: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   normalize: true,
   visual: 'Waves',
   calm: false,
+  discover: true,
 };
 
 /**

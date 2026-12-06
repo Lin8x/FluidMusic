@@ -9,6 +9,9 @@ import { upNext } from '../lib/queue';
 import { api, go, libraryLoaded, me, serverStatus } from '../lib/store';
 import { albumVisible, filterAlbums, filterSearch, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { inDecoy } from '../lib/profiles';
+import { discoveryAllowed, loadSuggestions, mixes, suggestions } from '../lib/discovery';
+import { suggestionTrack } from '../lib/api';
+import { TrackCover } from '../components/Cover';
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -29,6 +32,61 @@ function Loading() {
         ))}
       </div>
     </div>
+  );
+}
+
+function MadeForYou() {
+  const list = mixes.value;
+  if (!list.length) return null;
+  return (
+    <section>
+      <div class="sec-h">
+        <h2>Made for you</h2>
+        <span class="sec-s">Mixes from what you play{discoveryAllowed.value ? ", with a few songs you don't have yet" : ''}</span>
+      </div>
+      <div class="mixes">
+        {list.map((m) => (
+          <button class="b mix" onClick={() => playTracks(m.tracks)} aria-label={`Play ${m.name}`}>
+            <span class="mix-art">
+              {m.tracks.slice(0, 4).map((t) => (
+                <TrackCover t={t} radius={0} />
+              ))}
+            </span>
+            <span class="mix-t">{m.name}</span>
+            <span class="mix-s">{m.sub}</span>
+            {m.newToYou > 0 && <span class="tag new">{m.newToYou} new to you</span>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function NewToYou() {
+  useEffect(() => void loadSuggestions(), [discoveryAllowed.value]);
+  if (!discoveryAllowed.value || !suggestions.value.length) return null;
+  const list = suggestions.value.map(suggestionTrack);
+  return (
+    <section>
+      <div class="sec-h">
+        <h2>New to you</h2>
+        <span class="sec-s">Free and Creative Commons songs from Openverse, through your server</span>
+      </div>
+      <div class="newlist">
+        {list.slice(0, 8).map((t, i) => (
+          <button class="b hv new-i" onClick={() => playTracks(list, i)}>
+            <TrackCover t={t} size={48} />
+            <span class="tt">
+              <span class="tn">{t.title}</span>
+              <span class="ta">
+                {t.artist} · {t.external!.source} · {t.external!.license}
+              </span>
+              <span class="ta">{t.external!.because}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -53,6 +111,8 @@ export function Home() {
           </button>
         ))}
       </div>
+      <MadeForYou />
+      <NewToYou />
       <section>
         <div class="sec-h">
           <h2>Recently added</h2>
@@ -414,7 +474,7 @@ export function QueuePage() {
             {next.map((t, i) => (
               <div class="qrow">
                 <button class="b hv qmain" onClick={() => jumpTo(i)}>
-                  <Cover trackId={t.id} seed={t.album ?? t.title ?? ''} size={36} radius={4} />
+                  <TrackCover t={t} size={36} />
                   <span class="tt">
                     <span class="tn">{t.title ?? 'Unknown song'}</span>
                     <span class="ta">{t.artist ?? 'Unknown artist'}</span>

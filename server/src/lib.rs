@@ -2,11 +2,14 @@
 //! `fluidmusic-core`.
 
 pub mod api;
+pub mod api_m8;
 pub mod api_sync;
 pub mod auth;
 pub mod config;
+pub mod discover;
 pub mod error;
 pub mod mirror;
+pub mod players;
 pub mod state;
 pub mod stream;
 pub mod sync;
@@ -22,7 +25,12 @@ pub use state::AppState;
 
 /// Builds the HTTP app: `/api/...` plus the web app (if `web_dir` is set).
 pub fn app(state: AppState) -> Router {
-    let mut router = Router::new().nest("/api", api::router().merge(api_sync::router()));
+    let mut router = Router::new().nest(
+        "/api",
+        api::router()
+            .merge(api_sync::router())
+            .merge(api_m8::router()),
+    );
     if let Some(dir) = state.inner.config.web_dir.clone() {
         // Single-page app: unknown paths get index.html.
         let index = ServeFile::new(dir.join("index.html"));

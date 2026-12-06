@@ -1,0 +1,150 @@
+// Discovery: mixes from your own library, plus songs you don't have yet from
+// free and Creative Commons catalogues (through your server). Only genre and
+// artist names leave, every lookup is written to the Privacy log, and
+// nothing is looked up in decoy mode.
+import { computed, signal } from '@preact/signals';
+import { suggestionTrack, type Lookup, type Suggestion, type Track } from './api';
+import { visibleTracks } from './library';
+import { active, inDecoy, trackKey, updateData, viewData } from './profiles';
+import { api, settings } from './store';
+
+export const suggestions = signal<Suggestion[]>([]);
+export const suggestionsAt = signal(0);
+const busy = signal(false);
+
+/** Discovery may run: it's on, the server answers, and this isn't decoy mode. */
+export const discoveryAllowed = computed(() => settings.value.discover && !inDecoy.value && !!api.value && !!active.value);
+
+export function logLookups(lookups: Lookup[], via: string): void {
+  if (!lookups.length) return;
+  updateData((d) => ({
+    ...d,
+    log: [...lookups.map((l) => ({ at: l.at * 1000, to: `${l.to} (through ${via})`, what: l.what })), ...(d.log ?? [])].slice(0, 200),
+  }));
+}
+
+export function logNote(to: string, what: string): void {
+  updateData((d) => ({ ...d, log: [{ at: Date.now(), to, what }, ...(d.log ?? [])].slice(0, 200) }));
+}
+
+export function clearLog(): void {
+  updateData((d) => ({ ...d, log: [] }));
+}
+
+const plays = (t: Track) => viewData.value.plays?.[trackKey(t)] ?? 0;
+
+function topBy<T>(items: T[], key: (t: T) => string | null | undefined, n: number): string[] {
+  const count = new Map<string, number>();
+  for (const it of items) {
+    const k = key(it)?.trim();
+    if (k) count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
+}
+
+/** Genres and artists you play most (or have most of), for lookups and mixes. */
+export function tastes(): { genres: string[]; artists: string[] } {
+  const list = visibleTracks.value;
+  const weighted = list.flatMap((t) => Array(1 + Math.min(20, plays(t))).fill(t) as Track[]);
+  return {
+    genres: topBy(weighted, (t) => t.genre?.split(/[,;/]/)[0], 3),
+    artists: topBy(weighted, (t) => t.artist, 2),
+  };
+}
+
+/** Records a play (for mixes like Deep cuts and On repeat). */
+export function recordPlay(t: Track): void {
+  if (t.external || !active.value || active.value.preview) return;
+  const k = trackKey(t);
+  updateData((d) => ({ ...d, plays: { ...(d.plays ?? {}), [k]: (d.plays?.[k] ?? 0) + 1 } }));
+}
+
+function shuffle<T>(a: T[]): T[] {
+  const x = [...a];
+  for (let i = x.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [x[i], x[j]] = [x[j], x[i]];
+  }
+  return x;
+}
+
+export interface Mix {
+  id: string;
+  name: string;
+  sub: string;
+  tracks: Track[];
+  newToYou: number;
+}
+
+/** "Made for you": mixes from your library, with a few new songs when discovery is on. */
+export const mixes = computed<Mix[]>(() => {
+  const list = visibleTracks.value;
+  if (!list.length) return [];
+  const extra = discoveryAllowed.value ? suggestions.value.map(suggestionTrack) : [];
+  const out: Mix[] = [];
+  const artistsOf = (ts: Track[]) => {
+    const a = topBy(ts, (t) => t.artist, 2);
+    return a.length ? `${a.join(', ')}${new Set(ts.map((t) => t.artist)).size > 2 ? ' and more' : ''}` : 'Your library';
+  };
+  const withNew = (own: Track[], genre: string | null) => {
+    const fresh = extra.filter((e) => !genre || e.external?.because.endsWith(genre)).slice(0, 3);
+    const merged = [...own];
+    fresh.forEach((f, i) => merged.splice(Math.min(merged.length, (i + 1) * 4), 0, f));
+    return { tracks: merged, newToYou: fresh.length };
+  };
+  for (const g of topBy(list, (t) => t.genre?.split(/[,;/]/)[0], 3)) {
+    const own = shuffle(list.filter((t) => t.genre?.startsWith(g))).slice(0, 40);
+    const m = withNew(own, g);
+    out.push({ id: `genre:${g}`, name: `${g} mix`, sub: artistsOf(own), ...m });
+  }
+  const played = list.filter((t) => plays(t) > 0).sort((a, b) => plays(b) - plays(a));
+  if (played.length >= 3) out.push({ id: 'repeat', name: 'On repeat', sub: 'Songs you play the most', tracks: played.slice(0, 30), newToYou: 0 });
+  const deep = shuffle(list.filter((t) => plays(t) === 0)).slice(0, 30);
+  if (deep.length >= 3) {
+    const m = withNew(deep, null);
+    out.push({ id: 'deep', name: 'Deep cuts', sub: 'Songs you rarely play', ...m });
+  }
+  return out;
+});
+
+/** Fetches suggestions for your tastes (at most every 6 hours unless forced). */
+export async function loadSuggestions(force = false): Promise<void> {
+  const a = api.value;
+  if (!a || !discoveryAllowed.value || busy.value) return;
+  if (!force && Date.now() - suggestionsAt.value < 6 * 3600_000 && suggestions.value.length) return;
+  const { genres, artists } = tastes();
+  if (!genres.length && !artists.length) return;
+  busy.value = true;
+  try {
+    const r = await a.discover(genres, artists, 12);
+    suggestions.value = r.suggestions;
+    suggestionsAt.value = Date.now();
+    logLookups(r.lookups, 'your server');
+  } catch {
+    /* offline or turned off on the server: no suggestions */
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** Songs like this one: similar songs you have, plus a few you don't. */
+export async function songMix(t: Track): Promise<Track[]> {
+  const own = visibleTracks.value.filter((x) => x.id !== t.id && ((t.artist && x.artist === t.artist) || (t.genre && x.genre === t.genre)));
+  const local = [t, ...shuffle(own).slice(0, 24)];
+  const a = api.value;
+  if (!a || !discoveryAllowed.value || t.external) return local;
+  const genres = t.genre ? [t.genre.split(/[,;/]/)[0]] : [];
+  const artists = t.artist ? [t.artist] : [];
+  if (!genres.length && !artists.length) return local;
+  try {
+    const r = await a.discover(genres, artists, 6);
+    logNote('your server', `Asked for songs like “${t.title ?? 'this song'}” (genres and artist names only)`);
+    logLookups(r.lookups, 'your server');
+    const fresh = r.suggestions.map(suggestionTrack);
+    const out = [...local];
+    fresh.forEach((f, i) => out.splice(Math.min(out.length, 2 + i * 4), 0, f));
+    return out;
+  } catch {
+    return local;
+  }
+}

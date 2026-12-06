@@ -40,3 +40,8 @@ scan_on_start = true
 # url = "https://nas.home.lan:8920"
 # token = "fm_..."
 # mirror_interval_secs = 300
+
+# Song suggestions ("New to you", discovery shuffle) from Openverse: free and
+# Creative Commons songs, no account. Only genre and artist names are sent.
+# [discovery]
+# enabled = true

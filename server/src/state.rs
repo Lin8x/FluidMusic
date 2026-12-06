@@ -20,6 +20,12 @@ pub struct Inner {
     pub library: Mutex<Library>,
     pub tokens: Mutex<Tokens>,
     pub sync: Mutex<SyncStore>,
+    /// Suggested songs handed out by discovery (for the stream proxy).
+    pub catalog: crate::discover::Catalog,
+    /// Open apps that can play music ("Play on").
+    pub players: crate::players::Registry,
+    /// Client for outgoing lookups (through Tor when configured).
+    pub http: reqwest::Client,
     pub ffmpeg: Option<PathBuf>,
     /// Held while a scan runs, so only one runs at a time.
     pub scan_lock: tokio::sync::Mutex<()>,
@@ -51,6 +57,7 @@ impl AppState {
         ffmpeg: Option<PathBuf>,
         server_id: String,
     ) -> Self {
+        let http = crate::discover::client(config.tor.socks_proxy);
         Self {
             inner: Arc::new(Inner {
                 config,
@@ -58,6 +65,9 @@ impl AppState {
                 library: Mutex::new(library),
                 tokens: Mutex::new(tokens),
                 sync: Mutex::new(sync),
+                catalog: Default::default(),
+                players: Default::default(),
+                http,
                 ffmpeg,
                 scan_lock: tokio::sync::Mutex::new(()),
             }),

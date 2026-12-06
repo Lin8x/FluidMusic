@@ -3,6 +3,8 @@ import { Icon } from '../components/Icon';
 import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
+import { clearLog, discoveryAllowed, loadSuggestions } from '../lib/discovery';
+import { viewData } from '../lib/profiles';
 import type { StreamQuality, TokenInfo } from '../lib/api';
 import { plural } from '../lib/format';
 import {
@@ -36,6 +38,7 @@ const SECTIONS = [
   ['backups', 'Backups'],
   ['appearance', 'Appearance'],
   ['playback', 'Playback'],
+  ['privacy', 'Privacy'],
   ['server', 'Server'],
   ['keys', 'Keyboard'],
   ['about', 'About'],
@@ -330,6 +333,58 @@ function Server() {
   );
 }
 
+function Privacy() {
+  const s = settings.value;
+  const log = viewData.value.log ?? [];
+  return (
+    <>
+      <Row
+        title="Suggest new music"
+        sub={
+          inDecoy.value
+            ? 'Off in this mode.'
+            : 'New to you, the extra songs in your mixes and discovery shuffle. Your server asks Openverse (free and Creative Commons songs, no account) using only genre and artist names, never what you play or who you are.'
+        }
+      >
+        <Toggle
+          label="Suggest new music"
+          on={s.discover && !inDecoy.value}
+          onFlip={() => {
+            if (inDecoy.value) return;
+            updateSettings({ discover: !s.discover });
+            if (!s.discover) setTimeout(() => void loadSuggestions(true), 50);
+          }}
+        />
+      </Row>
+      <Row title="Only free and Creative Commons songs" sub="Suggestions only come from catalogues that need no account and let you play songs in full." />
+      <div class="set-block">
+        <div class="set-head">
+          <div class="set-t">What left this computer</div>
+          {log.length > 0 && (
+            <button class="b lnk" onClick={clearLog}>
+              Clear
+            </button>
+          )}
+        </div>
+        <div class="set-s">Every lookup FluidMusic made for this profile, newest first. There's no analytics and no crash reporting.</div>
+        {log.length === 0 && <p class="muted">Nothing yet. Turn on suggestions or play a mix to see entries here.</p>}
+        {log.slice(0, 100).map((l) => (
+          <div class="log-row">
+            <span class="log-at">{new Date(l.at).toLocaleString()}</span>
+            <span class="log-to">{l.to}</span>
+            <span class="log-what">{l.what}</span>
+          </div>
+        ))}
+        {discoveryAllowed.value && (
+          <button class="b btn sm" onClick={() => void loadSuggestions(true)}>
+            Look for new songs now
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
 const KEYS: [string, string][] = [
   ['Space', 'Play or pause'],
   ['Ctrl/⌘ K', 'Command palette'],
@@ -363,6 +418,7 @@ export function SettingsPage({ section }: { section?: string }) {
         {cur === 'appearance' && <Appearance />}
         {cur === 'playback' && <Playback />}
         {cur === 'server' && <Server />}
+        {cur === 'privacy' && <Privacy />}
         {cur === 'keys' && (
           <div class="set-block">
             {KEYS.map(([k, d]) => (

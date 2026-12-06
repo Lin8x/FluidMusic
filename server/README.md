@@ -77,6 +77,21 @@ backups are encrypted with the owner's backup password.
 Sync routes (except creating) need `X-Device`: a device that isn't linked, or
 was revoked, gets 403.
 
+### Discovery and Play on
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/discover?genres=&artists=&limit=` | Songs you don't have yet, from Openverse (free and Creative Commons, no account). Sends only the genre and artist names, at most 5 of each, and returns every lookup it made |
+| GET | `/api/discover/stream/{id}`, `/api/discover/cover/{id}` | Play a suggestion through the server (only ids it handed out; allowlisted hosts; Range passes through) |
+| GET, POST | `/api/players` | Open apps that can play ("Play on"); register or refresh one |
+| GET, DELETE | `/api/players/{id}` | A player's state; forget it |
+| PUT | `/api/players/{id}/state` | What a player is playing |
+| POST | `/api/players/{id}/commands` | `load`, `play`, `pause`, `next`, `previous`, `seek`, `volume` |
+| GET | `/api/players/{id}/commands?after=&wait=` | Collect commands (long poll, up to 25 s) |
+
+Turn discovery off with `[discovery] enabled = false`. Lookups go through
+`tor.socks_proxy` when it's set.
+
 ### Mirrors
 
 List other servers under `[[mirror]]` (see the example config). Every few

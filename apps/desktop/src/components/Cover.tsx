@@ -14,7 +14,10 @@ export function Cover({
   size,
   radius = 6,
   round = false,
+  src,
 }: {
+  /** Use instead of trackId for covers that aren't library tracks. */
+  src?: string | null;
   trackId: number | null | undefined;
   seed: string;
   size?: number | string;
@@ -32,7 +35,8 @@ export function Cover({
     borderRadius: round ? '50%' : px(radius),
     background: `linear-gradient(150deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 22%))`,
   };
-  if (!a || trackId == null || failed) {
+  const url = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) : null;
+  if (!a || !url || failed) {
     return (
       <span class="cover" style={style} aria-hidden="true">
         <span class="cover-initial">{seed.trim().charAt(0).toUpperCase()}</span>
@@ -42,7 +46,7 @@ export function Cover({
   return (
     <img
       class="cover"
-      src={a.coverUrl(trackId)}
+      src={url}
       alt=""
       loading="lazy"
       decoding="async"
@@ -50,4 +54,14 @@ export function Cover({
       onError={() => setFailed(true)}
     />
   );
+}
+
+import type { Track } from '../lib/api';
+
+/** Cover for any track, including songs suggested by discovery. */
+export function TrackCover({ t, size, radius = 4 }: { t: Track; size?: number | string; radius?: number }) {
+  if (t.external) {
+    return <Cover src={api.value?.coverFor(t) ?? null} trackId={null} seed={t.title ?? '?'} size={size} radius={radius} />;
+  }
+  return <Cover trackId={t.id} seed={t.album ?? t.title ?? '?'} size={size} radius={radius} />;
 }

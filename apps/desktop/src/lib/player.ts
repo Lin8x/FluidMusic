@@ -1,7 +1,9 @@
 import { computed, effect, signal } from '@preact/signals';
-import type { Track } from './api';
+import type { PlayerState, RemoteCommand, Track } from './api';
+import { suggestionTrack } from './api';
 import * as Q from './queue';
-import { api, health, settings, showToast, updateSettings } from './store';
+import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
+import { discoveryAllowed, loadSuggestions, recordPlay, suggestions } from './discovery';
 import { trackArtist, trackTitle } from './format';
 import { visibleAlbumIds } from './profiles';
 
@@ -13,7 +15,22 @@ export interface Output {
 }
 
 export const queue = signal<Q.QueueState<Track>>(Q.emptyQueue());
-export const nowPlaying = computed(() => Q.current(queue.value));
+
+/** Another FluidMusic device this one is controlling ("Play on"), if any. */
+export const remote = signal<{ id: string; name: string } | null>(null);
+/** What that device last reported. */
+export const remoteState = signal<PlayerState | null>(null);
+
+export const nowPlaying = computed<Track | null>(() => {
+  if (remote.value) {
+    const id = remoteState.value?.track_id;
+    return id != null ? (libraryTracks.value.find((t) => t.id === id) ?? null) : null;
+  }
+  return Q.current(queue.value);
+});
+
+/** Shuffle has three states: off, on, and discovery shuffle (mixes in songs you don't have yet). */
+export const shuffleMode = signal<'off' | 'on' | 'discovery'>('off');
 export const playing = signal(false);
 export const buffering = signal(false);
 export const position = signal(0);
@@ -56,7 +73,7 @@ function onError(): void {
   if (!t || !a) return;
   // This browser can't play the original format (for example ALAC): ask the
   // server for a transcoded copy instead, once.
-  if (!usingFallback && health.value?.transcoding) {
+  if (!usingFallback && health.value?.transcoding && !t.external) {
     usingFallback = true;
     const at = audio?.currentTime ?? 0;
     el().src = a.streamUrl(t.id, 'High');
@@ -82,10 +99,11 @@ function loadCurrent(autoplay = true): void {
     duration.value = 0;
     return;
   }
-  e.src = a.streamUrl(t.id, settings.value.streamQ, health.value?.transcoding ?? false);
+  e.src = a.streamUrl(t.id, settings.value.streamQ, health.value?.transcoding ?? false, t.external);
   position.value = 0;
   duration.value = t.duration_ms / 1000;
   updateMediaSession(t);
+  recordPlay(t);
   if (autoplay) {
     buffering.value = true;
     void e.play().catch(() => {
@@ -113,7 +131,23 @@ function advance(auto: boolean): void {
 
 // ---------- public controls ----------
 
+function send(c: RemoteCommand): void {
+  const a = api.value;
+  const r = remote.value;
+  if (!a || !r) return;
+  a.sendCommand(r.id, c).catch(() => showToast(`Can't reach ${r.name}`));
+}
+
+/** Library songs only: other devices can't play suggestions by id. */
+const remoteIds = (list: Track[]) => list.filter((t) => !t.external).map((t) => t.id);
+
 export function playTracks(list: Track[], start = 0): void {
+  if (remote.value) {
+    const ids = remoteIds(list);
+    const at = Math.max(0, ids.indexOf(list[start]?.id));
+    if (ids.length) send({ action: 'load', track_ids: ids, index: at, position_ms: 0, play: true });
+    return;
+  }
   queue.value = Q.load(queue.value, list, start);
   loadCurrent();
 }
@@ -125,6 +159,10 @@ export function shufflePlay(list: Track[]): void {
 }
 
 export function toggle(): void {
+  if (remote.value) {
+    send({ action: remoteState.value?.playing ? 'pause' : 'play' });
+    return;
+  }
   if (!nowPlaying.value) return;
   const e = el();
   if (!e.src) loadCurrent();
@@ -133,10 +171,12 @@ export function toggle(): void {
 }
 
 export function nextTrack(): void {
+  if (remote.value) return send({ action: 'next' });
   advance(false);
 }
 
 export function prevTrack(): void {
+  if (remote.value) return send({ action: 'previous' });
   // Like most players: restart the song if more than 3 s in.
   if (el().currentTime > 3) {
     el().currentTime = 0;
@@ -147,6 +187,11 @@ export function prevTrack(): void {
 }
 
 export function seek(seconds: number): void {
+  if (remote.value) {
+    send({ action: 'seek', position_ms: Math.round(seconds * 1000) });
+    position.value = seconds;
+    return;
+  }
   const e = el();
   e.currentTime = Math.max(0, Math.min(seconds, duration.value || seconds));
   position.value = e.currentTime;
@@ -165,12 +210,125 @@ export function toggleMute(): void {
   el().muted = muted.value;
 }
 
+/** Off → on → discovery shuffle (when discovery is allowed) → off. */
 export function toggleShuffle(): void {
-  queue.value = Q.setShuffle(queue.value, !queue.value.shuffle);
+  const mode = shuffleMode.value;
+  if (mode === 'off') {
+    shuffleMode.value = 'on';
+    queue.value = Q.setShuffle(queue.value, true);
+    if (discoveryAllowed.value) showToast('Shuffle on. Press again for discovery shuffle.');
+  } else if (mode === 'on' && discoveryAllowed.value) {
+    shuffleMode.value = 'discovery';
+    void loadSuggestions().then(mixInSuggestions);
+  } else {
+    shuffleMode.value = 'off';
+    const hadExternal = queue.value.items.some((t) => t.external);
+    if (hadExternal) restrictQueueTo((t) => !t.external);
+    queue.value = Q.setShuffle(queue.value, false);
+    if (hadExternal) showToast('Shuffle off. Suggested songs left your queue.');
+  }
+}
+
+/** Puts a suggested song after every three of yours in what's coming up. */
+function mixInSuggestions(): void {
+  if (shuffleMode.value !== 'discovery') return;
+  const fresh = suggestions.value.map(suggestionTrack).filter((s) => !queue.value.items.some((t) => t.id === s.id));
+  if (!fresh.length) {
+    showToast('Discovery shuffle is on, but no services you turned on have suggestions');
+    return;
+  }
+  let q = queue.value;
+  const upcoming = Q.upNext(q).length;
+  fresh.slice(0, Math.max(1, Math.floor(upcoming / 3))).forEach((s, i) => {
+    q = Q.playNext(q, [s]);
+    // playNext puts it right after the current song; move it further along.
+    const at = q.pos + 1;
+    const target = Math.min(q.order.length - 1, q.pos + 1 + (i + 1) * 3);
+    const order = [...q.order];
+    const [x] = order.splice(at, 1);
+    order.splice(target, 0, x);
+    q = { ...q, order };
+  });
+  queue.value = q;
+  showToast(`Discovery shuffle: ${Math.min(fresh.length, Math.max(1, Math.floor(upcoming / 3)))} songs you don't have yet joined the mix`);
+}
+
+function restrictQueueTo(keep: (t: Track) => boolean): void {
+  const q = queue.value;
+  const cur = Q.current(q);
+  const items = q.items.filter(keep);
+  if (cur && !keep(cur)) {
+    queue.value = Q.load({ ...q, shuffle: false }, items, 0);
+    loadCurrent(false);
+    return;
+  }
+  queue.value = Q.load({ ...q, shuffle: false }, items, Math.max(0, cur ? items.indexOf(cur) : 0));
 }
 
 export function cycleRepeat(): void {
   queue.value = Q.cycleRepeat(queue.value);
+}
+
+// ---------- remote playback ("Play on" another FluidMusic device) ----------
+
+let remotePoll: ReturnType<typeof setInterval> | undefined;
+
+async function pollRemote(): Promise<void> {
+  const a = api.value;
+  const r = remote.value;
+  if (!a || !r) return;
+  try {
+    const p = await a.player(r.id);
+    remoteState.value = p.state;
+    playing.value = p.state.playing;
+    position.value = p.state.position_ms / 1000;
+    duration.value = p.state.duration_ms / 1000;
+  } catch {
+    showToast(`${r.name} isn't answering`);
+    void selectRemote(null);
+  }
+}
+
+/**
+ * Moves playback to another FluidMusic device (or back to this one with
+ * null). Switching keeps your place in the song.
+ */
+export async function selectRemote(target: { id: string; name: string } | null): Promise<void> {
+  const a = api.value;
+  if (!a) return;
+  clearInterval(remotePoll);
+  const prev = remote.value;
+  if (target) {
+    // Hand over what's playing here.
+    const q = queue.value;
+    const list = q.order.map((i) => q.items[i]).slice(Math.max(0, q.pos));
+    const ids = remoteIds(list);
+    remote.value = target;
+    remoteState.value = null;
+    if (ids.length) {
+      await a
+        .sendCommand(target.id, { action: 'load', track_ids: ids, index: 0, position_ms: Math.round(el().currentTime * 1000), play: playing.value })
+        .catch(() => showToast(`Can't reach ${target.name}`));
+    }
+    el().pause();
+    remotePoll = setInterval(() => void pollRemote(), 2000);
+    void pollRemote();
+    showToast(`Now playing on ${target.name}`);
+    return;
+  }
+  // Back to this device: carry on where the other one was.
+  remote.value = null;
+  const st = remoteState.value;
+  remoteState.value = null;
+  if (prev && st?.track_id != null) {
+    const t = libraryTracks.value.find((x) => x.id === st.track_id);
+    if (t) {
+      a.sendCommand(prev.id, { action: 'pause' }).catch(() => undefined);
+      queue.value = Q.load(queue.value, [t], 0);
+      loadCurrent(st.playing);
+      el().currentTime = st.position_ms / 1000;
+    }
+  }
 }
 
 export function addNext(list: Track[]): void {

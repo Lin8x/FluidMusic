@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { App } from './App';
 import { initVault } from './lib/vault';
 import { deviceSecret } from './lib/profiles';
+import { startRemoteTarget } from './lib/remote';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -26,6 +27,7 @@ async function start(): Promise<void> {
     }
   }
   render(<App />, document.getElementById('app')!);
+  startRemoteTarget();
 }
 
 void start();

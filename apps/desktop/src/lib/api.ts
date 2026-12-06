@@ -17,6 +17,87 @@ export interface Track {
   sample_rate: number | null;
   bit_depth: number | null;
   bitrate: number | null;
+  /** Set for songs suggested by discovery (not in your library). */
+  external?: ExternalSong;
+}
+
+/** A song you don't have yet, from a free or Creative Commons catalogue. */
+export interface ExternalSong {
+  /** Id for /api/discover/stream/{id}. */
+  id: string;
+  source: string;
+  license: string;
+  page: string | null;
+  because: string;
+  has_cover: boolean;
+}
+
+export interface Suggestion {
+  id: string;
+  title: string;
+  artist: string;
+  source: string;
+  license: string;
+  duration_ms: number;
+  page: string | null;
+  genres: string[];
+  because: string;
+  has_cover: boolean;
+}
+
+export interface Lookup {
+  at: number;
+  to: string;
+  what: string;
+}
+
+export interface PlayerState {
+  track_id: number | null;
+  title: string | null;
+  artist: string | null;
+  position_ms: number;
+  duration_ms: number;
+  playing: boolean;
+  volume: number;
+}
+
+export interface RemotePlayer {
+  id: string;
+  name: string;
+  kind: 'computer' | 'web' | 'phone' | 'tablet' | 'tv';
+  state: PlayerState;
+  seen_secs_ago: number;
+}
+
+export type RemoteCommand =
+  | { action: 'load'; track_ids: number[]; index: number; position_ms?: number; play?: boolean }
+  | { action: 'play' | 'pause' | 'next' | 'previous' }
+  | { action: 'seek'; position_ms: number }
+  | { action: 'volume'; volume: number };
+
+/** Turns a suggestion into a playable track (with a negative, stable id). */
+export function suggestionTrack(s: Suggestion): Track {
+  let h = 0;
+  for (let i = 0; i < s.id.length; i++) h = (Math.imul(h, 31) + s.id.charCodeAt(i)) | 0;
+  return {
+    id: -Math.abs(h || 1),
+    album_id: null,
+    artist_id: null,
+    title: s.title,
+    artist: s.artist,
+    album: null,
+    album_artist: null,
+    track_no: null,
+    disc_no: null,
+    year: null,
+    genre: s.genres[0] ?? null,
+    duration_ms: s.duration_ms,
+    codec: 'MP3',
+    sample_rate: null,
+    bit_depth: null,
+    bitrate: null,
+    external: { id: s.id, source: s.source, license: s.license, page: s.page, because: s.because, has_cover: s.has_cover },
+  };
 }
 
 export interface Album {
@@ -281,8 +362,26 @@ export class Api {
     return new Uint8Array(await r.arrayBuffer());
   }
 
+  // ---------- discovery and remote playback ----------
+
+  discover = (genres: string[], artists: string[], limit = 12) =>
+    this.req<{ suggestions: Suggestion[]; lookups: Lookup[] }>(
+      'GET',
+      `/api/discover?genres=${encodeURIComponent(genres.join(','))}&artists=${encodeURIComponent(artists.join(','))}&limit=${limit}`,
+    );
+
+  players = () => this.req<RemotePlayer[]>('GET', '/api/players');
+  player = (id: string) => this.req<RemotePlayer>('GET', `/api/players/${id}`);
+  registerPlayer = (id: string, name: string, kind: RemotePlayer['kind']) => this.req<void>('POST', '/api/players', { id, name, kind });
+  unregisterPlayer = (id: string) => this.req<void>('DELETE', `/api/players/${id}`);
+  reportPlayer = (id: string, state: PlayerState) => this.req<void>('PUT', `/api/players/${id}/state`, state);
+  sendCommand = (id: string, c: RemoteCommand) => this.req<{ seq: number }>('POST', `/api/players/${id}/commands`, c);
+  takeCommands = (id: string, after: number, wait = 25) =>
+    this.req<({ seq: number } & RemoteCommand)[]>('GET', `/api/players/${id}/commands?after=${after}&wait=${wait}`);
+
   /** URL for `<audio src>`; the token goes in the query because media elements can't send headers. */
-  streamUrl(id: number, quality: StreamQuality = 'Original', canTranscode = true): string {
+  streamUrl(id: number, quality: StreamQuality = 'Original', canTranscode = true, external?: ExternalSong): string {
+    if (external) return `${this.conn.url}/api/discover/stream/${external.id}?token=${encodeURIComponent(this.conn.token)}`;
     const kbps = QUALITY_KBPS[quality];
     const q = new URLSearchParams({ token: this.conn.token });
     if (kbps && canTranscode) {
@@ -294,5 +393,11 @@ export class Api {
 
   coverUrl(trackId: number): string {
     return `${this.conn.url}/api/tracks/${trackId}/cover?token=${encodeURIComponent(this.conn.token)}`;
+  }
+
+  /** Cover for any track, including suggested ones (null if there's none). */
+  coverFor(t: Pick<Track, 'id' | 'external'>): string | null {
+    if (t.external) return t.external.has_cover ? `${this.conn.url}/api/discover/cover/${t.external.id}?token=${encodeURIComponent(this.conn.token)}` : null;
+    return this.coverUrl(t.id);
   }
 }

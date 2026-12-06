@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
-import { Cover } from './Cover';
+import { Cover, TrackCover } from './Cover';
 import type { Album, Artist, Track } from '../lib/api';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/player';
-import { api, go } from '../lib/store';
+import { api, go, showToast } from '../lib/store';
+import { songMix } from '../lib/discovery';
 import { addToPlaylist, createPlaylist, isLiked, toggleLike, viewData, active } from '../lib/profiles';
 
 export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
   const liked = isLiked(t);
-  if (active.value?.preview) return null;
+  if (active.value?.preview || t.external) return null;
   return (
     <button
       class={`b hv round sm like${liked ? ' on' : ''}`}
@@ -39,7 +40,23 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
       <div class="pop rowmenu" role="menu">
         <button role="menuitem" class="b hv menu-i" onClick={act(() => addNext([t]))}>Play next</button>
         <button role="menuitem" class="b hv menu-i" onClick={act(() => addToQueue([t]))}>Add to queue</button>
-        {!active.value?.preview && (
+        <button
+          role="menuitem"
+          class="b hv menu-i"
+          onClick={act(async () => {
+            const list = await songMix(t);
+            playTracks(list, 0);
+            showToast(`Playing a mix from ${trackTitle(t)}`);
+          })}
+        >
+          Mix from this song
+        </button>
+        {t.external?.page && (
+          <a role="menuitem" class="b hv menu-i" href={t.external.page} target="_blank" rel="noreferrer noopener" onClick={onClose}>
+            Open on {t.external.source}
+          </a>
+        )}
+        {!active.value?.preview && !t.external && (
           <button role="menuitem" class="b hv menu-i" aria-expanded={sub} onClick={() => setSub(!sub)}>
             Add to playlist…
           </button>
@@ -128,7 +145,7 @@ export function TrackList({
               </button>
             </span>
             <span class="c-title" role="cell">
-              {showCover && <Cover trackId={t.id} seed={t.album ?? trackTitle(t)} size={40} radius={4} />}
+              {showCover && <TrackCover t={t} size={40} />}
               <span class="tt">
                 <span class="tn">{trackTitle(t)}</span>
                 <span class="ta">{trackArtist(t)}</span>
@@ -145,8 +162,8 @@ export function TrackList({
                 )}
               </span>
             )}
-            <span class="c-fmt" role="cell">
-              {fmtFormat(t)}
+            <span class="c-fmt" role="cell" title={t.external ? `${t.external.because} · ${t.external.license}` : undefined}>
+              {t.external ? t.external.source : fmtFormat(t)}
               <LikeButton t={t} />
             </span>
             <span class="c-time" role="cell">{fmtTime(t.duration_ms / 1000)}</span>

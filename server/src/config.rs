@@ -32,6 +32,26 @@ pub struct Config {
     pub mirrors: Vec<crate::mirror::MirrorConfig>,
     /// Seconds between mirroring rounds.
     pub mirror_interval_secs: u64,
+    pub discovery: DiscoveryConfig,
+}
+
+/// Song suggestions from free and Creative Commons catalogues (Openverse).
+/// Only genre and artist names are sent; turn it off to send nothing.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct DiscoveryConfig {
+    pub enabled: bool,
+    /// Openverse audio search endpoint.
+    pub endpoint: String,
+}
+
+impl Default for DiscoveryConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            endpoint: crate::discover::OPENVERSE_URL.into(),
+        }
+    }
 }
 
 /// Optional Tor settings. FluidMusic does not bundle Tor: run your own Tor
@@ -61,6 +81,7 @@ impl Default for Config {
             tor: TorConfig::default(),
             mirrors: Vec::new(),
             mirror_interval_secs: 300,
+            discovery: DiscoveryConfig::default(),
         }
     }
 }
