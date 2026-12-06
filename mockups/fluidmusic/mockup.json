@@ -1,0 +1,29 @@
+{
+  "name": "fluidmusic",
+  "title": "FluidMusic prototype",
+  "artifact": "https://claude.ai/artifact/3V1jFB6ZeGokNMpGzNEdAA",
+  "artifact_version": "1796575049-e7e2",
+  "status": "approved",
+  "approved_on": "2026-12-06",
+  "approved_app_version": "1796575049-e7e2",
+  "approved_commit": null,
+  "license": "Apache-2.0",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js",
+    "images/"
+  ],
+  "real_source_files": [],
+  "notes": [
+    "Plain HTML, CSS and JS with no framework. Every name, cover and number is made up.",
+    "Three views: Desktop and web, Phone, Android TV. Switch with the tabs at the top.",
+    "Round 4: per-profile PIN, decoy and settings; who's-listening picker on every device; full-screen servers list; stop downloads; backups per the standard; About and updates with signature check; system folder pickers; light mode on desktop and phone; command palette on desktop.",
+    "Not shown: real encryption, real file access, real update installs. TV stays dark only, like Android TV itself.",
+    "Round 5: first-run setup asks for a name (no fixed profiles); add, edit and remove profiles; no username in PIN headings; preview decoy mode on every device; full QWERTY keyboard on TV; HSL and hex color editor on TV; Made for you mixes, New to you suggestions, discovery shuffle and song mixes from connected services; tablet view.",
+    "Round 5b: PIN is 1 to 12 digits (main and decoy), no auto-submit, Unlock/OK button; each profile can lock with a PIN or a password (switching clears both); profile photos from a file on desktop, tablet and phone, or from sample pictures on TV.",
+    "Round 5c: passwords are 8 to 64 characters (NIST SP 800-63B: at least 64 allowed, 8 minimum alongside other factors); no digit-range text on PIN fields; desktop overlays scroll and the window has no minimum height.",
+    "Round 5d: PIN counter (n / 12) where a PIN is set; Play on picker on every device: this device, Bluetooth (with pairing), Wi-Fi speakers, and other FluidMusic devices on your server (remote playback), with a Playing on bar in the accent color.",
+    "Approved by Dan on 2026-12-06 as the reference for the real app. source/ holds the template sources and build scripts that produce index.html, styles.css and app.js."
+  ]
+}

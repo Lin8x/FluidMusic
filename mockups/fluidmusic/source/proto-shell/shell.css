@@ -1,0 +1,43 @@
+/* VOICE  calm, product-grade; the app is the page
+   IDEA   a device switcher in front of three running apps
+   PICTURE the live app itself, filling the window
+   COLOUR near-black ground, white text, indigo accent #5E5CE6
+   TYPE   Inter; LAYOUT one thin bar, then the stage */
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#0B0B0D;color:#F5F5F7;font:14px/1.4 Inter,-apple-system,system-ui,sans-serif;overflow:hidden}
+.bar{height:48px;display:flex;align-items:center;gap:16px;padding:0 14px;background:#111114;border-bottom:1px solid #222226;position:relative;z-index:5}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;white-space:nowrap}
+.mark{width:24px;height:24px;border-radius:7px;background:linear-gradient(160deg,#7D7BFF,#5E5CE6 55%,#3B39B8);display:grid;place-items:center}
+.seg{display:flex;background:#1F1F23;border-radius:10px;padding:3px;margin:0 auto}
+.seg a{color:#D1D1D6;text-decoration:none;font-weight:600;font-size:13px;padding:0 14px;height:32px;display:flex;align-items:center;border-radius:8px;white-space:nowrap}
+.seg a:hover{color:#FFFFFF}
+.seg a[aria-current="page"]{background:#F5F5F7;color:#141416}
+.seg a:focus-visible{outline:2px solid #9C9AFF;outline-offset:2px}
+.note{color:#98989F;font-size:12px;white-space:nowrap}
+.stage{position:absolute;top:48px;left:0;right:0;bottom:0}
+.view{position:absolute;inset:0;display:none}
+.view.on{display:block}
+.view.phone{background:radial-gradient(circle at 50% 30%,#24203F,#0B0B0D 70%)}
+.view.phone .device{position:absolute;left:50%;top:50%;width:390px;height:844px;border-radius:48px;overflow:hidden;box-shadow:0 0 0 10px #1C1C1F,0 0 0 11px #3A3A3F,0 40px 100px rgba(0,0,0,.7);transform-origin:center center}
+.view.tablet{background:radial-gradient(circle at 50% 30%,#1F2A3F,#0B0B0D 70%)}
+.view.tablet .device{position:absolute;left:50%;top:50%;width:1180px;height:820px;border-radius:28px;overflow:hidden;box-shadow:0 0 0 14px #1C1C1F,0 0 0 15px #3A3A3F,0 40px 100px rgba(0,0,0,.7);transform-origin:center center}
+#tablet-device .cp{opacity:1!important;transform:none!important}
+@media (max-width:900px){.view.tablet .device{box-shadow:none;border-radius:0}}
+.view.tv{background:#000000}
+.view.tv .screen{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+@media (max-width:760px){.note{display:none}.seg a{padding:0 9px}.brand span+*{display:none}}
+@media (max-width:520px){.brand{font-size:0;gap:0}.seg{margin-left:0}}
+@media (max-width:520px){.view.phone{background:#0E0E10}.view.phone .device{box-shadow:none;border-radius:0}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* Theme colors. Each app sets its own on its root; these are the Fluid defaults. */
+:root{--accent:#5E5CE6;--accent-ink:#a6a5f1;--bg:#141416;--side:#1B1B1F;--panel:#18181b;--card:#1F1F23;--ctl:#2a2a2e;--bar:#1C1C20;--line:#2c2c30;--line2:#3c3c40;--ink:#F5F5F7;--ink2:#cbcbcf;--muted:#98989F;}
+/* Visuals that move to each song's tempo */
+@keyframes vBar{from{transform:scaleY(.22)}to{transform:scaleY(1)}}
+@keyframes vWave{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes vBeatY{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.08)}}
+@keyframes vPulse{from{transform:translate(-50%,-50%) scale(.12);opacity:.95}to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+@keyframes vOrbit{to{transform:rotate(360deg)}}
+@keyframes vBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+input[type=password]::placeholder{letter-spacing:normal}

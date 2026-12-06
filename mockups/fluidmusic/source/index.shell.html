@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidMusic prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/apps.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M9 18V5l11-2v13" stroke="#FFFFFF" stroke-width="2" fill="none"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg></span>FluidMusic</div>
+  <nav class="seg" aria-label="Choose a device">
+    <a href="#desktop" data-view="desktop">Desktop and web</a>
+    <a href="#phone" data-view="phone">Phone</a>
+    <a href="#tablet" data-view="tablet">Tablet</a>
+    <a href="#tv" data-view="tv">Android TV</a>
+  </nav>
+  <div class="note" id="note">Prototype with a made-up library</div>
+</header>
+<main class="stage">
+  <section class="view" id="view-desktop" aria-label="Desktop app"></section>
+  <section class="view phone" id="view-phone" aria-label="Phone app"><div class="device" id="phone-device"></div></section>
+  <section class="view tablet" id="view-tablet" aria-label="Tablet app"><div class="device" id="tablet-device"></div></section>
+  <section class="view tv" id="view-tv" aria-label="Android TV app"><div class="screen" id="tv-screen"></div></section>
+</main>
+<!--TEMPLATES-->
+<script src="js/engine.js"></script>
+<script src="js/data.js"></script>
+<script src="js/apps.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
