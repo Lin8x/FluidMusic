@@ -105,7 +105,7 @@ The design follows the [approved mockup](mockups/fluidmusic) (open its `index.ht
 
 # Installation
 
-Free. No account. No ads. Pick your device to see the ways to install it.
+Free. No account. No ads. Pick your device to see the ways to install it. Every app connects to a FluidMusic server, which holds your music: run one with [Docker](#docker-and-self-hosting) or try everything on one computer with `scripts/try.sh` ([Building from source](#building-from-source)).
 
 <p align="center">
   <a href="#windows"><img src="docs/images/get-windows.svg" height="60" alt="Get it for Windows"></a>
@@ -122,108 +122,123 @@ Free. No account. No ads. Pick your device to see the ways to install it.
 </p>
 
 <p align="center">
-  <a href="#mac"><img src="docs/images/get-homebrew.svg" height="60" alt="Homebrew: coming soon"></a>
-  <a href="#windows"><img src="docs/images/get-scoop.svg" height="60" alt="Scoop: coming soon"></a>
+  <a href="#mac"><img src="docs/images/get-homebrew.svg" height="60" alt="Install with Homebrew"></a>
+  <a href="#windows"><img src="docs/images/get-scoop.svg" height="60" alt="Install with Scoop"></a>
   <a href="#windows"><img src="docs/images/store-winget.svg" height="60" alt="Coming soon to winget"></a>
   <a href="#windows"><img src="docs/images/store-chocolatey.svg" height="60" alt="Coming soon to Chocolatey"></a>
-  <a href="#linux"><img src="docs/images/store-flathub.svg" height="60" alt="Coming soon to Flathub"></a>
-  <a href="#linux"><img src="docs/images/store-snap.svg" height="60" alt="Coming soon to the Snap Store"></a>
-  <a href="#linux"><img src="docs/images/store-aur.svg" height="60" alt="Coming soon to the AUR (Arch Linux)"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-flathub.svg" height="60" alt="Coming soon to Flathub"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-snap.svg" height="60" alt="Coming soon to the Snap Store"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-aur.svg" height="60" alt="Coming soon to the AUR (Arch Linux)"></a>
   <a href="#android"><img src="docs/images/store-fdroid.svg" height="60" alt="Coming soon to F-Droid"></a>
-  <a href="#iphone-and-ipad"><img src="docs/images/get-altstore.svg" height="60" alt="AltStore and SideStore: coming soon"></a>
+  <a href="#iphone-and-ipad"><img src="docs/images/get-altstore.svg" height="60" alt="Add to AltStore or SideStore"></a>
 </p>
-
-Every app connects to a FluidMusic server, which holds your music. The quickest way to try everything on one computer:
-
-```bash
-git clone https://github.com/Lin8x/FluidMusic.git
-cd FluidMusic
-scripts/try.sh
-```
-
-This builds the server and the web app, makes a small demo library of made-up artists, and opens everything on <http://127.0.0.1:8920>. Set up a profile, then connect with the address shown and the token in `demo/data/admin-token`. Add `--music ~/Music` to use your own music (read only), `--lan` to reach it from phones and TVs, or `--desktop` to open the desktop app too. Everything it makes is in `demo/`; delete that folder to start over.
 
 ## Windows
 
+For Windows 10 or 11. Pick one:
+
 <p align="center">
-  <a href="#building-from-source"><img src="docs/images/get-github.svg" height="60" alt="Build it from source (downloads coming soon)"></a>
-  <a href="#windows"><img src="docs/images/get-command.svg" height="60" alt="One-command install: coming soon"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-x64-setup.exe"><img src="docs/images/get-github.svg" height="60" alt="Download the .exe from GitHub"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-x64.msi"><img src="docs/images/get-msi.svg" height="60" alt="Download the .msi installer"></a>
+  <a href="#windows-command"><img src="docs/images/get-command.svg" height="60" alt="Install with one command"></a>
+  <a href="#windows-scoop"><img src="docs/images/get-scoop.svg" height="60" alt="Install with Scoop"></a>
 </p>
 
-> [!NOTE]
-> **No releases yet.** Downloads, package managers and stores come with the first release. Until then, build the desktop app yourself.
+- **Installer:** [`FluidMusic-Windows-x64-setup.exe`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-x64-setup.exe) (or [`arm64`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-arm64-setup.exe)), or the MSI [`FluidMusic-Windows-x64.msi`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-x64.msi).
+- **Portable:** [`FluidMusic-Windows-x64-portable.zip`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-x64-portable.zip) (or [`arm64`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Windows-arm64-portable.zip)). Unzip anywhere and open **FluidMusic.exe**; it updates its own files.
+- <a id="windows-command"></a>**With one command** (PowerShell, no administrator; checks the signature first; run again to update):
 
-- **Build it yourself:** install Rust, Node.js and the [Tauri prerequisites](https://tauri.app/start/prerequisites/), then in `apps/desktop` run `npm ci`, `npm run build` and `npx tauri build`. The desktop app hasn't been tried on Windows yet.
-- **Coming with releases:** an `.exe` and `.msi` installer (x64 and ARM64), a portable `.zip`, winget, Scoop and Chocolatey, and a one-line PowerShell install. Releases won't be signed with a paid Windows certificate at first, so **SmartScreen** may say "Windows protected your PC": choose **More info → Run anyway**, after [checking the download](#verifying-downloads).
+  ```powershell
+  irm https://raw.githubusercontent.com/Lin8x/FluidMusic/main/install.ps1 | iex
+  ```
+
+  To remove it: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Lin8x/FluidMusic/main/install.ps1))) -Uninstall`
+- <a id="windows-scoop"></a>**Scoop:** `scoop install https://raw.githubusercontent.com/Lin8x/FluidMusic/main/packaging/scoop-fluidmusic.json`. Update with `scoop update fluidmusic`, remove with `scoop uninstall fluidmusic`.
+- **winget and Chocolatey:** coming soon (`winget install Lin8x.FluidMusic`, `choco install fluidmusic`).
+- **SmartScreen:** FluidMusic isn't signed with a paid Windows certificate yet, so Windows may say "Windows protected your PC". [Check the download](#verifying-downloads), then choose **More info › Run anyway**.
 
 ## Mac
 
+For macOS 11 or newer, Apple silicon and Intel. Pick one:
+
 <p align="center">
-  <a href="#building-from-source"><img src="docs/images/get-github.svg" height="60" alt="Build it from source (downloads coming soon)"></a>
-  <a href="#mac"><img src="docs/images/get-homebrew.svg" height="60" alt="Homebrew: coming soon"></a>
-  <a href="#mac"><img src="docs/images/get-command.svg" height="60" alt="One-command install: coming soon"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-macOS.dmg"><img src="docs/images/get-github.svg" height="60" alt="Download the .dmg from GitHub"></a>
+  <a href="#homebrew"><img src="docs/images/get-homebrew.svg" height="60" alt="Install with Homebrew"></a>
+  <a href="#mac-command"><img src="docs/images/get-command.svg" height="60" alt="Install with one command"></a>
 </p>
 
-> [!NOTE]
-> **No releases yet.** Downloads, package managers and stores come with the first release. Until then, build the desktop app yourself.
+- **From GitHub:** download [`FluidMusic-macOS.dmg`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-macOS.dmg), open it and drag **FluidMusic** to **Applications**.
+- <a id="homebrew"></a>**Homebrew:** `brew install --cask lin8x/tap/fluidmusic`. Update with `brew upgrade --cask fluidmusic`, remove with `brew uninstall --cask fluidmusic`.
+- <a id="mac-command"></a>**With one command** (checks the signature first; run again to update):
 
-- **Build it yourself:** same as Windows: Rust, Node.js and Xcode's command line tools, then `npm ci`, `npm run build` and `npx tauri build` in `apps/desktop`. The desktop app hasn't been tried on macOS yet.
-- **Coming with releases:** a `.dmg` for Apple silicon (and Intel if feasible), `brew install --cask lin8x/tap/fluidmusic`, and a one-line `install.sh`. Releases won't be notarized by Apple at first, so **Gatekeeper** may say the app "can't be opened": right-click it, choose **Open**, then **Open** again (or **System Settings → Privacy & Security → Open Anyway**), after [checking the download](#verifying-downloads).
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Lin8x/FluidMusic/main/install.sh | bash
+  ```
+
+  To remove it, add `-s -- --uninstall` after `bash`.
+- **Gatekeeper:** FluidMusic isn't notarized by Apple yet, so macOS may say it "can't be opened". [Check the download](#verifying-downloads), then right-click the app, choose **Open**, and **Open** again (or System Settings › Privacy & Security › Open Anyway). Homebrew and the one-line install handle this for you.
 
 ## Linux
 
+For 64-bit PCs (x86_64) and ARM64. Pick one:
+
 <p align="center">
-  <a href="#building-from-source"><img src="docs/images/get-github.svg" height="60" alt="Build it from source (downloads coming soon)"></a>
-  <a href="#linux"><img src="docs/images/get-command.svg" height="60" alt="One-command install: coming soon"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.deb"><img src="docs/images/get-deb.svg" height="60" alt="Download the .deb for Debian or Ubuntu"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.rpm"><img src="docs/images/get-rpm.svg" height="60" alt="Download the .rpm for Fedora or openSUSE"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.AppImage"><img src="docs/images/get-appimage.svg" height="60" alt="Download the AppImage for any Linux"></a>
+  <a href="#linux-command"><img src="docs/images/get-command.svg" height="60" alt="Install with one command"></a>
 </p>
 
 <p align="center">
-  <a href="#linux"><img src="docs/images/store-flathub.svg" height="60" alt="Coming soon to Flathub"></a>
-  <a href="#linux"><img src="docs/images/store-snap.svg" height="60" alt="Coming soon to the Snap Store"></a>
-  <a href="#linux"><img src="docs/images/store-aur.svg" height="60" alt="Coming soon to the AUR (Arch Linux)"></a>
-  <a href="#linux"><img src="docs/images/store-copr.svg" height="60" alt="Coming soon to Fedora COPR"></a>
-  <a href="#linux"><img src="docs/images/store-obs.svg" height="60" alt="Coming soon to the openSUSE Build Service"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-flathub.svg" height="60" alt="Coming soon to Flathub"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-snap.svg" height="60" alt="Coming soon to the Snap Store"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-aur.svg" height="60" alt="Coming soon to the AUR (Arch Linux)"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-copr.svg" height="60" alt="Coming soon to Fedora COPR"></a>
+  <a href="#linux-app-stores"><img src="docs/images/store-obs.svg" height="60" alt="Coming soon to the openSUSE Build Service"></a>
 </p>
 
-> [!NOTE]
-> **No releases yet.** Downloads, package managers and stores come with the first release. Until then, run it from source.
+- **Debian or Ubuntu:** [`FluidMusic-Linux-x86_64.deb`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.deb) ([ARM64](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-aarch64.deb)), then `sudo apt install ./FluidMusic-Linux-x86_64.deb`.
+- **Fedora or openSUSE:** [`FluidMusic-Linux-x86_64.rpm`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.rpm) ([ARM64](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-aarch64.rpm)), then `sudo dnf install ./FluidMusic-Linux-x86_64.rpm`.
+- **Any Linux:** [`FluidMusic-Linux-x86_64.AppImage`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.AppImage) ([ARM64](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-aarch64.AppImage)): make it executable and open it. Or the tarball [`FluidMusic-Linux-x86_64.tar.gz`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Linux-x86_64.tar.gz).
+- <a id="linux-command"></a>**With one command** (no sudo; checks the signature first; run again to update):
 
-- **Try it:** `scripts/try.sh --desktop` builds and opens the desktop app against a demo server.
-- **Build it yourself:** install the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (WebKitGTK and friends), then `npm ci`, `npm run build` and `npx tauri build` in `apps/desktop`.
-- **Coming with releases:** `.deb`, `.rpm`, AppImage, Snap, Flatpak and a tarball; Flathub, the Snap Store, the AUR, COPR, OBS and Nix; and a one-line `install.sh`.
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Lin8x/FluidMusic/main/install.sh | bash
+  ```
+
+  To remove it, add `-s -- --uninstall` after `bash`.
+- <a id="linux-app-stores"></a>**App stores:** FluidMusic is packaged for Flathub, the Snap Store, the AUR, Fedora COPR, the openSUSE Build Service and Nix ([`packaging/`](packaging)) and is waiting to be published to each. Until then, use a file above or the one command.
 
 ## Android
 
+For phones, tablets and Android TV, Android 9 or newer.
+
 <p align="center">
-  <a href="#building-from-source"><img src="docs/images/get-github.svg" height="60" alt="Build it from source (APK coming soon)"></a>
-  <a href="#android"><img src="docs/images/get-obtainium.svg" height="60" alt="Obtainium: coming soon"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic.apk"><img src="docs/images/get-github.svg" height="60" alt="Download the APK from GitHub"></a>
+  <a href="#android-obtainium"><img src="docs/images/get-obtainium.svg" height="60" alt="Get it with Obtainium"></a>
   <a href="#android"><img src="docs/images/store-fdroid.svg" height="60" alt="Coming soon to F-Droid"></a>
 </p>
 
-For phones, tablets and Android TV, Android 9 or newer.
-
-> [!NOTE]
-> **No releases yet.** Downloads, package managers and stores come with the first release. Until then, install a debug build from your computer.
-
-- **Build it yourself:** with a phone, tablet or TV connected (or an emulator), run `./gradlew installDebug` in `apps/android`. It needs JDK 17, the Android SDK and NDK, and Rust; see [apps/android/README.md](apps/android/README.md).
-- **Connect it:** start a server with `scripts/try.sh --lan`, then enter your computer's address in the app (`10.0.2.2:8920` from an emulator).
-- **Coming with releases:** `FluidMusic.apk` on GitHub, Obtainium, and F-Droid where feasible.
+- **From GitHub:** download [`FluidMusic.apk`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic.apk) on your device, open it and tap **Install** (allow installs from your browser if asked). On Android TV, use a downloader app or `adb install FluidMusic.apk`. FluidMusic then updates itself from **Settings › About and updates**.
+- <a id="android-obtainium"></a>**With Obtainium:** in Obtainium, tap **Add app** and paste `https://github.com/Lin8x/FluidMusic`. It installs and updates FluidMusic from GitHub.
+- **F-Droid:** coming soon.
+- Then connect to your server: its address (`10.0.2.2:8920` from an emulator) and a token.
 
 ## iPhone and iPad
 
+For iOS and iPadOS 17 or newer. A native SwiftUI app.
+
 <p align="center">
-  <a href="#iphone-and-ipad"><img src="docs/images/get-altstore.svg" height="60" alt="AltStore and SideStore: coming soon"></a>
-  <a href="apps/apple/README.md"><img src="docs/images/get-xcode.svg" height="60" alt="Build it yourself with Xcode"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-iOS.ipa"><img src="docs/images/get-github.svg" height="60" alt="Download the .ipa for AltStore or SideStore"></a>
+  <a href="altstore://source?url=https%3A%2F%2Fraw.githubusercontent.com%2FLin8x%2FFluidMusic%2Fmain%2Fpackaging%2Faltstore%2Fsource.json"><img src="docs/images/get-altstore.svg" height="60" alt="Add to AltStore or SideStore"></a>
+  <a href="https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-iOS-Xcode.zip"><img src="docs/images/get-xcode.svg" height="60" alt="Build it yourself with Xcode"></a>
 </p>
 
-For iOS and iPadOS 17 or newer. A native SwiftUI app, sharing its encryption code with the other apps.
-
-> [!IMPORTANT]
-> The iPhone and iPad app **has not been compiled yet** (it needs a Mac with Xcode), so expect build fixes on its first build.
-
-- **Build it yourself with Xcode:** on a Mac, follow [apps/apple/README.md](apps/apple/README.md): install XcodeGen and Rust, build the vault framework, generate the project, choose your Team, plug in your device and press Run.
-- **In Safari, no install:** open your server's address (see [In your browser](#in-your-browser)) and tap **Share → Add to Home Screen**. It needs your server to be reachable.
-- **Coming with releases:** an unsigned `FluidMusic-iOS.ipa` for AltStore and SideStore (free sideloads expire every 7 days), an AltStore source, and a ready-to-build Xcode zip. TestFlight and the App Store come later. In the EU, AltStore PAL may be an option.
+- **AltStore or SideStore:** add the source `https://raw.githubusercontent.com/Lin8x/FluidMusic/main/packaging/altstore/source.json`, or install [`FluidMusic-iOS.ipa`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-iOS.ipa) with them. Free Apple IDs need a refresh every 7 days, which they do for you. In the EU, AltStore PAL works too.
+- **Build it yourself with Xcode:** download [`FluidMusic-iOS-Xcode.zip`](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-iOS-Xcode.zip), open the project, choose your Team, plug in your device and press Run ([BUILD-iOS.md](docs/BUILD-iOS.md)).
+- **In Safari, no install:** open your server's address and tap **Share › Add to Home Screen**.
+- **TestFlight and the App Store:** coming soon.
+- iOS doesn't let apps install their own updates; **Settings › About and updates** opens AltStore or SideStore with the new version.
 
 ## In your browser
 
@@ -231,7 +246,7 @@ For iOS and iPadOS 17 or newer. A native SwiftUI app, sharing its encryption cod
   <a href="#in-your-browser"><img src="docs/images/get-web.svg" height="60" alt="Open it in your browser"></a>
 </p>
 
-Every FluidMusic server also serves the web app. Start one with `scripts/try.sh` (or [Docker](#docker-and-self-hosting)) and open its address, such as <http://127.0.0.1:8920>, in any modern browser. Installing it as an offline app (PWA) is [on the roadmap](#roadmap).
+Every FluidMusic server serves the web app: open its address (for example <http://localhost:8920>) in any modern browser. Install it as an app from the browser's menu (**Install FluidMusic** or **Add to Home Screen**). It opens offline, keeps the songs you've played for offline listening, and updates in the background.
 
 ## Docker and self-hosting
 
@@ -239,31 +254,32 @@ Every FluidMusic server also serves the web app. Start one with `scripts/try.sh`
   <a href="#docker-and-self-hosting"><img src="docs/images/get-docker.svg" height="60" alt="Run it with Docker"></a>
 </p>
 
-The server holds your library, streams it (transcoding with ffmpeg when needed), and stores your encrypted sync data and backups. With Docker Compose, set `FLUIDMUSIC_MUSIC` to your music folder (or edit [`compose.yaml`](compose.yaml)), then:
+The server holds your library, streams it (transcoding with ffmpeg when needed), and stores your encrypted sync data and backups. It runs anywhere Docker does (x86-64 and ARM64).
 
 ```bash
-FLUIDMUSIC_MUSIC=~/Music docker compose up -d --build
+docker run -d --name fluidmusic -p 8920:8920 \
+  -v fm-data:/data -v /path/to/music:/music:ro \
+  --restart unless-stopped ghcr.io/lin8x/fluidmusic:latest
+docker exec fluidmusic cat /data/admin-token      # the first admin token
 ```
 
-Or with plain Docker:
+Or with Compose from a clone: `FLUIDMUSIC_MUSIC=~/Music docker compose up -d --build`. Open <http://localhost:8920>.
 
-```bash
-docker build -f server/Dockerfile -t fluidmusic-server .
-docker run -d --name fluidmusic -p 8920:8920 -v fm-data:/data -v /path/to/music:/music:ro --restart unless-stopped fluidmusic-server
-```
-
-Open <http://localhost:8920>. The admin token is in the data volume (`docker exec fluidmusic cat /data/admin-token`). A published image at `ghcr.io/lin8x/fluidmusic`, Portainer, Unraid, TrueNAS and CasaOS templates come with releases. Configuration, HTTPS behind a reverse proxy, Tor and the API: [docs/self-hosting.md](docs/self-hosting.md).
+Ready-made setups: [Portainer](packaging/portainer/stack.yml), [Unraid](packaging/unraid/fluidmusic.xml), [TrueNAS SCALE](packaging/truenas/README.md), [CasaOS](packaging/casaos/docker-compose.yml), and the [Linux server download](https://github.com/Lin8x/FluidMusic/releases/latest/download/FluidMusic-Server-Linux-x86_64.tar.gz). Health checks: `/healthz` and `/readyz`. HTTPS with Caddy, nginx or Traefik, configuration, Tor and the API: [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Updating and uninstalling
 
-- **From source:** `git pull`, then build again. Your data stays in the server's data folder (`demo/data` for `scripts/try.sh`, the `fm-data` volume for Docker).
-- **Docker:** `git pull && docker compose up -d --build`. Remove with `docker compose down` (add `-v` to delete the data volume too).
-- **Android:** uninstall like any app; make a backup first if you want your likes and playlists.
-- **In-app updates** (Settings → About and updates, with signature checks, on every platform) come with the first release.
+Every app checks for updates by itself (daily by default, at a random time) and updates the way it was installed: the signed updater, its package manager, AltStore, or a reload in the browser. Change it in **Settings › About and updates**. The Docker server tells admins about new versions; update it with `docker compose pull && docker compose up -d`, or let an admin do it from the app with `FLUIDMUSIC_UPDATE=auto`. Details, and how to uninstall each one: [docs/updating.md](docs/updating.md).
 
 ## Verifying downloads
 
-There are no releases to verify yet. Every release will include `SHA256SUMS` signed with the FluidMusic Releases GPG key (`SHA256SUMS.asc`), a cosign-signed Docker image, and an APK signed with one certificate kept forever. The key fingerprints, `docs/release-key.asc` and step-by-step checks in `docs/verify.md` will be published with the first release.
+Every release has `SHA256SUMS` signed with the **FluidMusic Releases** key (`SHA256SUMS.asc`; the key and its fingerprint are in [`docs/release-key.asc`](docs/release-key.asc) and [`docs/release-key.fingerprint`](docs/release-key.fingerprint), and on keys.openpgp.org), an updater signature the apps check before every update, an APK signed with one certificate kept forever ([`docs/android-cert.sha256`](docs/android-cert.sha256)), a cosign-signed container image, an SBOM and build attestations.
+
+```bash
+scripts/verify.sh FluidMusic-macOS.dmg
+```
+
+Step by step for every platform: [docs/verify.md](docs/verify.md).
 
 ## Sync between your devices
 

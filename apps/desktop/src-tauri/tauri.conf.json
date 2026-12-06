@@ -45,10 +45,20 @@
     ],
     "linux": {
       "deb": {
-        "section": "sound"
+        "section": "sound",
+        "recommends": [
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav"
+        ]
       },
       "rpm": {
-        "release": "1"
+        "release": "1",
+        "recommends": [
+          "gstreamer1-plugins-good",
+          "gstreamer1-plugins-bad-free",
+          "gstreamer1-libav"
+        ]
       }
     },
     "macOS": {
