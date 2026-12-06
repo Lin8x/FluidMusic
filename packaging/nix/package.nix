@@ -1,12 +1,12 @@
-# FluidMusic for Nix. Written by the release workflow on every release (from
-# packaging/templates/nix); this copy is a placeholder until the first release.
+# FluidMusic for Nix: the official AppImage, wrapped. Rendered on every release into
+# packaging/nix/package.nix (used by flake.nix): nix run github:Lin8x/FluidMusic
 { lib, appimageTools, fetchurl }:
 let
   pname = "fluidmusic";
   version = "0.1.0";
   src = fetchurl {
     url = "https://github.com/Lin8x/FluidMusic/releases/download/v${version}/FluidMusic-Linux-x86_64.AppImage";
-    sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+    sha256 = "1b2e64d60ee9922880a34992a7e393833a50aa3946ef1153f4bc99fa184a4ba0";
   };
   contents = appimageTools.extractType2 { inherit pname version src; };
 in
