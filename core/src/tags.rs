@@ -34,6 +34,26 @@ pub struct Track {
     pub bit_depth: Option<u8>,
     /// Audio bitrate in kbit/s.
     pub bitrate: Option<u32>,
+    /// ReplayGain track gain in hundredths of a dB (for example -732 for -7.32 dB).
+    pub gain_track: Option<i32>,
+    /// ReplayGain album gain in hundredths of a dB.
+    pub gain_album: Option<i32>,
+}
+
+/// Parses a ReplayGain value such as `-7.32 dB` into hundredths of a dB.
+pub fn parse_gain(s: &str) -> Option<i32> {
+    let n = s
+        .trim()
+        .trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace());
+    let v: f64 = n.trim().parse().ok()?;
+    (v.is_finite() && v.abs() < 60.0).then(|| (v * 100.0).round() as i32)
+}
+
+/// Opus files store loudness as R128 gains: Q7.8 fixed point relative to
+/// -23 LUFS. ReplayGain is relative to -18 LUFS, so add 5 dB.
+fn parse_r128(s: &str) -> Option<i32> {
+    let q: i32 = s.trim().parse().ok()?;
+    Some((f64::from(q) / 256.0 * 100.0).round() as i32 + 500)
 }
 
 fn non_empty(s: Option<std::borrow::Cow<'_, str>>) -> Option<String> {
@@ -99,8 +119,26 @@ pub fn read_track(path: &Path) -> Result<Track> {
                 .and_then(|y| y.trim().get(..4))
                 .and_then(|y| y.parse().ok())
         });
+        track.gain_track = tag
+            .get_string(ItemKey::ReplayGainTrackGain)
+            .and_then(parse_gain)
+            .or_else(|| tag.get_string(ItemKey::R128TrackGain).and_then(parse_r128));
+        track.gain_album = tag
+            .get_string(ItemKey::ReplayGainAlbumGain)
+            .and_then(parse_gain)
+            .or_else(|| tag.get_string(ItemKey::R128AlbumGain).and_then(parse_r128));
     }
     Ok(track)
+}
+
+/// Lyrics embedded in the file (plain or LRC-timed), if any.
+pub fn read_lyrics(path: &Path) -> Result<Option<String>> {
+    let tagged = lofty::read_from_path(path)?;
+    Ok(tagged
+        .tags()
+        .iter()
+        .find_map(|t| t.get_string(ItemKey::Lyrics).map(|s| s.trim().to_owned()))
+        .filter(|s| !s.is_empty()))
 }
 
 fn set_or_remove(
@@ -246,4 +284,18 @@ pub fn read_cover(path: &Path) -> Result<Option<Cover>> {
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod gain_tests {
+    #[test]
+    fn parses_gains() {
+        assert_eq!(super::parse_gain("-7.32 dB"), Some(-732));
+        assert_eq!(super::parse_gain("+1.5 dB"), Some(150));
+        assert_eq!(super::parse_gain("0.00"), Some(0));
+        assert_eq!(super::parse_gain("loud"), None);
+        assert_eq!(super::parse_gain("-99 dB"), None);
+        // R128: -2048 / 256 = -8 dB relative to -23 LUFS = -3 dB ReplayGain.
+        assert_eq!(super::parse_r128("-2048"), Some(-300));
+    }
 }

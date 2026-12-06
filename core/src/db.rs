@@ -46,6 +46,12 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX tracks_album ON tracks(album_id);
     CREATE INDEX tracks_artist ON tracks(artist_id);
     "#,
+    // 2: ReplayGain. Clearing mtime makes the next scan read every file again.
+    r#"
+    ALTER TABLE tracks ADD COLUMN gain_track INTEGER;
+    ALTER TABLE tracks ADD COLUMN gain_album INTEGER;
+    UPDATE tracks SET mtime_ns = 0;
+    "#,
 ];
 
 /// Counts from a [`Library::rescan`].
@@ -127,7 +133,8 @@ pub struct LibraryStats {
 
 const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name, al.title, aa.name,
         t.track_no, t.disc_no, t.year, t.genre, t.duration_ms,
-        t.codec, t.sample_rate, t.bit_depth, t.bitrate, t.album_id, t.artist_id
+        t.codec, t.sample_rate, t.bit_depth, t.bitrate, t.album_id, t.artist_id,
+        t.gain_track, t.gain_album
      FROM tracks t
      LEFT JOIN artists ar ON ar.id = t.artist_id
      LEFT JOIN albums al ON al.id = t.album_id
@@ -156,6 +163,8 @@ fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
             sample_rate: r.get(12)?,
             bit_depth: r.get(13)?,
             bitrate: r.get(14)?,
+            gain_track: r.get(17)?,
+            gain_album: r.get(18)?,
         },
     })
 }
@@ -519,15 +528,17 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
     let album = album_id(tx, track)?;
     tx.execute(
         "INSERT INTO tracks(path, mtime_ns, size, title, artist_id, album_id, track_no, disc_no,
-                            year, genre, duration_ms, codec, sample_rate, bit_depth, bitrate)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                            year, genre, duration_ms, codec, sample_rate, bit_depth, bitrate,
+                            gain_track, gain_album)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
          ON CONFLICT(path) DO UPDATE SET
             mtime_ns = excluded.mtime_ns, size = excluded.size, title = excluded.title,
             artist_id = excluded.artist_id, album_id = excluded.album_id,
             track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
             genre = excluded.genre, duration_ms = excluded.duration_ms, codec = excluded.codec,
             sample_rate = excluded.sample_rate, bit_depth = excluded.bit_depth,
-            bitrate = excluded.bitrate",
+            bitrate = excluded.bitrate, gain_track = excluded.gain_track,
+            gain_album = excluded.gain_album",
         params![
             path,
             file.mtime_ns,
@@ -544,6 +555,8 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
             track.sample_rate,
             track.bit_depth,
             track.bitrate,
+            track.gain_track,
+            track.gain_album,
         ],
     )?;
     Ok(())

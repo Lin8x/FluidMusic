@@ -91,7 +91,7 @@ pub const TRACK: u32 = 3;
 pub const DISC: u32 = 1;
 pub const SECONDS: u32 = 2;
 
-fn ffmpeg_available() -> bool {
+pub fn ffmpeg_available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         Command::new("ffmpeg")

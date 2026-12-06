@@ -34,6 +34,12 @@ pub struct Inner {
     /// The server's own updates.
     pub updates: crate::update::Checker,
     pub started: std::time::Instant,
+    /// Client for feeds, radio streams and other hosts anywhere (private
+    /// addresses refused; through Tor when configured).
+    pub open_http: reqwest::Client,
+    /// Stations, episodes and images handed out to the apps.
+    pub media_catalog: crate::media::Catalog,
+    pub lyrics_cache: crate::media::LyricsCache,
 }
 
 impl AppState {
@@ -64,6 +70,7 @@ impl AppState {
     ) -> Self {
         let http = crate::discover::client(config.tor.socks_proxy);
         let auth_limiter = crate::ratelimit::Limiter::new(config.auth_failures_per_minute);
+        let open_http = crate::media::open_client(config.tor.socks_proxy);
         Self {
             inner: Arc::new(Inner {
                 config,
@@ -79,6 +86,9 @@ impl AppState {
                 auth_limiter,
                 updates: Default::default(),
                 started: std::time::Instant::now(),
+                open_http,
+                media_catalog: Default::default(),
+                lyrics_cache: Default::default(),
             }),
         }
     }

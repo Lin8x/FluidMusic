@@ -217,3 +217,42 @@ fn reads_embedded_and_folder_covers() {
         ("image/jpeg", &b"jpeg-ish"[..])
     );
 }
+
+#[test]
+fn reads_replaygain_and_lyrics() {
+    if !ffmpeg_available() {
+        println!("SKIP: ffmpeg is not installed");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("rg.flac");
+    let ok = std::process::Command::new("ffmpeg")
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-y",
+            "-f",
+            "lavfi",
+        ])
+        .args(["-i", "sine=frequency=440:duration=1:sample_rate=44100"])
+        .args(["-metadata", "title=Low Tide Letters"])
+        .args(["-metadata", "REPLAYGAIN_TRACK_GAIN=-7.32 dB"])
+        .args(["-metadata", "REPLAYGAIN_ALBUM_GAIN=-6.5 dB"])
+        .args([
+            "-metadata",
+            "LYRICS=[00:01.00]Made-up line one\n[00:02.50]Made-up line two",
+        ])
+        .args(["-c:a", "flac"])
+        .arg(&out)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    let t = read_track(&out).unwrap();
+    assert_eq!(t.gain_track, Some(-732));
+    assert_eq!(t.gain_album, Some(-650));
+    let lyrics = fluidmusic_core::tags::read_lyrics(&out).unwrap().unwrap();
+    assert!(lyrics.contains("[00:02.50]Made-up line two"), "{lyrics}");
+}

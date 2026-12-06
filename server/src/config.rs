@@ -34,11 +34,38 @@ pub struct Config {
     pub mirror_interval_secs: u64,
     pub discovery: DiscoveryConfig,
     pub updates: UpdatesConfig,
+    pub lookups: LookupsConfig,
     /// Serve Prometheus metrics at `/metrics` (counts only, no names).
     pub metrics: bool,
     /// Failed sign-ins allowed per minute from one address before it has to
     /// wait (0 turns the limit off).
     pub auth_failures_per_minute: u32,
+}
+
+/// Online lookups this server may make for the apps: lyrics (LRCLIB), radio
+/// (Radio Browser) and podcasts (the iTunes directory and RSS feeds).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LookupsConfig {
+    pub lyrics: bool,
+    pub radio: bool,
+    pub podcasts: bool,
+    pub lrclib: String,
+    pub radio_browser: String,
+    pub itunes: String,
+}
+
+impl Default for LookupsConfig {
+    fn default() -> Self {
+        Self {
+            lyrics: true,
+            radio: true,
+            podcasts: true,
+            lrclib: crate::media::LRCLIB.into(),
+            radio_browser: crate::media::RADIO_BROWSER.into(),
+            itunes: crate::media::ITUNES.into(),
+        }
+    }
 }
 
 /// Whether the server looks for new versions and may update itself.
@@ -129,6 +156,7 @@ impl Default for Config {
             mirror_interval_secs: 300,
             discovery: DiscoveryConfig::default(),
             updates: UpdatesConfig::default(),
+            lookups: LookupsConfig::default(),
             metrics: false,
             auth_failures_per_minute: 30,
         }

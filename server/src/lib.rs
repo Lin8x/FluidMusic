@@ -3,11 +3,13 @@
 
 pub mod api;
 pub mod api_m8;
+pub mod api_media;
 pub mod api_sync;
 pub mod auth;
 pub mod config;
 pub mod discover;
 pub mod error;
+pub mod media;
 pub mod mirror;
 pub mod ops;
 pub mod players;
@@ -34,6 +36,7 @@ pub fn app(state: AppState) -> Router {
             api::router()
                 .merge(api_sync::router())
                 .merge(api_m8::router())
+                .merge(api_media::router())
                 .merge(ops::api_router()),
         )
         .merge(ops::root_router(&state));

@@ -1,0 +1,424 @@
+//! Routes for lyrics, internet radio and podcasts (see `media.rs`).
+
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::Response;
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::api::Auth;
+use crate::error::{ApiError, ApiResult};
+use crate::media::{self, Lyrics, lookup};
+use crate::state::AppState;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/tracks/{id}/lyrics", get(lyrics))
+        .route("/radio/search", get(radio_search))
+        .route("/radio/station/{uuid}", get(radio_station))
+        .route("/radio/stream/{id}", get(radio_stream))
+        .route("/podcasts/search", get(podcast_search))
+        .route("/podcasts/feed", get(podcast_feed))
+        .route("/podcasts/stream/{id}", get(podcast_stream))
+        .route("/media/image/{id}", get(image))
+}
+
+fn off(what: &str) -> ApiError {
+    ApiError::new(
+        StatusCode::FORBIDDEN,
+        format!("{what} is turned off on this server"),
+    )
+}
+
+fn log(lookups: &[crate::discover::Lookup]) {
+    for l in lookups {
+        tracing::info!(to = %l.to, what = %l.what, "outside lookup");
+    }
+}
+
+#[derive(Deserialize)]
+struct LyricsQuery {
+    /// Look online (LRCLIB) when the file has none. The app sends 0 in decoy
+    /// mode or when the person turned online lookups off.
+    #[serde(default)]
+    online: u8,
+}
+
+async fn lyrics(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<LyricsQuery>,
+) -> ApiResult<Json<Value>> {
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let path = row.track.path.clone();
+    let embedded = tokio::task::spawn_blocking(move || fluidmusic_core::tags::read_lyrics(&path))
+        .await?
+        .ok()
+        .flatten();
+    if let Some(text) = embedded {
+        return Ok(Json(
+            json!({ "lyrics": Lyrics::from_text(&text, "file"), "lookups": [] }),
+        ));
+    }
+    let cfg = &s.inner.config.lookups;
+    if q.online == 0 || !cfg.lyrics {
+        return Ok(Json(json!({ "lyrics": null, "lookups": [] })));
+    }
+    if let Some(cached) = s.inner.lyrics_cache.get(id) {
+        return Ok(Json(json!({ "lyrics": cached, "lookups": [] })));
+    }
+    let t = &row.track;
+    let (Some(title), Some(artist)) = (
+        t.title.as_deref(),
+        t.artist.as_deref().or(t.album_artist.as_deref()),
+    ) else {
+        return Ok(Json(json!({ "lyrics": null, "lookups": [] })));
+    };
+    let lookups = vec![lookup("lrclib.net", format!("lyrics: {artist} – {title}"))];
+    log(&lookups);
+    let found = media::lrclib(
+        &s.inner.open_http,
+        &cfg.lrclib,
+        artist,
+        title,
+        t.album.as_deref(),
+        t.duration_ms / 1000,
+    )
+    .await;
+    s.inner.lyrics_cache.put(id, found.clone());
+    Ok(Json(json!({ "lyrics": found, "lookups": lookups })))
+}
+
+#[derive(Deserialize)]
+struct RadioQuery {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    tag: String,
+    #[serde(default)]
+    country: String,
+    limit: Option<u32>,
+}
+
+fn clean(s: &str, max: usize) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric() || " &'-.,".contains(*c))
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+async fn radio_search(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(q): Query<RadioQuery>,
+) -> ApiResult<Json<Value>> {
+    let cfg = &s.inner.config.lookups;
+    if !cfg.radio {
+        return Err(off("Radio"));
+    }
+    let (name, tag, country) = (clean(&q.q, 80), clean(&q.tag, 40), clean(&q.country, 40));
+    let limit = q.limit.unwrap_or(40).clamp(1, 100).to_string();
+    let mut params = vec![
+        ("limit", limit.as_str()),
+        ("hidebroken", "true"),
+        ("order", "clickcount"),
+        ("reverse", "true"),
+    ];
+    if !name.is_empty() {
+        params.push(("name", &name));
+    }
+    if !tag.is_empty() {
+        params.push(("tag", &tag));
+    }
+    if !country.is_empty() {
+        params.push(("country", &country));
+    }
+    let what = [("", &name), ("genre ", &tag), ("country ", &country)]
+        .iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(k, v)| format!("{k}{v}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let lookups = vec![lookup(
+        "radio-browser.info",
+        if what.is_empty() {
+            "popular stations".into()
+        } else {
+            format!("stations: {what}")
+        },
+    )];
+    log(&lookups);
+    let url = reqwest::Url::parse_with_params(&cfg.radio_browser, &params)
+        .map_err(|_| ApiError::bad_request("bad search"))?;
+    let body = s
+        .inner
+        .open_http
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "Radio Browser didn't answer"))?
+        .bytes()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "Radio Browser didn't answer"))?;
+    let stations = media::stations_from(&body, &s.inner.media_catalog);
+    Ok(Json(json!({ "stations": stations, "lookups": lookups })))
+}
+
+/// A saved station again, by its Radio Browser id (server ids expire).
+async fn radio_station(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(uuid): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let cfg = &s.inner.config.lookups;
+    if !cfg.radio {
+        return Err(off("Radio"));
+    }
+    if uuid.len() > 64 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err(ApiError::bad_request("bad station id"));
+    }
+    let base = cfg
+        .radio_browser
+        .trim_end_matches("/search")
+        .trim_end_matches('/')
+        .to_owned();
+    let lookups = vec![lookup("radio-browser.info", "a saved station")];
+    log(&lookups);
+    let body = s
+        .inner
+        .open_http
+        .get(format!("{base}/byuuid/{uuid}"))
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "Radio Browser didn't answer"))?
+        .bytes()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "Radio Browser didn't answer"))?;
+    let station = media::stations_from(&body, &s.inner.media_catalog)
+        .into_iter()
+        .next()
+        .ok_or_else(|| ApiError::not_found("station"))?;
+    Ok(Json(json!({ "station": station, "lookups": lookups })))
+}
+
+#[derive(Deserialize)]
+struct PodcastQuery {
+    #[serde(default)]
+    q: String,
+}
+
+async fn podcast_search(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(q): Query<PodcastQuery>,
+) -> ApiResult<Json<Value>> {
+    let cfg = &s.inner.config.lookups;
+    if !cfg.podcasts {
+        return Err(off("Podcasts"));
+    }
+    let term = clean(&q.q, 80);
+    if term.is_empty() {
+        return Err(ApiError::bad_request("type something to search for"));
+    }
+    let lookups = vec![lookup("itunes.apple.com", format!("podcasts: {term}"))];
+    log(&lookups);
+    let url = reqwest::Url::parse_with_params(
+        &cfg.itunes,
+        &[
+            ("media", "podcast"),
+            ("limit", "30"),
+            ("term", term.as_str()),
+        ],
+    )
+    .map_err(|_| ApiError::bad_request("bad search"))?;
+    let body = s
+        .inner
+        .open_http
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "the podcast directory didn't answer",
+            )
+        })?
+        .bytes()
+        .await
+        .map_err(|_| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "the podcast directory didn't answer",
+            )
+        })?;
+    Ok(Json(
+        json!({ "podcasts": media::podcast_hits(&body, &s.inner.media_catalog), "lookups": lookups }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct FeedQuery {
+    url: String,
+}
+
+async fn podcast_feed(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(q): Query<FeedQuery>,
+) -> ApiResult<Json<Value>> {
+    if !s.inner.config.lookups.podcasts {
+        return Err(off("Podcasts"));
+    }
+    let url = reqwest::Url::parse(q.url.trim())
+        .map_err(|_| ApiError::bad_request("that isn't a web address"))?;
+    media::check_public(&url)
+        .await
+        .map_err(ApiError::bad_request)?;
+    let host = url.host_str().unwrap_or_default().to_owned();
+    let lookups = vec![lookup(&host, "podcast feed")];
+    log(&lookups);
+    let resp = s
+        .inner
+        .open_http
+        .get(url)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "the feed didn't answer"))?;
+    if resp
+        .content_length()
+        .is_some_and(|l| l as usize > media::MAX_FEED)
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "the feed is too large",
+        ));
+    }
+    let body = resp
+        .bytes()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "the feed didn't answer"))?;
+    if body.len() > media::MAX_FEED {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "the feed is too large",
+        ));
+    }
+    let catalog = &s.inner.media_catalog;
+    let feed = media::parse_feed(&body, catalog, 300).map_err(ApiError::bad_request)?;
+    Ok(Json(json!({ "feed": feed, "lookups": lookups })))
+}
+
+async fn radio_stream(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let url = s
+        .inner
+        .media_catalog
+        .url(&id)
+        .ok_or_else(|| ApiError::not_found("station"))?;
+    relay(&s, &url, None, None, true).await
+}
+
+async fn podcast_stream(
+    _: Auth,
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let url = s
+        .inner
+        .media_catalog
+        .url(&id)
+        .ok_or_else(|| ApiError::not_found("episode"))?;
+    relay(&s, &url, headers.get(header::RANGE), None, false).await
+}
+
+async fn image(_: Auth, State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
+    let url = s
+        .inner
+        .media_catalog
+        .url(&id)
+        .ok_or_else(|| ApiError::not_found("image"))?;
+    let r = relay(&s, &url, None, Some(4 * 1024 * 1024), false).await?;
+    let ok = r
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("image/"));
+    if !ok {
+        return Err(ApiError::not_found("image"));
+    }
+    Ok(r)
+}
+
+/// Streams a URL this server handed out. Radio streams never end, so they get
+/// no overall timeout; nothing is buffered.
+async fn relay(
+    s: &AppState,
+    url: &str,
+    range: Option<&HeaderValue>,
+    max_len: Option<u64>,
+    live: bool,
+) -> ApiResult<Response> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| ApiError::not_found("stream"))?;
+    media::check_public(&parsed)
+        .await
+        .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e))?;
+    let mut req = s.inner.open_http.get(parsed);
+    if let Some(r) = range {
+        req = req.header(reqwest::header::RANGE, r.as_bytes());
+    }
+    if !live {
+        req = req.timeout(std::time::Duration::from_secs(60 * 60));
+    }
+    let up = req
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "the stream didn't answer"))?;
+    let status = StatusCode::from_u16(up.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    if !status.is_success() {
+        return Err(ApiError::new(StatusCode::BAD_GATEWAY, "the stream refused"));
+    }
+    if let (Some(max), Some(len)) = (max_len, up.content_length())
+        && len > max
+    {
+        return Err(ApiError::new(StatusCode::BAD_GATEWAY, "too large"));
+    }
+    let mut out = Response::builder().status(status);
+    for h in [
+        header::CONTENT_TYPE,
+        header::CONTENT_LENGTH,
+        header::CONTENT_RANGE,
+        header::ACCEPT_RANGES,
+    ] {
+        if let Some(v) = up
+            .headers()
+            .get(h.as_str())
+            .and_then(|v| HeaderValue::from_bytes(v.as_bytes()).ok())
+        {
+            out = out.header(h, v);
+        }
+    }
+    out = out.header(
+        header::CACHE_CONTROL,
+        if live {
+            "no-store"
+        } else {
+            "private, max-age=3600"
+        },
+    );
+    out.body(Body::from_stream(up.bytes_stream()))
+        .map_err(ApiError::internal)
+}
