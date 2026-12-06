@@ -22,7 +22,7 @@ use base64::engine::general_purpose::STANDARD_NO_PAD as B64;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::crypto::{self, CryptoError, KEY_LEN, Key, SALT_LEN};
+use crate::crypto::{self, CryptoError, KEY_LEN, KdfParams, Key, SALT_LEN};
 use crate::lock::{self, LockError, LockKind, Secret};
 
 /// Wrong attempts allowed before waiting kicks in.
@@ -104,6 +104,11 @@ pub struct Profile {
     slots: [Slot; 2],
     /// Base64 random key; only for profiles without a lock.
     open_key: Option<String>,
+    /// Argon2id parameters for both slots (always the same for both, so they
+    /// say nothing about decoy mode). Missing in profiles made before they
+    /// were stored: [`KdfParams::LEGACY`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kdf: Option<KdfParams>,
 }
 
 /// An unlocked profile. Holds the data key in memory (zeroed on drop).
@@ -243,12 +248,13 @@ impl Profile {
             locked_until: 0,
             slots: [dummy_slot(0)?, dummy_slot(0)?],
             open_key: None,
+            kdf: Some(KdfParams::preferred()),
         };
         let session = match lock {
             Some((kind, secret)) => {
                 lock::validate(kind, secret)?;
                 p.lock = Some(kind.into());
-                let (slot, key) = Self::new_slot(secret, device_secret)?;
+                let (slot, key) = Self::new_slot(secret, device_secret, p.params())?;
                 p.slots[0] = slot;
                 Session {
                     profile_id: id,
@@ -271,9 +277,24 @@ impl Profile {
         Ok((p, session))
     }
 
-    fn new_slot(secret: &Secret, device_secret: Option<&[u8]>) -> Result<(Slot, Key)> {
+    /// The Argon2id parameters both slots use.
+    fn params(&self) -> KdfParams {
+        self.kdf.unwrap_or(KdfParams::LEGACY)
+    }
+
+    /// Whether this profile's keys are weaker than this device would make
+    /// them now. They're upgraded on the next unlock while decoy mode is off.
+    pub fn kdf_outdated(&self) -> bool {
+        self.lock.is_some() && self.params() != KdfParams::preferred()
+    }
+
+    fn new_slot(
+        secret: &Secret,
+        device_secret: Option<&[u8]>,
+        kdf: KdfParams,
+    ) -> Result<(Slot, Key)> {
         let salt: [u8; SALT_LEN] = crypto::random_array()?;
-        let d = crypto::derive(secret.expose().as_bytes(), &salt, device_secret)?;
+        let d = crypto::derive(secret.expose().as_bytes(), &salt, device_secret, kdf)?;
         Ok((
             Slot {
                 salt: b64(&salt),
@@ -323,10 +344,11 @@ impl Profile {
             return Err(ProfileError::Wait { wait_secs: wait });
         }
         // Always derive for both slots so timing doesn't reveal decoy mode.
+        let kdf = self.params();
         let mut opened = None;
         for (i, slot) in self.slots.iter().enumerate() {
             let salt: [u8; SALT_LEN] = unb64_arr(&slot.salt)?;
-            let d = crypto::derive(secret.expose().as_bytes(), &salt, device_secret)?;
+            let d = crypto::derive(secret.expose().as_bytes(), &salt, device_secret, kdf)?;
             let stored = unb64(&slot.verifier)?;
             if crypto::ct_eq(&d.verifier, &stored) && opened.is_none() {
                 opened = Some((i, d.key));
@@ -336,11 +358,15 @@ impl Profile {
             Some((i, key)) => {
                 self.failures = 0;
                 self.locked_until = 0;
-                Ok(Session {
+                let session = Session {
                     profile_id: self.id.clone(),
                     mode: if i == 0 { Mode::Normal } else { Mode::Decoy },
                     key,
-                })
+                };
+                if i == 0 && self.kdf_outdated() {
+                    return self.upgrade_kdf(session, secret, device_secret);
+                }
+                Ok(session)
             }
             None => {
                 self.failures = self.failures.saturating_add(1);
@@ -349,6 +375,33 @@ impl Profile {
                 Err(ProfileError::Wrong { wait_secs: wait })
             }
         }
+    }
+
+    /// Re-derives the normal slot with this device's preferred parameters.
+    /// Only while decoy mode is off: the decoy secret isn't known here, and
+    /// both slots must always use the same parameters.
+    fn upgrade_kdf(
+        &mut self,
+        normal: Session,
+        secret: &Secret,
+        device_secret: Option<&[u8]>,
+    ) -> Result<Session> {
+        let env = self.read_envelope(&normal)?;
+        if env.decoy_key.is_some() {
+            return Ok(normal);
+        }
+        let kdf = KdfParams::preferred();
+        let (slot, key) = Self::new_slot(secret, device_secret, kdf)?;
+        self.slots[0] = slot;
+        self.kdf = Some(kdf);
+        let session = Session {
+            profile_id: self.id.clone(),
+            mode: Mode::Normal,
+            key,
+        };
+        self.write_normal(&session, &env.app, None)?;
+        self.reshape_dummy_known(false)?;
+        Ok(session)
     }
 
     fn check(&self, s: &Session) -> Result<()> {
@@ -491,12 +544,22 @@ impl Profile {
                 // The new secret must not open the decoy slot.
                 if keep_decoy.is_some() {
                     let salt: [u8; SALT_LEN] = unb64_arr(&self.slots[1].salt)?;
-                    let d = crypto::derive(secret.expose().as_bytes(), &salt, device_secret)?;
+                    let d = crypto::derive(
+                        secret.expose().as_bytes(),
+                        &salt,
+                        device_secret,
+                        self.params(),
+                    )?;
                     if crypto::ct_eq(&d.verifier, &unb64(&self.slots[1].verifier)?) {
                         return Err(ProfileError::DecoySameAsNormal);
                     }
                 }
-                let (mut slot, key) = Self::new_slot(secret, device_secret)?;
+                // With decoy mode kept, both slots must stay on the same
+                // parameters; otherwise this is a chance to upgrade them.
+                if keep_decoy.is_none() {
+                    self.kdf = Some(KdfParams::preferred());
+                }
+                let (mut slot, key) = Self::new_slot(secret, device_secret, self.params())?;
                 slot.data = String::new();
                 self.slots[0] = slot;
                 self.lock = Some(kind.into());
@@ -560,7 +623,12 @@ impl Profile {
         lock::validate(kind, secret)?;
         // Must differ from the normal secret.
         let salt0: [u8; SALT_LEN] = unb64_arr(&self.slots[0].salt)?;
-        let d0 = crypto::derive(secret.expose().as_bytes(), &salt0, device_secret)?;
+        let d0 = crypto::derive(
+            secret.expose().as_bytes(),
+            &salt0,
+            device_secret,
+            self.params(),
+        )?;
         if crypto::ct_eq(&d0.verifier, &unb64(&self.slots[0].verifier)?) {
             return Err(ProfileError::DecoySameAsNormal);
         }
@@ -569,7 +637,7 @@ impl Profile {
             Some(_) => self.read_decoy(normal)?,
             None => None,
         };
-        let (slot, key) = Self::new_slot(secret, device_secret)?;
+        let (slot, key) = Self::new_slot(secret, device_secret, self.params())?;
         self.slots[1] = slot;
         self.seal_decoy(&key, existing.as_deref().unwrap_or(initial_data))?;
         self.write_normal(normal, &env.app, Some(b64(key.as_ref())))?;
@@ -837,5 +905,68 @@ mod tests {
         .unwrap();
         assert_eq!(a2.name, "Sam K");
         assert!(format!("{sa:?}").contains("[redacted]"));
+    }
+
+    /// A locked profile shaped like one made before Argon2id parameters were
+    /// stored (no `kdf`, 19 MiB keys).
+    fn legacy_locked(secret: &str, data: &str) -> Profile {
+        let (mut p, s) = locked(None);
+        let (slot, key) = Profile::new_slot(&pin(secret), None, KdfParams::LEGACY).unwrap();
+        p.slots[0] = slot;
+        p.kdf = None;
+        let s = Session { key, ..s };
+        p.write_normal(&s, data, None).unwrap();
+        p.reshape_dummy_known(false).unwrap();
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(
+            !json.contains("\"kdf\""),
+            "legacy records have no kdf field"
+        );
+        serde_json::from_str(&json).unwrap()
+    }
+
+    #[test]
+    fn legacy_profile_opens_and_upgrades_on_unlock() {
+        let mut p = legacy_locked("2468", r#"{"likes":[7]}"#);
+        assert!(p.kdf_outdated());
+        let s = p.unlock(&pin("2468"), NOW, None).unwrap();
+        assert_eq!(p.read(&s).unwrap(), r#"{"likes":[7]}"#);
+        assert_eq!(p.kdf, Some(KdfParams::preferred()));
+        assert!(!p.kdf_outdated());
+        // Still opens with the same PIN, and only with it.
+        let back: Profile = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        let mut back = back;
+        let s2 = back.unlock(&pin("2468"), NOW, None).unwrap();
+        assert_eq!(back.read(&s2).unwrap(), r#"{"likes":[7]}"#);
+        assert!(back.unlock(&pin("1357"), NOW, None).is_err());
+    }
+
+    #[test]
+    fn legacy_profile_with_decoy_keeps_both_slots_on_the_same_parameters() {
+        // Unlocking upgrades it (decoy off); then make it legacy again and
+        // turn decoy mode on.
+        let mut p2 = legacy_locked("2468", "{}");
+        let n2 = p2.unlock(&pin("2468"), NOW, None).unwrap();
+        p2.kdf = None;
+        let (slot, key) = Profile::new_slot(&pin("2468"), None, KdfParams::LEGACY).unwrap();
+        p2.slots[0] = slot;
+        let n2 = Session { key, ..n2 };
+        p2.write_normal(&n2, "{}", None).unwrap();
+        p2.set_decoy(&n2, Some(&pin("0000")), "{}", None).unwrap();
+        let s = p2.unlock(&pin("2468"), NOW, None).unwrap();
+        assert_eq!(s.mode, Mode::Normal);
+        assert_eq!(p2.kdf, None, "can't upgrade without the decoy secret");
+        let d = p2.unlock(&pin("0000"), NOW, None).unwrap();
+        assert_eq!(d.mode, Mode::Decoy);
+        assert_eq!(p2.kdf, None);
+    }
+
+    #[test]
+    fn tampered_parameters_are_refused() {
+        let (p, _) = locked(None);
+        let mut v: serde_json::Value = serde_json::to_value(&p).unwrap();
+        v["kdf"] = serde_json::json!({"m": 8, "t": 1, "p": 1});
+        let mut weak: Profile = serde_json::from_value(v).unwrap();
+        assert!(weak.unlock(&pin("2468"), NOW, None).is_err());
     }
 }

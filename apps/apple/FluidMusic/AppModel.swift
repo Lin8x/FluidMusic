@@ -245,9 +245,14 @@ final class AppModel {
     }
 
     /// Tries a PIN or password; returns the error, or nil when it opened.
-    func unlock(_ id: String, secret: String) -> VaultError? {
+    /// Key derivation takes about a second, so it runs off the main thread.
+    func unlock(_ id: String, secret: String) async -> VaultError? {
         guard let r = recordOf(id) else { return .Damaged }
-        guard let out = try? unlockProfile(profile: r, secret: secret, now: epoch(), deviceSecret: deviceSecret) else { return .Damaged }
+        let ds = deviceSecret, now = epoch()
+        let result = await Task.detached(priority: .userInitiated) {
+            try? unlockProfile(profile: r, secret: secret, now: now, deviceSecret: ds)
+        }.value
+        guard let out = result else { return .Damaged }
         putRecord(out.profile)
         guard let s = out.session else { return out.error ?? .Damaged }
         activate(id, s, (try? s.mode()) ?? "normal")

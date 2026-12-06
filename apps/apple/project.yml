@@ -1,7 +1,7 @@
 # XcodeGen spec: run `xcodegen` in apps/apple to create FluidMusic.xcodeproj.
 name: FluidMusic
 options:
-  bundleIdPrefix: org.fluidmusic
+  bundleIdPrefix: io.github.lin8x
   deploymentTarget:
     iOS: "17.0"
 packages:
@@ -16,7 +16,7 @@ targets:
       - package: FluidVault
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.fluidmusic.ios
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lin8x.fluidmusic
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.10"
         MARKETING_VERSION: "0.1.0"

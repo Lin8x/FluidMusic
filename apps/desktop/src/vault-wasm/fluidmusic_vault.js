@@ -314,6 +314,16 @@ export function set_decoy(profile, session, secret, initial_data, device_secret)
 }
 
 /**
+ * Seconds to wait after `failures` wrong tries.
+ * Uses lighter keys (64 MiB) for new and upgraded profiles on devices with
+ * little memory, such as phones in a browser. Call once at start.
+ * @param {boolean} light
+ */
+export function set_light_keys(light) {
+    wasm.set_light_keys(light);
+}
+
+/**
  * Sets or removes the lock. Returns `{"profile": "<json>", "session": n}`;
  * the old session handle is closed.
  * @param {string} profile
@@ -763,7 +773,6 @@ export function validate_secret(lock_kind, secret) {
 }
 
 /**
- * Seconds to wait after `failures` wrong tries.
  * @param {number} failures
  * @returns {number}
  */

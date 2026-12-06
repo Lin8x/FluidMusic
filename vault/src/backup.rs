@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::crypto::{self, CryptoError, SALT_LEN};
+use crate::crypto::{self, CryptoError, KdfParams, SALT_LEN};
 use crate::lock::{self, LockError, LockKind, Secret};
 
 const MAGIC: &[u8; 8] = b"FMBACKUP";
@@ -37,6 +37,11 @@ pub struct Header {
     pub compression: String,
     /// Base64 Argon2id salt (encrypted backups only).
     pub salt: Option<String>,
+    /// Argon2id parameters. Missing in backups made before they were stored
+    /// ([`KdfParams::LEGACY`]); left out of the JSON then, so those headers
+    /// (and their associated data) stay byte-for-byte the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kdf: Option<KdfParams>,
     /// Base64 verifier, to tell a wrong password from a damaged file.
     pub key_check: Option<String>,
     /// Hex SHA-256 of the body.
@@ -118,6 +123,7 @@ pub fn create(payload: &str, password: Option<&Secret>, now: u64) -> Result<Vec<
         encryption: "none".into(),
         compression: "zstd".into(),
         salt: None,
+        kdf: None,
         key_check: None,
         body_sha256: String::new(),
         body_len: 0,
@@ -127,7 +133,9 @@ pub fn create(payload: &str, password: Option<&Secret>, now: u64) -> Result<Vec<
         Some(pw) => {
             lock::validate(LockKind::Password, pw)?;
             let salt: [u8; SALT_LEN] = crypto::random_array()?;
-            let d = crypto::derive(pw.expose().as_bytes(), &salt, None)?;
+            let kdf = KdfParams::STANDARD;
+            let d = crypto::derive(pw.expose().as_bytes(), &salt, None, kdf)?;
+            header.kdf = Some(kdf);
             header.encryption = "xchacha20poly1305+argon2id".into();
             header.salt = Some(B64.encode(salt));
             header.key_check = Some(B64.encode(d.verifier));
@@ -176,7 +184,8 @@ pub fn open(file: &[u8], password: Option<&Secret>) -> Result<Zeroizing<String>,
             .ok()
             .and_then(|v| v.try_into().ok())
             .ok_or(BackupError::Damaged)?;
-        let d = crypto::derive(pw.expose().as_bytes(), &salt, None)?;
+        let kdf = header.kdf.unwrap_or(KdfParams::LEGACY);
+        let d = crypto::derive(pw.expose().as_bytes(), &salt, None, kdf)?;
         let check = B64
             .decode(header.key_check.as_deref().ok_or(BackupError::Damaged)?)
             .map_err(|_| BackupError::Damaged)?;
@@ -258,5 +267,35 @@ mod tests {
         assert_eq!(open(&forged, Some(&pw)).unwrap_err(), BackupError::Damaged);
         // Short passwords are refused.
         assert!(create(PAYLOAD, Some(&Secret::from("short")), NOW).is_err());
+    }
+
+    #[test]
+    fn backups_made_before_kdf_was_stored_still_open() {
+        // Build one exactly as the first format did: no kdf in the header,
+        // 19 MiB keys.
+        let pw = Secret::from("backup password");
+        let salt = [3u8; SALT_LEN];
+        let d = crypto::derive(pw.expose().as_bytes(), &salt, None, KdfParams::LEGACY).unwrap();
+        let mut header = Header {
+            format: 1,
+            created_at: NOW,
+            encryption: "xchacha20poly1305+argon2id".into(),
+            compression: "zstd".into(),
+            salt: Some(B64.encode(salt)),
+            kdf: None,
+            key_check: Some(B64.encode(d.verifier)),
+            body_sha256: String::new(),
+            body_len: 0,
+        };
+        let aad = header_aad(&header);
+        assert!(!String::from_utf8_lossy(&aad).contains("kdf"));
+        let body = crypto::seal(&d.key, &aad, &compress(PAYLOAD.as_bytes())).unwrap();
+        header.body_sha256 = hex(&Sha256::digest(&body));
+        header.body_len = body.len() as u64;
+        let file = assemble(&header, &body);
+        assert_eq!(*open(&file, Some(&pw)).unwrap(), PAYLOAD);
+        // New backups record their parameters.
+        let new = create(PAYLOAD, Some(&pw), NOW).unwrap();
+        assert_eq!(inspect(&new).unwrap().kdf, Some(KdfParams::STANDARD));
     }
 }

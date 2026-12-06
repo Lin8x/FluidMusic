@@ -1,8 +1,11 @@
 //! Key derivation and authenticated encryption for profile data.
 //!
-//! - Argon2id (19 MiB, 2 passes, 1 lane: the OWASP minimum) turns a PIN or
-//!   password and a random salt into 64 bytes: 32 for a verifier tag and 32
-//!   for the data key.
+//! - Argon2id turns a PIN or password and a random salt into 64 bytes: 32 for
+//!   a verifier tag and 32 for the data key. New data uses [`KdfParams::preferred`]
+//!   (256 MiB and 1 pass, about half a second on a laptop; 64 MiB and 3
+//!   passes on devices with little memory, see [`set_strength`]). Data made
+//!   before parameters were stored uses [`KdfParams::LEGACY`] (19 MiB, 2
+//!   passes) and keeps opening.
 //! - When the platform has secure storage (Keychain, Android Keystore,
 //!   Secret Service, Credential Manager), a random *device secret* kept there
 //!   is mixed in with HKDF-SHA256, both into the key and the verifier. Copied
@@ -47,9 +50,84 @@ pub fn random_array<const N: usize>() -> Result<[u8; N], CryptoError> {
     Ok(a)
 }
 
-/// Argon2id parameters. Fixed for format version 1.
-fn argon2() -> Result<Argon2<'static>, CryptoError> {
-    let params = Params::new(19 * 1024, 2, 1, Some(64)).map_err(|_| CryptoError::Kdf)?;
+/// Argon2id cost parameters, stored next to whatever they protect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KdfParams {
+    /// Memory in KiB.
+    pub m: u32,
+    /// Passes.
+    pub t: u32,
+    /// Lanes.
+    pub p: u32,
+}
+
+/// How much memory and time new keys get on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strength {
+    /// 256 MiB, 1 pass: phones, tablets, computers.
+    Standard,
+    /// 64 MiB, 3 passes (RFC 9106's second recommendation): TV boxes and
+    /// other devices with little memory.
+    Light,
+}
+
+static STRENGTH: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Chooses the strength for new keys on this device (call once at start).
+pub fn set_strength(s: Strength) {
+    let v = match s {
+        Strength::Standard => 0,
+        Strength::Light => 1,
+    };
+    STRENGTH.store(v, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn strength() -> Strength {
+    match STRENGTH.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Strength::Light,
+        _ => Strength::Standard,
+    }
+}
+
+impl KdfParams {
+    /// What data without stored parameters was made with (the OWASP minimum).
+    pub const LEGACY: KdfParams = KdfParams {
+        m: 19 * 1024,
+        t: 2,
+        p: 1,
+    };
+    pub const STANDARD: KdfParams = KdfParams {
+        m: 256 * 1024,
+        t: 1,
+        p: 1,
+    };
+    pub const LIGHT: KdfParams = KdfParams {
+        m: 64 * 1024,
+        t: 3,
+        p: 1,
+    };
+
+    /// The parameters for new keys on this device.
+    pub fn preferred() -> KdfParams {
+        match strength() {
+            Strength::Standard => Self::STANDARD,
+            Strength::Light => Self::LIGHT,
+        }
+    }
+
+    /// Refuses parameters that are too weak or would exhaust memory, so a
+    /// tampered file can't make a key cheap to guess or crash the app.
+    fn checked(self) -> Result<KdfParams, CryptoError> {
+        let ok = (Self::LEGACY.m..=1024 * 1024).contains(&self.m)
+            && (1..=10).contains(&self.t)
+            && (1..=4).contains(&self.p);
+        if ok { Ok(self) } else { Err(CryptoError::Kdf) }
+    }
+}
+
+fn argon2(k: KdfParams) -> Result<Argon2<'static>, CryptoError> {
+    let k = k.checked()?;
+    let params = Params::new(k.m, k.t, k.p, Some(64)).map_err(|_| CryptoError::Kdf)?;
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
@@ -73,9 +151,10 @@ pub fn derive(
     secret: &[u8],
     salt: &[u8; SALT_LEN],
     device_secret: Option<&[u8]>,
+    kdf: KdfParams,
 ) -> Result<Derived, CryptoError> {
     let mut out = Zeroizing::new([0u8; 64]);
-    argon2()?
+    argon2(kdf)?
         .hash_password_into(secret, salt, out.as_mut())
         .map_err(|_| CryptoError::Kdf)?;
     let verifier = *hkdf(&out[..32], device_secret, b"fluidmusic verifier v1");
@@ -173,18 +252,65 @@ mod tests {
     #[test]
     fn derive_is_deterministic_and_bound_to_inputs() {
         let salt = [7u8; SALT_LEN];
-        let a = derive(b"2468", &salt, None).unwrap();
-        let b = derive(b"2468", &salt, None).unwrap();
+        let k = KdfParams::LEGACY;
+        let a = derive(b"2468", &salt, None, k).unwrap();
+        let b = derive(b"2468", &salt, None, k).unwrap();
         assert_eq!(a.verifier, b.verifier);
         assert_eq!(*a.key, *b.key);
         assert_ne!(a.verifier, *a.key, "verifier and key must differ");
-        let c = derive(b"2469", &salt, None).unwrap();
+        let c = derive(b"2469", &salt, None, k).unwrap();
         assert_ne!(a.verifier, c.verifier);
-        let d = derive(b"2468", &[8u8; SALT_LEN], None).unwrap();
+        let d = derive(b"2468", &[8u8; SALT_LEN], None, k).unwrap();
         assert_ne!(a.verifier, d.verifier);
-        let e = derive(b"2468", &salt, Some(b"device")).unwrap();
+        let e = derive(b"2468", &salt, Some(b"device"), k).unwrap();
         assert_ne!(a.verifier, e.verifier);
         assert_ne!(*a.key, *e.key);
+        let f = derive(b"2468", &salt, None, KdfParams::LIGHT).unwrap();
+        assert_ne!(a.verifier, f.verifier, "parameters change the result");
+    }
+
+    #[test]
+    fn known_answer_for_legacy_parameters() {
+        // Pins the output for data made before parameters were stored, so it
+        // keeps opening after any refactor.
+        let d = derive(b"2468", &[7u8; SALT_LEN], None, KdfParams::LEGACY).unwrap();
+        let hex: String = d.verifier.iter().map(|x| format!("{x:02x}")).collect();
+        assert_eq!(
+            hex,
+            "2cc9911b8ef04e7f783181c97396f466f6f69dc083b6a56faa61c7ab4aea072c"
+        );
+    }
+
+    #[test]
+    fn refuses_weak_or_huge_parameters() {
+        let salt = [1u8; SALT_LEN];
+        for k in [
+            KdfParams {
+                m: 1024,
+                t: 1,
+                p: 1,
+            },
+            KdfParams {
+                m: 4 * 1024 * 1024,
+                t: 1,
+                p: 1,
+            },
+            KdfParams {
+                m: 65536,
+                t: 0,
+                p: 1,
+            },
+            KdfParams {
+                m: 65536,
+                t: 1,
+                p: 9,
+            },
+        ] {
+            assert!(matches!(
+                derive(b"x", &salt, None, k),
+                Err(CryptoError::Kdf)
+            ));
+        }
     }
 
     #[test]

@@ -192,6 +192,7 @@ struct LockView: View {
     let id: String
     @State private var secret = ""
     @State private var msg: String?
+    @State private var busy = false
     @State private var now = Date()
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -202,13 +203,13 @@ struct LockView: View {
             Backdrop {
                 AvatarView(name: p.name, color: p.color, photo: p.photo, size: 88)
                 Text(p.name).font(.title2.bold())
-                Text(wait > 0 ? "Too many tries. Try again in \(waitText(wait))." : msg ?? "Enter your \(kw)")
+                Text(busy ? "Unlocking…" : wait > 0 ? "Too many tries. Try again in \(waitText(wait))." : msg ?? "Enter your \(kw)")
                     .foregroundStyle(pal.ink2).multilineTextAlignment(.center)
                 SecretField(kind: kind, value: $secret) { submit(kw: kw, wait: wait) }
                 Text(kind == "pin" ? "Type your PIN, then press Unlock" : "Type your password, then press Enter").font(.caption).foregroundStyle(pal.muted)
                 HStack {
                     FMButton(title: "Switch profile") { app.unlocking = nil }
-                    FMButton(title: "Unlock", primary: true, enabled: !secret.isEmpty && wait == 0) { submit(kw: kw, wait: wait) }
+                    FMButton(title: "Unlock", primary: true, enabled: !secret.isEmpty && wait == 0 && !busy) { submit(kw: kw, wait: wait) }
                 }
             }
             .onReceive(timer) { now = $0 }
@@ -216,10 +217,15 @@ struct LockView: View {
     }
 
     private func submit(kw: String, wait: Int64) {
-        guard !secret.isEmpty, wait == 0 else { return }
-        let e = app.unlock(id, secret: secret)
-        secret = ""
-        if case let .Wrong(waitSecs) = e, waitSecs == 0 { msg = "Wrong \(kw). Try again." } else { msg = nil }
+        guard !secret.isEmpty, wait == 0, !busy else { return }
+        let typed = secret
+        busy = true
+        Task {
+            let e = await app.unlock(id, secret: typed)
+            secret = ""
+            busy = false
+            if case let .Wrong(waitSecs) = e, waitSecs == 0 { msg = "Wrong \(kw). Try again." } else { msg = nil }
+        }
     }
 }
 

@@ -234,14 +234,21 @@ fun LockScreen(id: String) {
         }
     }
     val wait = (p.locked_until - now).coerceAtLeast(0)
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     val submit = {
-        if (secret.isNotEmpty() && wait == 0L) {
-            val e = app.unlock(id, secret)
-            secret = ""
-            msg = when (e) {
-                null -> null
-                is VaultException.Wrong -> if (e.waitSecs > 0uL) null else "Wrong $kw. Try again."
-                else -> null
+        if (secret.isNotEmpty() && wait == 0L && !busy) {
+            val typed = secret
+            busy = true
+            scope.launch {
+                val e = app.unlock(id, typed)
+                secret = ""
+                busy = false
+                msg = when (e) {
+                    null -> null
+                    is VaultException.Wrong -> if (e.waitSecs > 0uL) null else "Wrong $kw. Try again."
+                    else -> null
+                }
             }
         }
     }
@@ -249,14 +256,14 @@ fun LockScreen(id: String) {
         Avatar(p, 88.dp)
         T(p.name, 22.sp, FontWeight.ExtraBold)
         T(
-            if (wait > 0) "Too many tries. Try again in ${waitText(wait)}." else msg ?: "Enter your $kw",
+            if (busy) "Unlocking…" else if (wait > 0) "Too many tries. Try again in ${waitText(wait)}." else msg ?: "Enter your $kw",
             15.sp, color = P.pal.ink2.color(), align = TextAlign.Center,
         )
         SecretField(kind, secret, { secret = it }, onDone = submit)
         Muted(if (kind == "pin") "Type your PIN, then press Unlock" else "Type your password, then press Enter", 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn("Switch profile") { app.unlocking = null }
-            Btn("Unlock", primary = true, enabled = secret.isNotEmpty() && wait == 0L) { submit() }
+            Btn("Unlock", primary = true, enabled = secret.isNotEmpty() && wait == 0L && !busy) { submit() }
         }
     }
 }

@@ -12,6 +12,7 @@ export const read_data: (a: number, b: number, c: number) => [number, number, nu
 export const read_decoy: (a: number, b: number, c: number) => [number, number, number, number];
 export const session_mode: (a: number) => [number, number, number, number];
 export const set_decoy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
+export const set_light_keys: (a: number) => void;
 export const set_lock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const set_public: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
 export const sync_device_keys: () => [number, number, number, number];

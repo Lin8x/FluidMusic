@@ -270,9 +270,11 @@ class AppState(private val ctx: Context) {
         activate(id, vOpen(recordOf(id), deviceSecret), "normal")
     }
 
-    /** Tries a PIN or password; returns the error, or null when it opened. */
-    fun unlock(id: String, secret: String): VaultException? {
-        val r = vUnlock(recordOf(id), secret, epoch().toULong(), deviceSecret)
+    /** Tries a PIN or password; returns the error, or null when it opened.
+     *  Key derivation takes about a second, so it runs off the main thread. */
+    suspend fun unlock(id: String, secret: String): VaultException? {
+        val rec = recordOf(id)
+        val r = withContext(Dispatchers.Default) { vUnlock(rec, secret, epoch().toULong(), deviceSecret) }
         putRecord(r.profile)
         val s = r.session ?: return r.error ?: VaultException.Other("Couldn't unlock")
         activate(id, s, s.mode())

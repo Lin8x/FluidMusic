@@ -340,6 +340,17 @@ pub fn set_public(
     Ok(dump(&p))
 }
 
+/// Uses lighter keys (64 MiB) for new and upgraded profiles on devices with
+/// little memory, such as TV boxes. Call once at start.
+#[uniffi::export]
+pub fn set_light_keys(light: bool) {
+    fluidmusic_vault::crypto::set_strength(if light {
+        fluidmusic_vault::crypto::Strength::Light
+    } else {
+        fluidmusic_vault::crypto::Strength::Standard
+    });
+}
+
 #[uniffi::export]
 pub fn wait_after(failures: u32) -> u64 {
     profile::wait_after(failures)

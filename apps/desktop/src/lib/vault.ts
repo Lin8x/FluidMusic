@@ -50,8 +50,17 @@ export function initVault(bytes?: BufferSource): Promise<void> {
     ready = bytes
       ? Promise.resolve(void V.initSync({ module: bytes }))
       : V.default().then(() => undefined);
+    ready = ready.then(() => V.set_light_keys(lowMemory()));
   }
   return ready;
+}
+
+/** Phones and tablets in a browser get 64 MiB keys instead of 256 MiB. */
+function lowMemory(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (mem !== undefined && mem < 4) return true;
+  return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 }
 
 const now = () => Math.floor(Date.now() / 1000);

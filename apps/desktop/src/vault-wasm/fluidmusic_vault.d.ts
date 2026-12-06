@@ -39,6 +39,13 @@ export function session_mode(session: number): string;
 export function set_decoy(profile: string, session: number, secret: string | null | undefined, initial_data: string, device_secret?: string | null): string;
 
 /**
+ * Seconds to wait after `failures` wrong tries.
+ * Uses lighter keys (64 MiB) for new and upgraded profiles on devices with
+ * little memory, such as phones in a browser. Call once at start.
+ */
+export function set_light_keys(light: boolean): void;
+
+/**
  * Sets or removes the lock. Returns `{"profile": "<json>", "session": n}`;
  * the old session handle is closed.
  */
@@ -82,9 +89,6 @@ export function unlock_profile(profile: string, secret: string, now: number, dev
  */
 export function validate_secret(lock_kind: string, secret: string): string;
 
-/**
- * Seconds to wait after `failures` wrong tries.
- */
 export function wait_after(failures: number): number;
 
 /**
@@ -109,6 +113,7 @@ export interface InitOutput {
     readonly read_decoy: (a: number, b: number, c: number) => [number, number, number, number];
     readonly session_mode: (a: number) => [number, number, number, number];
     readonly set_decoy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
+    readonly set_light_keys: (a: number) => void;
     readonly set_lock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly set_public: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly sync_device_keys: () => [number, number, number, number];

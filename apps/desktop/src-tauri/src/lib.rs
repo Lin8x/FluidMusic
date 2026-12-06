@@ -13,7 +13,7 @@ fn platform_info() -> serde_json::Value {
     })
 }
 
-const KEYCHAIN_SERVICE: &str = "org.fluidmusic.desktop";
+const KEYCHAIN_SERVICE: &str = "io.github.lin8x.fluidmusic";
 const KEYCHAIN_USER: &str = "device-secret";
 
 /// Returns this device's secret from the OS keychain, creating it the first

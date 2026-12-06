@@ -273,6 +273,17 @@ pub fn set_public(
 }
 
 /// Seconds to wait after `failures` wrong tries.
+/// Uses lighter keys (64 MiB) for new and upgraded profiles on devices with
+/// little memory, such as phones in a browser. Call once at start.
+#[wasm_bindgen]
+pub fn set_light_keys(light: bool) {
+    crate::crypto::set_strength(if light {
+        crate::crypto::Strength::Light
+    } else {
+        crate::crypto::Strength::Standard
+    });
+}
+
 #[wasm_bindgen]
 pub fn wait_after(failures: u32) -> f64 {
     crate::profile::wait_after(failures) as f64

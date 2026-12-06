@@ -4,7 +4,7 @@ import Security
 /// Small secrets (the device secret, server tokens) in the iOS Keychain, only
 /// readable on this device after its first unlock, and never synced to iCloud.
 enum Keychain {
-    private static let service = "org.fluidmusic.ios"
+    private static let service = "io.github.lin8x.fluidmusic"
 
     static func get(_ account: String) -> Data? {
         let q: [String: Any] = [
