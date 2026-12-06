@@ -57,3 +57,16 @@ scan_on_start = true
 # the Docker socket mounted; "off" never checks. Also FLUIDMUSIC_UPDATE.
 # [updates]
 # mode = "notify"
+
+# Rescan when files change in a music folder.
+# watch = true
+# Announce this server on the local network (mDNS) so apps find it
+# (only when bind isn't 127.0.0.1).
+# announce = true
+
+# Online lookups the server makes for the apps. Each is listed in the app
+# under Settings › Privacy, and none happen in decoy mode.
+# [lookups]
+# lyrics = true     # LRCLIB
+# radio = true      # Radio Browser
+# podcasts = true   # iTunes podcast directory and the feeds themselves

@@ -1,0 +1,307 @@
+//! Admin routes for music folders, tag editing, MusicBrainz and covers.
+
+use std::path::PathBuf;
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::api::Admin;
+use crate::error::{ApiError, ApiResult};
+use crate::library::{self, TagEdit};
+use crate::media::lookup;
+use crate::state::AppState;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/libraries", get(list).post(add).delete(remove))
+        .route("/fs", get(browse))
+        .route("/tracks/{id}/tags", put(edit_tags))
+        .route("/tracks/{id}/musicbrainz", get(musicbrainz))
+        .route("/albums/{id}/cover", put(set_cover))
+}
+
+async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    let config = s.inner.config.libraries.clone();
+    let roots = library::roots(&s);
+    let counts = s
+        .with_library({
+            let roots = roots.clone();
+            move |l| {
+                let all = l.track_paths()?;
+                Ok(roots
+                    .iter()
+                    .map(|r| {
+                        all.iter()
+                            .filter(|p| std::path::Path::new(p).starts_with(r))
+                            .count()
+                    })
+                    .collect::<Vec<_>>())
+            }
+        })
+        .await?;
+    let list: Vec<Value> = roots
+        .iter()
+        .zip(counts)
+        .map(|(r, n)| {
+            json!({
+                "path": r,
+                "from_config": config.contains(r),
+                "songs": n,
+                "exists": r.is_dir(),
+                "writable": r.is_dir() && !std::fs::metadata(r).map(|m| m.permissions().readonly()).unwrap_or(true),
+            })
+        })
+        .collect();
+    Ok(Json(
+        json!({ "libraries": list, "watching": s.inner.config.watch }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct PathBody {
+    path: String,
+}
+
+fn folder(p: &str) -> ApiResult<PathBuf> {
+    let p = PathBuf::from(p.trim());
+    if !p.is_absolute() {
+        return Err(ApiError::bad_request("use a full path, like /music"));
+    }
+    let p = std::fs::canonicalize(&p)
+        .map_err(|_| ApiError::bad_request("that folder doesn't exist on the server"))?;
+    if !p.is_dir() {
+        return Err(ApiError::bad_request("that isn't a folder"));
+    }
+    Ok(p)
+}
+
+async fn add(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(b): Json<PathBody>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let p = folder(&b.path)?;
+    if library::roots(&s)
+        .iter()
+        .any(|r| p.starts_with(r) || r.starts_with(&p))
+    {
+        return Err(ApiError::bad_request(
+            "that folder is already in the library, or inside one that is",
+        ));
+    }
+    s.inner.folders.add(p.clone())?;
+    library::rewatch(&s);
+    let st = s.clone();
+    tokio::spawn(async move {
+        let _ = crate::api::run_scan(&st).await;
+    });
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "path": p, "scanning": true })),
+    ))
+}
+
+async fn remove(
+    _: Admin,
+    State(s): State<AppState>,
+    Query(q): Query<PathBody>,
+) -> ApiResult<Json<Value>> {
+    let p = PathBuf::from(q.path.trim());
+    if s.inner.config.libraries.contains(&p) {
+        return Err(ApiError::bad_request(
+            "this folder is set in the server's config file; remove it there",
+        ));
+    }
+    if !s.inner.folders.remove(&p)? {
+        return Err(ApiError::not_found("folder"));
+    }
+    let root = p.clone();
+    let removed = s.with_library(move |l| l.forget_root(&root)).await?;
+    library::rewatch(&s);
+    Ok(Json(
+        json!({ "removed_songs": removed, "files_touched": false }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct BrowseQuery {
+    path: Option<String>,
+}
+
+async fn browse(_: Admin, Query(q): Query<BrowseQuery>) -> ApiResult<Json<Value>> {
+    let start = q.path.filter(|p| !p.trim().is_empty()).unwrap_or_else(|| {
+        if std::path::Path::new("/music").is_dir() {
+            "/music".into()
+        } else {
+            "/".into()
+        }
+    });
+    let p = folder(&start)?;
+    let dirs = tokio::task::spawn_blocking({
+        let p = p.clone();
+        move || library::browse(&p)
+    })
+    .await??;
+    Ok(Json(
+        json!({ "path": p, "parent": p.parent(), "folders": dirs }),
+    ))
+}
+
+async fn edit_tags(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(edit): Json<TagEdit>,
+) -> ApiResult<Json<Value>> {
+    if !edit.valid() {
+        return Err(ApiError::bad_request("a field is too long"));
+    }
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let mut track = row.track.clone();
+    edit.apply(&mut track);
+    let path = track.path.clone();
+    tokio::task::spawn_blocking(move || fluidmusic_core::tags::write_track(&track))
+        .await?
+        .map_err(|e| {
+            let msg = e.to_string();
+            if msg.contains("Read-only") || msg.contains("Permission denied") || msg.contains("read-only") {
+                ApiError::new(StatusCode::CONFLICT, "the music folder is read only on the server (in Docker, mount it without :ro to edit tags)")
+            } else {
+                ApiError::bad_request(format!("couldn't save the tags: {msg}"))
+            }
+        })?;
+    let updated = s.with_library(move |l| l.refresh_file(&path)).await?;
+    Ok(Json(json!({ "track": updated })))
+}
+
+async fn musicbrainz(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Value>> {
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let t = &row.track;
+    let title = t
+        .title
+        .clone()
+        .or_else(|| t.path.file_stem().map(|f| f.to_string_lossy().to_string()))
+        .unwrap_or_default();
+    let artist = t.artist.as_deref().or(t.album_artist.as_deref());
+    let query = library::mb_query(&title, artist, t.album.as_deref());
+    let lookups = vec![lookup(
+        "musicbrainz.org",
+        format!(
+            "tags: {}{}",
+            artist.map(|a| format!("{a} – ")).unwrap_or_default(),
+            title
+        ),
+    )];
+    let url = reqwest::Url::parse_with_params(
+        library::MUSICBRAINZ,
+        &[("query", query.as_str()), ("fmt", "json"), ("limit", "8")],
+    )
+    .map_err(ApiError::internal)?;
+    let body = s
+        .inner
+        .open_http
+        .get(url)
+        .header(reqwest::header::USER_AGENT, library::UA)
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "MusicBrainz didn't answer"))?
+        .bytes()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "MusicBrainz didn't answer"))?;
+    Ok(Json(
+        json!({ "candidates": library::candidates(&body), "lookups": lookups }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct CoverBody {
+    /// A MusicBrainz release id: the front cover comes from the Cover Art Archive.
+    release: String,
+}
+
+/// Saves a cover from the Cover Art Archive as cover.jpg next to the album's songs.
+async fn set_cover(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<CoverBody>,
+) -> ApiResult<Json<Value>> {
+    if !library::valid_mbid(&b.release) {
+        return Err(ApiError::bad_request("bad release id"));
+    }
+    let detail = s
+        .with_library(move |l| l.album(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("album"))?;
+    let first = detail
+        .tracks
+        .first()
+        .ok_or_else(|| ApiError::not_found("album"))?;
+    let dir = first
+        .track
+        .path
+        .parent()
+        .ok_or_else(|| ApiError::not_found("album folder"))?
+        .to_path_buf();
+    let lookups = vec![lookup("coverartarchive.org", "an album cover")];
+    let r = s
+        .inner
+        .open_http
+        .get(format!("{}/{}/front-500", library::COVER_ART, b.release))
+        .header(reqwest::header::USER_AGENT, library::UA)
+        .send()
+        .await
+        .map_err(|_| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "the Cover Art Archive didn't answer",
+            )
+        })?;
+    if !r.status().is_success() {
+        return Err(ApiError::not_found("cover for that release"));
+    }
+    let bytes = r
+        .bytes()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "download failed"))?;
+    if bytes.len() > 10 * 1024 * 1024
+        || !(bytes.starts_with(&[0xFF, 0xD8]) || bytes.starts_with(b"\x89PNG"))
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "that isn't an image",
+        ));
+    }
+    let name = if bytes.starts_with(&[0xFF, 0xD8]) {
+        "cover.jpg"
+    } else {
+        "cover.png"
+    };
+    tokio::fs::write(dir.join(name), &bytes)
+        .await
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(30) {
+                ApiError::new(
+                    StatusCode::CONFLICT,
+                    "the music folder is read only on the server",
+                )
+            } else {
+                ApiError::from(e)
+            }
+        })?;
+    Ok(Json(json!({ "saved": name, "lookups": lookups })))
+}

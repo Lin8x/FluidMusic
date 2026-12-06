@@ -35,6 +35,11 @@ pub struct Config {
     pub discovery: DiscoveryConfig,
     pub updates: UpdatesConfig,
     pub lookups: LookupsConfig,
+    /// Rescan when files change in a music folder.
+    pub watch: bool,
+    /// Announce the server on the local network (mDNS) when it listens beyond
+    /// this computer, so apps find it without typing an address.
+    pub announce: bool,
     /// Serve Prometheus metrics at `/metrics` (counts only, no names).
     pub metrics: bool,
     /// Failed sign-ins allowed per minute from one address before it has to
@@ -157,6 +162,8 @@ impl Default for Config {
             discovery: DiscoveryConfig::default(),
             updates: UpdatesConfig::default(),
             lookups: LookupsConfig::default(),
+            watch: true,
+            announce: true,
             metrics: false,
             auth_failures_per_minute: 30,
         }

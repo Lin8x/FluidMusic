@@ -314,6 +314,53 @@ impl Library {
         Ok(report)
     }
 
+    /// Every track's path (for counting songs per folder).
+    pub fn track_paths(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT path FROM tracks")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// Forgets every track under `root` (when a music folder is removed).
+    /// Returns how many were removed. Files aren't touched.
+    pub fn forget_root(&mut self, root: &Path) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let paths: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT path FROM tracks")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            rows.filter_map(|r| r.ok())
+                .filter(|p| Path::new(p).starts_with(root))
+                .collect()
+        };
+        let mut n = 0;
+        for p in &paths {
+            n += tx.execute("DELETE FROM tracks WHERE path = ?1", [p])?;
+        }
+        prune_orphans(&tx)?;
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// Reads one file again (after its tags were edited) and updates its row.
+    pub fn refresh_file(&mut self, path: &Path) -> Result<Option<TrackRow>> {
+        let meta = std::fs::metadata(path)?;
+        let file = crate::scan::ScannedFile {
+            path: path.to_path_buf(),
+            mtime_ns: meta
+                .modified()
+                .ok()
+                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX)),
+            size: meta.len(),
+        };
+        let track = read_track(path)?;
+        let tx = self.conn.transaction()?;
+        upsert_track(&tx, &track, &file)?;
+        prune_orphans(&tx)?;
+        tx.commit()?;
+        self.track_by_path(path)
+    }
+
     /// Number of rows in `tracks`, `albums` and `artists`.
     pub fn counts(&self) -> Result<(u64, u64, u64)> {
         let c = |t: &str| -> Result<u64> {

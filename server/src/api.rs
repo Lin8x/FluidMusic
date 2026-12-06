@@ -264,7 +264,7 @@ async fn search(
 /// Rescans every configured library folder.
 pub async fn run_scan(s: &AppState) -> ApiResult<Value> {
     let _guard = s.inner.scan_lock.lock().await;
-    let roots = s.inner.config.libraries.clone();
+    let roots = crate::library::roots(s);
     let reports = s
         .with_library(move |l| {
             let mut out = Vec::new();

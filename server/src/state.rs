@@ -40,6 +40,10 @@ pub struct Inner {
     /// Stations, episodes and images handed out to the apps.
     pub media_catalog: crate::media::Catalog,
     pub lyrics_cache: crate::media::LyricsCache,
+    /// Music folders added from the apps.
+    pub folders: crate::library::Folders,
+    /// Bumped to retire the folder watcher when folders change.
+    pub watch_generation: std::sync::atomic::AtomicU64,
 }
 
 impl AppState {
@@ -71,6 +75,7 @@ impl AppState {
         let http = crate::discover::client(config.tor.socks_proxy);
         let auth_limiter = crate::ratelimit::Limiter::new(config.auth_failures_per_minute);
         let open_http = crate::media::open_client(config.tor.socks_proxy);
+        let folders = crate::library::Folders::load(&config.data_dir);
         Self {
             inner: Arc::new(Inner {
                 config,
@@ -89,6 +94,8 @@ impl AppState {
                 open_http,
                 media_catalog: Default::default(),
                 lyrics_cache: Default::default(),
+                folders,
+                watch_generation: Default::default(),
             }),
         }
     }

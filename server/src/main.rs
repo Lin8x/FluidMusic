@@ -124,6 +124,11 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
         tokio::spawn(fluidmusic_server::mirror::run(state.clone(), interval));
     }
 
+    if state.inner.config.watch {
+        fluidmusic_server::library::watch(state.clone());
+    }
+    let _announce = fluidmusic_server::library::announce(&state);
+
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("listening on http://{bind}");
     axum::serve(
