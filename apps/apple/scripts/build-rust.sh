@@ -22,7 +22,7 @@ lipo -create \
 
 # Swift bindings + C header (from a host build, which keeps UniFFI's metadata).
 cargo build -p fluidmusic-ffi --lib
-HOSTLIB=$(ls target/debug/libfluidmusic_ffi.dylib target/debug/libfluidmusic_ffi.so 2>/dev/null | head -1)
+HOSTLIB=$(ls target/debug/libfluidmusic_ffi.dylib target/debug/libfluidmusic_ffi.so 2>/dev/null | head -1 || true)
 rm -rf "$OUT/bindings" && mkdir -p "$OUT/bindings/include"
 cargo run -q -p fluidmusic-ffi --bin uniffi-bindgen -- generate \
   --library "$HOSTLIB" --language swift --out-dir "$OUT/bindings"
