@@ -8,12 +8,23 @@ import SwiftUI
 /// Playback with AVQueuePlayer: background audio, Now Playing on the lock
 /// screen, remote commands (headphones, Control Center, CarPlay), and the
 /// system route picker for AirPlay and Bluetooth ("Play on").
+///
+/// Same behaviour as the web player (apps/desktop/src/lib/player.ts):
+/// - Gapless: the next song is queued in the AVQueuePlayer ahead of time, so
+///   it starts the moment this one ends.
+/// - Crossfade: the volume fades out over the last seconds of a song and the
+///   next one fades in (podcasts never fade).
+/// - Even out volume: each song's ReplayGain, never above full volume.
+/// - Podcasts: their own speed, −15/+30 s, resume where you left off, and
+///   progress saved (and synced) on pause, at the end and every 30 s.
+/// - Live radio: no seeking; resuming after a pause rejoins the live stream.
 @MainActor
 @Observable
 final class Player {
     var queue: [Track] = []
     var index = -1
     var playing = false
+    var buffering = false
     var position: Double = 0
     var duration: Double = 0
     var shuffle = false
@@ -27,56 +38,96 @@ final class Player {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var fallbackTried = Set<Int64>()
     @ObservationIgnored private var order: [Int] = []
+    /// The item playing now and the track it belongs to.
+    @ObservationIgnored private var curItem: AVPlayerItem?
+    @ObservationIgnored private var loadedTrack: Track?
+    /// The next item, queued ahead in the AVQueuePlayer (gapless), and its queue index.
+    @ObservationIgnored private var nextItem: AVPlayerItem?
+    @ObservationIgnored private var nextIndex: Int?
+    /// Volume factor from a crossfade (1 = none).
+    @ObservationIgnored private var fade: Double = 1
+    @ObservationIgnored private var fadeTask: Task<Void, Never>?
+    /// When fading out: how long the next song fades in for.
+    @ObservationIgnored private var fadeInLength: Double = 0
+    @ObservationIgnored private var lastProgressKey = ""
+    @ObservationIgnored private var lastProgressAt = Date.distantPast
 
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
+    /// Live radio: no seeking, no next song ahead.
+    var isLive: Bool { current?.radio != nil }
+    /// A podcast episode: speed and skip buttons.
+    var isPodcast: Bool { current?.podcast != nil }
+    var podcastSpeed: Double { app?.settings.podcastSpeed ?? 1 }
 
     init(app: AppModel) {
         self.app = app
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.tick(t) }
+        }
+        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+            let item = note.object as? AVPlayerItem
+            MainActor.assumeIsolated { self?.ended(item) }
+        }
+        NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+            let item = note.object as? AVPlayerItem
             MainActor.assumeIsolated {
-                guard let self else { return }
-                self.position = t.seconds.isFinite ? t.seconds : 0
-                if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d }
-                self.playing = self.player.rate > 0
+                guard let self, let item, item === self.curItem else { return }
+                self.fallback()
             }
-        }
-        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.advance(auto: true) }
-        }
-        NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fallback() }
         }
         setUpRemoteCommands()
     }
 
+    private func tick(_ t: CMTime) {
+        position = t.seconds.isFinite ? t.seconds : 0
+        if !isLive, let d = curItem?.duration.seconds, d.isFinite, d > 0 { duration = d }
+        playing = player.rate > 0
+        buffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+        applyVolume()
+        applyRate()
+        saveProgressSoon()
+        plan()
+    }
+
+    // MARK: loading
+
     private func url(_ t: Track, forceTranscode: Bool = false) -> URL? {
         guard let app, let api = app.api else { return nil }
+        if let r = t.radio { return api.radioStreamURL(r.id) }
+        if let p = t.podcast { return api.podcastStreamURL(p.id) }
         if let e = t.external { return api.externalStreamURL(e) }
         let q = forceTranscode ? "High" : app.settings.streamQ
         return api.streamURL(t.id, quality: q, canTranscode: app.health?.transcoding ?? false)
     }
 
+    private func makeItem(_ u: URL) -> AVPlayerItem {
+        let item = AVPlayerItem(url: u)
+        // Keeps voices natural at podcast speeds.
+        item.audioTimePitchAlgorithm = .timeDomain
+        return item
+    }
+
     private func load(_ autoplay: Bool = true) {
+        cancelFade()
+        // Remember how far you got in the episode that's being replaced.
+        if let old = loadedTrack, old.podcast != nil { saveProgress(old, done: false, now: true) }
+        nextItem = nil
+        nextIndex = nil
         guard let t = current, let u = url(t) else {
             player.removeAllItems()
+            curItem = nil
+            loadedTrack = nil
             playing = false
+            updateNowPlaying()
             return
         }
-        let item = AVPlayerItem(url: u)
+        let item = makeItem(u)
         player.removeAllItems()
         player.insert(item, after: nil)
-        duration = Double(t.duration_ms) / 1000
-        position = 0
-        discovery?.recordPlay(t)
-        remote?.report()
-        // Watch for formats AVFoundation can't play (e.g. Opus): ask the server for AAC.
-        Task { [weak self] in
-            for await status in item.publisher(for: \.status).values {
-                if status == .failed { await MainActor.run { self?.fallback() } }
-                if status != .unknown { break }
-            }
-        }
+        curItem = item
+        loadedTrack = t
+        started(t, item)
         if autoplay {
             try? AVAudioSession.sharedInstance().setActive(true)
             player.play()
@@ -84,18 +135,200 @@ final class Player {
         updateNowPlaying()
     }
 
+    /// Things to do whenever a new item becomes the current one.
+    private func started(_ t: Track, _ item: AVPlayerItem) {
+        let resume = resumeAt(t)
+        position = resume
+        duration = t.radio != nil ? 0 : Double(t.duration_ms) / 1000
+        applyVolume()
+        applyRate()
+        discovery?.recordPlay(t)
+        remote?.report()
+        updateCommands()
+        updateNowPlaying()
+        watch(item, resume: resume)
+    }
+
+    /// Watches for formats AVFoundation can't play (e.g. Opus: ask the server for
+    /// AAC), and seeks podcasts to where you left off once they're ready.
+    private func watch(_ item: AVPlayerItem, resume: Double) {
+        if item.status == .readyToPlay {
+            if resume > 0 { item.seek(to: CMTime(seconds: resume, preferredTimescale: 600), completionHandler: nil) }
+            return
+        }
+        Task { [weak self] in
+            for await status in item.publisher(for: \.status).values {
+                if status == .failed {
+                    await MainActor.run {
+                        guard let self else { return }
+                        if item === self.curItem {
+                            self.fallback()
+                        } else if item === self.nextItem {
+                            // A song queued ahead failed: forget it; it loads normally when its turn comes.
+                            self.dropNext()
+                        }
+                    }
+                }
+                if status == .readyToPlay, resume > 0 {
+                    item.seek(to: CMTime(seconds: resume, preferredTimescale: 600), completionHandler: nil)
+                }
+                if status != .unknown { break }
+            }
+        }
+    }
+
     private func fallback() {
-        guard let t = current, t.external == nil, let app, app.health?.transcoding == true, fallbackTried.insert(t.id).inserted,
+        guard let t = loadedTrack else { return }
+        guard t.isLibrary, let app, app.health?.transcoding == true, fallbackTried.insert(t.id).inserted,
               let u = url(t, forceTranscode: true) else {
-            if let t = current { app?.showToast("Can't play \(t.displayTitle)") }
+            playing = false
+            app?.showToast(t.radio != nil ? "Can't play \(t.displayTitle) right now" : "Can't play \(t.displayTitle)")
             return
         }
         let at = player.currentTime()
+        dropNext()
         player.removeAllItems()
-        player.insert(AVPlayerItem(url: u), after: nil)
+        let item = makeItem(u)
+        player.insert(item, after: nil)
+        curItem = item
         player.seek(to: at)
         player.play()
+        watch(item, resume: 0)
     }
+
+    // MARK: gapless and crossfade
+
+    /// The queue index that plays after this one ends by itself, if it can be loaded ahead.
+    private func upcomingIndex() -> Int? {
+        guard repeatMode != 2, let pos = order.firstIndex(of: index) else { return nil }
+        var n: Int?
+        if pos + 1 < order.count { n = order[pos + 1] } else if repeatMode == 1 { n = order.first }
+        guard let n, n != index, queue.indices.contains(n), queue[n].radio == nil else { return nil }
+        return n
+    }
+
+    /// Called on every position update: queues, schedules or fades to the next item.
+    private func plan() {
+        guard let t = loadedTrack, t.radio == nil, remote?.target == nil, player.rate > 0, fadeTask == nil, let s = app?.settings else { return }
+        let ni = upcomingIndex()
+        let next = ni.map { queue[$0] }
+        let p = planTransition(TransitionInput(
+            position: position, duration: duration, rate: Double(player.rate), crossfade: Double(s.crossfade),
+            gapless: s.gapless, hasNext: next != nil, canFade: t.podcast == nil && next?.podcast == nil
+        ))
+        guard let ni, shouldQueueNext(p, gapless: s.gapless) else { return }
+        queueNext(ni)
+        if case let .fade(len) = p, nextItem != nil { startFadeOut(len) }
+    }
+
+    private func queueNext(_ ni: Int) {
+        if nextItem != nil && nextIndex == ni { return }
+        dropNext()
+        guard let cur = curItem, let u = url(queue[ni]) else { return }
+        let item = makeItem(u)
+        guard player.canInsert(item, after: cur) else { return }
+        player.insert(item, after: cur)
+        nextItem = item
+        nextIndex = ni
+        watch(item, resume: 0)
+    }
+
+    /// Takes the queued-ahead item out (the queue changed, or it failed).
+    private func dropNext() {
+        if let n = nextItem { player.remove(n) }
+        nextItem = nil
+        nextIndex = nil
+        if fadeTask != nil { cancelFade() }
+    }
+
+    private func startFadeOut(_ len: Double) {
+        fadeTask?.cancel()
+        fadeInLength = len
+        let start = Date()
+        fadeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let p = Date().timeIntervalSince(start) / max(0.05, len)
+                self.fade = fadeGains(p).out
+                self.applyVolume()
+                if p >= 1 { return }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    private func startFadeIn(_ len: Double) {
+        fadeTask?.cancel()
+        fade = 0
+        applyVolume()
+        let start = Date()
+        fadeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let p = Date().timeIntervalSince(start) / max(0.05, len)
+                self.fade = fadeGains(p).incoming
+                self.applyVolume()
+                if p >= 1 {
+                    self.fade = 1
+                    self.fadeTask = nil
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    /// Ends any fade at once, at full volume.
+    private func cancelFade() {
+        fadeTask?.cancel()
+        fadeTask = nil
+        fadeInLength = 0
+        fade = 1
+        applyVolume()
+    }
+
+    /// Your volume (the system's) × ReplayGain × fade, never above 1.
+    private func applyVolume() {
+        let v = Float(deckVolume(1, gainFactor(loadedTrack, on: app?.settings.normalize ?? false), fade))
+        if player.volume != v { player.volume = v }
+    }
+
+    /// Podcasts play at their own speed; everything else at 1×.
+    private func applyRate() {
+        let r = Float(loadedTrack?.podcast != nil ? podcastSpeed : 1)
+        if player.defaultRate != r { player.defaultRate = r }
+        if player.rate > 0 && player.rate != r { player.rate = r }
+    }
+
+    private func ended(_ item: AVPlayerItem?) {
+        guard let item, item === curItem else { return }
+        let t = loadedTrack
+        if let t, t.podcast != nil { saveProgress(t, done: true, now: true) }
+        if let t, t.radio != nil {
+            playing = false
+            app?.showToast("\(t.displayTitle) stopped streaming")
+            return
+        }
+        if repeatMode == 2 { return load() }
+        if let n = nextItem, let ni = nextIndex, queue.indices.contains(ni) {
+            // The AVQueuePlayer has already moved on to the queued item, with no gap.
+            let fadeIn = fadeInLength
+            fadeTask?.cancel()
+            fadeTask = nil
+            fadeInLength = 0
+            curItem = n
+            nextItem = nil
+            nextIndex = nil
+            index = ni
+            loadedTrack = queue[ni]
+            if fadeIn > 0 { startFadeIn(fadeIn) } else { fade = 1 }
+            started(queue[ni], n)
+            return
+        }
+        advance(auto: true)
+    }
+
+    // MARK: controls
 
     /// The device being controlled, unless this call came from it.
     private func routed(_ fromRemote: Bool) -> RemoteEngine? {
@@ -127,25 +360,29 @@ final class Player {
 
     func toggle(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": (r.targetState?.playing ?? false) ? "pause" : "play"]) }
-        if player.rate > 0 { player.pause() } else {
-            if player.currentItem == nil { load() } else { player.play() }
+        if player.rate > 0 {
+            player.pause()
+            if let t = loadedTrack, t.podcast != nil { saveProgress(t, done: false, now: true) }
+        } else if player.currentItem == nil || isLive {
+            // Radio rejoins the live stream instead of playing what was buffered.
+            load()
+        } else {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            player.play()
         }
         playing = player.rate > 0
         updateNowPlaying()
     }
 
     private func advance(auto: Bool) {
-        if auto && repeatMode == 2 {
-            player.seek(to: .zero)
-            player.play()
-            return
-        }
+        if auto && repeatMode == 2 { return load() }
         guard let pos = order.firstIndex(of: index) else { return }
         if pos + 1 < order.count {
             index = order[pos + 1]
         } else if repeatMode == 1 {
             index = order[0]
         } else {
+            cancelFade()
             player.pause()
             playing = false
             return
@@ -160,8 +397,8 @@ final class Player {
 
     func previous(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "previous"]) }
-        if position > 3 {
-            player.seek(to: .zero)
+        if position > 3 && !isLive {
+            seek(0)
             return
         }
         guard let pos = order.firstIndex(of: index) else { return }
@@ -171,22 +408,44 @@ final class Player {
 
     func seek(_ seconds: Double, fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "seek", "position_ms": Int64(seconds * 1000)]) }
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
-        position = seconds
+        if isLive { return }
+        cancelFade()
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
+        position = max(0, seconds)
+        updateNowPlaying()
+    }
+
+    /// Skips back or forward by `delta` seconds (podcasts: −15 / +30).
+    func skip(by delta: Double) {
+        let end = duration > 0 ? duration : position + delta
+        seek(min(max(0, position + delta), end))
+    }
+
+    /// 1× → 1.25× → 1.5× → 2× → 1× (podcasts only; saved with the profile).
+    func cycleSpeed() {
+        let s = nextSpeed(podcastSpeed)
+        app?.updateSettings { $0.podcastSpeed = s }
+        applyRate()
+        updateNowPlaying()
     }
 
     func toggleShuffle() {
         shuffle.toggle()
         if shuffle { reshuffle() } else { order = Array(queue.indices) }
+        dropNext()
     }
 
-    func cycleRepeat() { repeatMode = (repeatMode + 1) % 3 }
+    func cycleRepeat() {
+        repeatMode = (repeatMode + 1) % 3
+        dropNext()
+    }
 
     func playNext(_ t: Track) {
         if queue.isEmpty { return play([t]) }
         queue.append(t)
         let newIndex = queue.count - 1
         if let pos = order.firstIndex(of: index) { order.insert(newIndex, at: pos + 1) } else { order.append(newIndex) }
+        dropNext()
         app?.showToast("\(t.displayTitle) plays next")
     }
 
@@ -194,6 +453,7 @@ final class Player {
         if queue.isEmpty { return play([t]) }
         queue.append(t)
         order.append(queue.count - 1)
+        dropNext()
         app?.showToast("Added \(t.displayTitle) to the queue")
     }
 
@@ -207,17 +467,77 @@ final class Player {
     func restrict(to visible: (Track) -> Bool) {
         guard !queue.allSatisfy(visible) else { return }
         if let t = current, !visible(t) {
+            cancelFade()
             player.removeAllItems()
+            curItem = nil
+            loadedTrack = nil
+            nextItem = nil
+            nextIndex = nil
             queue = []
             order = []
             index = -1
             playing = false
+            updateNowPlaying()
             return
         }
+        dropNext()
         let cur = current
         queue = queue.filter(visible)
         order = Array(queue.indices)
         index = cur.flatMap { c in queue.firstIndex { $0.id == c.id } } ?? 0
+    }
+
+    // MARK: podcast progress
+
+    /// Where to start an episode: where you left off, unless you finished it.
+    func resumeAt(_ t: Track) -> Double {
+        guard let p = t.podcast, let e = app?.viewData.episodes?[episodeKey(p.feed, p.guid)], !e.done else { return 0 }
+        let len = Double(t.duration_ms) / 1000
+        return e.pos_s > 5 && (len == 0 || e.pos_s < len - 10) ? e.pos_s : 0
+    }
+
+    /// Saves how far you got. Pauses, endings and switches save and sync right
+    /// away; while playing it saves every 30 s and syncs with the next regular sync.
+    private func saveProgress(_ t: Track, done: Bool, now: Bool) {
+        guard let p = t.podcast, let app, let a = app.active, !a.preview, !app.inDecoy else { return }
+        let k = episodeKey(p.feed, p.guid)
+        let itemLen = curItem?.duration.seconds ?? 0
+        let len = itemLen.isFinite && itemLen > 0 ? itemLen : Double(t.duration_ms) / 1000
+        let raw = player.currentTime().seconds
+        let pos = raw.isFinite ? raw : 0
+        if pos < 1 && !done { return }
+        // Within the last half minute counts as played.
+        let finished = done || (len > 0 && pos >= len - 30 && len > 60)
+        let entry = EpisodeProgress(pos_s: (finished ? len : pos).rounded(), done: finished, at: app.now())
+        if let prev = app.viewData.episodes?[k], prev.done == entry.done, abs(prev.pos_s - entry.pos_s) < 2 { return }
+        lastProgressKey = k
+        lastProgressAt = Date()
+        if now {
+            app.update { d in
+                var c = d
+                var e = d.episodes ?? [:]
+                e[k] = entry
+                c.episodes = e
+                return c
+            }
+        } else {
+            var d = app.data
+            var e = d.episodes ?? [:]
+            e[k] = entry
+            d.episodes = e
+            app.replace(d)
+        }
+    }
+
+    private func saveProgressSoon() {
+        guard let t = loadedTrack, let p = t.podcast, player.rate > 0 else { return }
+        let k = episodeKey(p.feed, p.guid)
+        if lastProgressKey != k {
+            lastProgressKey = k
+            lastProgressAt = Date()
+        } else if Date().timeIntervalSince(lastProgressAt) >= 30 {
+            saveProgress(t, done: false, now: false)
+        }
     }
 
     // MARK: lock screen and remote commands
@@ -233,6 +553,19 @@ final class Player {
             if let e = e as? MPChangePlaybackPositionCommandEvent { MainActor.assumeIsolated { self?.seek(e.positionTime) } }
             return .success
         }
+        c.skipForwardCommand.preferredIntervals = [30]
+        c.skipBackwardCommand.preferredIntervals = [15]
+        c.skipForwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(by: 30) }; return .success }
+        c.skipBackwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(by: -15) }; return .success }
+        updateCommands()
+    }
+
+    /// Podcasts get −15/+30 on the lock screen; live radio can't seek.
+    private func updateCommands() {
+        let c = MPRemoteCommandCenter.shared()
+        c.skipForwardCommand.isEnabled = isPodcast
+        c.skipBackwardCommand.isEnabled = isPodcast
+        c.changePlaybackPositionCommand.isEnabled = !isLive
     }
 
     private func updateNowPlaying() {
@@ -240,16 +573,19 @@ final class Player {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }
+        let rate = t.podcast != nil ? podcastSpeed : 1
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: t.displayTitle,
             MPMediaItemPropertyArtist: t.displayArtist,
-            MPMediaItemPropertyPlaybackDuration: Double(t.duration_ms) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? rate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: rate,
+            MPNowPlayingInfoPropertyIsLiveStream: t.radio != nil,
         ]
+        if t.radio == nil { info[MPMediaItemPropertyPlaybackDuration] = Double(t.duration_ms) / 1000 }
         if let album = t.album { info[MPMediaItemPropertyAlbumTitle] = album }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        if let u = app?.api?.coverURL(t.id) {
+        if let u = app?.api?.coverURL(for: t) {
             Task {
                 guard let (data, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: data) else { return }
                 var withArt = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info

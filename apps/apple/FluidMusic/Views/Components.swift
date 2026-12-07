@@ -184,7 +184,7 @@ struct LikeButton: View {
     let track: Track
 
     var body: some View {
-        if app.active?.preview != true && track.external == nil {
+        if app.active?.preview != true && track.isLibrary {
             let liked = app.isLiked(track)
             Button { app.toggleLike(track) } label: {
                 Image(systemName: liked ? "heart.fill" : "heart").foregroundStyle(liked ? Color(red: 1, green: 0.3, blue: 0.43) : pal.muted)
@@ -216,7 +216,7 @@ struct TrackRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
-                Text("\(t.displayArtist) · \(t.external.map { "\($0.source) · \($0.license)" } ?? formatFormat(t))").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                Text("\(t.displayArtist) · \(trackFormat(t))").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
             }
             Spacer()
             Text(formatTime(t.duration_ms / 1000)).font(.footnote).foregroundStyle(pal.muted).monospacedDigit()
@@ -230,7 +230,7 @@ struct TrackRow: View {
                         app.showToast("Playing a mix from \(t.displayTitle)")
                     }
                 }
-                if app.active?.preview != true && t.external == nil {
+                if app.active?.preview != true && t.isLibrary {
                     ForEach(app.viewData.playlists) { p in
                         Button("Add to \(p.name)") { app.addToPlaylist(p.id, [t]); app.showToast("Added to \(p.name)") }
                     }

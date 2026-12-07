@@ -16,6 +16,9 @@ struct SettingsView: View {
             Section { NavigationLink("Playback") { PlaybackSettings() } }
             Section { NavigationLink("Privacy") { PrivacySettings() } }
             Section { NavigationLink("Server") { ServerSettings() } }
+            if !app.inDecoy {
+                Section { NavigationLink("Import from other services") { ImportView() } }
+            }
             Section { NavigationLink("About and updates") { AboutUpdatesView() } }
         }
         .scrollContentBackground(.hidden)
@@ -94,6 +97,13 @@ struct LockSettings: View {
     @State private var decoyErr = ""
     @State private var rev = 0
     @State private var decoyEditing = false
+    /// The PIN or password typed on this screen, kept only while it's open,
+    /// so Face ID / Touch ID can be turned on without typing it again.
+    @State private var justSet: String?
+    @State private var bioSecret = ""
+    @State private var bioAsking = false
+    @State private var bioErr = ""
+    @State private var bioBusy = false
 
     var body: some View {
         Form {
@@ -122,12 +132,16 @@ struct LockSettings: View {
                         Button("Lock now") { app.lockNow() }
                         Button("Turn off lock", role: .destructive) {
                             try? app.setLock(kind: nil, secret: nil)
+                            justSet = nil
                             rev += 1
                             app.showToast("Lock off. Decoy mode is off too, because it needs a lock.")
                         }
                         Text("Playback keeps going while locked.").font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: { Text(kind == "pin" ? "Your PIN" : "Your password") }
+                if p.lock != nil && Biometrics.available {
+                    biometricSection(p, kw: kw)
+                }
                 Section {
                     Toggle("Decoy mode", isOn: Binding(get: { decoyOn || decoyEditing }, set: { on in
                         if p.lock == nil { app.showToast("Turn on the lock first. Decoy mode only works with a lock."); return }
@@ -194,11 +208,75 @@ struct LockSettings: View {
         .onAppear { kind = app.activeProfile?.lock ?? "pin" }
     }
 
+    @ViewBuilder private func biometricSection(_ p: ProfileRecord, kw: String) -> some View {
+        let name = Biometrics.name
+        let on = rev >= 0 && Biometrics.isOn(p.id)
+        Section {
+            Toggle("Unlock with \(name)", isOn: Binding(get: { on || bioAsking }, set: { want in
+                bioErr = ""
+                if !want {
+                    Biometrics.remove(p.id)
+                    bioAsking = false
+                    rev += 1
+                    app.showToast("\(name) unlock off")
+                } else if let s = justSet {
+                    turnOnBiometrics(p.id, secret: s, name: name)
+                } else {
+                    bioAsking = true
+                }
+            }))
+            if bioAsking && !on {
+                Text("Type your \(kw) to turn on \(name).").font(.footnote).foregroundStyle(.secondary)
+                SecretField(kind: p.lock ?? "pin", value: $bioSecret) { confirmBiometrics(p.id, name: name, kw: kw) }
+                if !bioErr.isEmpty { Text(bioErr).foregroundStyle(.red) }
+                Button(bioBusy ? "Checking…" : "Turn on") { confirmBiometrics(p.id, name: name, kw: kw) }
+                    .disabled(bioSecret.isEmpty || bioBusy)
+            } else if !bioErr.isEmpty {
+                Text(bioErr).foregroundStyle(.red)
+            }
+        } header: { Text(name) } footer: {
+            Text("Uses \(name) on this device. Your face or fingerprint never leaves the device. It only opens your normal profile, never decoy mode. Changing or turning off your \(kw) turns it off.")
+        }
+    }
+
+    private func turnOnBiometrics(_ id: String, secret: String, name: String) {
+        do {
+            try Biometrics.store(id, secret: secret)
+            bioAsking = false
+            bioSecret = ""
+            rev += 1
+            app.showToast("\(name) unlock on")
+        } catch {
+            bioErr = "Couldn’t turn on \(name). Check that this device has a passcode and \(name) set up."
+        }
+    }
+
+    private func confirmBiometrics(_ id: String, name: String, kw: String) {
+        guard !bioSecret.isEmpty, !bioBusy else { return }
+        let typed = bioSecret
+        bioBusy = true
+        Task {
+            let ok = await app.verifyNormalSecret(typed)
+            bioBusy = false
+            if ok {
+                justSet = typed
+                turnOnBiometrics(id, secret: typed, name: name)
+            } else {
+                bioSecret = ""
+                bioErr = "That isn’t your \(kw)."
+            }
+        }
+    }
+
     private func saveLock(kw: String) {
         if let code = try? validateSecret(lockKind: kind, secret: secret), !code.isEmpty { err = ruleText(code); return }
         do {
             let had = app.activeProfile?.lock != nil
             try app.setLock(kind: kind, secret: secret)
+            // The lock changed, so Face ID / Touch ID was turned off; it can be
+            // turned back on right away with what was just typed.
+            justSet = secret
+            bioAsking = false
             secret = ""
             err = ""
             rev += 1
@@ -468,6 +546,33 @@ struct PlaybackSettings: View {
             } footer: {
                 Text(canT ? "Original plays the file as it is. Lower settings use less data." : "Your server has no ffmpeg, so music always streams in its original format.")
             }
+            Section {
+                Toggle("Gapless playback", isOn: Binding(get: { app.settings.gapless }, set: { v in app.updateSettings { $0.gapless = v } }))
+            } footer: { Text("No silence between songs that run into each other.") }
+            Section {
+                Picker("Crossfade", selection: Binding(get: { app.settings.crossfade }, set: { v in app.updateSettings { $0.crossfade = v } })) {
+                    ForEach(CROSSFADES, id: \.self) { c in Text(c == 0 ? "Off" : "\(c) s").tag(c) }
+                }
+                .pickerStyle(.segmented)
+            } header: { Text("Crossfade") } footer: { Text("Blend the end of one song into the next.") }
+            Section {
+                Toggle("Even out volume", isOn: Binding(get: { app.settings.normalize }, set: { v in app.updateSettings { $0.normalize = v } }))
+            } footer: { Text("Uses ReplayGain tags so every song plays at the same loudness.") }
+            Section {
+                Picker("Podcast speed", selection: Binding(get: { app.settings.podcastSpeed }, set: { v in app.updateSettings { $0.podcastSpeed = v } })) {
+                    ForEach(PODCAST_SPEEDS, id: \.self) { v in Text(speedLabel(v)).tag(v) }
+                }
+                .pickerStyle(.segmented)
+            } header: { Text("Podcast speed") } footer: { Text("Only for podcast episodes. Music always plays at normal speed.") }
+            Section {
+                Picker("Visual", selection: Binding(get: { app.settings.visual }, set: { v in app.updateSettings { $0.visual = v } })) {
+                    ForEach(["Off", "Waves", "Bars", "Pulse", "Orbit"], id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("Calm motion", isOn: Binding(get: { app.settings.calm }, set: { v in app.updateSettings { $0.calm = v } }))
+            } header: { Text("Visual") } footer: {
+                Text("Moves with the music behind Now playing. Calm motion and your system’s reduce motion setting turn it off.")
+            }
         }
         .navigationTitle("Playback")
     }
@@ -488,6 +593,14 @@ struct ServerSettings: View {
                 Text(app.health?.transcoding == true ? "Transcoding: available" : "Transcoding: not available (install ffmpeg on the server)")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let onion = app.health?.onion_address { Text("Onion address: \(onion)").font(.footnote) }
+            }
+            if !app.inDecoy && app.me?.role == "admin" {
+                Section {
+                    NavigationLink("Music folders") { MusicFoldersView() }
+                    NavigationLink("Backup copies") { BackupCopiesView() }
+                } header: { Text("Manage this server") } footer: {
+                    Text("Only people with an admin token see this.")
+                }
             }
             if !app.inDecoy {
                 Section {

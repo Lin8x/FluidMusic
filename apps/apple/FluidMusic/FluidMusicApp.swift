@@ -8,6 +8,9 @@ struct FluidMusicApp: App {
     @State private var discovery: DiscoveryEngine
     @State private var remote: RemoteEngine
     @State private var updates: UpdateEngine
+    @State private var lyrics: LyricsEngine
+    @State private var radio: RadioEngine
+    @State private var podcasts: PodcastEngine
     private let backups: BackupEngine
 
     init() {
@@ -23,6 +26,13 @@ struct FluidMusicApp: App {
         _player = State(initialValue: p)
         _discovery = State(initialValue: d)
         _remote = State(initialValue: r)
+        _lyrics = State(initialValue: LyricsEngine(app: a))
+        let rad = RadioEngine(app: a)
+        rad.player = p
+        _radio = State(initialValue: rad)
+        let pod = PodcastEngine(app: a)
+        pod.player = p
+        _podcasts = State(initialValue: pod)
         backups = BackupEngine(app: a)
         let u = UpdateEngine()
         // Background tasks must be registered before the app finishes launching.
@@ -40,6 +50,9 @@ struct FluidMusicApp: App {
                 .environment(discovery)
                 .environment(remote)
                 .environment(updates)
+                .environment(lyrics)
+                .environment(radio)
+                .environment(podcasts)
                 .environment(\.backups, backups)
         }
     }

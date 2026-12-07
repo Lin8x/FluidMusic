@@ -15,6 +15,9 @@ struct BackupData: Codable {
     var likes: [String]
     var playlists: [Playlist]
     var clock: Clock?
+    var stations: [SavedStation]?
+    var podcasts: [PodcastSub]?
+    var episodes: [String: EpisodeProgress]?
 }
 
 @MainActor
@@ -49,7 +52,8 @@ final class BackupEngine {
         return JSON.encode(BackupPayload(
             created_at: app.now(),
             profile: SyncedProfile(name: p?.name ?? "", color: p?.color ?? "#5E5CE6", photo: p?.photo),
-            data: BackupData(settings: d.settings, likes: d.likes, playlists: d.playlists, clock: d.clock)
+            data: BackupData(settings: d.settings, likes: d.likes, playlists: d.playlists, clock: d.clock,
+                             stations: d.stations ?? [], podcasts: d.podcasts ?? [], episodes: d.episodes ?? [:])
         ))
     }
 
@@ -101,6 +105,14 @@ final class BackupEngine {
         for k in d.likes where (c.likes[k] ?? 0) <= 0 { c.likes[k] = t }
         for pl in d.playlists { c.playlists[pl.id] = max(c.playlists[pl.id] ?? 0, t) }
         c.settings = t
+        // Stations and podcasts: like likes, everything in either copy comes back.
+        let st = mergeKeyed(d.stations ?? [], p.data.stations ?? [], [:], [:])
+        let pc = mergeKeyed(d.podcasts ?? [], p.data.podcasts ?? [], [:], [:])
+        for x in st.list where (c.stations[x.uuid] ?? 0) <= 0 { c.stations[x.uuid] = t }
+        for x in pc.list where (c.podcasts[x.feed] ?? 0) <= 0 { c.podcasts[x.feed] = t }
+        d.stations = st.list
+        d.podcasts = pc.list
+        d.episodes = mergeEpisodes(d.episodes, p.data.episodes)
         d.settings = p.data.settings
         d.clock = c
         app.replace(d)

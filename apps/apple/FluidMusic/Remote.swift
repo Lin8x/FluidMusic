@@ -48,7 +48,7 @@ final class RemoteEngine {
     func report() {
         guard let a = app.api, target == nil, let p = player else { return }
         let t = p.current
-        let st = PlayerState(track_id: t?.external == nil ? t?.id : nil, title: t?.title, artist: t?.artist,
+        let st = PlayerState(track_id: t?.isLibrary == true ? t?.id : nil, title: t?.title, artist: t?.artist,
                              position_ms: Int64(p.position * 1000), duration_ms: Int64(p.duration * 1000), playing: p.playing, volume: 1)
         Task { try? await a.reportPlayer(playerId, state: st) }
     }
@@ -97,6 +97,44 @@ final class RemoteEngine {
         }
     }
 
+    /// Follows the other device's state. Servers that know `rev` answer as soon
+    /// as it changes (a long poll of up to 25 s); older ones are polled every 2 s.
+    private func watch(_ p: RemotePlayer) async {
+        var rev: Int64?
+        var misses = 0
+        while !Task.isCancelled {
+            guard let a = app.api else { return }
+            let started = Date()
+            do {
+                let got: RemotePlayer
+                if let r = rev { got = try await a.player(p.id, after: r) } else { got = try await a.player(p.id) }
+                if Task.isCancelled || target?.id != p.id { return }
+                targetState = got.state
+                misses = 0
+                if let r = got.rev {
+                    // Don't spin if a server answers at once without anything new.
+                    if r == rev && Date().timeIntervalSince(started) < 1 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+                    rev = r
+                } else {
+                    rev = nil
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+            } catch {
+                if Task.isCancelled || target?.id != p.id { return }
+                misses += 1
+                let gone = (error as? ApiError)?.status == 404
+                if gone || misses >= 3 {
+                    app.showToast("\(p.name) isn't answering")
+                    select(nil)
+                    return
+                }
+                // A long poll that timed out on the way: ask again without waiting.
+                rev = nil
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
     func refreshOthers() async {
         others = ((try? await app.api?.players()) ?? []).filter { $0.id != playerId }
     }
@@ -109,7 +147,7 @@ final class RemoteEngine {
     }
 
     func load(_ list: [Track], start: Int, positionMs: Int64 = 0, play: Bool = true) {
-        let own = list.filter { $0.external == nil }
+        let own = list.filter { $0.isLibrary }
         guard !own.isEmpty else { return }
         let first = list.indices.contains(start) ? list[start] : own[0]
         send(["action": "load", "track_ids": own.map(\.id), "index": max(0, own.firstIndex { $0.id == first.id } ?? 0),
@@ -127,17 +165,7 @@ final class RemoteEngine {
             let rest = player.queue.indices.contains(player.index) ? Array(player.queue[player.index...]) : []
             load(rest, start: 0, positionMs: Int64(player.position * 1000), play: player.playing)
             if player.playing { player.toggle(fromRemote: true) }
-            pollTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    guard let self else { return }
-                    if let st = try? await self.app.api?.player(p.id).state { self.targetState = st } else {
-                        self.app.showToast("\(p.name) isn't answering")
-                        self.select(nil)
-                        return
-                    }
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
-                }
-            }
+            pollTask = Task { [weak self] in await self?.watch(p) }
             app.showToast("Now playing on \(p.name)")
             return
         }

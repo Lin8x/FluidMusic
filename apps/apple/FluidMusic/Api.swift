@@ -75,13 +75,21 @@ struct Api {
 
     func coverURL(_ trackId: Int64) -> URL? { URL(string: "\(conn.url)/api/tracks/\(trackId)/cover?token=\(q(conn.token))") }
 
-    /// Cover for any track, including suggested ones.
+    /// Cover for any track, including suggested ones, stations and episodes.
     func coverURL(for t: Track) -> URL? {
+        if t.radio != nil || t.podcast != nil {
+            return (t.radio?.image ?? t.podcast?.image).flatMap(mediaImageURL)
+        }
         if let e = t.external {
             return e.has_cover ? URL(string: "\(conn.url)/api/discover/cover/\(e.id)?token=\(q(conn.token))") : nil
         }
         return coverURL(t.id)
     }
+
+    /// Station and podcast artwork, fetched by your server.
+    func mediaImageURL(_ id: String) -> URL? { URL(string: "\(conn.url)/api/media/image/\(q(id))?token=\(q(conn.token))") }
+    func radioStreamURL(_ id: String) -> URL? { URL(string: "\(conn.url)/api/radio/stream/\(q(id))?token=\(q(conn.token))") }
+    func podcastStreamURL(_ id: String) -> URL? { URL(string: "\(conn.url)/api/podcasts/stream/\(q(id))?token=\(q(conn.token))") }
 
     // MARK: discovery and remote playback
 
@@ -93,6 +101,11 @@ struct Api {
 
     func players() async throws -> [RemotePlayer] { try await get("/api/players") }
     func player(_ id: String) async throws -> RemotePlayer { try await get("/api/players/\(id)") }
+
+    /// A player's state once it's newer than `rev` (the server waits up to `wait` seconds).
+    func player(_ id: String, after rev: Int64, wait: Int = 25) async throws -> RemotePlayer {
+        try await get("/api/players/\(id)?after=\(rev)&wait=\(wait)")
+    }
 
     func registerPlayer(id: String, name: String, kind: String) async throws {
         _ = try await request("POST", "/api/players", body: json(["id": id, "name": name, "kind": kind]), headers: jsonHeader)
@@ -214,5 +227,71 @@ struct Api {
 
     func backupDelete(_ ns: String, name: String) async throws {
         _ = try await request("DELETE", "/api/backups/\(ns)/\(q(name))")
+    }
+}
+
+// MARK: - Lyrics, radio, podcasts, library admin, backup copies, imports
+
+extension Api {
+    private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String, _ body: B) async throws -> T {
+        let (_, data, _) = try await request(method, path, body: try JSONEncoder().encode(body), headers: jsonHeader)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func sendNoReply<B: Encodable>(_ method: String, _ path: String, _ body: B) async throws {
+        _ = try await request(method, path, body: try JSONEncoder().encode(body), headers: jsonHeader)
+    }
+
+    func lyrics(_ id: Int64, online: Bool) async throws -> LyricsResult {
+        try await get("/api/tracks/\(id)/lyrics?online=\(online ? 1 : 0)")
+    }
+
+    func radioSearch(q text: String?, tag: String?, limit: Int = 48) async throws -> StationsResult {
+        var p = "limit=\(limit)"
+        if let text, !text.isEmpty { p += "&q=\(q(text))" }
+        if let tag, !tag.isEmpty { p += "&tag=\(q(tag))" }
+        return try await get("/api/radio/search?\(p)")
+    }
+
+    func radioStation(_ uuid: String) async throws -> StationResult { try await get("/api/radio/station/\(q(uuid))") }
+    func podcastSearch(_ text: String) async throws -> PodcastSearchResult { try await get("/api/podcasts/search?q=\(q(text))") }
+    func podcastFeed(_ url: String) async throws -> FeedResult { try await get("/api/podcasts/feed?url=\(q(url))") }
+
+    // Library (admin)
+
+    func libraries() async throws -> LibrariesResult { try await get("/api/libraries") }
+    func browse(_ path: String?) async throws -> FsListing {
+        try await get("/api/fs" + (path.map { "?path=\(q($0))" } ?? ""))
+    }
+    func addLibrary(_ path: String) async throws { try await sendNoReply("POST", "/api/libraries", ["path": path]) }
+    func removeLibrary(_ path: String) async throws -> RemovedFolder {
+        let (_, d, _) = try await request("DELETE", "/api/libraries?path=\(q(path))")
+        return try JSONDecoder().decode(RemovedFolder.self, from: d)
+    }
+    func scan() async throws -> ScanResult {
+        let (_, d, _) = try await request("POST", "/api/scan")
+        return try JSONDecoder().decode(ScanResult.self, from: d)
+    }
+
+    // Backup destinations (admin)
+
+    func targets() async throws -> [BackupTarget] {
+        let r: TargetsResult = try await get("/api/targets")
+        return r.targets
+    }
+    func createTarget(_ b: TargetBody) async throws -> BackupTarget { try await send("POST", "/api/targets", b) }
+    func updateTarget(_ id: String, _ b: TargetBody) async throws -> BackupTarget { try await send("PUT", "/api/targets/\(q(id))", b) }
+    func deleteTarget(_ id: String) async throws { _ = try await request("DELETE", "/api/targets/\(q(id))") }
+    func testTarget(_ d: TargetDest) async throws -> TargetTest { try await send("POST", "/api/targets/test", d) }
+    func runTarget(_ id: String) async throws -> TargetRun {
+        let (_, d, _) = try await request("POST", "/api/targets/\(q(id))/run")
+        let r = try JSONDecoder().decode(TargetRunResult.self, from: d)
+        return r.run
+    }
+
+    // Imports from other services (nothing is stored on the server)
+
+    func importFile(name: String, text: String) async throws -> ImportResult {
+        try await send("POST", "/api/import", ["name": name, "text": text])
     }
 }

@@ -11,8 +11,9 @@ FluidMusic server over HTTP and uses the same Rust vault as every other
 FluidMusic app (profiles, PIN/password locks, decoy mode, sync and backup
 crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
 
-- **iPhone**: tab bar (Home, Search, Albums, Liked, Settings) with a mini
-  player and a Now playing sheet.
+- **iPhone**: tab bar like the mockup (Home, Search, Library, Radio,
+  Podcasts; Settings behind the gear) with a mini player and a Now playing
+  sheet.
 - **iPad**: a sidebar like the desktop app (`NavigationSplitView`).
 - **Profiles**: first-run setup with name, colour and photo; "Who's
   listening?"; lock screen with the same rules and wait times as the other
@@ -35,8 +36,32 @@ crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   check code; likes, playlists and settings merge with the same rules as the
   desktop and Android apps; backups to your server with a dry-run restore.
 
-Not built yet: Face ID / Touch ID unlock, offline downloads, CarPlay-specific
-UI, and widgets.
+- **Playback options** (saved per profile): gapless (the next song is queued
+  ahead in the `AVQueuePlayer`), crossfade Off/3/6/12 s (volume fades around
+  the change), even out volume (ReplayGain, never above full volume), podcast
+  speed 1–2× with −15/+30 s.
+- **Now playing**: visuals (Waves, Bars, Pulse, Orbit; off with Calm motion or
+  Reduce Motion) and lyrics (synced lines highlight; tap one to play from
+  there; "Find lyrics online" uses LRCLIB through your server, never in decoy
+  mode).
+- **Radio and Podcasts** through your server: popular stations, search,
+  genres, favourites; podcast search, follow or paste an RSS link, episodes,
+  resume, played and progress. Favourites, shows and progress sync with the
+  same merge rules as the other apps. Hidden in decoy mode.
+- **Server settings for admins**: music folders with a folder browser and
+  Rescan now; backup copies (folder, S3 with presets, WebDAV, SFTP) with
+  schedule, retention, password, Test, Copy now.
+- **Import** playlists and likes from other services' exports.
+- **Connect** lists FluidMusic servers found on the local network (Bonjour,
+  `_fluidmusic._tcp`).
+- **Face ID / Touch ID** (opt-in per profile under Settings › Lock): the
+  PIN or password is kept in the Keychain behind `.biometryCurrentSet`, only
+  on this device and only while it has a passcode. It opens normal mode only,
+  never decoy mode, is offered (never started by itself) on the lock screen,
+  and is deleted when the lock changes.
+
+Not built yet: offline downloads, CarPlay-specific UI, widgets, and syncing
+listening history (the web app's newest addition).
 
 ## Build (on a Mac)
 

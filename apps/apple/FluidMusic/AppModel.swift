@@ -305,6 +305,49 @@ final class AppModel {
         let out = try FluidVault.setLock(profile: r, session: a.session, lockKind: kind, secret: secret, deviceSecret: deviceSecret)
         putRecord(out.profile)
         active?.session = out.session
+        // The stored secret no longer matches: Face ID / Touch ID has to be turned on again.
+        Biometrics.remove(a.id)
+    }
+
+    /// Checks that `secret` opens this profile's normal mode (not decoy mode),
+    /// without switching sessions. Used before turning on Face ID / Touch ID.
+    /// Wrong tries count like on the lock screen.
+    func verifyNormalSecret(_ secret: String) async -> Bool {
+        guard let a = active, a.mode == "normal", !a.preview, let r = recordOf(a.id) else { return false }
+        saveNow()
+        let ds = deviceSecret, now = epoch()
+        let result = await Task.detached(priority: .userInitiated) {
+            try? unlockProfile(profile: r, secret: secret, now: now, deviceSecret: ds)
+        }.value
+        guard let out = result else { return false }
+        putRecord(out.profile)
+        guard let s = out.session else { return false }
+        let normal = ((try? s.mode()) ?? "") == "normal"
+        s.forget()
+        return normal
+    }
+
+    /// Unlocks with the secret stored behind Face ID / Touch ID. It only ever
+    /// opens normal mode: if the secret opens anything else, it's deleted.
+    func unlockWithBiometrics(_ id: String, secret: String) async -> VaultError? {
+        guard let r = recordOf(id) else { return .Damaged }
+        let ds = deviceSecret, now = epoch()
+        let result = await Task.detached(priority: .userInitiated) {
+            try? unlockProfile(profile: r, secret: secret, now: now, deviceSecret: ds)
+        }.value
+        guard let out = result else { return .Damaged }
+        putRecord(out.profile)
+        guard let s = out.session else {
+            Biometrics.remove(id)
+            return out.error ?? .Damaged
+        }
+        guard ((try? s.mode()) ?? "") == "normal" else {
+            s.forget()
+            Biometrics.remove(id)
+            return .NotNormal
+        }
+        activate(id, s, "normal")
+        return nil
     }
 
     func decoyOn() -> Bool {
@@ -348,6 +391,7 @@ final class AppModel {
 
     func removeActiveProfile() throws {
         let a = try normal()
+        Biometrics.remove(a.id)
         a.session.forget()
         records.removeAll { JSON.decode(ProfileRecord.self, $0)?.id == a.id }
         saveRecords()

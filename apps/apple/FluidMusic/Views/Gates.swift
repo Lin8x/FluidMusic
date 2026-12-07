@@ -211,8 +211,41 @@ struct LockView: View {
                     FMButton(title: "Switch profile") { app.unlocking = nil }
                     FMButton(title: "Unlock", primary: true, enabled: !secret.isEmpty && wait == 0 && !busy) { submit(kw: kw, wait: wait) }
                 }
+                // Offered, never started by itself: it only opens normal mode.
+                if Biometrics.isOn(p.id) && Biometrics.available {
+                    let name = Biometrics.name
+                    Button { biometric(p, name: name) } label: {
+                        Label("Unlock with \(name)", systemImage: Biometrics.kind == .touchID ? "touchid" : (Biometrics.kind == .opticID ? "opticid" : "faceid"))
+                            .font(.subheadline.bold())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(pal.accentInk)
+                    .disabled(wait > 0 || busy)
+                }
             }
             .onReceive(timer) { now = $0 }
+        }
+    }
+
+    private func biometric(_ p: ProfileRecord, name: String) {
+        guard !busy else { return }
+        busy = true
+        let id = p.id
+        let reason = "Unlock \(p.name)"
+        Task {
+            let r = await Task.detached(priority: .userInitiated) { Biometrics.read(id, reason: reason) }.value
+            switch r {
+            case let .secret(s):
+                let e = await app.unlockWithBiometrics(id, secret: s)
+                busy = false
+                if e != nil { msg = "\(name) didn’t work this time. Type your PIN or password, then turn \(name) on again in Settings › Lock." }
+            case .gone:
+                busy = false
+                Biometrics.remove(id)
+                msg = "\(name) changed on this device. Type your PIN or password, then turn \(name) on again in Settings › Lock."
+            case .cancelled:
+                busy = false
+            }
         }
     }
 
@@ -244,12 +277,14 @@ struct ConnectView: View {
     @State private var token = ""
     @State private var err = ""
     @State private var busy = false
+    @State private var lan = LanBrowser()
 
     var body: some View {
         Backdrop {
             Text("Connect to your server").font(.largeTitle.bold()).multilineTextAlignment(.center)
             Text("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.")
                 .multilineTextAlignment(.center).foregroundStyle(pal.muted)
+            lanList
             TextField("fluid.home.lan:8920", text: $url)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
@@ -262,6 +297,48 @@ struct ConnectView: View {
             FMButton(title: busy ? "Connecting…" : "Connect", primary: true, enabled: !busy) { connect() }
             Text("Your server address and token stay on this device. FluidMusic has no accounts with us.")
                 .font(.caption).foregroundStyle(pal.muted).multilineTextAlignment(.center)
+        }
+        .onAppear { lan.start() }
+        .onDisappear { lan.stop() }
+    }
+
+    /// FluidMusic servers announcing themselves on this network.
+    @ViewBuilder private var lanList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("On your network").font(.subheadline.bold())
+                Spacer()
+                if lan.state == .searching && lan.found.isEmpty { ProgressView() }
+                Button("Search again") { lan.start() }.font(.footnote.bold()).foregroundStyle(pal.accentInk)
+            }
+            ForEach(lan.found) { f in
+                Button { url = f.url } label: {
+                    HStack {
+                        Image(systemName: "server.rack")
+                        VStack(alignment: .leading) {
+                            Text(f.name).font(.subheadline.weight(.semibold))
+                            Text(f.url + (f.version.isEmpty ? "" : " · version \(f.version)")).font(.caption).foregroundStyle(pal.muted)
+                        }
+                        Spacer()
+                        if normaliseUrl(url) == f.url { Image(systemName: "checkmark").foregroundStyle(pal.accentInk) }
+                    }
+                    .padding(12).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Use \(f.name), \(f.url)")
+            }
+            switch lan.state {
+            case .denied:
+                Text("To find servers here, allow Local Network for FluidMusic in the Settings app.").font(.caption).foregroundStyle(pal.muted)
+            case .failed:
+                Text("Couldn’t search this network. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
+            default:
+                if lan.found.isEmpty && lan.state != .searching {
+                    Text("No servers found. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
+                } else if lan.found.isEmpty {
+                    Text("Looking for FluidMusic servers…").font(.caption).foregroundStyle(pal.muted)
+                }
+            }
         }
     }
 

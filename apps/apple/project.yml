@@ -31,10 +31,14 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "FluidMusic connects to your own FluidMusic server on your network."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "FluidMusic can unlock your profile with Face ID instead of your PIN or password."
     info:
       path: FluidMusic/Info.plist
       properties:
         UIBackgroundModes: [audio, fetch]
+        # Finding FluidMusic servers on the local network (Connect screen).
+        NSBonjourServices: [_fluidmusic._tcp]
+        NSFaceIDUsageDescription: "FluidMusic can unlock your profile with Face ID instead of your PIN or password."
         BGTaskSchedulerPermittedIdentifiers: [io.github.lin8x.fluidmusic.refresh]
         LSApplicationQueriesSchemes: [altstore, sidestore, itms-beta, itms-apps]
         ITSAppUsesNonExemptEncryption: false

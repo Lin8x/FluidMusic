@@ -16,14 +16,7 @@ final class DiscoveryEngine {
 
     var allowed: Bool { app.settings.discover && !app.inDecoy && app.api != nil && app.active != nil }
 
-    func log(_ lookups: [Lookup]) {
-        guard !lookups.isEmpty else { return }
-        app.update { d in
-            var c = d
-            c.log = Array((lookups.map { LogEntry(at: Double($0.at) * 1000, to: "\($0.to) (through your server)", what: $0.what) } + (d.log ?? [])).prefix(200))
-            return c
-        }
-    }
+    func log(_ lookups: [Lookup]) { app.logLookups(lookups) }
 
     func note(_ to: String, _ what: String) {
         app.update { d in
@@ -38,7 +31,7 @@ final class DiscoveryEngine {
     private func plays(_ t: Track) -> Int { app.viewData.plays?[app.trackKey(t)] ?? 0 }
 
     func recordPlay(_ t: Track) {
-        guard t.external == nil, let a = app.active, !a.preview else { return }
+        guard t.isLibrary, let a = app.active, !a.preview else { return }
         let k = app.trackKey(t)
         app.update { d in
             var c = d
@@ -114,7 +107,7 @@ final class DiscoveryEngine {
     func songMix(_ t: Track) async -> [Track] {
         let own = app.visibleTracks.filter { $0.id != t.id && ((t.artist != nil && $0.artist == t.artist) || (t.genre != nil && $0.genre == t.genre)) }
         let local = [t] + Array(own.shuffled().prefix(24))
-        guard let a = app.api, allowed, t.external == nil else { return local }
+        guard let a = app.api, allowed, t.isLibrary else { return local }
         guard let r = try? await a.discover(genres: genre(t).map { [$0] } ?? [], artists: t.artist.map { [$0] } ?? [], limit: 6) else { return local }
         note("your server", "Asked for songs like “\(t.displayTitle)” (genres and artist names only)")
         log(r.lookups)

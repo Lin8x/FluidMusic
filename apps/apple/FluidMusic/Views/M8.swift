@@ -9,7 +9,7 @@ struct TrackCoverView: View {
     var radius: CGFloat = 4
 
     var body: some View {
-        if t.external == nil {
+        if t.isLibrary {
             CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: size, radius: radius)
         } else {
             ZStack {
@@ -176,6 +176,19 @@ struct PrivacySettings: View {
                 }))
             } footer: {
                 Text(app.inDecoy ? "Off in this mode." : "New to you and the extra songs in your mixes. Your server asks Openverse (free and Creative Commons songs, no account) using only genre and artist names, never what you play or who you are.")
+            }
+            Section {
+                Toggle("Find lyrics online (LRCLIB)", isOn: Binding(get: { app.settings.lyricsOnline && !app.inDecoy }, set: { v in
+                    if !app.inDecoy { app.updateSettings { $0.lyricsOnline = v } }
+                }))
+            } footer: {
+                Text(app.inDecoy ? "Off in this mode." : "When a song has no lyrics in its file, your server asks LRCLIB using the song’s title, artist, album and length. Nothing about you is sent.")
+            }
+            if !app.inDecoy {
+                Section {
+                    Text("Station searches go to Radio Browser and podcast searches to Apple Podcasts, through your server. Streams and feeds are fetched by your server too, so stations and shows see your server’s address, not this device’s.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: { Text("Radio and podcasts") }
             }
             Section {
                 let log = app.viewData.log ?? []

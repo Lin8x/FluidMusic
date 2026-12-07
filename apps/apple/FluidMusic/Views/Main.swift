@@ -47,20 +47,24 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, nowPlaying
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String)
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case home = "Home", search = "Search", albums = "Albums", artists = "Artists", songs = "Songs", liked = "Liked songs", settings = "Settings"
+    case home = "Home", search = "Search", library = "Library", albums = "Albums", artists = "Artists", songs = "Songs", liked = "Liked songs",
+         radio = "Radio", podcasts = "Podcasts", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .home: "house"
         case .search: "magnifyingglass"
+        case .library: "books.vertical"
         case .albums: "square.stack"
         case .artists: "person"
         case .songs: "music.note"
         case .liked: "heart"
+        case .radio: "dot.radiowaves.left.and.right"
+        case .podcasts: "mic"
         case .settings: "gearshape"
         }
     }
@@ -72,6 +76,17 @@ struct MainView: View {
     @Environment(\.pal) private var pal
     @State private var section: AppSection? = .home
     @State private var path = NavigationPath()
+
+    /// Radio and Podcasts aren't in decoy mode.
+    private var sidebar: [AppSection] {
+        let all: [AppSection] = [.home, .search, .albums, .artists, .songs, .liked, .radio, .podcasts, .settings]
+        return app.inDecoy ? all.filter { $0 != .radio && $0 != .podcasts } : all
+    }
+
+    /// iPhone tabs, like the mockup.
+    private var tabs: [AppSection] {
+        app.inDecoy ? [.home, .search, .library] : [.home, .search, .library, .radio, .podcasts]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,7 +102,7 @@ struct MainView: View {
                 // iPad: a sidebar like the desktop app.
                 NavigationSplitView {
                     List(selection: $section) {
-                        ForEach(AppSection.allCases) { s in Label(s.rawValue, systemImage: s.icon).tag(s as AppSection?) }
+                        ForEach(sidebar) { s in Label(s.rawValue, systemImage: s.icon).tag(s as AppSection?) }
                         if !app.viewData.playlists.isEmpty {
                             Section("Playlists") {
                                 ForEach(app.viewData.playlists) { p in
@@ -107,30 +122,71 @@ struct MainView: View {
             } else {
                 // iPhone: tabs.
                 TabView {
-                    ForEach([AppSection.home, .search, .albums, .liked, .settings]) { s in
+                    ForEach(tabs) { s in
                         NavigationStack {
-                            screen(s).navigationDestination(for: Dest.self) { DestView(dest: $0) }
+                            screen(s)
+                                .navigationDestination(for: Dest.self) { DestView(dest: $0) }
+                                .toolbar {
+                                    // Settings live behind the gear on iPhone, like the mockup.
+                                    if s == .home || s == .library {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                                                .accessibilityLabel("Settings")
+                                        }
+                                    }
+                                }
                         }
                         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-                        .tabItem { Label(s == .liked ? "Liked" : s.rawValue, systemImage: s.icon) }
+                        .tabItem { Label(s.rawValue, systemImage: s.icon) }
                     }
                 }
             }
         }
         .background(pal.bg)
         .foregroundStyle(pal.ink)
+        .onChange(of: app.inDecoy) { _, on in
+            if on && (section == .radio || section == .podcasts) { section = .home }
+        }
     }
 
     @ViewBuilder private func screen(_ s: AppSection) -> some View {
         switch s {
         case .home: HomeView()
         case .search: SearchView()
+        case .library: LibraryView()
         case .albums: AlbumsView()
         case .artists: ArtistsView()
         case .songs: SongsView()
         case .liked: LikedView()
+        case .radio: RadioView()
+        case .podcasts: PodcastsView()
         case .settings: SettingsView()
         }
+    }
+}
+
+/// iPhone: everything in your library, in one tab.
+struct LibraryView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink(value: Dest.liked) { Label("Liked songs", systemImage: "heart") }
+                NavigationLink(value: Dest.albums) { Label("Albums", systemImage: "square.stack") }
+                NavigationLink(value: Dest.artists) { Label("Artists", systemImage: "person") }
+                NavigationLink(value: Dest.songs) { Label("Songs", systemImage: "music.note") }
+            }
+            if !app.viewData.playlists.isEmpty {
+                Section("Playlists") {
+                    ForEach(app.viewData.playlists) { p in
+                        NavigationLink(value: Dest.playlist(p.id)) { Label(p.name, systemImage: "music.note.list") }
+                    }
+                }
+            }
+            Section { ProfileRow() }
+        }
+        .navigationTitle("Library")
     }
 }
 
@@ -165,7 +221,9 @@ struct DestView: View {
         case .queue: QueueView()
         case .songs: SongsView()
         case .artists: ArtistsView()
+        case .albums: AlbumsView()
         case .nowPlaying: NowPlayingView()
+        case let .podcast(feed): PodcastView(feed: feed)
         }
     }
 }
@@ -187,7 +245,9 @@ struct MiniPlayer: View {
         if let t = shown {
             VStack(spacing: 0) {
                 PlayingOnBar()
-                ProgressView(value: player.duration > 0 ? min(1, player.position / player.duration) : 0).tint(pal.ink)
+                if t.radio == nil {
+                    ProgressView(value: player.duration > 0 ? min(1, player.position / player.duration) : 0).tint(pal.ink)
+                }
                 HStack(spacing: 10) {
                     Button { showNow = true } label: {
                         HStack {
@@ -591,10 +651,12 @@ struct QueueView: View {
 }
 
 struct NowPlayingView: View {
+    @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     @State private var showQueue = false
     @State private var showPlayOn = false
+    @State private var showLyrics = false
 
     var body: some View {
         if let t = player.current {
@@ -604,7 +666,15 @@ struct NowPlayingView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(pal.bg)
+            .background {
+                ZStack {
+                    pal.bg
+                    VisualiserView(style: app.settings.visual, playing: player.playing).opacity(0.85)
+                    LinearGradient(colors: [.black.opacity(0.25), .clear, .clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                        .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            }
             .foregroundStyle(pal.ink)
             .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
             .sheet(isPresented: $showPlayOn) { PlayOnSheet() }
@@ -613,44 +683,91 @@ struct NowPlayingView: View {
         }
     }
 
-    private func art(_ t: Track) -> some View {
-        TrackCoverView(t: t, radius: 14).shadow(radius: 30)
+    @ViewBuilder private func art(_ t: Track) -> some View {
+        if showLyrics && t.isLibrary {
+            LyricsPanel(track: t).frame(minHeight: 280).aspectRatio(1, contentMode: .fit)
+        } else {
+            TrackCoverView(t: t, radius: 14).shadow(radius: 30)
+        }
     }
 
     private func info(_ t: Track) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(t.displayTitle).font(.title.bold()).lineLimit(2)
             Text(t.displayArtist + (t.album.map { " · \($0)" } ?? "")).foregroundStyle(pal.ink2).lineLimit(2)
-            Slider(value: Binding(get: { player.position }, set: { player.seek($0) }), in: 0...max(1, player.duration))
-            HStack {
-                Text(formatTime(Int64(player.position))).font(.caption).monospacedDigit()
-                Spacer()
-                Text(formatTime(Int64(player.duration))).font(.caption).monospacedDigit()
+            if t.radio != nil {
+                HStack(spacing: 8) {
+                    Text("LIVE").font(.caption.bold()).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(pal.accent, in: RoundedRectangle(cornerRadius: 5))
+                    Text(player.buffering ? "Connecting…" : player.playing ? "Playing" : "Live").font(.footnote).foregroundStyle(pal.muted)
+                }
+            } else {
+                Slider(value: Binding(get: { player.position }, set: { player.seek($0) }), in: 0...max(1, player.duration))
+                HStack {
+                    Text(formatTime(Int64(player.position))).font(.caption).monospacedDigit()
+                    Spacer()
+                    Text(formatTime(Int64(player.duration))).font(.caption).monospacedDigit()
+                }
+                .foregroundStyle(pal.muted)
             }
-            .foregroundStyle(pal.muted)
+            controls(t)
+                .frame(maxWidth: .infinity)
+            HStack {
+                Text(trackFormat(t)).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                Spacer()
+                LikeButton(track: t)
+                if t.isLibrary {
+                    Button { showLyrics.toggle() } label: {
+                        Image(systemName: "quote.bubble").foregroundStyle(showLyrics ? pal.accentInk : pal.ink)
+                    }
+                    .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
+                }
+                Button { showQueue = true } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Queue")
+                // Play on: this device (AirPlay, Bluetooth) and other FluidMusic devices.
+                Button { showPlayOn = true } label: { Image(systemName: "hifispeaker.2") }.accessibilityLabel("Play on")
+            }
+        }
+    }
+
+    private var playButton: some View {
+        Button { player.toggle() } label: {
+            Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title).foregroundStyle(pal.bg)
+                .frame(width: 68, height: 68).background(pal.ink, in: Circle())
+        }
+        .accessibilityLabel(player.playing ? "Pause" : "Play")
+    }
+
+    @ViewBuilder private func controls(_ t: Track) -> some View {
+        if t.podcast != nil {
+            // Podcasts: back 15, forward 30 and their own speed.
+            HStack(spacing: 28) {
+                Button { player.cycleSpeed() } label: {
+                    Text(speedLabel(player.podcastSpeed)).font(.subheadline.bold().monospacedDigit())
+                        .frame(minWidth: 44, minHeight: 32).background(pal.ctl, in: Capsule())
+                }
+                .accessibilityLabel("Playback speed, \(speedLabel(player.podcastSpeed))")
+                Button { player.skip(by: -15) } label: { Image(systemName: "gobackward.15").font(.title) }.accessibilityLabel("Back 15 seconds")
+                playButton
+                Button { player.skip(by: 30) } label: { Image(systemName: "goforward.30").font(.title) }.accessibilityLabel("Forward 30 seconds")
+                Button { player.next() } label: { Image(systemName: "forward.end.fill").font(.title3) }.accessibilityLabel("Next")
+            }
+        } else if t.radio != nil {
+            HStack(spacing: 28) {
+                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title) }.accessibilityLabel("Previous")
+                playButton
+                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title) }.accessibilityLabel("Next")
+            }
+        } else {
             HStack(spacing: 28) {
                 Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").foregroundStyle(player.shuffle ? pal.accentInk : pal.ink2) }
                     .accessibilityLabel("Shuffle")
                 Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title) }.accessibilityLabel("Previous")
-                Button { player.toggle() } label: {
-                    Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title).foregroundStyle(pal.bg)
-                        .frame(width: 68, height: 68).background(pal.ink, in: Circle())
-                }
-                .accessibilityLabel(player.playing ? "Pause" : "Play")
+                playButton
                 Button { player.next() } label: { Image(systemName: "forward.fill").font(.title) }.accessibilityLabel("Next")
                 Button { player.cycleRepeat() } label: {
                     Image(systemName: player.repeatMode == 2 ? "repeat.1" : "repeat").foregroundStyle(player.repeatMode == 0 ? pal.ink2 : pal.accentInk)
                 }
                 .accessibilityLabel("Repeat")
-            }
-            .frame(maxWidth: .infinity)
-            HStack {
-                Text(t.external.map { "\($0.source) · \($0.license)" } ?? formatFormat(t)).font(.footnote).foregroundStyle(pal.muted)
-                Spacer()
-                LikeButton(track: t)
-                Button { showQueue = true } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Queue")
-                // Play on: this device (AirPlay, Bluetooth) and other FluidMusic devices.
-                Button { showPlayOn = true } label: { Image(systemName: "hifispeaker.2") }.accessibilityLabel("Play on")
             }
         }
     }

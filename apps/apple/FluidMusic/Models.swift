@@ -22,9 +22,51 @@ struct Track: Codable, Identifiable, Hashable {
     var bitrate: Int?
     /// Set for songs suggested by discovery (not in your library).
     var external: ExternalSong?
+    /// ReplayGain in hundredths of a dB, or nil when the file has none.
+    var gain_track: Double?
+    var gain_album: Double?
+    /// Set for a live radio station played through your server.
+    var radio: RadioRef?
+    /// Set for a podcast episode played through your server.
+    var podcast: EpisodeRef?
 
     var displayTitle: String { title ?? "Unknown song" }
     var displayArtist: String { artist ?? album_artist ?? "Unknown artist" }
+    /// A song from your own library (not a suggestion, a station or an episode).
+    var isLibrary: Bool { external == nil && radio == nil && podcast == nil }
+}
+
+/// What the player needs to play a radio station.
+struct RadioRef: Codable, Hashable {
+    /// Server id for /api/radio/stream/{id} (expires after a day).
+    var id: String
+    var uuid: String
+    var image: String?
+    var homepage: String?
+    var country: String?
+    var codec: String?
+    var bitrate: Int?
+    var tags: [String]
+}
+
+/// What the player needs to play a podcast episode.
+struct EpisodeRef: Codable, Hashable {
+    /// Server id for /api/podcasts/stream/{id}.
+    var id: String
+    var feed: String
+    var guid: String
+    var show: String
+    var image: String?
+    /// Publication date as the feed gives it (usually RFC 2822).
+    var published: String?
+}
+
+/// A stable negative id for things that aren't library songs (same as the web app).
+func negId(_ key: String) -> Int64 {
+    var h: Int32 = 0
+    for u in key.utf16 { h = h &* 31 &+ Int32(u) }
+    let v = Int64(h == 0 ? 1 : h)
+    return -abs(v)
 }
 
 struct ExternalSong: Codable, Hashable {
@@ -77,6 +119,8 @@ struct RemotePlayer: Codable, Identifiable {
     var name: String
     var kind: String
     var state: PlayerState
+    /// Goes up every time the player reports (missing on older servers).
+    var rev: Int64?
 }
 
 struct LogEntry: Codable, Equatable { var at: Double; var to: String; var what: String }
@@ -144,10 +188,20 @@ struct Settings: Codable, Equatable {
     var calm = false
     /// Suggest songs you don't have yet (sends only genre and artist names).
     var discover = true
+    /// Start the next song the moment this one ends, with no silence between.
+    var gapless = true
+    /// Seconds to blend one song into the next (0 = off): 0, 3, 6 or 12.
+    var crossfade = 0
+    /// Playback speed for podcast episodes only: 1, 1.25, 1.5 or 2.
+    var podcastSpeed = 1.0
+    /// Look for lyrics on LRCLIB (through your server) when a song has none.
+    var lyricsOnline = true
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover }
+    enum CodingKeys: String, CodingKey {
+        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -161,6 +215,11 @@ struct Settings: Codable, Equatable {
         visual = c.value(.visual, d.visual)
         calm = c.value(.calm, d.calm)
         discover = c.value(.discover, d.discover)
+        gapless = c.value(.gapless, d.gapless)
+        // Written as a JSON number by every app; read it as a Double to be lenient.
+        crossfade = Int(c.value(.crossfade, Double(d.crossfade)))
+        podcastSpeed = c.value(.podcastSpeed, d.podcastSpeed)
+        lyricsOnline = c.value(.lyricsOnline, d.lyricsOnline)
     }
 }
 
@@ -174,23 +233,128 @@ struct Clock: Codable, Equatable {
     var likes: [String: Double] = [:]
     var playlists: [String: Double] = [:]
     var settings: Double = 0
+    /// Favourite stations by uuid (missing in data from older versions).
+    var stations: [String: Double] = [:]
+    /// Followed podcasts by feed URL (missing in data from older versions).
+    var podcasts: [String: Double] = [:]
 
     init() {}
-    init(likes: [String: Double], playlists: [String: Double], settings: Double) {
+    init(likes: [String: Double], playlists: [String: Double], settings: Double,
+         stations: [String: Double] = [:], podcasts: [String: Double] = [:]) {
         self.likes = likes
         self.playlists = playlists
         self.settings = settings
+        self.stations = stations
+        self.podcasts = podcasts
     }
 
-    enum CodingKeys: String, CodingKey { case likes, playlists, settings }
+    enum CodingKeys: String, CodingKey { case likes, playlists, settings, stations, podcasts }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         likes = c.value(.likes, [:])
         playlists = c.value(.playlists, [:])
         settings = c.value(.settings, 0)
+        stations = c.value(.stations, [:])
+        podcasts = c.value(.podcasts, [:])
     }
 }
+
+/// A favourite radio station (synced; same JSON as the other apps).
+struct SavedStation: Codable, Equatable, Identifiable {
+    var uuid: String
+    var name: String
+    var tags: [String] = []
+    var country: String?
+    var codec: String?
+    var bitrate: Int?
+    var homepage: String?
+    var added_at: Double
+    var id: String { uuid }
+
+    enum CodingKeys: String, CodingKey { case uuid, name, tags, country, codec, bitrate, homepage, added_at }
+
+    init(uuid: String, name: String, tags: [String] = [], country: String? = nil, codec: String? = nil, bitrate: Int? = nil,
+         homepage: String? = nil, added_at: Double) {
+        self.uuid = uuid
+        self.name = name
+        self.tags = tags
+        self.country = country
+        self.codec = codec
+        self.bitrate = bitrate
+        self.homepage = homepage
+        self.added_at = added_at
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        uuid = try c.decode(String.self, forKey: .uuid)
+        name = c.value(.name, "")
+        tags = c.value(.tags, [])
+        country = (try? c.decodeIfPresent(String.self, forKey: .country)) ?? nil
+        codec = (try? c.decodeIfPresent(String.self, forKey: .codec)) ?? nil
+        bitrate = (try? c.decodeIfPresent(Int.self, forKey: .bitrate)) ?? nil
+        homepage = (try? c.decodeIfPresent(String.self, forKey: .homepage)) ?? nil
+        added_at = c.value(.added_at, 0)
+    }
+
+    // Always write every key (null included), like the web app.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(uuid, forKey: .uuid)
+        try c.encode(name, forKey: .name)
+        try c.encode(tags, forKey: .tags)
+        try c.encode(country, forKey: .country)
+        try c.encode(codec, forKey: .codec)
+        try c.encode(bitrate, forKey: .bitrate)
+        try c.encode(homepage, forKey: .homepage)
+        try c.encode(added_at, forKey: .added_at)
+    }
+}
+
+/// A podcast you follow (synced), keyed by its RSS feed URL.
+struct PodcastSub: Codable, Equatable, Identifiable {
+    var feed: String
+    var title: String
+    var author: String?
+    var added_at: Double
+    var id: String { feed }
+
+    enum CodingKeys: String, CodingKey { case feed, title, author, added_at }
+
+    init(feed: String, title: String, author: String? = nil, added_at: Double) {
+        self.feed = feed
+        self.title = title
+        self.author = author
+        self.added_at = added_at
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        feed = try c.decode(String.self, forKey: .feed)
+        title = c.value(.title, "")
+        author = (try? c.decodeIfPresent(String.self, forKey: .author)) ?? nil
+        added_at = c.value(.added_at, 0)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(feed, forKey: .feed)
+        try c.encode(title, forKey: .title)
+        try c.encode(author, forKey: .author)
+        try c.encode(added_at, forKey: .added_at)
+    }
+}
+
+/// How far you got in an episode (synced; never deleted).
+struct EpisodeProgress: Codable, Equatable {
+    var pos_s: Double
+    var done: Bool
+    var at: Double
+}
+
+/// Key for an episode in `episodes`: the feed URL, a "|", then the episode's guid.
+func episodeKey(_ feed: String, _ guid: String) -> String { "\(feed)|\(guid)" }
 
 struct SyncInfo: Codable, Equatable {
     var id: String
@@ -227,10 +391,16 @@ struct ProfileData: Codable, Equatable {
     var plays: [String: Int]?
     /// Every request that left this device or your server for this profile.
     var log: [LogEntry]?
+    /// Favourite radio stations, newest first.
+    var stations: [SavedStation]?
+    /// Podcasts you follow, newest first.
+    var podcasts: [PodcastSub]?
+    /// Episode progress by `episodeKey(feed, guid)`.
+    var episodes: [String: EpisodeProgress]?
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log }
+    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log, stations, podcasts, episodes }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -245,6 +415,9 @@ struct ProfileData: Codable, Equatable {
         backups = (try? c.decodeIfPresent(BackupConf.self, forKey: .backups)) ?? nil
         plays = (try? c.decodeIfPresent([String: Int].self, forKey: .plays)) ?? nil
         log = (try? c.decodeIfPresent([LogEntry].self, forKey: .log)) ?? nil
+        stations = (try? c.decodeIfPresent([SavedStation].self, forKey: .stations)) ?? nil
+        podcasts = (try? c.decodeIfPresent([PodcastSub].self, forKey: .podcasts)) ?? nil
+        episodes = (try? c.decodeIfPresent([String: EpisodeProgress].self, forKey: .episodes)) ?? nil
     }
 }
 
@@ -274,6 +447,14 @@ func formatTime(_ seconds: Int64) -> String {
     let s = max(0, seconds)
     let h = s / 3600, m = (s % 3600) / 60, ss = s % 60
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, ss) : String(format: "%d:%02d", m, ss)
+}
+
+/// What a row shows next to the artist: format, source and licence, or station details.
+func trackFormat(_ t: Track) -> String {
+    if let e = t.external { return "\(e.source) · \(e.license)" }
+    if let r = t.radio { return ["Live radio", r.bitrate.map { "\($0) kbps" } ?? r.codec].compactMap { $0 }.joined(separator: " · ") }
+    if let p = t.podcast { return p.show }
+    return formatFormat(t)
 }
 
 /// "FLAC 24/96", "MP3 320", like the mockup.
