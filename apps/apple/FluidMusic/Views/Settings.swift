@@ -629,6 +629,11 @@ struct PlaybackSettings: View {
     var body: some View {
         let canT = app.health?.transcoding ?? false
         Form {
+            if !app.downloads.keys.isEmpty {
+                Section {
+                    Button("Remove all downloads", role: .destructive) { app.downloads.removeAll() }
+                } footer: { Text("\(app.downloads.keys.count) songs kept on this device for listening offline.") }
+            }
             Section {
                 Picker("Streaming quality", selection: Binding(get: { canT ? app.settings.streamQ : "Original" }, set: { v in
                     if canT { app.updateSettings { $0.streamQ = v } }

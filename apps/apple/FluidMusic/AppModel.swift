@@ -156,13 +156,24 @@ final class AppModel {
                 tracks = try await a.tracks()
                 libraryLoaded = true
                 status = .ok
+                if let server = downloadServer, !downloads.keys.isEmpty,
+                   let data = try? JSONEncoder().encode(LibrarySnapshot(server: server, albums: albums, artists: artists, tracks: tracks)) {
+                    writeFile("library.json", String(decoding: data, as: UTF8.self))
+                }
             } catch let e as ApiError {
                 status = (e.status == 401 || e.status == 403) ? .denied : .offline
+                openKeptLibrary()
             } catch {
                 status = .offline
+                openKeptLibrary()
             }
         }
     }
+
+    @ObservationIgnored lazy var downloads = Downloads(root: dir.appendingPathComponent("downloads", isDirectory: true))
+
+    /// The server downloads belong to (the main one, even while a backup answers).
+    var downloadServer: String? { conn.flatMap { $0.local == true ? nil : $0.url } }
 
     /// Likes and playlists are keyed by the server's stable id.
     var serverKey: String { health?.id ?? conn?.url ?? "" }
@@ -527,6 +538,18 @@ final class AppModel {
 
     var toast: String?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+
+    /// Offline with downloads: opens the library as it was last seen.
+    private func openKeptLibrary() {
+        guard status == .offline, !libraryLoaded, !downloads.keys.isEmpty,
+              let text = readFile("library.json"),
+              let kept = try? JSONDecoder().decode(LibrarySnapshot.self, from: Data(text.utf8)),
+              kept.server == downloadServer else { return }
+        albums = kept.albums
+        artists = kept.artists
+        tracks = kept.tracks
+        libraryLoaded = true
+    }
 
     func showToast(_ text: String) {
         toast = text

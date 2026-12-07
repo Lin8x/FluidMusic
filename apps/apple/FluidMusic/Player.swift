@@ -97,6 +97,7 @@ final class Player {
         if let r = t.radio { return api.radioStreamURL(r.id) }
         if let p = t.podcast { return api.podcastStreamURL(p.id) }
         if let e = t.external { return api.externalStreamURL(e) }
+        if !forceTranscode, let f = app.downloads.file(app.downloadServer, t) { return f }
         let q = forceTranscode ? "High" : app.settings.streamQ
         return api.streamURL(t.id, quality: q, canTranscode: app.health?.transcoding ?? false)
     }

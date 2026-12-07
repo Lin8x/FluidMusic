@@ -437,7 +437,7 @@ struct AlbumView: View {
                     Hero(eyebrow: "Album", title: d.album.title, sub: d.album.album_artist,
                          meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
                          cover: AnyView(CoverView(trackId: d.album.cover_track_id, seed: d.album.title, radius: 10)),
-                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { EmptyView() }
+                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { DownloadButton(list: d.tracks) }
                     LazyVStack { ForEach(d.tracks.indices, id: \.self) { i in TrackRow(list: d.tracks, i: i, numbered: true) } }
                 }
                 .padding()
@@ -486,7 +486,7 @@ struct ArtistView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Artist", title: d.artist.name, sub: nil, meta: "\(d.albums.count) albums · \(d.tracks.count) songs",
                          cover: AnyView(CoverView(trackId: d.albums.first?.cover_track_id ?? d.tracks.first?.id, seed: d.artist.name, round: true)),
-                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { EmptyView() }
+                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { DownloadButton(list: d.tracks) }
                     if !d.tracks.isEmpty {
                         Text("Songs").font(.title2.bold())
                         ForEach(Array(d.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: d.tracks, i: i) }
@@ -582,7 +582,7 @@ struct LikedView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Hero(eyebrow: "Playlist", title: "Liked songs", sub: nil, meta: "\(list.count) songs",
                      cover: AnyView(RoundedRectangle(cornerRadius: 10).fill(pal.accent).overlay(Image(systemName: "heart.fill").font(.system(size: 64)).foregroundStyle(.white))),
-                     play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) { EmptyView() }
+                     play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) { DownloadButton(list: list) }
                 if list.isEmpty { Text("Songs you like show up here. Press the heart next to any song.").foregroundStyle(pal.muted) }
                 LazyVStack { ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) } }
             }
@@ -606,6 +606,7 @@ struct PlaylistView: View {
                     Hero(eyebrow: "Playlist", title: p.name, sub: nil, meta: "\(list.count) songs",
                          cover: AnyView(CoverView(trackId: list.first?.id, seed: p.name, radius: 10)),
                          play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) {
+                        DownloadButton(list: list)
                         if app.active?.preview != true { FMButton(title: "Delete", danger: true) { app.deletePlaylist(id); dismiss() } }
                     }
                     if list.isEmpty { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
@@ -768,6 +769,31 @@ struct NowPlayingView: View {
                     Image(systemName: player.repeatMode == 2 ? "repeat.1" : "repeat").foregroundStyle(player.repeatMode == 0 ? pal.ink2 : pal.accentInk)
                 }
                 .accessibilityLabel("Repeat")
+            }
+        }
+    }
+}
+
+/// Keeps these songs on this device for listening offline, or removes them.
+struct DownloadButton: View {
+    @Environment(AppModel.self) private var app
+    let list: [Track]
+
+    var body: some View {
+        let d = app.downloads
+        let songs = list.filter(\.isLibrary)
+        if let server = app.downloadServer, let api = app.api, !songs.isEmpty {
+            if let p = d.progress {
+                FMButton(title: "\(p.done)/\(p.total)") {}
+            } else if songs.allSatisfy({ d.has(server, $0) }) {
+                FMButton(title: "Downloaded ✓") { d.remove(server, songs) }
+            } else {
+                FMButton(title: "Download") {
+                    Task {
+                        let failed = await d.download(api, server: server, songs)
+                        app.showToast(failed > 0 ? "Couldn't download \(failed) of \(songs.count) songs" : "Downloaded for listening offline")
+                    }
+                }
             }
         }
     }
