@@ -30,6 +30,7 @@ import org.fluidmusic.vault.setPublic as vSetPublic
 import org.fluidmusic.vault.unlockProfile as vUnlock
 import org.fluidmusic.vault.writeData as vWrite
 import org.fluidmusic.vault.writeDecoy as vWriteDecoy
+import org.fluidmusic.vault.startLocalLibrary as vStartLocal
 
 enum class ServerStatus { None, Checking, Ok, Offline, Denied }
 
@@ -103,6 +104,31 @@ class AppState(private val ctx: Context) {
         conn = c
         writeSecret("conn", json.encodeToString(ServerConn.serializer(), c))
         refreshLibrary()
+    }
+
+    /** Starts the library inside the app (no server needed) and returns where it runs. */
+    private suspend fun startLocal(): ServerConn = withContext(Dispatchers.IO) {
+        @Suppress("DEPRECATION")
+        val music = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC)
+        val lib = vStartLocal(File(files, "library").path, music.path)
+        ServerConn(lib.url, lib.token, ctx.getString(org.fluidmusic.android.R.string.this_device), local = true)
+    }
+
+    /** Plays music stored on this device, with no server. A server can still be added for sync. */
+    suspend fun useThisDevice() {
+        connect(startLocal())
+    }
+
+    /** At start: the local library's address changes each run, so start it again. */
+    fun resumeLocal(): Job = scope.launch {
+        try {
+            val c = startLocal()
+            conn = c
+            writeSecret("conn", json.encodeToString(ServerConn.serializer(), c))
+            refreshLibrary()
+        } catch (e: Exception) {
+            status = ServerStatus.Offline
+        }
     }
 
     fun disconnect() {

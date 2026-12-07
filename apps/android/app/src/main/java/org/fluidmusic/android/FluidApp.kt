@@ -66,6 +66,9 @@ class FluidApp : Application() {
         Playback.discovery = discovery
         Playback.remote = remote
         remote.start()
-        if (state.conn != null) state.refreshLibrary()
+        when {
+            state.conn?.local == true -> state.resumeLocal()
+            state.conn != null -> state.refreshLibrary()
+        }
     }
 }

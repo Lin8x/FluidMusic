@@ -174,7 +174,13 @@ data class Health(
 data class Me(val id: Long, val name: String, val role: String)
 
 @Serializable
-data class ServerConn(val url: String, val token: String, val name: String? = null)
+data class ServerConn(
+    val url: String,
+    val token: String,
+    val name: String? = null,
+    /** This device's own library (started inside the app; its address changes each run). */
+    val local: Boolean = false,
+)
 
 // ---------- profile data (same JSON as the desktop and web app) ----------
 
