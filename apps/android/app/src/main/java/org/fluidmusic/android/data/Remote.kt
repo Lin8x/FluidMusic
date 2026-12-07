@@ -52,11 +52,11 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
     fun start() {
         s.scope.launch {
             while (isActive) {
-                val ready = s.conn != null && s.active != null
+                val ready = s.syncConn != null && s.active != null
                 if (ready && loop?.isActive != true) loop = s.scope.launch { run() }
                 if (!ready) loop?.cancel()
                 if (ready) {
-                    runCatching { s.api?.registerPlayer(playerId, name, kind) }
+                    runCatching { s.syncApi?.registerPlayer(playerId, name, kind) }
                     report()
                 }
                 delay(15_000)
@@ -65,7 +65,7 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
     }
 
     fun report() {
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         if (target != null) return
         val t = Playback.current
         val st = PlayerState(
@@ -77,7 +77,7 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
     }
 
     private suspend fun run() {
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         runCatching { a.registerPlayer(playerId, name, kind) }
         // Commands sent while this app was closed aren't replayed.
         lastSeq = runCatching { a.takeCommands(playerId, 0, 0).maxOfOrNull { it["seq"]!!.jsonPrimitive.long } ?: 0 }.getOrDefault(0)
@@ -119,11 +119,11 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
     }
 
     suspend fun refreshOthers() {
-        others = runCatching { s.api!!.players().filter { it.id != playerId } }.getOrDefault(emptyList())
+        others = runCatching { s.syncApi!!.players().filter { it.id != playerId } }.getOrDefault(emptyList())
     }
 
     fun send(c: JsonObject) {
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         val t = target ?: return
         s.scope.launch { runCatching { a.sendCommand(t.id, c) }.onFailure { s.showToast("Can't reach ${t.name}") } }
     }
@@ -158,7 +158,7 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
                 var rev: Long? = null
                 while (isActive) {
                     try {
-                        val a = s.api ?: throw ApiException(0, "Not connected")
+                        val a = s.syncApi ?: throw ApiException(0, "Not connected")
                         val r = rev?.let { a.playerAfter(p.id, it, 25) } ?: a.player(p.id)
                         if (!isActive) break
                         targetState = r.state

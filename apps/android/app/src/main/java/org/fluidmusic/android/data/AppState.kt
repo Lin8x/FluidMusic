@@ -100,6 +100,19 @@ class AppState(private val ctx: Context) {
 
     val api by derivedStateOf { (usingBackup ?: conn)?.let { Api(it) } }
 
+    /** The server chosen for sync, server backups and Play on when the music lives on this device. */
+    var syncServer by mutableStateOf(readSecret("sync-server")?.let { runCatching { json.decodeFromString(ServerConn.serializer(), it) }.getOrNull() })
+        private set
+
+    fun chooseSyncServer(c: ServerConn?) {
+        syncServer = c
+        writeSecret("sync-server", c?.let { json.encodeToString(ServerConn.serializer(), it) })
+    }
+
+    /** Where sync, server backups and Play on go: the music server, or the chosen sync server. */
+    val syncConn by derivedStateOf { conn?.takeIf { !it.local }?.let { usingBackup ?: it } ?: syncServer }
+    val syncApi by derivedStateOf { syncConn?.let { Api(it) } }
+
     fun connect(c: ServerConn) {
         conn = c
         writeSecret("conn", json.encodeToString(ServerConn.serializer(), c))

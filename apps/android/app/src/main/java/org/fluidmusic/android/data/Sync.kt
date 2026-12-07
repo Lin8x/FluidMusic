@@ -80,7 +80,7 @@ class Sync(private val s: AppState) {
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
 
     suspend fun enable() {
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         if (s.active?.mode != "normal") return
         val id = syncNewId()
         val key = syncNewKey()
@@ -96,7 +96,7 @@ class Sync(private val s: AppState) {
     }
 
     suspend fun disable() {
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         val info = s.data.sync ?: return
         runCatching { a.syncDelete(info.id, info.device) }.onFailure { if ((it as? ApiException)?.status != 404) throw it }
         s.replace(s.data.copy(sync = null))
@@ -123,7 +123,7 @@ class Sync(private val s: AppState) {
             status = "syncing"
             try {
                 repeat(4) {
-                    val a = s.api ?: throw ApiException(0, "Can't reach the server")
+                    val a = s.syncApi ?: throw ApiException(0, "Can't reach the server")
                     val info = s.data.sync ?: return@withLock
                     val remote = a.syncGet(info.id, info.device)
                     var key = info.key
@@ -160,12 +160,12 @@ class Sync(private val s: AppState) {
 
     suspend fun devices(): List<Api.DeviceInfo> {
         val info = s.data.sync ?: return emptyList()
-        return s.api?.syncDevices(info.id, info.device) ?: emptyList()
+        return s.syncApi?.syncDevices(info.id, info.device) ?: emptyList()
     }
 
     suspend fun revoke(deviceId: String) {
         syncNow()
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         val info = s.data.sync ?: return
         val keys = a.syncPublicKeys(info.id, info.device)
         val newKey = syncNewKey()
@@ -185,7 +185,7 @@ class Sync(private val s: AppState) {
     data class PendingLink(val code: String, val name: String, val publicKey: String, val verification: String)
 
     suspend fun lookUp(code: String): PendingLink {
-        val a = s.api ?: throw ApiException(0, "Not connected")
+        val a = s.syncApi ?: throw ApiException(0, "Not connected")
         val c = code.trim().uppercase().replace(" ", "")
         val (pub, name) = a.pairGet(c)
         return PendingLink(c, name, pub, syncVerificationCode(pub, c))
@@ -199,7 +199,7 @@ class Sync(private val s: AppState) {
 
     suspend fun approve(link: PendingLink) {
         syncNow()
-        val a = s.api ?: return
+        val a = s.syncApi ?: return
         val info = s.data.sync ?: return
         val id = linkDeviceId(link.code, link.publicKey)
         try {
@@ -215,7 +215,7 @@ class Sync(private val s: AppState) {
 
     /** On a new device: returns the code to show and a function that waits for approval. */
     suspend fun startLinking(): Triple<String, String, suspend () -> Unit> {
-        val a = s.api ?: throw ApiException(0, "Not connected")
+        val a = s.syncApi ?: throw ApiException(0, "Not connected")
         val keys = syncDeviceKeys()
         val pub = syncDevicePublic(keys)
         val code = a.pairStart(pub, deviceName())

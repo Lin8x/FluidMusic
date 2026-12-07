@@ -294,6 +294,54 @@ private fun LockSection() {
     }
 }
 
+/** For music on this device: the server that carries sync, server backups and Play on. */
+@Composable
+private fun SyncServerPicker() {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    T("Sync server", 15.sp, FontWeight.SemiBold)
+    Muted("Your music lives on this device. To sync, back up to a server and use Play on, connect a FluidMusic server here. Your music stays where it is.")
+    val cur = app.syncServer
+    if (cur != null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(cur.name ?: cur.url, 14.sp, modifier = Modifier.weight(1f))
+            Btn("Remove", danger = true) {
+                if (app.data.sync != null) app.showToast("Turn off sync first") else app.chooseSyncServer(null)
+            }
+        }
+        return
+    }
+    val tv = LocalTv.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        if (tv) TvTextField(url, { url = it }, "Sync server address") else Field(url, { url = it }, "nas.home.lan:8920")
+        if (tv) TvTextField(token, { token = it }, "Token from that server", password = true) else Field(token, { token = it.trim() }, "Token from that server", password = true)
+        Btn("Connect") {
+            val u = normaliseUrl(url)
+            if (u.isEmpty() || !validToken(token)) {
+                err = "Enter the server's address and a token from it."
+                return@Btn
+            }
+            scope.launch {
+                err = try {
+                    val c = ServerConn(u, token.trim())
+                    val hh = Api(c).health()
+                    Api(c).me()
+                    app.chooseSyncServer(c.copy(name = hh.name))
+                    url = ""
+                    token = ""
+                    ""
+                } catch (e: ApiException) {
+                    "Could not connect"
+                }
+            }
+        }
+        Err(err)
+    }
+}
+
 @Composable
 private fun SyncSection(sync: Sync) {
     val app = LocalApp.current
@@ -304,11 +352,16 @@ private fun SyncSection(sync: Sync) {
     var pending by remember { mutableStateOf<Sync.PendingLink?>(null) }
     var err by remember { mutableStateOf("") }
     LaunchedEffect(info?.id, info?.epoch) { devices = runCatching { sync.devices() }.getOrDefault(emptyList()) }
+    if (app.conn?.local == true) SyncServerPicker()
     SetRow(
         "Sync this profile",
         "Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.",
     ) {
         Toggle(info != null, "Sync this profile") {
+            if (info == null && app.syncApi == null) {
+                app.showToast("Connect a sync server first")
+                return@Toggle
+            }
             scope.launch {
                 runCatching { if (info != null) sync.disable() else sync.enable() }.onFailure { app.showToast(it.message ?: "Couldn't change sync") }
             }
@@ -377,7 +430,7 @@ private fun BackupsSection(backups: Backups) {
     var list by remember { mutableStateOf<List<Api.BackupItem>>(emptyList()) }
     var opened by remember { mutableStateOf<BackupPayload?>(null) }
     var err by remember { mutableStateOf("") }
-    LaunchedEffect(c?.ns, c?.lastBackup) { if (c != null) list = runCatching { app.api!!.backupList(c.ns) }.getOrDefault(emptyList()) }
+    LaunchedEffect(c?.ns, c?.lastBackup) { if (c != null) list = runCatching { app.syncApi!!.backupList(c.ns) }.getOrDefault(emptyList()) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Backups to and from a file you pick (a folder, a USB drive, a cloud app): no server needed.
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -470,7 +523,7 @@ private fun BackupsSection(backups: Backups) {
                 scope.launch {
                     err = ""
                     try {
-                        val bytes = app.api!!.backupGet(c.ns, b.name)
+                        val bytes = app.syncApi!!.backupGet(c.ns, b.name)
                         opened = backups.open(bytes, c.password).first
                     } catch (e: VaultException.WrongPassword) {
                         err = "Wrong backup password."

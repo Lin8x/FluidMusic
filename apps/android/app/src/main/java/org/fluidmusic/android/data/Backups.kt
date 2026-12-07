@@ -71,7 +71,7 @@ class Backups(private val s: AppState) {
     }
 
     suspend fun backupToServer(): String {
-        val a = s.api ?: throw ApiException(0, "Not connected")
+        val a = s.syncApi ?: throw ApiException(0, "Not connected")
         if (s.active?.mode != "normal") throw IllegalStateException("Open your normal profile to back up")
         if (conf() == null) setConf { it }
         val c = conf()!!
