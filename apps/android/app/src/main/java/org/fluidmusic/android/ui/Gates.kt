@@ -94,12 +94,60 @@ fun photoFromUri(ctx: android.content.Context, uri: Uri): String? = runCatching 
     "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
 }.getOrNull()
 
+/** Built-in profile pictures for TV: a symbol on a gradient, all drawn here. */
+val TV_PICTURES: List<Triple<String, Int, Int>> = listOf(
+    Triple("♪", 0xFF5E5CE6.toInt(), 0xFF2A1F7A.toInt()),
+    Triple("♫", 0xFFFF2D55.toInt(), 0xFF7A1030.toInt()),
+    Triple("★", 0xFFFF9F0A.toInt(), 0xFF8A3B00.toInt()),
+    Triple("♥", 0xFFFF375F.toInt(), 0xFF5E0A2A.toInt()),
+    Triple("☀", 0xFFFFD60A.toInt(), 0xFFB25000.toInt()),
+    Triple("☾", 0xFF0A84FF.toInt(), 0xFF0A1F5E.toInt()),
+    Triple("✿", 0xFF30D158.toInt(), 0xFF0B4D2A.toInt()),
+    Triple("⚡", 0xFF64D2FF.toInt(), 0xFF5E2AE6.toInt()),
+)
+
+/** Draws a built-in picture as a 256 px square JPEG data URL (the same format as a photo). */
+fun tvPicture(i: Int): String {
+    val (glyph, top, bottom) = TV_PICTURES[i]
+    val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val bg = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 256f, 256f, top, bottom, android.graphics.Shader.TileMode.CLAMP) }
+    c.drawRect(0f, 0f, 256f, 256f, bg)
+    val fg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 140f
+        textAlign = android.graphics.Paint.Align.CENTER
+    }
+    val y = 128f - (fg.descent() + fg.ascent()) / 2
+    c.drawText(glyph, 128f, y, fg)
+    val out = ByteArrayOutputStream()
+    bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+    return "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+}
+
+@Composable
+private fun TvPictures(has: Boolean, onPhoto: (String?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T("Picture", 14.sp, FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TV_PICTURES.forEachIndexed { i, (glyph, top, bottom) ->
+                Box(
+                    Modifier.size(56.dp).tappable(CircleShape) { onPhoto(tvPicture(i)) }
+                        .background(Brush.linearGradient(listOf(Color(top), Color(bottom))), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { T(glyph, 26.sp, color = Color.White) }
+            }
+        }
+        if (has) Btn("No picture") { onPhoto(null) }
+    }
+}
+
 @Composable
 fun PhotoPicker(has: Boolean, onPhoto: (String?) -> Unit) {
     val ctx = LocalContext.current
     val app = LocalApp.current
-    // On TV there's usually no photo library; the initial and colour stand in.
-    if (LocalTv.current) return
+    // On TV there's usually no photo library: pick one of the built-in pictures.
+    if (LocalTv.current) return TvPictures(has, onPhoto)
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) photoFromUri(ctx, uri)?.let(onPhoto) ?: app.showToast("That image could not be opened")
     }
