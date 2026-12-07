@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import FluidVault
 
 struct SettingsView: View {
@@ -385,9 +386,21 @@ struct SyncSettings: View {
     }
 }
 
+/// A backup file for the system's save sheet.
+struct BackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    var data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
 struct BackupSettings: View {
     @Environment(AppModel.self) private var app
     @Environment(\.backups) private var backups
+    @State private var exportDoc: BackupDocument?
+    @State private var exporting = false
+    @State private var importing = false
     @State private var pw = ""
     @State private var list: [Api.BackupItem] = []
     @State private var opened: BackupPayload?
@@ -424,6 +437,17 @@ struct BackupSettings: View {
                         if let e = c.lastError { Text("Last try failed: \(e)").foregroundStyle(.red) }
                     } footer: { Text("Runs while FluidMusic is open. iOS decides when apps in the background may run, so a backup can be a little late.") }
                     Section {
+                        Button("Save to a file") {
+                            do {
+                                exportDoc = BackupDocument(data: try b.createFile())
+                                exporting = true
+                            } catch { app.showToast("Couldn't make the backup") }
+                        }
+                        Button("Restore from a file") { importing = true }
+                    } header: { Text("Backup file") } footer: {
+                        Text("Save a backup anywhere you like (Files, iCloud Drive, a USB drive) and restore from one. No server needed.")
+                    }
+                    Section {
                         if let p = opened {
                             Text(b.summary(p))
                             Button("Restore") { Task { await b.restore(p); opened = nil } }
@@ -459,6 +483,24 @@ struct BackupSettings: View {
             }
         }
         .navigationTitle("Backups")
+        .fileExporter(isPresented: $exporting, document: exportDoc, contentType: .data, defaultFilename: backups?.fileName() ?? "FluidMusic.fmbackup") { result in
+            if case .success = result { app.showToast("Backup saved") }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { result in
+            guard case let .success(url) = result, let b = backups, let c = app.data.backups else { return }
+            err = ""
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                opened = try b.open(try Data(contentsOf: url), password: c.password)
+            } catch VaultError.WrongPassword {
+                err = "Wrong backup password."
+            } catch VaultError.NeedsPassword {
+                err = "This backup is encrypted. Set the backup password it was made with above."
+            } catch {
+                err = "That isn't a FluidMusic backup, or it's damaged."
+            }
+        }
         .task(id: app.data.backups?.lastBackup) {
             if let c = app.data.backups { list = (try? await app.api?.backupList(c.ns)) ?? [] }
         }

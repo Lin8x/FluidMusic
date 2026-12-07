@@ -62,6 +62,16 @@ final class BackupEngine {
         return f.string(from: Date()).replacingOccurrences(of: ":", with: "-") + ".fmbackup"
     }
 
+    /// A backup file to save anywhere (no server needed).
+    func createFile() throws -> Data {
+        guard app.active?.mode == "normal" else { throw ApiError(status: 0, message: "Open your normal profile to back up") }
+        if conf == nil { setConf { _ in } }
+        guard let c = conf else { throw ApiError(status: 0, message: "Backups aren't set up") }
+        let data = try backupCreate(payload: payload(), password: c.password, now: app.epoch())
+        setConf { $0.lastBackup = app.now(); $0.lastError = nil }
+        return data
+    }
+
     @discardableResult
     func backupToServer() async throws -> String {
         guard let a = app.api, app.active?.mode == "normal" else { throw ApiError(status: 0, message: "Open your normal profile to back up") }
