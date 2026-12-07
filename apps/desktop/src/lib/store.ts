@@ -3,6 +3,7 @@ import { computed, effect, signal } from '@preact/signals';
 import { Api, type Album, type Artist, type Health, type Me, type ServerConn, type StreamQuality, type Track } from './api';
 import type { Appearance, ThemeColors } from './theme';
 import { loadJson, saveJson } from './storage';
+import { keepLibrary, keptLibrary } from './downloads';
 
 // ---------- settings ----------
 
@@ -165,9 +166,19 @@ export async function refreshLibrary(): Promise<void> {
     libraryLoaded.value = true;
     serverStatus.value = 'ok';
     onLibraryLoaded.forEach((f) => f());
+    void keepLibrary(a, { albums: al, artists: ar, tracks: tr }).catch(() => undefined);
   } catch (e) {
     const status = (e as { status?: number }).status;
     serverStatus.value = status === 401 || status === 403 ? 'denied' : 'offline';
+    // Offline with downloads: open the library as it was last seen.
+    const kept = serverStatus.value === 'offline' && !libraryLoaded.value ? await keptLibrary(a).catch(() => null) : null;
+    if (kept) {
+      albums.value = kept.albums;
+      artists.value = kept.artists;
+      tracks.value = kept.tracks;
+      libraryLoaded.value = true;
+      onLibraryLoaded.forEach((f) => f());
+    }
   }
 }
 

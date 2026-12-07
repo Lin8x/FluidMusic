@@ -13,6 +13,7 @@ import { suggestionSlots } from './discoveryLevel';
 import { watchPlayer } from './watch';
 import { trackArtist, trackTitle } from './format';
 import { visibleAlbumIds } from './profiles';
+import { isDownloaded, offlineUrl } from './downloads';
 
 /** An audio output the OS exposes (speakers, headphones, Bluetooth, HDMI...). */
 export interface Output {
@@ -60,6 +61,8 @@ interface Deck {
   track: Track | null;
   /** Set when the source is a transcoded fallback. */
   fallback: boolean;
+  /** Set when the source is the downloaded copy (the network one failed). */
+  offline?: boolean;
   /** Fade multiplier, 0..1. */
   fade: number;
 }
@@ -168,6 +171,7 @@ effect(() => {
 function setSource(d: Deck, tr: Track, a: NonNullable<typeof api.value>): void {
   d.track = tr;
   d.fallback = false;
+  d.offline = false;
   d.fade = 1;
   d.el.src = a.playUrl(tr, settings.value.streamQ, health.value?.transcoding ?? false);
   const r = rateFor(tr);
@@ -198,6 +202,18 @@ function onError(d: Deck): void {
     // A preload failed: forget it; the song loads normally when its turn comes.
     if (fading?.from === d) finishFade();
     else d.track = null;
+    return;
+  }
+  // No connection, but the song is downloaded: play the copy on this device.
+  if (!d.offline && isDownloaded(a, tr)) {
+    d.offline = true;
+    const at = d.el.currentTime;
+    void offlineUrl(a, tr).then((u) => {
+      if (!u || d.track !== tr) return;
+      d.el.src = u;
+      d.el.currentTime = at;
+      void d.el.play().catch(() => undefined);
+    });
     return;
   }
   // This browser can't play the original format (for example ALAC): ask the

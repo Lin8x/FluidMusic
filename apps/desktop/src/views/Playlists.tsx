@@ -1,3 +1,4 @@
+import { DownloadButton } from '../components/DownloadButton';
 import { useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
@@ -26,6 +27,7 @@ export function LikedPage() {
             <button class="b btn" disabled={!list.length} onClick={() => shufflePlay(list)}>
               Shuffle
             </button>
+            <DownloadButton list={list} />
           </div>
         </div>
       </div>
@@ -84,6 +86,7 @@ export function PlaylistPage({ id }: { id: string }) {
             <button class="b btn" disabled={!list.length} onClick={() => shufflePlay(list)}>
               Shuffle
             </button>
+            <DownloadButton list={list} />
             {!readOnly && (
               <>
                 <button class="b btn" onClick={() => setRenaming(true)}>

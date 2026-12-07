@@ -1,3 +1,4 @@
+import { DownloadButton } from '../components/DownloadButton';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover } from '../components/Cover';
@@ -338,6 +339,7 @@ export function AlbumPage({ id }: { id: number }) {
             <button class="b btn" onClick={() => shufflePlay(d.tracks)} disabled={!first}>
               Shuffle
             </button>
+            <DownloadButton list={d.tracks} />
           </div>
         </div>
       </div>
@@ -398,6 +400,7 @@ export function ArtistPage({ id }: { id: number }) {
             <button class="b btn" onClick={() => shufflePlay(d.tracks)} disabled={!d.tracks.length}>
               Shuffle
             </button>
+            <DownloadButton list={d.tracks} />
           </div>
         </div>
       </div>

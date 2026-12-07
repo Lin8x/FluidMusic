@@ -1,3 +1,5 @@
+import { plural } from '../lib/format';
+import { downloaded, removeAllDownloads } from '../lib/downloads';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Row, Seg, Toggle } from '../components/SettingsUi';
@@ -185,6 +187,16 @@ function Playback() {
           onPick={(v) => canTranscode && updateSettings({ streamQ: v })}
         />
       </Row>
+      {downloaded.value.size > 0 && (
+        <Row title="Downloads" sub={`${plural(downloaded.value.size, 'song')} kept on this device for listening offline.`}>
+          <button
+            class="b btn danger"
+            onClick={() => confirm('Remove every downloaded song from this device? They stay on your server.') && void removeAllDownloads()}
+          >
+            Remove all
+          </button>
+        </Row>
+      )}
       <Row title={t('playback.gapless')} sub={t('playback.gaplessSub')}>
         <Toggle label={t('playback.gapless')} on={s.gapless} onFlip={() => updateSettings({ gapless: !s.gapless })} />
       </Row>

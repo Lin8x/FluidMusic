@@ -6,6 +6,7 @@
 //   under you mid-song.
 // - Library pages (albums, artists, songs, covers) are network-first with the
 //   last copy as the offline fallback.
+// - Songs you download play from this device, with or without a connection.
 // - Songs you've played are kept for offline listening (the newest 200), and
 //   seeking works on them offline too.
 // Tokens are never part of a cache key.
@@ -16,6 +17,8 @@ const APP = `fm-app-${VERSION}`;
 const DATA = 'fm-data';
 const AUDIO = 'fm-audio';
 const AUDIO_KEEP = 200;
+// Songs you chose to download (see src/lib/downloads.ts); never evicted here.
+const DOWNLOADS = 'fm-downloads';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(APP).then((c) => c.addAll(['./', ...ASSETS])));
@@ -166,8 +169,9 @@ self.addEventListener('fetch', (e) => {
   if (/\/api\/tracks\/[^/]+\/stream$/.test(path) && !url.searchParams.has('format')) {
     e.respondWith(
       caches
-        .open(AUDIO)
+        .open(DOWNLOADS)
         .then((c) => c.match(key(req.url)))
+        .then((hit) => hit || caches.open(AUDIO).then((c) => c.match(key(req.url))))
         .then((hit) => (hit ? ranged(req, hit) : fetch(req))),
     );
     return;
