@@ -125,14 +125,13 @@ fun Cover(trackId: Long?, seed: String, size: androidx.compose.ui.unit.Dp? = nul
 /** Cover for any track, including songs suggested by discovery. */
 @Composable
 fun TrackCover(t: Track, size: androidx.compose.ui.unit.Dp? = null, radius: androidx.compose.ui.unit.Dp = 4.dp) {
-    val ext = t.external
-    if (ext == null) return Cover(t.id, t.album ?: t.displayTitle, size, radius)
+    if (t.isLibrary) return Cover(t.id, t.album ?: t.displayTitle, size, radius)
     val app = LocalApp.current
     val shape = RoundedCornerShape(radius)
     val mod = (if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(1f)).clip(shape).background(P.pal.ctl.color())
     Box(mod, contentAlignment = Alignment.Center) {
         T(t.displayTitle.take(1).uppercase(), 18.sp, FontWeight.Bold, P.pal.ink2.color())
-        app.api?.externalCoverUrl(ext)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+        app.api?.coverFor(t)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
     }
 }
 
@@ -274,7 +273,7 @@ fun ruleText(code: String) = when (code) {
 @Composable
 fun LikeButton(t: Track) {
     val app = LocalApp.current
-    if (app.active?.preview == true || t.external != null) return
+    if (app.active?.preview == true || !t.isLibrary) return
     val liked = app.isLiked(t)
     IconButton(onClick = { app.toggleLike(t) }) {
         Icon(

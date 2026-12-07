@@ -33,7 +33,7 @@ class Discovery(private val s: AppState) {
     private fun plays(t: Track) = s.viewData.plays?.get(s.trackKey(t)) ?: 0
 
     fun recordPlay(t: Track) {
-        if (t.external != null || s.active == null || s.active?.preview == true) return
+        if (!t.isLibrary || s.active == null || s.active?.preview == true) return
         val k = s.trackKey(t)
         s.update { d -> d.copy(plays = (d.plays ?: emptyMap()) + (k to ((d.plays?.get(k) ?: 0) + 1))) }
     }

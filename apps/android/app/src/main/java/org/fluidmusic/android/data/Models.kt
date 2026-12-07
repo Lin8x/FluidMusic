@@ -28,11 +28,54 @@ data class Track(
     val sample_rate: Int? = null,
     val bit_depth: Int? = null,
     val bitrate: Int? = null,
+    /** ReplayGain in hundredths of a dB, or null when the file has none. */
+    val gain_track: Int? = null,
+    val gain_album: Int? = null,
     /** Set for songs suggested by discovery (not in your library). */
     val external: ExternalSong? = null,
+    /** Set for a live radio station played through your server. */
+    val radio: RadioRef? = null,
+    /** Set for a podcast episode played through your server. */
+    val podcast: EpisodeRef? = null,
 ) {
     val displayTitle get() = title ?: "Unknown song"
     val displayArtist get() = artist ?: album_artist ?: "Unknown artist"
+
+    /** Songs from your own library (not suggestions, radio or podcasts). */
+    val isLibrary get() = external == null && radio == null && podcast == null
+}
+
+/** What the player needs to play a radio station. */
+@Serializable
+data class RadioRef(
+    /** Server id for /api/radio/stream/{id} (expires after a day). */
+    val id: String,
+    val uuid: String,
+    val image: String? = null,
+    val homepage: String? = null,
+    val country: String? = null,
+    val codec: String? = null,
+    val bitrate: Int? = null,
+    val tags: List<String> = emptyList(),
+)
+
+/** What the player needs to play a podcast episode. */
+@Serializable
+data class EpisodeRef(
+    /** Server id for /api/podcasts/stream/{id}. */
+    val id: String,
+    val feed: String,
+    val guid: String,
+    val show: String,
+    val image: String? = null,
+    val published: String? = null,
+)
+
+/** A stable negative id for things that aren't library songs (same hash as the web app). */
+fun negId(key: String): Long {
+    var h = 0
+    for (c in key) h = h * 31 + c.code
+    return -kotlin.math.abs((if (h == 0) 1 else h).toLong())
 }
 
 @Serializable
@@ -76,7 +119,15 @@ data class PlayerState(
 )
 
 @Serializable
-data class RemotePlayer(val id: String, val name: String, val kind: String, val state: PlayerState = PlayerState(), val seen_secs_ago: Long = 0)
+data class RemotePlayer(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val state: PlayerState = PlayerState(),
+    val seen_secs_ago: Long = 0,
+    /** Goes up each time the player reports; missing on older servers. */
+    val rev: Long? = null,
+)
 
 @Serializable
 data class LogEntry(val at: Double, val to: String, val what: String)
@@ -134,7 +185,17 @@ data class Settings(
     val appear: String = "Dark",
     val streamQ: String = "Original",
     val volume: Double = 0.8,
+    /** Even out volume: apply each song's ReplayGain (track gain, else album gain). */
     val normalize: Boolean = true,
+    /** Start the next song the moment this one ends, with no silence between. */
+    val gapless: Boolean = true,
+    /** Seconds to blend one song into the next: 0 (off), 3, 6 or 12. */
+    val crossfade: Int = 0,
+    /** Playback speed for podcast episodes only: 1, 1.25, 1.5 or 2. */
+    val podcastSpeed: Double = 1.0,
+    /** Look for lyrics on LRCLIB (through your server) when a song has none. */
+    val lyricsOnline: Boolean = true,
+    /** Animated visual on Now playing: Off, Waves, Bars, Pulse or Orbit. */
     val visual: String = "Waves",
     val calm: Boolean = false,
     /** Suggest songs you don't have yet (sends only genre and artist names). */
@@ -149,7 +210,103 @@ data class Clock(
     val likes: Map<String, Double> = emptyMap(),
     val playlists: Map<String, Double> = emptyMap(),
     val settings: Double = 0.0,
+    /** Favourite stations by uuid. Missing in data from older versions. */
+    val stations: Map<String, Double>? = null,
+    /** Followed podcasts by feed URL. Missing in data from older versions. */
+    val podcasts: Map<String, Double>? = null,
 )
+
+/**
+ * A favourite radio station, keyed by Radio Browser's `uuid` (the server's
+ * stream ids expire, so it's played again via /api/radio/station/{uuid}).
+ */
+@Serializable
+data class SavedStation(
+    val uuid: String,
+    val name: String,
+    val tags: List<String> = emptyList(),
+    val country: String? = null,
+    val codec: String? = null,
+    val bitrate: Int? = null,
+    val homepage: String? = null,
+    /** When it was added, in milliseconds since 1970. */
+    val added_at: Long = 0,
+)
+
+/** A podcast you follow, keyed by its RSS feed URL. */
+@Serializable
+data class PodcastSub(val feed: String, val title: String, val author: String? = null, val added_at: Long = 0)
+
+/** How far you got in one episode. */
+@Serializable
+data class EpisodeProgress(
+    /** Position in seconds. */
+    val pos_s: Double = 0.0,
+    /** Played to the end, or marked as played. */
+    val done: Boolean = false,
+    /** When this changed, in milliseconds since 1970. The newest wins when merging. */
+    val at: Double = 0.0,
+)
+
+/** Key for an episode in `episodes`: the feed URL, a "|", then the episode's guid. */
+fun episodeKey(feed: String, guid: String) = "$feed|$guid"
+
+// ---------- radio, podcasts and lyrics from the server ----------
+
+@Serializable
+data class Station(
+    val id: String,
+    val uuid: String,
+    val name: String,
+    val tags: List<String> = emptyList(),
+    val country: String? = null,
+    val codec: String? = null,
+    val bitrate: Int? = null,
+    val homepage: String? = null,
+    val image: String? = null,
+)
+
+@Serializable
+data class StationList(val stations: List<Station> = emptyList(), val lookups: List<Lookup> = emptyList())
+
+@Serializable
+data class StationOne(val station: Station, val lookups: List<Lookup> = emptyList())
+
+@Serializable
+data class PodcastHit(val title: String, val author: String? = null, val feed: String, val image: String? = null)
+
+@Serializable
+data class PodcastHits(val podcasts: List<PodcastHit> = emptyList(), val lookups: List<Lookup> = emptyList())
+
+@Serializable
+data class Episode(
+    val guid: String,
+    val id: String,
+    val title: String,
+    val published: String? = null,
+    val duration_s: Long? = null,
+    val description: String? = null,
+    val mime: String? = null,
+)
+
+@Serializable
+data class Feed(
+    val title: String,
+    val author: String? = null,
+    val description: String? = null,
+    val image: String? = null,
+    val link: String? = null,
+    val episodes: List<Episode> = emptyList(),
+)
+
+@Serializable
+data class FeedResult(val feed: Feed, val lookups: List<Lookup> = emptyList())
+
+@Serializable
+data class Lyrics(val synced: String? = null, val plain: String? = null, val source: String = "file")
+
+@Serializable
+data class LyricsResult(val lyrics: Lyrics? = null, val lookups: List<Lookup> = emptyList())
 
 @Serializable
 data class SyncInfo(
@@ -179,6 +336,12 @@ data class ProfileData(
     val settings: Settings = Settings(),
     val likes: List<String> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    /** Favourite radio stations, newest first. */
+    val stations: List<SavedStation>? = null,
+    /** Podcasts you follow, newest first. */
+    val podcasts: List<PodcastSub>? = null,
+    /** Episode progress by [episodeKey]. */
+    val episodes: Map<String, EpisodeProgress>? = null,
     /** Decoy mode only: album ids it shows, per server id. */
     val show: Map<String, List<Long>>? = null,
     val clock: Clock? = null,

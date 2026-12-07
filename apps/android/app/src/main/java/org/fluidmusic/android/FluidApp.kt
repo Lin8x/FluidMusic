@@ -9,6 +9,9 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.Discovery
+import org.fluidmusic.android.data.LyricsStore
+import org.fluidmusic.android.data.Podcasts
+import org.fluidmusic.android.data.Radio
 import org.fluidmusic.android.data.Remote
 import org.fluidmusic.android.data.SecureBox
 import org.fluidmusic.android.data.Snapshot
@@ -31,6 +34,12 @@ class FluidApp : Application() {
         private set
     lateinit var updater: Updater
         private set
+    lateinit var radio: Radio
+        private set
+    lateinit var podcasts: Podcasts
+        private set
+    lateinit var lyrics: LyricsStore
+        private set
     var tv = false
         private set
 
@@ -50,6 +59,9 @@ class FluidApp : Application() {
         backups = Backups(state)
         discovery = Discovery(state)
         remote = Remote(state, this, tv)
+        radio = Radio(state, discovery)
+        podcasts = Podcasts(state, discovery)
+        lyrics = LyricsStore(state, discovery)
         Playback.init(this, state)
         Playback.discovery = discovery
         Playback.remote = remote

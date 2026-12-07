@@ -21,6 +21,43 @@ import java.util.concurrent.TimeUnit
 
 class ApiException(val status: Int, message: String) : Exception(message)
 
+@Serializable
+data class LibraryFolder(val path: String, val from_config: Boolean = false, val songs: Int = 0, val exists: Boolean = true, val writable: Boolean = false)
+
+@Serializable
+data class LibrariesInfo(val libraries: List<LibraryFolder> = emptyList(), val watching: Boolean = false)
+
+@Serializable
+data class FolderEntry(val path: String, val name: String, val songs: Int = 0)
+
+@Serializable
+data class FolderList(val path: String, val parent: String? = null, val folders: List<FolderEntry> = emptyList())
+
+@Serializable
+data class Retention(val last: Int = 3, val daily: Int = 7, val weekly: Int = 4, val monthly: Int = 6)
+
+@Serializable
+data class TargetRun(val at: Long, val ok: Boolean, val note: String = "", val size: Long = 0)
+
+/** A backup destination on the server. Secrets in `dest` always come back blank. */
+@Serializable
+data class TargetInfo(
+    val id: String,
+    val name: String,
+    val dest: JsonObject,
+    val kind: String = "",
+    val schedule: String = "daily",
+    val retention: Retention = Retention(),
+    val encrypted: Boolean = true,
+    val history: List<TargetRun> = emptyList(),
+    val last_ok: Long? = null,
+    val next: Long? = null,
+    val failing: Boolean = false,
+)
+
+@Serializable
+data class TargetList(val targets: List<TargetInfo> = emptyList())
+
 /** Normalises a typed server address: adds http:// and strips trailing slashes. */
 fun normaliseUrl(input: String): String {
     var u = input.trim()
@@ -96,6 +133,9 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun players(): List<RemotePlayer> = get("/api/players")
     suspend fun player(id: String): RemotePlayer = get("/api/players/$id")
 
+    /** Waits up to `wait` seconds for the player to report something newer than `after` (Instant Play on). */
+    suspend fun playerAfter(id: String, after: Long, wait: Int = 25): RemotePlayer = get("/api/players/$id?after=$after&wait=$wait")
+
     suspend fun registerPlayer(id: String, name: String, kind: String) {
         val body = buildJsonObject { put("id", id); put("name", name); put("kind", kind) }
         call("POST", "/api/players", body.toString().toRequestBody(JSON))
@@ -122,6 +162,83 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     }
 
     fun coverUrl(trackId: Long) = "${conn.url}/api/tracks/$trackId/cover?token=${enc(conn.token)}"
+
+    // ---------- lyrics, radio and podcasts (outside lookups through the server) ----------
+
+    /** Lyrics from the file, or from LRCLIB through the server when `online`. */
+    suspend fun lyrics(id: Long, online: Boolean): LyricsResult = get("/api/tracks/$id/lyrics?online=${if (online) 1 else 0}")
+
+    suspend fun radioSearch(q: String? = null, tag: String? = null, limit: Int = 48): StationList {
+        val p = StringBuilder()
+        if (!q.isNullOrBlank()) p.append("q=${enc(q)}&")
+        if (!tag.isNullOrBlank()) p.append("tag=${enc(tag)}&")
+        p.append("limit=$limit")
+        return get("/api/radio/search?$p")
+    }
+
+    suspend fun radioStation(uuid: String): StationOne = get("/api/radio/station/${enc(uuid)}")
+    suspend fun podcastSearch(q: String): PodcastHits = get("/api/podcasts/search?q=${enc(q)}")
+    suspend fun podcastFeed(url: String): FeedResult = get("/api/podcasts/feed?url=${enc(url)}")
+
+    fun radioStreamUrl(r: RadioRef) = "${conn.url}/api/radio/stream/${enc(r.id)}?token=${enc(conn.token)}"
+    fun podcastStreamUrl(e: EpisodeRef) = "${conn.url}/api/podcasts/stream/${enc(e.id)}?token=${enc(conn.token)}"
+
+    /** Station and podcast artwork, fetched by your server. */
+    fun mediaImageUrl(id: String) = "${conn.url}/api/media/image/${enc(id)}?token=${enc(conn.token)}"
+
+    /** Cover for any track: a song, a suggestion, a station or an episode (null if there's none). */
+    fun coverFor(t: Track): String? {
+        if (t.radio != null || t.podcast != null) return (t.radio?.image ?: t.podcast?.image)?.let(::mediaImageUrl)
+        t.external?.let { return externalCoverUrl(it) }
+        return coverUrl(t.id)
+    }
+
+    // ---------- library folders, scans, backup copies and imports (admin) ----------
+
+    private val slow by lazy { http.newBuilder().readTimeout(15, TimeUnit.MINUTES).build() }
+
+    suspend fun libraries(): LibrariesInfo = get("/api/libraries")
+
+    suspend fun addLibrary(path: String) {
+        call("POST", "/api/libraries", buildJsonObject { put("path", path) }.toString().toRequestBody(JSON))
+    }
+
+    suspend fun removeLibrary(path: String) {
+        call("DELETE", "/api/libraries?path=${enc(path)}")
+    }
+
+    suspend fun browse(path: String?): FolderList = get("/api/fs" + (path?.let { "?path=${enc(it)}" } ?: ""))
+
+    /** Rescans every music folder; can take minutes on a big library. */
+    suspend fun scan() {
+        Api(conn, slow).call("POST", "/api/scan")
+    }
+
+    suspend fun targets(): List<TargetInfo> = get<TargetList>("/api/targets").targets
+
+    suspend fun testTarget(dest: JsonObject) {
+        Api(conn, slow).call("POST", "/api/targets/test", dest.toString().toRequestBody(JSON))
+    }
+
+    suspend fun saveTarget(id: String?, body: JsonObject) {
+        val a = Api(conn, slow)
+        if (id == null) a.call("POST", "/api/targets", body.toString().toRequestBody(JSON))
+        else a.call("PUT", "/api/targets/${enc(id)}", body.toString().toRequestBody(JSON))
+    }
+
+    suspend fun deleteTarget(id: String) {
+        call("DELETE", "/api/targets/${enc(id)}")
+    }
+
+    suspend fun runTarget(id: String) {
+        Api(conn, slow).call("POST", "/api/targets/${enc(id)}/run")
+    }
+
+    /** Reads an export from another service and matches it to this library. Nothing is stored. */
+    suspend fun import(name: String, text: String): ImportResult {
+        val body = buildJsonObject { put("name", name); put("text", text) }
+        return json.decodeFromString(Api(conn, slow).call("POST", "/api/import", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
 
     // ---------- sync ----------
 

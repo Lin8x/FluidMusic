@@ -47,6 +47,10 @@ import org.fluidmusic.android.data.contrast
 import org.fluidmusic.android.data.normaliseUrl
 import org.fluidmusic.android.data.themeColors
 import org.fluidmusic.android.data.validToken
+import org.fluidmusic.android.data.CROSSFADES
+import org.fluidmusic.android.data.PODCAST_SPEEDS
+import org.fluidmusic.android.data.VISUALS
+import org.fluidmusic.android.data.speedLabel
 import org.fluidmusic.vault.VaultException
 import org.fluidmusic.vault.validateSecret
 
@@ -73,8 +77,8 @@ private fun Err(text: String) {
 fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
     val app = LocalApp.current
     val decoy = app.inDecoy
-    val sections = listOf("Profile", "Lock", "Sync", "Backups", "Appearance", "Playback", "Privacy", "Server", "About")
-        .filter { !(decoy && (it == "Sync" || it == "Backups")) }
+    val sections = listOf("Profile", "Lock", "Sync", "Backups", "Appearance", "Playback", "Privacy", "Import", "Server", "About")
+        .filter { !(decoy && (it == "Sync" || it == "Backups" || it == "Import")) }
     var cur by remember(section) { mutableStateOf(section?.replaceFirstChar { it.uppercase() }?.takeIf { it in sections } ?: "Profile") }
     Page {
         item {
@@ -86,7 +90,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                     Box(
                         Modifier.tappable(RoundedCornerShape(17.dp)) { cur = s }.background(if (on) P.pal.ink.color() else Color.Transparent)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) { T(if (s == "About") stringResource(R.string.about_title) else s, 14.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
+                    ) { T(if (s == "About") stringResource(R.string.about_title) else if (s == "Import") stringResource(R.string.import_tab) else s, 14.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -101,6 +105,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                     "Appearance" -> AppearanceSection()
                     "Playback" -> PlaybackSection()
                     "Privacy" -> PrivacySection()
+                    "Import" -> ImportSection()
                     "Server" -> ServerSection()
                     "About" -> AboutSection()
                 }
@@ -208,6 +213,7 @@ private fun LockSection() {
             }
         }
         Muted("Playback keeps going while locked.", modifier = Modifier.padding(top = 6.dp))
+        if (!LocalTv.current) FingerprintSetting(p.id, kind = p.lock, rev = rev) { rev++ }
     }
     Spacer(Modifier.height(16.dp))
     SetRow(
@@ -488,6 +494,18 @@ private fun AppearanceSection() {
     if (s.themeCustom.isNotEmpty()) Btn("Reset to ${THEMES.firstOrNull { it.id == s.theme }?.name ?: "theme"}") {
         app.updateSettings { it.copy(themeCustom = emptyMap()) }
     }
+    Spacer(Modifier.height(16.dp))
+    SetRow(stringResource(R.string.visual_title), stringResource(R.string.visual_sub))
+    val visuals = VISUALS.associateWith { visualName(it) }
+    Seg(visuals.values.toList(), visuals[s.visual] ?: visuals.values.first()) { v ->
+        if (!readOnly) app.updateSettings { it.copy(visual = visuals.entries.first { e -> e.value == v }.key) }
+    }
+    Box(Modifier.padding(vertical = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.card.color(), RoundedCornerShape(10.dp))) {
+        Visualiser(s.visual, true, P.pal.accent.color(), Modifier.matchParentSize())
+    }
+    SetRow(stringResource(R.string.calm_title), stringResource(R.string.calm_sub)) {
+        Toggle(s.calm, stringResource(R.string.calm_title)) { if (!readOnly) app.updateSettings { it.copy(calm = !it.calm) } }
+    }
     val ratio = contrast(colors["ink"]!!, colors["bg"]!!)
     if (ratio < 4.5) T("Text and background are hard to tell apart (contrast ${"%.1f".format(ratio)}:1). Aim for at least 4.5:1.", 13.sp, color = Color(0xFFFFD60A))
 }
@@ -495,14 +513,29 @@ private fun AppearanceSection() {
 @Composable
 private fun PlaybackSection() {
     val app = LocalApp.current
+    val s = app.settings
     val canT = app.health?.transcoding == true
     SetRow(
         "Streaming quality",
         if (canT) "Original plays the file as it is. Lower settings use less data." else "Your server has no ffmpeg, so music always streams in its original format.",
     )
-    Seg(listOf("Original", "High", "Normal", "Data saver"), if (canT) app.settings.streamQ else "Original") { v ->
+    Seg(listOf("Original", "High", "Normal", "Data saver"), if (canT) s.streamQ else "Original") { v ->
         if (canT) app.updateSettings { it.copy(streamQ = v) }
     }
+    Spacer(Modifier.height(8.dp))
+    SetRow(stringResource(R.string.playback_normalize), stringResource(R.string.playback_normalize_sub)) {
+        Toggle(s.normalize, stringResource(R.string.playback_normalize)) { app.updateSettings { it.copy(normalize = !it.normalize) } }
+    }
+    SetRow(stringResource(R.string.playback_gapless), stringResource(R.string.playback_gapless_sub)) {
+        Toggle(s.gapless, stringResource(R.string.playback_gapless)) { app.updateSettings { it.copy(gapless = !it.gapless) } }
+    }
+    SetRow(stringResource(R.string.playback_crossfade), stringResource(R.string.playback_crossfade_sub))
+    val off = stringResource(R.string.playback_crossfade_off)
+    val labels = CROSSFADES.associateWith { if (it == 0) off else stringResource(R.string.playback_crossfade_secs, it) }
+    Seg(labels.values.toList(), labels[s.crossfade] ?: off) { v -> app.updateSettings { it.copy(crossfade = labels.entries.first { e -> e.value == v }.key) } }
+    Spacer(Modifier.height(8.dp))
+    SetRow(stringResource(R.string.playback_podcast_speed), stringResource(R.string.playback_podcast_speed_sub))
+    Seg(PODCAST_SPEEDS.map(::speedLabel), speedLabel(s.podcastSpeed)) { v -> app.updateSettings { it.copy(podcastSpeed = PODCAST_SPEEDS.first { x -> speedLabel(x) == v }) } }
 }
 
 @Composable
@@ -517,6 +550,7 @@ private fun ServerSection() {
     SetRow("Transcoding", if (h?.transcoding == true) "ffmpeg is installed: lower streaming qualities are available." else "Not available: install ffmpeg on the server.")
     h?.onion_address?.let { SetRow("Onion address", it) }
     if (app.inDecoy) return
+    if (app.me?.role == "admin") ServerAdmin()
     Spacer(Modifier.height(10.dp))
     T("Backup servers", 15.sp, FontWeight.SemiBold)
     Muted("Other FluidMusic servers that mirror this one. When the main server can't be reached, FluidMusic uses the first one that answers." + (app.usingBackup?.let { " Now using ${it.name ?: it.url}." } ?: ""))

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -40,7 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import org.fluidmusic.android.R
+import org.fluidmusic.android.data.LanFinder
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -265,6 +270,7 @@ fun LockScreen(id: String) {
             Btn("Switch profile") { app.unlocking = null }
             Btn("Unlock", primary = true, enabled = secret.isNotEmpty() && wait == 0L && !busy) { submit() }
         }
+        FingerprintUnlock(id, enabled = wait == 0L && !busy, onMessage = { msg = it }, onBusy = { busy = it })
     }
 }
 
@@ -282,6 +288,7 @@ fun Connect() {
     SetupBackdrop {
         T("Connect to your server", 28.sp, FontWeight.ExtraBold, align = TextAlign.Center)
         Muted("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.", 14.sp, align = TextAlign.Center)
+        LanChoices(url) { url = it; err = "" }
         if (tv) TvTextField(url, { url = it }, "Server address, e.g. fluid.home.lan:8920") else Field(url, { url = it }, "fluid.home.lan:8920")
         if (tv) TvTextField(token, { token = it }, "Token (fm_…)", password = true) else Field(token, { token = it.trim() }, "Token (fm_…)", password = true)
         Muted("On a new server, the first token is in the file admin-token in the server's data folder. Make a separate token for each device in Settings › Server.", 12.sp)
@@ -345,4 +352,35 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
         Btn("Cancel", onClick = onCancel)
         Muted("Shown as “${sync.deviceName()}” on your other devices.", 12.sp)
     }
+}
+
+/** FluidMusic servers announcing themselves on this network, as one-tap choices for the address. */
+@Composable
+private fun LanChoices(current: String, pick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val finder = remember { LanFinder(ctx.applicationContext) }
+    DisposableEffect(Unit) {
+        finder.start()
+        onDispose { finder.stop() }
+    }
+    val list = finder.found
+    if (list.isEmpty()) {
+        Muted(stringResource(R.string.lan_looking), 12.sp, align = TextAlign.Center)
+        return
+    }
+    T(stringResource(R.string.lan_found), 15.sp, FontWeight.SemiBold)
+    list.forEach { s ->
+        val on = normaliseUrl(current) == s.url
+        Row(
+            Modifier.fillMaxWidth().tappable { pick(s.url) }.background(if (on) P.pal.ctl.color() else Color.Transparent).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                T(s.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
+                Muted(listOfNotNull(s.url.removePrefix("http://"), s.version.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.lan_version, it) }).joinToString(" · "), 12.sp, maxLines = 1)
+            }
+            if (on) T(stringResource(R.string.lan_chosen), 12.sp, FontWeight.SemiBold, P.pal.accentInk.color())
+        }
+    }
+    Muted(stringResource(R.string.lan_hint), 12.sp, align = TextAlign.Center)
 }

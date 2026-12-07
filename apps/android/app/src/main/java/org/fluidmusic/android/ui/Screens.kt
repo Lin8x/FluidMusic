@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -43,7 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import org.fluidmusic.android.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,7 +63,11 @@ import org.fluidmusic.android.data.SearchResults
 import org.fluidmusic.android.data.ServerStatus
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatFormat
+import org.fluidmusic.android.data.LyricsState
+import org.fluidmusic.android.data.activeLine
 import org.fluidmusic.android.data.formatTime
+import org.fluidmusic.android.data.nextSpeed
+import org.fluidmusic.android.data.speedLabel
 import org.fluidmusic.android.data.greeting
 import org.fluidmusic.android.playback.Playback
 import java.util.Calendar
@@ -152,15 +164,36 @@ fun Albums() {
         "Year" -> app.visibleAlbums.sortedByDescending { it.year ?: 0 }
         else -> app.visibleAlbums.sortedByDescending { it.id }
     }
+    val tv = LocalTv.current
     Page {
         item { T("Albums", 28.sp, FontWeight.ExtraBold) }
+        // Phones have no rail: Liked songs, artists, songs and playlists are here.
+        if (!tv) item {
+            Spacer(Modifier.height(10.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn(stringResource(R.string.lib_liked)) { Nav.go(Route.Liked) }
+                Btn(stringResource(R.string.lib_artists)) { Nav.go(Route.Artists) }
+                Btn(stringResource(R.string.lib_songs)) { Nav.go(Route.Songs) }
+                app.viewData.playlists.forEach { p -> Btn(p.name) { Nav.go(Route.Playlist(p.id)) } }
+            }
+        }
         item { Spacer(Modifier.height(12.dp)); Seg(listOf("Recently added", "Title", "Artist", "Year"), sort) { sort = it } }
         item { Spacer(Modifier.height(12.dp)); AlbumGrid(list) }
     }
 }
 
 @Composable
-fun Hero(eyebrow: String, title: String, sub: String?, meta: String, cover: @Composable () -> Unit, onPlay: () -> Unit, onShuffle: () -> Unit, extra: @Composable () -> Unit = {}) {
+fun Hero(
+    eyebrow: String,
+    title: String,
+    sub: String?,
+    meta: String,
+    cover: @Composable () -> Unit,
+    onPlay: () -> Unit = {},
+    onShuffle: () -> Unit = {},
+    buttons: (@Composable () -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
+) {
     BoxWithConstraints {
         val wide = maxWidth > 600.dp
         val body = @Composable {
@@ -170,9 +203,11 @@ fun Hero(eyebrow: String, title: String, sub: String?, meta: String, cover: @Com
                 if (sub != null) T(sub, 17.sp, FontWeight.Bold, P.pal.accentInk.color())
                 Muted(meta)
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Btn("Play", primary = true, onClick = onPlay)
-                    Btn("Shuffle", onClick = onShuffle)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (buttons != null) buttons() else {
+                        Btn("Play", primary = true, onClick = onPlay)
+                        Btn("Shuffle", onClick = onShuffle)
+                    }
                     extra()
                 }
             }
@@ -395,15 +430,28 @@ fun rememberPosition(): Pair<Float, Float> {
 }
 
 @Composable
+private fun SkipButton(label: String, desc: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).semantics { contentDescription = desc }.tappable(androidx.compose.foundation.shape.CircleShape, onClick),
+        contentAlignment = Alignment.Center,
+    ) { T(label, 15.sp, FontWeight.Bold, P.pal.ink2.color()) }
+}
+
+@Composable
 fun Controls(big: Boolean) {
     val r = remote()
     val isPlaying = if (r.target != null) r.targetState?.playing == true else Playback.playing
     val s = if (big) 34.dp else 26.dp
+    // Live radio has no next or previous; podcasts swap shuffle and repeat for −15 / +30.
+    val live = r.target == null && Playback.isLive
+    val podcast = r.target == null && Playback.isPodcast
+    val dim = if (live) .35f else 1f
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 4.dp)) {
-        if (big) IconButton(onClick = Playback::toggleShuffle) {
-            Icon(Icons.Filled.Shuffle, "Shuffle", tint = if (Playback.shuffle) P.pal.accentInk.color() else P.pal.ink2.color())
+        if (big && podcast) SkipButton("−15", stringResource(R.string.skip_back)) { Playback.skipBy(-15) }
+        else if (big) IconButton(onClick = Playback::toggleShuffle, enabled = !live) {
+            Icon(Icons.Filled.Shuffle, "Shuffle", tint = (if (Playback.shuffle) P.pal.accentInk.color() else P.pal.ink2.color()).copy(alpha = dim))
         }
-        IconButton(onClick = Playback::previous) { Icon(Icons.Filled.SkipPrevious, "Previous", tint = P.pal.ink.color(), modifier = Modifier.size(s)) }
+        IconButton(onClick = { Playback.previous() }, enabled = !live) { Icon(Icons.Filled.SkipPrevious, "Previous", tint = P.pal.ink.color().copy(alpha = dim), modifier = Modifier.size(s)) }
         Box(
             Modifier.size(if (big) 68.dp else 44.dp).tappable(androidx.compose.foundation.shape.CircleShape) { Playback.toggle() }
                 .background(P.pal.ink.color(), androidx.compose.foundation.shape.CircleShape),
@@ -411,50 +459,183 @@ fun Controls(big: Boolean) {
         ) {
             Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (isPlaying) "Pause" else "Play", tint = P.pal.bg.color(), modifier = Modifier.size(s))
         }
-        IconButton(onClick = Playback::next) { Icon(Icons.Filled.SkipNext, "Next", tint = P.pal.ink.color(), modifier = Modifier.size(s)) }
-        if (big) IconButton(onClick = Playback::cycleRepeat) {
+        IconButton(onClick = { Playback.next() }, enabled = !live) { Icon(Icons.Filled.SkipNext, "Next", tint = P.pal.ink.color().copy(alpha = dim), modifier = Modifier.size(s)) }
+        if (big && podcast) SkipButton("+30", stringResource(R.string.skip_forward)) { Playback.skipBy(30) }
+        else if (big) IconButton(onClick = Playback::cycleRepeat, enabled = !live) {
             Icon(
                 if (Playback.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat",
-                tint = if (Playback.repeat != Player.REPEAT_MODE_OFF) P.pal.accentInk.color() else P.pal.ink2.color(),
+                tint = (if (Playback.repeat != Player.REPEAT_MODE_OFF) P.pal.accentInk.color() else P.pal.ink2.color()).copy(alpha = dim),
             )
+        }
+    }
+}
+
+/** A small round-cornered toggle chip under the controls (Lyrics, Visual, speed). */
+@Composable
+private fun NpChip(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.tappable(RoundedCornerShape(16.dp), onClick).background(if (on) P.pal.ink.color() else P.pal.ctl.color())
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) { T(label, 13.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
+}
+
+@Composable
+fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
+    val store = lyricsStore()
+    val app = LocalApp.current
+    LaunchedEffect(t.id, store.online, app.api) { store.load(t) }
+    val st = store.state(t)
+    val pal = P.pal
+    var pos by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(t.id) {
+        while (true) {
+            pos = Playback.player.currentPosition / 1000f
+            delay(200)
+        }
+    }
+    Column(modifier) {
+        when (st) {
+            null, LyricsState.Loading -> Muted(stringResource(R.string.lyrics_loading), 15.sp)
+            LyricsState.Error -> Muted(stringResource(R.string.lyrics_error), 15.sp)
+            is LyricsState.None -> Muted(stringResource(if (st.online) R.string.lyrics_none else R.string.lyrics_none_offline), 15.sp)
+            is LyricsState.Ok -> {
+                val synced = st.synced
+                val listState = rememberLazyListState()
+                val active = if (synced != null) activeLine(synced, pos.toDouble()) else -1
+                LaunchedEffect(active) { if (active >= 0) listState.animateScrollToItem(maxOf(0, active - 2)) }
+                LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
+                    if (synced != null) {
+                        itemsIndexed(synced) { i, l ->
+                            val alpha = when {
+                                i == active -> 1f
+                                i < active -> .35f
+                                else -> .55f
+                            }
+                            val desc = stringResource(R.string.lyrics_seek_to, l.text)
+                            Box(
+                                Modifier.fillMaxWidth().semantics { contentDescription = desc }
+                                    .tappable(RoundedCornerShape(8.dp)) { Playback.seek((l.t * 1000).toLong()) }.padding(vertical = 6.dp, horizontal = 4.dp),
+                            ) {
+                                T(l.text.ifEmpty { "♪" }, 20.sp, if (i == active) FontWeight.ExtraBold else FontWeight.Bold, pal.ink.color().copy(alpha = alpha))
+                            }
+                        }
+                    } else {
+                        itemsIndexed(st.plain ?: emptyList()) { _, l -> T(l.ifEmpty { " " }, 18.sp, FontWeight.SemiBold, modifier = Modifier.padding(vertical = 3.dp)) }
+                    }
+                }
+                Muted(
+                    stringResource(
+                        when {
+                            st.lyrics.source != "LRCLIB" -> R.string.lyrics_from_file
+                            synced != null -> R.string.lyrics_synced_lrclib
+                            else -> R.string.lyrics_plain_lrclib
+                        },
+                    ),
+                    12.sp, Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }
 
 @Composable
 fun NowPlaying() {
+    val app = LocalApp.current
     val t: Track = Playback.current ?: return Muted("Nothing is playing.", 18.sp, Modifier.padding(32.dp))
     var playOn by remember { mutableStateOf(false) }
     if (playOn) PlayOnDialog { playOn = false }
+    val store = lyricsStore()
+    var showVisual by rememberSaveable { mutableStateOf(false) }
+    val style = app.settings.visual
+    val visualOn = style != "Off" && motionAllowed()
+    val live = Playback.isLive
     val (pos, dur) = rememberPosition()
-    BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp)) {
-        val wide = maxWidth > maxHeight
-        val art = @Composable { Box(Modifier.size(if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp))) { TrackCover(t, radius = 14.dp) } }
-        val info = @Composable {
-            Column(Modifier.widthIn(max = 480.dp)) {
-                T(t.displayTitle, 26.sp, FontWeight.ExtraBold, maxLines = 2)
-                T(t.displayArtist + (t.album?.let { " · $it" } ?: ""), 16.sp, color = P.pal.ink2.color(), maxLines = 2)
-                Spacer(Modifier.height(16.dp))
-                Slider(
-                    value = pos.coerceIn(0f, maxOf(dur, 1f)), onValueChange = { Playback.seek(it.toLong()) }, valueRange = 0f..maxOf(dur, 1f),
-                    colors = SliderDefaults.colors(thumbColor = P.pal.ink.color(), activeTrackColor = P.pal.ink.color(), inactiveTrackColor = P.pal.line2.color()),
-                )
-                Row {
-                    Muted(formatTime((pos / 1000).toLong()), 12.sp, Modifier.weight(1f))
-                    Muted(formatTime((dur / 1000).toLong()), 12.sp)
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Controls(big = true) }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Muted(t.external?.let { "${it.source} · ${it.license}" } ?: (formatFormat(t) + (t.sample_rate?.let { " · ${it / 1000.0} kHz" } ?: "")), 13.sp, Modifier.weight(1f))
-                    LikeButton(t)
-                    IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
-                    IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
+    Box(Modifier.fillMaxSize()) {
+        // The visual moves softly behind Now playing.
+        if (visualOn && !showVisual) Visualiser(style, Playback.playing, P.pal.accent.color().copy(alpha = .35f), Modifier.fillMaxSize())
+        BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp)) {
+            val wide = maxWidth > maxHeight
+            val artSize = if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp)
+            val art = @Composable {
+                Box(Modifier.size(artSize)) {
+                    when {
+                        store.open && t.isLibrary -> LyricsPanel(t, Modifier.fillMaxSize())
+                        showVisual && visualOn -> Visualiser(style, Playback.playing, P.pal.accent.color(), Modifier.fillMaxSize())
+                        else -> TrackCover(t, radius = 14.dp)
+                    }
                 }
             }
+            val info = @Composable {
+                Column(Modifier.widthIn(max = 480.dp)) {
+                    T(t.displayTitle, 26.sp, FontWeight.ExtraBold, maxLines = 2)
+                    T(t.displayArtist + (t.album?.let { " · $it" } ?: ""), 16.sp, color = P.pal.ink2.color(), maxLines = 2)
+                    Spacer(Modifier.height(16.dp))
+                    if (live) {
+                        // Live radio: no seeking; a full red bar and LIVE instead of the time.
+                        Box(Modifier.fillMaxWidth().padding(vertical = 18.dp).height(4.dp).background(Color(0xFFFF6961), RoundedCornerShape(2.dp)))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LiveBadge()
+                            Spacer(Modifier.width(8.dp))
+                            Muted(listOfNotNull(t.radio?.country, t.radio?.bitrate?.let { stringResource(R.string.radio_kbps, it) }).joinToString(" · "), 12.sp)
+                        }
+                    } else {
+                        Slider(
+                            value = pos.coerceIn(0f, maxOf(dur, 1f)), onValueChange = { Playback.seek(it.toLong()) }, valueRange = 0f..maxOf(dur, 1f),
+                            colors = SliderDefaults.colors(thumbColor = P.pal.ink.color(), activeTrackColor = P.pal.ink.color(), inactiveTrackColor = P.pal.line2.color()),
+                        )
+                        Row {
+                            Muted(formatTime((pos / 1000).toLong()), 12.sp, Modifier.weight(1f))
+                            Muted(formatTime((dur / 1000).toLong()), 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Controls(big = true) }
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (t.isLibrary) NpChip(stringResource(R.string.lyrics_title), store.open) {
+                            store.open = !store.open
+                            if (store.open) showVisual = false
+                        }
+                        if (visualOn) NpChip(stringResource(R.string.visual_chip, visualName(style)), showVisual) {
+                            showVisual = !showVisual
+                            if (showVisual) store.open = false
+                        }
+                        if (Playback.isPodcast) NpChip(speedLabel(app.settings.podcastSpeed), false) {
+                            app.updateSettings { it.copy(podcastSpeed = nextSpeed(it.podcastSpeed)) }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Muted(
+                            when {
+                                t.radio != null -> stringResource(R.string.radio_live_radio)
+                                t.podcast != null -> stringResource(R.string.podcasts_podcast) + " · " + speedLabel(app.settings.podcastSpeed)
+                                t.external != null -> "${t.external.source} · ${t.external.license}"
+                                else -> formatFormat(t) + (t.sample_rate?.let { " · ${it / 1000.0} kHz" } ?: "")
+                            },
+                            13.sp, Modifier.weight(1f),
+                        )
+                        LikeButton(t)
+                        IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
+                        IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
+                    }
+                }
+            }
+            if (wide) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally)) { art(); info() }
+            else Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            ) { art(); info() }
         }
-        if (wide) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally)) { art(); info() }
-        else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically)) { art(); info() }
     }
+}
+
+@Composable
+fun visualName(style: String) = when (style) {
+    "Waves" -> stringResource(R.string.visual_waves)
+    "Bars" -> stringResource(R.string.visual_bars)
+    "Pulse" -> stringResource(R.string.visual_pulse)
+    "Orbit" -> stringResource(R.string.visual_orbit)
+    else -> stringResource(R.string.visual_off)
 }

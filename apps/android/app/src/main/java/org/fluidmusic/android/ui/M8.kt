@@ -37,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import org.fluidmusic.android.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -186,6 +188,13 @@ fun PrivacySection() {
         }
     }
     HorizontalDivider(color = P.pal.line.color())
+    // Never online in decoy mode.
+    SetRow(stringResource(R.string.privacy_lyrics), if (app.inDecoy) "Off in this mode." else stringResource(R.string.privacy_lyrics_sub)) {
+        Toggle(app.settings.lyricsOnline && !app.inDecoy, stringResource(R.string.privacy_lyrics)) {
+            if (!app.inDecoy) app.updateSettings { it.copy(lyricsOnline = !it.lyricsOnline) }
+        }
+    }
+    if (!app.inDecoy) SetRow(stringResource(R.string.privacy_radio_podcasts), stringResource(R.string.privacy_radio_podcasts_sub))
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         T("What left this device", 15.sp, FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (log.isNotEmpty()) Btn("Clear") { d.clearLog() }

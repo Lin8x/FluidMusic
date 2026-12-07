@@ -68,6 +68,7 @@ class Sync(private val s: AppState) {
         return SyncedData(
             settings = d.settings, likes = d.likes, playlists = d.playlists, clock = d.clock ?: Clock(),
             profile = SyncedProfile(p?.name ?: "", p?.color ?: "#5E5CE6", p?.photo, d.profileT ?: 0.0),
+            stations = d.stations ?: emptyList(), podcasts = d.podcasts ?: emptyList(), episodes = d.episodes ?: emptyMap(),
         )
     }
 
@@ -108,7 +109,12 @@ class Sync(private val s: AppState) {
         if (p != null && (m.profile.name != p.name || m.profile.color != p.color || m.profile.photo != p.photo)) {
             runCatching { s.setPublic(m.profile.name, m.profile.color, m.profile.photo) }
         }
-        s.replace(s.data.copy(settings = m.settings, likes = m.likes, playlists = m.playlists, clock = m.clock, profileT = m.profile.t))
+        s.replace(
+            s.data.copy(
+                settings = m.settings, likes = m.likes, playlists = m.playlists, clock = m.clock, profileT = m.profile.t,
+                stations = m.stations, podcasts = m.podcasts, episodes = m.episodes,
+            ),
+        )
     }
 
     suspend fun syncNow() {
@@ -228,6 +234,7 @@ class Sync(private val s: AppState) {
                         sd.profile.name, sd.profile.color, sd.profile.photo,
                         ProfileData(
                             settings = sd.settings, likes = sd.likes, playlists = sd.playlists, clock = sd.clock, profileT = sd.profile.t,
+                            stations = sd.stations, podcasts = sd.podcasts, episodes = sd.episodes,
                             sync = SyncInfo(id, key, remote.epoch, device, keys, remote.version, s.now()),
                         ),
                     )

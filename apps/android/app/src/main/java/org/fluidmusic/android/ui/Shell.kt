@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speaker
@@ -44,7 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import org.fluidmusic.android.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fluidmusic.android.data.Backups
@@ -53,18 +57,26 @@ import org.fluidmusic.android.playback.Playback
 
 private data class Tab(val label: String, val icon: ImageVector, val route: Route)
 
-private val TABS = listOf(
-    Tab("Home", Icons.Filled.Home, Route.Home),
-    Tab("Search", Icons.Filled.Search, Route.Search()),
-    Tab("Albums", Icons.Filled.Album, Route.Albums),
-    Tab("Artists", Icons.Filled.Person, Route.Artists),
-    Tab("Songs", Icons.Filled.MusicNote, Route.Songs),
-    Tab("Settings", Icons.Filled.Settings, Route.Settings()),
-)
+private val HOME = Tab("Home", Icons.Filled.Home, Route.Home)
+private val SEARCH = Tab("Search", Icons.Filled.Search, Route.Search())
+private val ALBUMS = Tab("Albums", Icons.Filled.Album, Route.Albums)
+private val SETTINGS = Tab("Settings", Icons.Filled.Settings, Route.Settings())
+
+/** Tabs for the rail (tablets and TV). Radio and Podcasts aren't there in decoy mode. */
+@Composable
+private fun railTabs(decoy: Boolean): List<Tab> {
+    val radio = Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio)
+    val podcasts = Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts)
+    return listOfNotNull(
+        HOME, SEARCH, radio.takeIf { !decoy }, podcasts.takeIf { !decoy }, ALBUMS,
+        Tab("Artists", Icons.Filled.Person, Route.Artists), Tab("Songs", Icons.Filled.MusicNote, Route.Songs), SETTINGS,
+    )
+}
 
 private fun isTab(r: Route, t: Tab) = when (t.route) {
     Route.Albums -> r == Route.Albums || r is Route.Album
     Route.Artists -> r == Route.Artists || r is Route.Artist
+    Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
     is Route.Search -> r is Route.Search
     is Route.Settings -> r is Route.Settings
     else -> r == t.route
@@ -83,6 +95,9 @@ private fun Body(sync: Sync, backups: Backups) {
         Route.Liked -> Liked()
         is Route.Playlist -> PlaylistScreen(r.id)
         Route.Queue -> QueueScreen()
+        Route.Radio -> RadioScreen()
+        Route.Podcasts -> PodcastsScreen()
+        is Route.Podcast -> PodcastScreen(r.feed)
         Route.NowPlaying -> NowPlaying()
         is Route.Settings -> SettingsScreen(r.section, sync, backups)
     }
@@ -99,9 +114,10 @@ fun MiniPlayer(compact: Boolean = false) {
     val t = r.target?.let { r.targetState?.track_id?.let { id -> app.tracks.firstOrNull { it.id == id } } } ?: Playback.current ?: return
     val (pos, dur) = rememberPosition()
     Column(Modifier.fillMaxWidth().background(P.pal.bar.color())) {
+        val live = r.target == null && Playback.isLive
         LinearProgressIndicator(
-            progress = { if (dur > 0) (pos / dur).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(2.dp), color = P.pal.ink.color(), trackColor = P.pal.line2.color(),
+            progress = { if (live) 1f else if (dur > 0) (pos / dur).coerceIn(0f, 1f) else 0f },
+            modifier = Modifier.fillMaxWidth().height(2.dp), color = if (live) Color(0xFFFF6961) else P.pal.ink.color(), trackColor = P.pal.line2.color(),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).tappable { Nav.go(Route.NowPlaying) }, verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +125,8 @@ fun MiniPlayer(compact: Boolean = false) {
                 Spacer(Modifier.width(10.dp))
                 Column {
                     T(t.displayTitle, 14.sp, FontWeight.Bold, maxLines = 1)
-                    Muted(t.displayArtist, maxLines = 1)
+                    if (live) Row(verticalAlignment = Alignment.CenterVertically) { LiveBadge(); Spacer(Modifier.width(6.dp)); Muted(t.displayArtist, maxLines = 1) }
+                    else Muted(t.displayArtist, maxLines = 1)
                 }
             }
             LikeButton(t)
@@ -137,7 +154,7 @@ private fun Rail(tv: Boolean) {
             Spacer(Modifier.width(10.dp))
             T("FluidMusic", 16.sp, FontWeight.Bold)
         }
-        TABS.forEach { t ->
+        railTabs(app.inDecoy).forEach { t ->
             val on = isTab(Nav.current, t)
             Row(
                 Modifier.fillMaxWidth().tappable(RoundedCornerShape(8.dp)) { Nav.tab(t.route) }
@@ -229,13 +246,17 @@ private fun BottomBar() {
         Modifier.fillMaxWidth().background(P.pal.side.color()).navigationBarsPadding().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceAround,
     ) {
-        (TABS.take(3) + Tab("Liked", Icons.Filled.Favorite, Route.Liked) + TABS.last()).forEach { t ->
+        // Phones: Home, Search, Albums, Radio, Podcasts, Settings (Liked songs and
+        // playlists are on the Albums page). Decoy mode has no Radio or Podcasts.
+        val liked = Tab("Liked", Icons.Filled.Favorite, Route.Liked)
+        val tabs = if (app.inDecoy) listOf(HOME, SEARCH, ALBUMS, liked, SETTINGS)
+        else listOf(HOME, SEARCH, ALBUMS, Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio), Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts), SETTINGS)
+        tabs.forEach { t ->
             val on = isTab(Nav.current, t)
-            Column(Modifier.tappable { Nav.tab(t.route) }.padding(horizontal = 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.tappable { Nav.tab(t.route) }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(t.icon, t.label, tint = if (on) P.pal.ink.color() else P.pal.muted.color())
                 T(t.label, 11.sp, color = if (on) P.pal.ink.color() else P.pal.muted.color())
             }
         }
     }
-    @Suppress("UNUSED_EXPRESSION") app
 }

@@ -15,12 +15,26 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.fluidmusic.android.R
 import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.ProfileData
 import org.fluidmusic.android.data.Track
+import org.fluidmusic.android.data.crossfadeGain
+import org.fluidmusic.android.data.deckVolume
+import org.fluidmusic.android.data.episodeKey
+import org.fluidmusic.android.data.gainFactor
+import org.fluidmusic.android.data.progressEntry
+import org.fluidmusic.android.data.resumeAt
 
 /**
  * The player: one ExoPlayer shared by the UI and [PlaybackService] (which
@@ -47,8 +61,29 @@ object Playback {
 
     val current: Track? get() = queue.getOrNull(index)
 
+    /** The current item is live radio: no seeking, no next or previous. */
+    val isLive: Boolean get() = current?.radio != null
+
+    /** The current item is a podcast episode: speed and skip buttons. */
+    val isPodcast: Boolean get() = current?.podcast != null
+
+    /** The playback rate now (podcast speed for episodes, else 1). */
+    var rate by mutableStateOf(1f)
+        private set
+
+    /** Runs while playing: volume (ReplayGain and crossfade) and episode progress. */
+    private var ticker: Job? = null
+    /** This song began by running into it from the previous one with a crossfade. */
+    private var fadeIn = false
+    /** The podcast episode playing and where it got to, so its progress can be saved after it changes. */
+    private var lastEpisode: Track? = null
+    private var lastPos = 0L
+    private var lastLen = 0L
+    private var lastSavedAt = 0L
+
     private val fallbackTried = mutableSetOf<Long>()
 
+    @OptIn(UnstableApi::class)
     fun init(ctx: Context, s: AppState) {
         if (::player.isInitialized) return
         state = s
@@ -59,18 +94,50 @@ object Playback {
             )
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged
             .build()
+        player.pauseAtEndOfMediaItems = !s.settings.gapless && s.settings.crossfade == 0
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                if (isPlaying) startTicker() else {
+                    ticker?.cancel()
+                    // A pause saves an episode's place right away (and syncs it).
+                    saveEpisode(done = false, now = true)
+                }
             }
 
             override fun onPlaybackStateChanged(st: Int) {
                 buffering = st == Player.STATE_BUFFERING
+                if (st == Player.STATE_ENDED) {
+                    current?.radio?.let { state.showToast(state.str(R.string.radio_stopped, current!!.displayTitle)) }
+                    if (current?.podcast != null) saveEpisode(done = true, now = true)
+                }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Gapless off: the player stops at the end of each song, then the next one starts.
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.play()
+                }
             }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                val before = lastEpisode
+                if (before != null && before.id != current?.id) {
+                    // The episode that just ran out counts as played; one you skipped keeps its place.
+                    saveEpisodeAt(before, if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) lastLen else lastPos, lastLen, reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+                }
+                val prevTrack = queue.getOrNull(index)
                 index = player.currentMediaItemIndex
-                current?.let { discovery?.recordPlay(it) }
+                val cur = current
+                lastEpisode = cur?.takeIf { it.podcast != null }
+                lastPos = 0
+                lastLen = cur?.duration_ms ?: 0
+                fadeIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && state.settings.crossfade > 0 &&
+                    cur?.podcast == null && prevTrack?.podcast == null && cur?.radio == null
+                applyRate()
+                applyVolume()
+                cur?.let { discovery?.recordPlay(it) }
                 remote?.report()
             }
 
@@ -86,7 +153,11 @@ object Playback {
                 // This device can't play the original format: ask the server for a transcode, once.
                 val t = current ?: return
                 val api = state.api ?: return
-                if (t.external == null && state.health?.transcoding == true && fallbackTried.add(t.id)) {
+                if (t.radio != null) {
+                    state.showToast(state.str(R.string.radio_cant_play, t.displayTitle))
+                    return
+                }
+                if (t.isLibrary && state.health?.transcoding == true && fallbackTried.add(t.id)) {
                     val at = player.currentPosition
                     player.replaceMediaItem(index, item(t, api.streamUrl(t.id, "High", true)))
                     player.prepare()
@@ -109,6 +180,8 @@ object Playback {
 
     private fun urlFor(t: Track): String? {
         val api = state.api ?: return null
+        t.radio?.let { return api.radioStreamUrl(it) }
+        t.podcast?.let { return api.podcastStreamUrl(it) }
         t.external?.let { return api.externalStreamUrl(it) }
         return api.streamUrl(t.id, state.settings.streamQ, state.health?.transcoding == true)
     }
@@ -120,7 +193,7 @@ object Playback {
             .setArtist(t.displayArtist)
             .setAlbumTitle(t.album)
             .apply {
-                val art = if (t.external != null) api?.externalCoverUrl(t.external) else api?.coverUrl(t.id)
+                val art = api?.coverFor(t)
                 if (art != null) setArtworkUri(Uri.parse(art))
             }
             .build()
@@ -131,12 +204,93 @@ object Playback {
     fun playTracks(list: List<Track>, start: Int = 0, external: Boolean = false) {
         if (list.isEmpty()) return
         remote?.takeIf { !external && it.target != null }?.let { return it.load(list, start) }
+        saveEpisode(done = false, now = true)
         queue = list
         fallbackTried.clear()
-        player.setMediaItems(list.mapNotNull { t -> urlFor(t)?.let { item(t, it) } }, start.coerceIn(0, list.lastIndex), 0)
+        val first = list[start.coerceIn(0, list.lastIndex)]
+        // Episodes start where you left off.
+        val at = first.podcast?.let { e -> (resumeAt(state.viewData.episodes?.get(episodeKey(e.feed, e.guid)), first.duration_ms / 1000.0) * 1000).toLong() } ?: 0L
+        player.setMediaItems(list.mapNotNull { t -> urlFor(t)?.let { item(t, it) } }, start.coerceIn(0, list.lastIndex), at)
         player.prepare()
         player.play()
         index = start
+        lastEpisode = first.takeIf { it.podcast != null }
+        lastPos = at
+        lastLen = first.duration_ms
+        fadeIn = false
+        applyRate()
+        applyVolume()
+    }
+
+    // ---------- volume, crossfade, gapless, speed ----------
+
+    /** Applies the profile's playback settings (call when they change). */
+    @OptIn(UnstableApi::class)
+    fun applySettings() {
+        if (!::player.isInitialized) return
+        val s = state.settings
+        // With a crossfade the fade covers the join, so the player keeps going.
+        player.pauseAtEndOfMediaItems = !s.gapless && s.crossfade == 0
+        applyRate()
+        applyVolume()
+    }
+
+    private fun applyRate() {
+        val r = if (current?.podcast != null) state.settings.podcastSpeed.toFloat() else 1f
+        if (player.playbackParameters.speed != r) player.setPlaybackSpeed(r)
+        rate = r
+    }
+
+    private fun applyVolume() {
+        val t = current
+        val s = state.settings
+        val canFade = t?.podcast == null && t?.radio == null && queue.getOrNull(index + 1)?.podcast == null
+        val hasNext = player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
+        val dur = player.duration.takeIf { it > 0 } ?: t?.duration_ms ?: 0
+        val fade = crossfadeGain(player.currentPosition / 1000.0, dur / 1000.0, rate.toDouble(), s.crossfade, hasNext, canFade, fadeIn)
+        player.volume = deckVolume(1.0, gainFactor(t, s.normalize), fade).toFloat()
+    }
+
+    private fun startTicker() {
+        ticker?.cancel()
+        ticker = state.scope.launch {
+            while (isActive) {
+                applyVolume()
+                if (current?.podcast != null) {
+                    lastPos = player.currentPosition
+                    player.duration.takeIf { it > 0 }?.let { lastLen = it }
+                    // While playing, an episode's place is saved every 30 s (synced with the next regular sync).
+                    if (System.currentTimeMillis() - lastSavedAt > 30_000) saveEpisode(done = false, now = false)
+                }
+                delay(if (state.settings.crossfade > 0) 50 else 250)
+            }
+        }
+    }
+
+    // ---------- podcast progress ----------
+
+    private fun saveEpisode(done: Boolean, now: Boolean) {
+        val t = current?.takeIf { it.podcast != null } ?: return
+        if (!::player.isInitialized) return
+        val len = player.duration.takeIf { it > 0 } ?: t.duration_ms
+        saveEpisodeAt(t, player.currentPosition, len, done, now)
+    }
+
+    private fun saveEpisodeAt(t: Track, posMs: Long, lenMs: Long, done: Boolean, now: Boolean = true) {
+        val e = t.podcast ?: return
+        if (state.active == null || state.inDecoy) return
+        val k = episodeKey(e.feed, e.guid)
+        val entry = progressEntry(state.viewData.episodes?.get(k), posMs / 1000.0, lenMs / 1000.0, done, state.now()) ?: return
+        lastSavedAt = System.currentTimeMillis()
+        val patch = { x: ProfileData -> x.copy(episodes = (x.episodes ?: emptyMap()) + (k to entry)) }
+        if (now) state.update(patch) else state.replace(patch(state.data))
+    }
+
+    /** Skips back or forward by `deltaS` seconds (podcasts: −15 / +30). */
+    fun skipBy(deltaS: Int) {
+        if (isLive) return
+        val d = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        player.seekTo((player.currentPosition + deltaS * 1000L).coerceIn(0, d))
     }
 
     fun shufflePlay(list: List<Track>) {
@@ -149,20 +303,27 @@ object Playback {
 
     fun toggle() {
         remoteTarget()?.let { r -> return r.command(if (r.targetState?.playing == true) "pause" else "play") }
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) player.pause() else {
+            // A live stream paused for a while is stale: rejoin it live.
+            if (isLive) player.seekToDefaultPosition()
+            player.play()
+        }
     }
 
     fun next(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("next") }
+        if (isLive) return
         player.seekToNextMediaItem()
     }
 
     fun previous(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("previous") }
+        if (isLive) return
         player.seekToPrevious()
     }
 
     fun seek(ms: Long, external: Boolean = false) {
+        if (isLive && remoteTarget() == null) return
         if (!external) remoteTarget()?.let {
             return it.send(kotlinx.serialization.json.buildJsonObject {
                 put("action", kotlinx.serialization.json.JsonPrimitive("seek"))

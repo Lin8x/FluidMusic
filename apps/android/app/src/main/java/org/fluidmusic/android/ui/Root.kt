@@ -60,6 +60,8 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     LaunchedEffect(app.inDecoy, app.viewData.show, app.serverKey) {
         if (app.inDecoy) Playback.restrictTo { app.albumVisible(it.album_id) }
     }
+    // Even out volume, gapless, crossfade and podcast speed follow the open profile.
+    LaunchedEffect(app.settings.normalize, app.settings.gapless, app.settings.crossfade, app.settings.podcastSpeed) { Playback.applySettings() }
     when {
         app.profiles.isEmpty() -> Setup(first = true, sync = sync, onCancel = null)
         adding -> Setup(first = false, sync = sync) { adding = false }

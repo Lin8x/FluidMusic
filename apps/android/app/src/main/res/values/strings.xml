@@ -97,4 +97,247 @@
     <string name="notif_available">FluidMusic %1$s is available</string>
     <string name="notif_ready">FluidMusic %1$s is ready to install</string>
     <string name="notif_text">Open About and updates to see what\'s new.</string>
+    <!-- Shared buttons -->
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_clear">Clear</string>
+    <string name="btn_continue">Continue</string>
+    <string name="btn_delete">Delete</string>
+    <string name="btn_edit">Edit</string>
+    <string name="btn_remove">Remove</string>
+    <string name="btn_save">Save</string>
+    <string name="loading">Loading…</string>
+    <string name="kw_pin">PIN</string>
+    <string name="kw_password">password</string>
+
+    <!-- Library links on phones -->
+    <string name="lib_liked">Liked songs</string>
+    <string name="lib_artists">Artists</string>
+    <string name="lib_songs">Songs</string>
+
+    <!-- Playback settings -->
+    <string name="playback_gapless">Gapless playback</string>
+    <string name="playback_gapless_sub">No silence between songs that run into each other.</string>
+    <string name="playback_crossfade">Crossfade</string>
+    <string name="playback_crossfade_sub">Blend the end of one song into the next.</string>
+    <string name="playback_crossfade_off">Off</string>
+    <string name="playback_crossfade_secs">%1$d s</string>
+    <string name="playback_normalize">Even out volume</string>
+    <string name="playback_normalize_sub">Uses ReplayGain tags so every song plays at the same loudness.</string>
+    <string name="playback_podcast_speed">Podcast speed</string>
+    <string name="playback_podcast_speed_sub">Only for podcast episodes. Music always plays at normal speed.</string>
+    <string name="skip_back">Back 15 seconds</string>
+    <string name="skip_forward">Forward 30 seconds</string>
+
+    <!-- Visuals -->
+    <string name="visual_title">Visual in Now playing</string>
+    <string name="visual_sub">Moves with the beat behind Now playing. Calm mode and Android\'s Remove animations setting turn it off.</string>
+    <string name="visual_chip">Visual: %1$s</string>
+    <string name="visual_off">Off</string>
+    <string name="visual_waves">Waves</string>
+    <string name="visual_bars">Bars</string>
+    <string name="visual_pulse">Pulse</string>
+    <string name="visual_orbit">Orbit</string>
+    <string name="calm_title">Calm mode</string>
+    <string name="calm_sub">Turns off visuals and most motion</string>
+
+    <!-- Lyrics -->
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_loading">Looking for lyrics…</string>
+    <string name="lyrics_none">No lyrics for this song.</string>
+    <string name="lyrics_none_offline">No lyrics saved for this song. Turn on Find lyrics online in Settings › Privacy to look on LRCLIB.</string>
+    <string name="lyrics_error">Couldn\'t load lyrics.</string>
+    <string name="lyrics_from_file">From the file</string>
+    <string name="lyrics_synced_lrclib">Synced lyrics from LRCLIB</string>
+    <string name="lyrics_plain_lrclib">Lyrics from LRCLIB</string>
+    <string name="lyrics_seek_to">Play from “%1$s”</string>
+    <string name="privacy_lyrics">Find lyrics online (LRCLIB)</string>
+    <string name="privacy_lyrics_sub">When a song has no lyrics in its file, your server asks LRCLIB using the song\'s title, artist, album and length. Nothing about you is sent.</string>
+    <string name="privacy_radio_podcasts">Radio and podcasts</string>
+    <string name="privacy_radio_podcasts_sub">Station searches go to Radio Browser and podcast searches to Apple Podcasts, through your server. Streams and feeds are fetched by your server too, so stations and shows see your server\'s address, not this device\'s.</string>
+
+    <!-- Radio -->
+    <string name="radio_title">Radio</string>
+    <string name="radio_search">Search stations by name, genre or city</string>
+    <string name="radio_genre_all">Popular</string>
+    <string name="radio_genre_favourites">Favourites</string>
+    <string name="radio_favourites">Your favourites</string>
+    <string name="radio_popular">Popular stations</string>
+    <string name="radio_results">Stations</string>
+    <string name="radio_loading">Finding stations…</string>
+    <string name="radio_none">No stations found.</string>
+    <string name="radio_no_favourites">No favourites yet. Press the heart on a station to keep it here.</string>
+    <string name="radio_offline">Can\'t reach the station directory right now.</string>
+    <string name="radio_fav">Add to favourites</string>
+    <string name="radio_unfav">Remove from favourites</string>
+    <string name="radio_fav_added">%1$s added to your favourites</string>
+    <string name="radio_fav_removed">%1$s removed from your favourites</string>
+    <string name="radio_footnote">Real stations from Radio Browser, a free and open directory. Streams play through your server, so stations see your server\'s address, not this device\'s.</string>
+    <string name="radio_decoy">Radio isn\'t available in this mode.</string>
+    <string name="radio_stopped">%1$s stopped streaming</string>
+    <string name="radio_cant_play">Can\'t play %1$s right now</string>
+    <string name="radio_kbps">%1$d kbps</string>
+    <string name="radio_live_radio">Live radio</string>
+    <string name="live_badge">LIVE</string>
+    <string name="live_playing">PLAYING</string>
+
+    <!-- Podcasts -->
+    <string name="podcasts_title">Podcasts</string>
+    <string name="podcasts_search">Search podcasts, or paste an RSS feed link</string>
+    <string name="podcasts_search_btn">Search</string>
+    <string name="podcasts_follow">Follow</string>
+    <string name="podcasts_following">Following</string>
+    <string name="podcasts_unfollow">Unfollow</string>
+    <string name="podcasts_followed">Following %1$s</string>
+    <string name="podcasts_unfollowed">Stopped following %1$s</string>
+    <string name="podcasts_new_episodes">New episodes</string>
+    <string name="podcasts_shows">Shows you follow</string>
+    <string name="podcasts_no_shows">You don\'t follow any shows yet. Search above, or paste a show\'s RSS feed link.</string>
+    <string name="podcasts_results">Results</string>
+    <string name="podcasts_searching">Searching…</string>
+    <string name="podcasts_no_results">No shows found.</string>
+    <string name="podcasts_bad_feed">That link isn\'t a podcast feed FluidMusic can read.</string>
+    <string name="podcasts_feed_error">Couldn\'t read this show\'s feed: %1$s</string>
+    <string name="podcasts_loading">Loading episodes…</string>
+    <string name="podcasts_episodes">Episodes</string>
+    <string name="podcasts_podcast">Podcast</string>
+    <string name="podcasts_play_latest">Play latest</string>
+    <string name="podcasts_continue">Continue</string>
+    <string name="podcasts_refresh">Check for new episodes</string>
+    <string name="podcasts_left">%1$s left</string>
+    <string name="podcasts_played">Played</string>
+    <string name="podcasts_mark_played">Mark as played</string>
+    <string name="podcasts_mark_unplayed">Mark as not played</string>
+    <string name="podcasts_play">Play %1$s</string>
+    <string name="podcasts_footnote">Podcasts come straight from each show\'s public RSS feed, fetched by your server. No account, no tracking.</string>
+    <string name="podcasts_decoy">Podcasts aren\'t available in this mode.</string>
+    <plurals name="podcasts_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <string name="podcasts_min">%1$d min</string>
+
+    <!-- Fingerprint unlock (phones and tablets) -->
+    <string name="fp_title">Unlock with fingerprint</string>
+    <string name="fp_sub">Anyone whose fingerprint is enrolled on this phone can open this profile. It opens your normal profile only, never decoy mode. Changing your PIN or password, or turning the lock off, turns it off.</string>
+    <string name="fp_unavailable">Add a fingerprint in Android\'s settings first. Anyone whose fingerprint is enrolled on this phone could then open this profile.</string>
+    <string name="fp_confirm">Type your %1$s to turn on fingerprint unlock</string>
+    <string name="fp_wrong">That isn\'t your %1$s.</string>
+    <string name="fp_failed">Fingerprint unlock didn\'t work. Try again, or use your PIN or password.</string>
+    <string name="fp_on">Fingerprint unlock on</string>
+    <string name="fp_off">Fingerprint unlock off</string>
+    <string name="fp_prompt_title">Unlock FluidMusic</string>
+    <string name="fp_prompt_enable">Touch the sensor to turn on fingerprint unlock</string>
+    <string name="fp_prompt_unlock">Touch the sensor to open your profile</string>
+    <string name="fp_use_secret">Use PIN or password</string>
+    <string name="fp_button">Use fingerprint</string>
+    <string name="fp_invalidated">Fingerprints on this phone changed, so fingerprint unlock was turned off. Type your PIN or password, then turn it on again in Settings › Lock.</string>
+    <string name="fp_stale">Your PIN or password changed, so fingerprint unlock was turned off. Type it to unlock.</string>
+
+    <!-- Find servers on the network (Connect) -->
+    <string name="lan_looking">Looking for FluidMusic servers on this network…</string>
+    <string name="lan_found">On this network</string>
+    <string name="lan_version">version %1$s</string>
+    <string name="lan_chosen">Chosen</string>
+    <string name="lan_hint">Pick one to fill in its address, then add a token from it.</string>
+
+    <!-- Settings › Server for admins -->
+    <string name="server_folders">Music folders</string>
+    <string name="server_folders_sub">Folders on the server that FluidMusic reads. Files are never moved, changed or deleted.</string>
+    <plurals name="server_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="server_folder_missing">Folder not found</string>
+    <string name="server_from_config">Set in the server\'s config file</string>
+    <string name="server_no_folders">No music folders yet.</string>
+    <string name="server_watching">New and changed files are picked up on their own.</string>
+    <string name="server_add_folder">Add folder…</string>
+    <string name="server_folder_added">Folder added. Scanning it now.</string>
+    <string name="server_rescan">Rescan now</string>
+    <string name="server_rescanning">Rescanning…</string>
+    <string name="server_rescan_done">Rescan finished</string>
+    <string name="server_rescan_failed">The rescan didn\'t finish. Try again.</string>
+    <string name="server_browse_title">Choose a folder on the server</string>
+    <string name="server_browse_up">Up</string>
+    <string name="server_browse_empty">No folders in here.</string>
+    <string name="server_browse_pick">Add this folder</string>
+
+    <string name="target_title">Backup copies</string>
+    <string name="target_sub">Copies of the whole server (library data, sync and backups) in another place, on a schedule.</string>
+    <string name="target_none">No destinations yet. Add one to start making copies.</string>
+    <string name="target_add">Add a destination</string>
+    <string name="target_edit">Edit destination</string>
+    <string name="target_name">Name, e.g. NAS or Backblaze</string>
+    <string name="target_kind_folder">Folder or drive</string>
+    <string name="target_folder_path">Full folder path on the server, e.g. /backups</string>
+    <string name="target_folder_hint">A folder on the server, or a USB drive mounted on it.</string>
+    <string name="target_presets">Fill in for:</string>
+    <string name="target_endpoint">Endpoint, e.g. https://s3.us-west-004.backblazeb2.com</string>
+    <string name="target_region">Region</string>
+    <string name="target_bucket">Bucket</string>
+    <string name="target_prefix">Folder in the bucket (optional)</string>
+    <string name="target_access_key">Access key ID</string>
+    <string name="target_secret_key">Secret key</string>
+    <string name="target_path_style">Path-style addresses (MinIO and most self-hosted S3)</string>
+    <string name="target_url">Folder URL, e.g. https://cloud.example.org/remote.php/dav/files/sam/FluidMusic</string>
+    <string name="target_username">Username</string>
+    <string name="target_password">Password</string>
+    <string name="target_host">Host</string>
+    <string name="target_port">Port</string>
+    <string name="target_private_key">Private key (optional)</string>
+    <string name="target_passphrase">Key passphrase (optional)</string>
+    <string name="target_remote_folder">Folder on that server, e.g. /backups/fluidmusic</string>
+    <string name="target_secret_keep">Saved · leave blank to keep it</string>
+    <string name="target_schedule">When</string>
+    <string name="target_sched_manual">Only when I choose</string>
+    <string name="target_sched_hourly">Hourly</string>
+    <string name="target_sched_daily">Daily</string>
+    <string name="target_sched_weekly">Weekly</string>
+    <string name="target_keep">Keep</string>
+    <string name="target_keep_sub">The newest copies, plus one per day, week and month for this many.</string>
+    <string name="target_keep_last">Newest</string>
+    <string name="target_keep_daily">Daily</string>
+    <string name="target_keep_weekly">Weekly</string>
+    <string name="target_keep_monthly">Monthly</string>
+    <string name="target_encrypt">Encrypt copies</string>
+    <string name="target_encrypt_on">On · with a backup password. Keep it safe: without it the copies can\'t be read.</string>
+    <string name="target_encrypt_off">Off · don\'t encrypt. Anyone who gets a copy can read it.</string>
+    <string name="target_backup_password">Backup password (8 to 64 characters)</string>
+    <string name="target_password_keep">New backup password · leave blank to keep it</string>
+    <string name="target_need_password">Choose a backup password, or turn encryption off.</string>
+    <string name="target_test">Test</string>
+    <string name="target_testing">Testing…</string>
+    <string name="target_test_ok">Connected and can write</string>
+    <string name="target_saved">Destination saved</string>
+    <string name="target_copy_now">Copy now</string>
+    <string name="target_copying">Copying…</string>
+    <string name="target_copied">Copy made</string>
+    <string name="target_encrypted">Encrypted</string>
+    <string name="target_not_encrypted">Not encrypted</string>
+    <string name="target_last_ok">Last copy %1$s</string>
+    <string name="target_never">No copies yet</string>
+    <string name="target_next">next %1$s</string>
+    <string name="target_failing">Last try failed: %1$s</string>
+    <string name="target_delete_title">Delete %1$s?</string>
+    <string name="target_delete_sub">The server stops making copies there. Copies already there stay where they are.</string>
+
+    <!-- Import from other services -->
+    <string name="import_tab">Import</string>
+    <string name="import_title">Import from other services</string>
+    <string name="import_sub">Playlists and likes from an export file. Your server matches each song to your library; nothing is kept on the server.</string>
+    <string name="import_formats">Works with Spotify account data, Exportify, TuneMyMusic and YouTube Music CSV files, Apple Music Library.xml, M3U and XSPF.</string>
+    <string name="import_choose">Choose a file…</string>
+    <string name="import_reading">Reading…</string>
+    <string name="import_preview">Found in %1$s</string>
+    <string name="import_preview_sub">Only songs in your library are added. Pick what to bring in.</string>
+    <string name="import_found">%1$d of %2$d songs found in your library</string>
+    <string name="import_missing">Not found: %1$s</string>
+    <string name="import_likes">Liked songs</string>
+    <string name="import_empty">This file has no playlists or likes.</string>
+    <string name="import_apply">Import</string>
+    <string name="import_done_pattern">Imported %1$d playlists with %2$d songs, and %3$d likes</string>
+    <string name="import_too_big">That file is too big (over 64 MB).</string>
+    <string name="import_unreadable">That file couldn\'t be read.</string>
+    <string name="import_no_picker">This device has no file picker.</string>
+    <string name="import_decoy">Import isn\'t available in this mode.</string>
 </resources>

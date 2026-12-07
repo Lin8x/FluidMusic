@@ -69,7 +69,7 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
         if (target != null) return
         val t = Playback.current
         val st = PlayerState(
-            track_id = t?.takeIf { it.external == null }?.id, title = t?.title, artist = t?.artist,
+            track_id = t?.takeIf { it.isLibrary }?.id, title = t?.title, artist = t?.artist,
             position_ms = runCatching { Playback.player.currentPosition }.getOrDefault(0),
             duration_ms = t?.duration_ms ?: 0, playing = Playback.playing, volume = 1f,
         )
@@ -131,7 +131,7 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
     fun command(action: String) = send(buildJsonObject { put("action", action) })
 
     fun load(list: List<Track>, start: Int, positionMs: Long = 0, play: Boolean = true) {
-        val own = list.filter { it.external == null }
+        val own = list.filter { it.isLibrary }
         if (own.isEmpty()) return
         send(buildJsonObject {
             put("action", "load")
@@ -152,13 +152,25 @@ class Remote(private val s: AppState, ctx: Context, private val tv: Boolean) {
             val q = Playback.queue
             load(q.drop(maxOf(0, Playback.index)), 0, runCatching { Playback.player.currentPosition }.getOrDefault(0), Playback.playing)
             Playback.player.pause()
+            // Instant Play on: wait for the next state change (long poll), or
+            // poll every 2 s on servers that don't send a revision.
             poll = s.scope.launch {
+                var rev: Long? = null
                 while (isActive) {
-                    runCatching { targetState = s.api!!.player(p.id).state }.onFailure {
+                    try {
+                        val a = s.api ?: throw ApiException(0, "Not connected")
+                        val r = rev?.let { a.playerAfter(p.id, it, 25) } ?: a.player(p.id)
+                        if (!isActive) break
+                        targetState = r.state
+                        if (r.rev == null) delay(2000)
+                        rev = r.rev
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
                         s.showToast("${p.name} isn't answering")
                         select(null)
+                        break
                     }
-                    delay(2000)
                 }
             }
             s.showToast("Now playing on ${p.name}")

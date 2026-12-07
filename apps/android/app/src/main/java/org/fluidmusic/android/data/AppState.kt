@@ -40,6 +40,9 @@ enum class ServerStatus { None, Checking, Ok, Offline, Denied }
  */
 class AppState(private val ctx: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** A string from res/values/strings.xml, for toasts from outside the UI. */
+    fun str(id: Int, vararg args: Any): String = ctx.getString(id, *args)
     private val files = ctx.filesDir
 
     // ---------- device-level storage ----------
@@ -322,6 +325,38 @@ class AppState(private val ctx: Context) {
         val r = vSetLock(recordOf(a.id), a.session, kind, secret, deviceSecret)
         putRecord(r.profile)
         active = a.copy(session = r.session)
+        // A new or removed PIN/password makes the stored one useless: forget it.
+        Fingerprint.forget(ctx, a.id)
+    }
+
+    /**
+     * Checks a PIN or password for the open profile without switching to it:
+     * true only for the normal mode's own one (never the decoy one). A wrong
+     * try counts like one on the lock screen.
+     */
+    suspend fun checkNormalSecret(secret: String): Boolean {
+        val a = active?.takeIf { it.mode == "normal" && !it.preview } ?: return false
+        val rec = recordOf(a.id)
+        val r = withContext(Dispatchers.Default) { vUnlock(rec, secret, epoch().toULong(), deviceSecret) }
+        putRecord(r.profile)
+        val ses = r.session ?: return false
+        val ok = ses.mode() == "normal"
+        ses.forget()
+        return ok
+    }
+
+    /** Unlocks with a secret from fingerprint unlock: only ever into the normal mode. */
+    suspend fun unlockNormal(id: String, secret: String): Boolean {
+        val rec = recordOf(id)
+        val r = withContext(Dispatchers.Default) { vUnlock(rec, secret, epoch().toULong(), deviceSecret) }
+        putRecord(r.profile)
+        val ses = r.session ?: return false
+        if (ses.mode() != "normal") {
+            ses.forget()
+            return false
+        }
+        activate(id, ses, "normal")
+        return true
     }
 
     fun decoyOn(): Boolean = active?.takeIf { it.mode == "normal" }?.let { vDecoyEnabled(recordOf(it.id), it.session) } ?: false
@@ -360,6 +395,7 @@ class AppState(private val ctx: Context) {
 
     fun removeActiveProfile() {
         val a = normal()
+        Fingerprint.forget(ctx, a.id)
         a.session.forget()
         records.removeAll { json.decodeFromString(ProfileRecord.serializer(), it).id == a.id }
         saveRecords()
