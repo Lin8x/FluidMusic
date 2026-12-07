@@ -183,6 +183,7 @@ object Playback {
         t.radio?.let { return api.radioStreamUrl(it) }
         t.podcast?.let { return api.podcastStreamUrl(it) }
         t.external?.let { return api.externalStreamUrl(it) }
+        state.downloads.file(state.downloadServer, t)?.let { return android.net.Uri.fromFile(it).toString() }
         return api.streamUrl(t.id, state.settings.streamQ, state.health?.transcoding == true)
     }
 

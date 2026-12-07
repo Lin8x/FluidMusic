@@ -601,6 +601,10 @@ private fun PlaybackSection() {
     val app = LocalApp.current
     val s = app.settings
     val canT = app.health?.transcoding == true
+    val dl = app.downloads.keys.size
+    if (dl > 0) SetRow("Downloads", "$dl songs kept on this device for listening offline.") {
+        Btn("Remove all", danger = true) { app.downloads.removeAll() }
+    }
     SetRow(
         "Streaming quality",
         if (canT) "Original plays the file as it is. Lower settings use less data." else "Your server has no ffmpeg, so music always streams in its original format.",

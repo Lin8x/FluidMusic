@@ -167,6 +167,11 @@ class AppState(private val ctx: Context) {
     var tracks by mutableStateOf<List<Track>>(emptyList())
     var libraryLoaded by mutableStateOf(false)
 
+    val downloads by lazy { Downloads(File(files, "downloads")) }
+
+    /** The server downloads belong to (the main one, even while a backup answers). */
+    val downloadServer get() = conn?.takeIf { !it.local }?.url
+
     private suspend fun reachable(c: ServerConn) = runCatching { Api(c).me() }.isSuccess
 
     fun refreshLibrary(): Job = scope.launch {
@@ -183,8 +188,26 @@ class AppState(private val ctx: Context) {
             libraryLoaded = true
             status = ServerStatus.Ok
             migrateServerKeys()
+            val server = downloadServer
+            if (server != null && downloads.keys.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    writeSecret("library", json.encodeToString(LibrarySnapshot.serializer(), LibrarySnapshot(server, albums, artists, tracks)))
+                }
+            }
         } catch (e: ApiException) {
             status = if (e.status == 401 || e.status == 403) ServerStatus.Denied else ServerStatus.Offline
+            // Offline with downloads: open the library as it was last seen.
+            if (status == ServerStatus.Offline && !libraryLoaded && downloads.keys.isNotEmpty()) {
+                val kept = withContext(Dispatchers.IO) { readSecret("library") }
+                    ?.let { runCatching { json.decodeFromString(LibrarySnapshot.serializer(), it) }.getOrNull() }
+                    ?.takeIf { it.server == downloadServer }
+                if (kept != null) {
+                    albums = kept.albums
+                    artists = kept.artists
+                    tracks = kept.tracks
+                    libraryLoaded = true
+                }
+            }
         }
     }
 

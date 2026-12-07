@@ -62,6 +62,8 @@ import org.fluidmusic.android.data.ArtistDetail
 import org.fluidmusic.android.data.SearchResults
 import org.fluidmusic.android.data.ServerStatus
 import org.fluidmusic.android.data.Track
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.formatFormat
 import org.fluidmusic.android.data.LyricsState
 import org.fluidmusic.android.data.activeLine
@@ -242,6 +244,7 @@ fun AlbumScreen(id: Long) {
                 listOfNotNull(a.album.year?.toString(), a.tracks.firstOrNull { it.genre != null }?.genre, "${a.tracks.size} songs").joinToString(" · "),
                 { Cover(a.album.cover_track_id, a.album.title, radius = 10.dp) },
                 { Playback.playTracks(a.tracks) }, { Playback.shufflePlay(a.tracks) },
+                extra = { DownloadButton(a.tracks) },
             )
             Spacer(Modifier.height(20.dp))
         }
@@ -286,6 +289,7 @@ fun ArtistScreen(id: Long) {
                 "Artist", a.artist.name, null, "${a.albums.size} albums · ${a.tracks.size} songs",
                 { Cover(a.albums.firstOrNull()?.cover_track_id ?: a.tracks.firstOrNull()?.id, a.artist.name, round = true) },
                 { Playback.playTracks(a.tracks) }, { Playback.shufflePlay(a.tracks) },
+                extra = { DownloadButton(a.tracks) },
             )
         }
         if (a.tracks.isNotEmpty()) item { Section("Songs") {} }
@@ -359,7 +363,7 @@ fun Liked() {
                 Box(Modifier.fillMaxSize().background(P.pal.accent.color(), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Favorite, null, tint = Color.White, modifier = Modifier.size(72.dp))
                 }
-            }, { Playback.playTracks(list) }, { Playback.shufflePlay(list) })
+            }, { Playback.playTracks(list) }, { Playback.shufflePlay(list) }, extra = { DownloadButton(list) })
             Spacer(Modifier.height(16.dp))
             if (list.isEmpty()) Muted("Songs you like show up here. Press the heart next to any song.")
         }
@@ -376,6 +380,7 @@ fun PlaylistScreen(id: String) {
         item {
             Hero("Playlist", p.name, null, "${list.size} songs", { Cover(list.firstOrNull()?.id, p.name, radius = 10.dp) },
                 { Playback.playTracks(list) }, { Playback.shufflePlay(list) }) {
+                DownloadButton(list)
                 if (app.active?.preview != true) Btn("Delete", danger = true) { app.deletePlaylist(id); Nav.back() }
             }
             Spacer(Modifier.height(16.dp))
@@ -638,4 +643,27 @@ fun visualName(style: String) = when (style) {
     "Pulse" -> stringResource(R.string.visual_pulse)
     "Orbit" -> stringResource(R.string.visual_orbit)
     else -> stringResource(R.string.visual_off)
+}
+
+/** Keeps these songs on this device for listening offline, or removes them. */
+@Composable
+fun DownloadButton(list: List<Track>) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    val server = app.downloadServer ?: return
+    val api = app.api ?: return
+    val d = app.downloads
+    val songs = list.filter { it.isLibrary }
+    if (songs.isEmpty()) return
+    val prog = d.progress
+    when {
+        prog != null -> Btn("${prog.first}/${prog.second}") {}
+        songs.all { d.has(server, it) } -> Btn("Downloaded ✓") { d.remove(server, songs) }
+        else -> Btn("Download") {
+            scope.launch {
+                val failed = d.download(api, server, songs)
+                app.showToast(if (failed > 0) "Couldn't download $failed of ${songs.size} songs" else "Downloaded for listening offline")
+            }
+        }
+    }
 }
