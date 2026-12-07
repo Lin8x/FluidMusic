@@ -415,6 +415,8 @@ export interface ServerConn {
   name?: string;
   /** This computer's own library (desktop); refreshed at each start. */
   local?: boolean;
+  /** Music stored in this browser (no server). */
+  browser?: boolean;
 }
 
 export type StreamQuality = 'Original' | 'High' | 'Normal' | 'Data saver';

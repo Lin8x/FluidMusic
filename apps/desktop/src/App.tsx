@@ -4,6 +4,7 @@ import { PlayerBar } from './components/PlayerBar';
 import { Sidebar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
 import { UpdateNotice } from './components/UpdateNotice';
+import { BrowserAccess } from './components/BrowserLibrary';
 import { AlbumPage, Albums, ArtistPage, Artists, Home, QueuePage, Search, Songs } from './views/Library';
 import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
@@ -149,6 +150,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       </div>
       <PlayerBar />
       <UpdateNotice />
+      <BrowserAccess />
       {ov === 'playon' && <PlayOn />}
       {ov === 'palette' && <CommandPalette />}
       {ov === 'profile' && <ProfileMenu />}

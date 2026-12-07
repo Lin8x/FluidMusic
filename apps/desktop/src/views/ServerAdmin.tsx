@@ -1,5 +1,6 @@
 // Settings › Server for admins: the server's music folders and its backup
 // copies (destinations). Only shown to admin tokens, never in decoy mode.
+import { BrowserFolders } from '../components/BrowserLibrary';
 import { canUseThisComputer, pickFolder } from '../lib/local';
 import { useEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
@@ -105,6 +106,11 @@ function FolderPicker({ onPick, onClose }: { onPick: (path: string) => void; onC
 }
 
 export function MusicFolders() {
+  if (conn.value?.browser) return <BrowserFolders />;
+  return <ServerFolders />;
+}
+
+function ServerFolders() {
   const [st, setSt] = useState<{ libraries: LibraryFolder[]; watching: boolean } | null>(null);
   const [err, setErr] = useState('');
   const [picking, setPicking] = useState(false);

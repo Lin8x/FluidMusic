@@ -1,3 +1,4 @@
+import { browserFetch } from './browserlib/storage';
 import { computed, effect, signal } from '@preact/signals';
 import { Api, type Album, type Artist, type Health, type Me, type ServerConn, type StreamQuality, type Track } from './api';
 import type { Appearance, ThemeColors } from './theme';
@@ -86,8 +87,13 @@ export const usingBackup = signal<ServerConn | null>(null);
 
 export const api = computed(() => {
   const c = usingBackup.value ?? conn.value;
-  return c ? new Api(c) : null;
+  return c ? apiFor(c) : null;
 });
+
+/** The music in this browser answers through browserFetch; servers over the network. */
+export function apiFor(c: ServerConn): Api {
+  return c.browser ? new Api(c, browserFetch) : new Api(c);
+}
 export const health = signal<Health | null>(null);
 export const me = signal<Me | null>(null);
 export type ServerStatus = 'none' | 'checking' | 'ok' | 'offline' | 'denied';
@@ -102,7 +108,7 @@ export const libraryLoaded = signal(false);
 
 async function reachable(c: ServerConn): Promise<boolean> {
   try {
-    await new Api(c).me();
+    await apiFor(c).me();
     return true;
   } catch {
     return false;

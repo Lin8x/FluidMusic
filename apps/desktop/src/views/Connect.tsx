@@ -1,4 +1,6 @@
 import { canUseThisComputer, startThisComputer } from '../lib/local';
+import { startBrowserLibrary } from '../lib/browserlib/connect';
+import { canImport, canPickFolders } from '../lib/browserlib/storage';
 import { useEffect, useState } from 'preact/hooks';
 import { Logo } from '../components/Icon';
 import { Api, normaliseUrl } from '../lib/api';
@@ -33,6 +35,24 @@ export function Connect() {
       setErr(`Couldn’t start the library on this computer: ${String(ex)}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const [progress, setProgress] = useState('');
+  const useThisBrowser = async (files?: File[]) => {
+    setErr('');
+    setBusy(true);
+    try {
+      const c = await startBrowserLibrary(files, (d, n) => setProgress(`Reading your music: ${d} of ${n}`));
+      if (c) {
+        conn.value = c;
+        void refreshLibrary();
+      }
+    } catch (ex) {
+      setErr(`Couldn’t read that music: ${String(ex)}`);
+    } finally {
+      setBusy(false);
+      setProgress('');
     }
   };
 
@@ -78,7 +98,35 @@ export function Connect() {
             </p>
           </>
         )}
-        <h1>{canUseThisComputer ? 'Or connect to your server' : 'Connect to your server'}</h1>
+        {!canUseThisComputer && (canPickFolders || canImport) && (
+          <>
+            <h1>Welcome</h1>
+            {canPickFolders ? (
+              <button type="button" class="b btn primary wide" disabled={busy} onClick={() => void useThisBrowser()}>
+                Use music on this device
+              </button>
+            ) : (
+              <label class={`b btn primary wide${busy ? ' disabled' : ''}`}>
+                Add music to this browser
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  {...{ webkitdirectory: '' }}
+                  disabled={busy}
+                  onChange={(e) => void useThisBrowser(Array.from((e.target as HTMLInputElement).files ?? []))}
+                />
+              </label>
+            )}
+            <p class="muted">
+              {progress ||
+                (canPickFolders
+                  ? 'No server needed. Pick your music folder; FluidMusic reads it right here in the browser.'
+                  : 'No server needed. Pick a music folder and FluidMusic keeps a copy in this browser’s own storage.')}
+            </p>
+          </>
+        )}
+        <h1>{canUseThisComputer || canPickFolders || canImport ? 'Or connect to your server' : 'Connect to your server'}</h1>
         <p class="muted">
           FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.
           {found ? ` Found ${found} at this address.` : ''}
