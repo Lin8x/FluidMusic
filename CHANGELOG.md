@@ -1,6 +1,41 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.2.0] - 2026-12-07
+
+### Added
+- **server:** Lyrics, internet radio and podcasts through the server; ReplayGain
+- **server:** Music folders from the apps, folder watching, tag editing, MusicBrainz, covers, LAN announce
+- **server:** Backup destinations (folder/USB, S3, WebDAV, SFTP) with schedules and retention; restore command
+- **server:** Instant Play on state (long-poll on rev); document the new API
+- Import playlists and likes from other services' exports; ListenBrainz relay
+- Music videos found next to your music, linked to their songs
+- **desktop:** Find FluidMusic servers on the local network
+- **server:** Internet Archive as a second discovery source
+- **web:** Crossfade, gapless, ReplayGain, podcast speed, live visualisers, lyrics, Radio and Podcasts
+- **ios:** Radio, Podcasts, lyrics, crossfade/gapless/ReplayGain, visualisers, admin screens, import, LAN servers, instant Play on, Face ID
+- **desktop:** A library on this computer, no server needed
+- Every app gets its own library; history, Rewind, privacy tools, admin screens, imports, videos
+- **android:** Radio, Podcasts, lyrics, crossfade/gapless/ReplayGain, visualisers, admin screens, import, LAN servers, instant Play on, fingerprint unlock
+- **android:** Use music on this device, no server needed
+- **ios:** Use music on this device, no server needed
+- **desktop:** Use music on this computer, no server needed
+- **web:** Music on this device with no server, right in the browser
+- **android:** Save backups to a file and restore from one, no server needed
+- **ios:** Save backups to a file and restore from one, no server needed
+- **web:** Pick a sync server when your music lives on this device
+- **android:** Pick a sync server when your music lives on this device
+- **ios:** Pick a sync server when your music lives on this device
+- **web:** Download albums and playlists to listen offline
+- **android:** Download albums and playlists to listen offline
+- **ios:** Download albums and playlists to listen offline
+- **android:** Pick a profile picture on TV from built-in pictures
+
+### Fixed
+- **ios:** Build the Rust library for iOS 17, the app's deployment target
+
+### Documentation
+- Self-hosting covers music folders, watching, discovery on the network, lookups and backup copies
 ## [0.1.0] - 2026-12-06
 
 ### Added
