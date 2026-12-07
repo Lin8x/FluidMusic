@@ -9,6 +9,9 @@ OUT=apps/apple/build
 PKG=apps/apple/FluidVault
 mkdir -p "$OUT"
 
+# Build C dependencies (SQLite, the TLS library) and link for the app's
+# deployment target, or the linker misses symbols such as ___chkstk_darwin.
+export IPHONEOS_DEPLOYMENT_TARGET=17.0
 for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
   cargo build -p fluidmusic-ffi --lib --release --target "$t"
 done
