@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.2.0",
+          "buildVersion": "2000",
+          "date": "2026-12-07",
+          "localizedDescription": "### Added\n- **server:** Lyrics, internet radio and podcasts through the server; ReplayGain\n- **server:** Music folders from the apps, folder watching, tag editing, MusicBrainz, covers, LAN announce\n- **server:** Backup destinations (folder/USB, S3, WebDAV, SFTP) with schedules and retention; restore command\n- **server:** Instant Play on state (long-poll on rev); document the new API\n- Import playlists and likes from other services' exports; ListenBrainz relay\n- Music videos found next to your music, linked to their songs\n- **desktop:** Find FluidMusic servers on the local network\n- **server:** Internet Archive as a second discovery source\n- **web:** Crossfade, gapless, ReplayGain, podcast speed, live visualisers, lyrics, Radio and Podcasts\n- **ios:** Radio, Podcasts, lyrics, crossfade/gapless/ReplayGain, visualisers, admin screens, import, LAN servers, instant Play on, Face ID\n- **desktop:** A library on this computer, no server needed\n- Every app gets its own library; history, Rewind, privacy tools, admin screens, imports, videos\n- **android:** Radio, Podcasts, lyrics, crossfade/gapless/ReplayGain, visualisers, admin screens, import, LAN servers, instant Play on, fingerprint unlock\n- **android:** Use music on this device, no server needed\n- **ios:** Use music on this device, no server needed\n- **desktop:** Use music on this computer, no server needed\n- **web:** Music on this device with no server, right in the browser\n- **android:** Save backups to a file and restore from one, no server needed\n- **ios:** Save backups to a file and restore from one, no server needed\n- **web:** Pick a sync server when your music lives on this device\n- **android:** Pick a sync server when your music lives on this device\n- **ios:** Pick a sync server when your music lives on this device\n- **web:** Download albums and playlists to listen offline\n- **android:** Download albums and playlists to listen offline\n- **ios:** Download albums and playlists to listen offline\n- **android:** Pick a profile picture on TV from built-in pictures\n\n### Fixed\n- **ios:** Build the Rust library for iOS 17, the app's deployment target\n\n### Documentation\n- Self-hosting covers music folders, watching, discovery on the network, lookups and backup copies",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.2.0/FluidMusic-iOS.ipa",
+          "size": 9350871,
+          "minOSVersion": "17.0",
+          "sha256": "17070aa5dcb1201a42cec8ce7e212ed8c332a1d0adbf0003f08ca87a3c6020d9"
+        },
+        {
           "version": "0.1.0",
           "buildVersion": "1000",
           "date": "2026-12-06",
