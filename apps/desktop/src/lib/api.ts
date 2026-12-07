@@ -413,6 +413,8 @@ export interface ServerConn {
   url: string;
   token: string;
   name?: string;
+  /** This computer's own library (desktop); refreshed at each start. */
+  local?: boolean;
 }
 
 export type StreamQuality = 'Original' | 'High' | 'Normal' | 'Data saver';

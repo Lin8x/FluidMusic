@@ -1,3 +1,4 @@
+import { canUseThisComputer, startThisComputer } from '../lib/local';
 import { useEffect, useState } from 'preact/hooks';
 import { Logo } from '../components/Icon';
 import { Api, normaliseUrl } from '../lib/api';
@@ -21,6 +22,19 @@ export function Connect() {
       .then((h) => setFound(h.name))
       .catch(() => undefined);
   }, []);
+
+  const useThisComputer = async () => {
+    setErr('');
+    setBusy(true);
+    try {
+      conn.value = await startThisComputer();
+      void refreshLibrary();
+    } catch (ex) {
+      setErr(`Couldn’t start the library on this computer: ${String(ex)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -52,7 +66,19 @@ export function Connect() {
     <div class="setup scr">
       <form class="setup-card" onSubmit={submit}>
         <Logo size={64} />
-        <h1>Connect to your server</h1>
+        {canUseThisComputer && (
+          <>
+            <h1>Welcome</h1>
+            <button type="button" class="b btn primary wide" disabled={busy} onClick={() => void useThisComputer()}>
+              Use music on this computer
+            </button>
+            <p class="muted">
+              No server needed. FluidMusic reads your Music folder and any folder you add. Add a server later to sync
+              between devices.
+            </p>
+          </>
+        )}
+        <h1>{canUseThisComputer ? 'Or connect to your server' : 'Connect to your server'}</h1>
         <p class="muted">
           FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.
           {found ? ` Found ${found} at this address.` : ''}

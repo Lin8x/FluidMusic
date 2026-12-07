@@ -1,5 +1,6 @@
 // Settings › Server for admins: the server's music folders and its backup
 // copies (destinations). Only shown to admin tokens, never in decoy mode.
+import { canUseThisComputer, pickFolder } from '../lib/local';
 import { useEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Icon } from '../components/Icon';
@@ -7,7 +8,7 @@ import { errText } from '../components/InfoPanel';
 import type { BackupTarget, Destination, FolderListing, LibraryFolder, Retention, TargetBody } from '../lib/api';
 import { formatAgo, plural } from '../lib/format';
 import { t } from '../lib/i18n';
-import { api, refreshLibrary, showToast } from '../lib/store';
+import { api, conn, refreshLibrary, showToast } from '../lib/store';
 
 // ---------- music folders ----------
 
@@ -199,7 +200,15 @@ export function MusicFolders() {
         </p>
       )}
       <div class="row-btns">
-        <button class="b btn" onClick={() => setPicking(true)} disabled={!st}>
+        <button
+          class="b btn"
+          onClick={() => {
+            // This computer's library: the system's own folder picker.
+            if (conn.value?.local && canUseThisComputer) void pickFolder().then((p) => (p ? add(p) : undefined));
+            else setPicking(true);
+          }}
+          disabled={!st}
+        >
           <Icon name="plus" size={15} /> {t('folders.add')}
         </button>
         <button class="b btn" onClick={() => void rescan()} disabled={scanning}>

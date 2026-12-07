@@ -1,5 +1,7 @@
 import { render } from 'preact';
 import { App } from './App';
+import { conn } from './lib/store';
+import { startThisComputer } from './lib/local';
 import { initVault } from './lib/vault';
 import { deviceSecret } from './lib/profiles';
 import { startRemoteTarget } from './lib/remote';
@@ -25,6 +27,14 @@ async function start(): Promise<void> {
       deviceSecret.value = await invoke<string | null>('device_secret');
     } catch {
       deviceSecret.value = null;
+    }
+  }
+  // This computer's library gets a new address each run.
+  if (conn.value?.local) {
+    try {
+      conn.value = await startThisComputer();
+    } catch {
+      /* shown as offline */
     }
   }
   render(<App />, document.getElementById('app')!);
