@@ -25,7 +25,11 @@ getrandom = "0.4.3"
 base64 = "0.23.1"
 dirs = "7.0.0"
 mdns-sd = "0.22.1"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "pollster"] }
 fluidmusic-vault = { path = "../../../vault" }
+fluidmusic-server = { path = "../../../server" }
+tokio = { version = "1", features = ["net", "rt-multi-thread", "macros"] }
+axum = "0.8.9"
 tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
 sha2 = "0.11"
@@ -43,3 +47,6 @@ panic = "abort"
 # Argon2id at 256 MiB is far too slow unoptimised.
 [profile.dev.package.argon2]
 opt-level = 3
+
+[dev-dependencies]
+tempfile = "3"

@@ -3,6 +3,7 @@
 //! directly over HTTP; this shell adds a native window and OS integration.
 
 mod lan;
+mod local;
 mod update;
 
 /// Returns basic facts about the platform, so the front end can adapt (for
@@ -75,6 +76,8 @@ pub fn run() {
             device_secret,
             save_backup,
             lan::find_servers,
+            local::local_library,
+            local::pick_folder,
             update::update_install_info,
             update::update_check,
             update::update_download,
