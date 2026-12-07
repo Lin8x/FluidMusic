@@ -167,6 +167,8 @@ struct ServerConn: Codable, Equatable {
     var url: String
     var token: String
     var name: String?
+    /// This device's own library, started inside the app (its address changes each run).
+    var local: Bool? = nil
 }
 
 // MARK: - Profile data (the same JSON as the desktop and Android apps)

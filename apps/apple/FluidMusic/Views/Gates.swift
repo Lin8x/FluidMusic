@@ -281,9 +281,17 @@ struct ConnectView: View {
 
     var body: some View {
         Backdrop {
-            Text("Connect to your server").font(.largeTitle.bold()).multilineTextAlignment(.center)
-            Text("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.")
-                .multilineTextAlignment(.center).foregroundStyle(pal.muted)
+            Text("Welcome").font(.largeTitle.bold()).multilineTextAlignment(.center)
+            FMButton(title: "Use music on this device", primary: true, enabled: !busy) {
+                busy = true
+                Task {
+                    do { try await app.useThisDevice() } catch { err = "Couldn't start the library on this device." }
+                    busy = false
+                }
+            }
+            Text("No server needed. Add music in the Files app, in On My iPhone › FluidMusic. Add a server later to sync between devices.")
+                .font(.footnote).multilineTextAlignment(.center).foregroundStyle(pal.muted)
+            Text("Or connect to your FluidMusic server").font(.title3.bold()).multilineTextAlignment(.center)
             lanList
             TextField("fluid.home.lan:8920", text: $url)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -294,7 +302,7 @@ struct ConnectView: View {
             Text("On a new server, the first token is in the file admin-token in the server's data folder. Make a separate token for each device in Settings › Server.")
                 .font(.caption).foregroundStyle(pal.muted)
             if !err.isEmpty { Text(err).foregroundStyle(.red) }
-            FMButton(title: busy ? "Connecting…" : "Connect", primary: true, enabled: !busy) { connect() }
+            FMButton(title: busy ? "Connecting…" : "Connect", enabled: !busy) { connect() }
             Text("Your server address and token stay on this device. FluidMusic has no accounts with us.")
                 .font(.caption).foregroundStyle(pal.muted).multilineTextAlignment(.center)
         }

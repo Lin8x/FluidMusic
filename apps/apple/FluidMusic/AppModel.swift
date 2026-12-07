@@ -67,6 +67,31 @@ final class AppModel {
         refreshLibrary()
     }
 
+    /// Starts the library inside the app (no server needed). Music comes from
+    /// the app's folder in the Files app ("On My iPhone › FluidMusic").
+    nonisolated static func startLocal() throws -> ServerConn {
+        let fm = FileManager.default
+        let support = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let docs = try fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let lib = try startLocalLibrary(dataDir: support.appendingPathComponent("library").path, firstFolder: docs.path)
+        return ServerConn(url: lib.url, token: lib.token, name: "This device", local: true)
+    }
+
+    /// Plays music stored on this device. A server can still be added for sync.
+    func useThisDevice() async throws {
+        let c = try await Task.detached { try AppModel.startLocal() }.value
+        connect(c)
+    }
+
+    /// At launch: the local library's address changes each run, so start it again.
+    func resumeLocal() {
+        Task {
+            if let c = try? await Task.detached(operation: { try AppModel.startLocal() }).value {
+                connect(c)
+            }
+        }
+    }
+
     func disconnect() {
         conn = nil
         usingBackup = nil

@@ -36,6 +36,9 @@ targets:
       path: FluidMusic/Info.plist
       properties:
         UIBackgroundModes: [audio, fetch]
+        # The app's folder shows in the Files app, so music can be added there.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         # Finding FluidMusic servers on the local network (Connect screen).
         NSBonjourServices: [_fluidmusic._tcp]
         NSFaceIDUsageDescription: "FluidMusic can unlock your profile with Face ID instead of your PIN or password."
