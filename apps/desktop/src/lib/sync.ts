@@ -5,7 +5,7 @@ import { signal } from '@preact/signals';
 import { ApiError, type Api } from './api';
 import { emptyClock, merge, type SyncedData } from './merge';
 import { active, activeProfile, data, importProfile, onChange, replaceData, setPublic, type ProfileData, type SyncInfo } from './profiles';
-import { api, showToast } from './store';
+import { showToast, syncApi } from './store';
 import { sync as S } from './vault';
 
 export type SyncStatus = 'off' | 'syncing' | 'ok' | 'error';
@@ -37,7 +37,7 @@ const toSynced = (d: ProfileData): SyncedData => {
 };
 
 function need(): { a: Api; info: SyncInfo } {
-  const a = api.value;
+  const a = syncApi.value;
   const info = data.value.sync;
   if (!a || !info || active.value?.mode !== 'normal') throw new Error('Sync is off');
   return { a, info };
@@ -57,7 +57,7 @@ function b64(bytes: Uint8Array): string {
 
 /** Turns sync on for the active profile. */
 export async function enableSync(): Promise<void> {
-  const a = api.value;
+  const a = syncApi.value;
   if (!a || active.value?.mode !== 'normal') return;
   const id = S.newId();
   const key = S.newKey();

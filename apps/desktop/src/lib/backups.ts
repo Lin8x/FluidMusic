@@ -4,7 +4,7 @@
 import { signal } from '@preact/signals';
 import { emptyClock, mergeEpisodes, mergeKeyed } from './merge';
 import { active, activeProfile, data, replaceData, type BackupConf, type ProfileData } from './profiles';
-import { api, showToast } from './store';
+import { showToast, syncApi } from './store';
 import { backup as B, sync as S } from './vault';
 
 export interface Payload {
@@ -63,7 +63,7 @@ export function makeBackup(): Uint8Array {
 
 /** Uploads a backup to the server and drops old ones beyond "keep". */
 export async function backupToServer(): Promise<string> {
-  const a = api.value;
+  const a = syncApi.value;
   if (!a || active.value?.mode !== 'normal') throw new Error('Open your normal profile to back up');
   if (!conf()) setConf({});
   const c = conf()!;
@@ -127,7 +127,7 @@ export function summarize(p: Payload): string {
 export async function restore(p: Payload): Promise<void> {
   if (active.value?.mode !== 'normal') throw new Error('Open your normal profile to restore');
   try {
-    if (api.value) await backupToServer();
+    if (syncApi.value) await backupToServer();
   } catch {
     /* offline: restore anyway; the toast says so */
   }

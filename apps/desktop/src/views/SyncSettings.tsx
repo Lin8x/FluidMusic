@@ -26,7 +26,7 @@ import {
   summarize,
   type Opened,
 } from '../lib/backups';
-import { api, backupServers, conn, health, showToast, usingBackup } from '../lib/store';
+import { backupServers, conn, health, isOnDevice, showToast, syncApi, syncServer, usingBackup } from '../lib/store';
 import { PASSWORD_MAX, PASSWORD_MIN, isVaultError } from '../lib/vault';
 import { Connect } from './Connect';
 import { NearbyServers } from '../components/NearbyServers';
@@ -40,9 +40,9 @@ function ago(t?: number): string {
   return new Date(t).toLocaleDateString();
 }
 
-function Toggle({ on, onFlip, label }: { on: boolean; onFlip: () => void; label: string }) {
+function Toggle({ on, onFlip, label, disabled }: { on: boolean; onFlip: () => void; label: string; disabled?: boolean }) {
   return (
-    <button class={`b toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={onFlip}>
+    <button class={`b toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onFlip}>
       <span />
     </button>
   );
@@ -122,8 +122,74 @@ function LinkAnother() {
   );
 }
 
+/** For music on this device: the server that carries sync, server backups and Play on. */
+function SyncServerPicker() {
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const cur = syncServer.value;
+  return (
+    <div class="set-block">
+      <div class="set-t">Sync server</div>
+      <div class="set-s">
+        Your music lives on this device. To sync, back up to a server and use Play on, connect a FluidMusic server
+        here. Your music stays where it is.
+      </div>
+      {cur ? (
+        <div class="dev-row">
+          <span class="dev-n">{cur.name ?? cur.url}</span>
+          <span class="muted dev-s">{cur.url}</span>
+          <button
+            class="b btn danger sm"
+            disabled={!!data.value.sync}
+            title={data.value.sync ? 'Turn off sync first' : undefined}
+            onClick={() => (syncServer.value = null)}
+          >
+            Remove
+          </button>
+        </div>
+      ) : (
+        <>
+          <NearbyServers exclude={[]} onPick={(s) => setUrl(s.url)} />
+          <form
+            class="inline-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setErr('');
+              const u = normaliseUrl(url);
+              const t = token.trim();
+              if (!u || !/^fm_[0-9a-f]{64}$/.test(t)) return setErr('Enter the server’s address and a token from it.');
+              setBusy(true);
+              try {
+                const h = await new Api({ url: u, token: t }).health();
+                await new Api({ url: u, token: t }).me();
+                syncServer.value = { url: u, token: t, name: h.name };
+                setUrl('');
+                setToken('');
+              } catch {
+                setErr('Could not connect');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <input value={url} placeholder="nas.home.lan:8920" aria-label="Sync server address" onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+            <input type="password" value={token} placeholder="Token from that server" aria-label="Sync server token" onInput={(e) => setToken((e.target as HTMLInputElement).value)} />
+            <button class="b btn" type="submit" disabled={busy}>
+              {busy ? 'Testing…' : 'Connect'}
+            </button>
+          </form>
+          {err && <p class="err">{err}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SyncSection() {
   const info = data.value.sync;
+  const onDevice = isOnDevice(conn.value);
   const [devices, setDevices] = useState<Awaited<ReturnType<typeof listDevices>> | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => listDevices().then(setDevices, () => setDevices([]));
@@ -133,6 +199,7 @@ export function SyncSection() {
 
   return (
     <>
+      {onDevice && <SyncServerPicker />}
       <div class="set-row">
         <div class="set-l">
           <div class="set-t">Sync this profile</div>
@@ -144,6 +211,7 @@ export function SyncSection() {
         <Toggle
           label="Sync this profile"
           on={!!info}
+          disabled={!info && !syncApi.value}
           onFlip={async () => {
             setBusy(true);
             try {
@@ -218,7 +286,7 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
   const [err, setErr] = useState('');
   const abort = useRef(new AbortController());
   useEffect(() => {
-    const a = api.value;
+    const a = syncApi.value;
     if (!a) return;
     let live = true;
     startLinking(a)
@@ -301,7 +369,7 @@ export function BackupsSection() {
   const [restorePw, setRestorePw] = useState('');
   const [err, setErr] = useState('');
   const fileIn = useRef<HTMLInputElement>(null);
-  const load = () => (c && api.value ? api.value.backupList(c.ns).then(setList, () => setList([])) : setList(null));
+  const load = () => (c && syncApi.value ? syncApi.value.backupList(c.ns).then(setList, () => setList([])) : setList(null));
   useEffect(() => void load(), [c?.ns, c?.lastBackup]);
 
   const tryOpen = (bytes: Uint8Array, password: string | null) => {
@@ -500,7 +568,7 @@ export function BackupsSection() {
               class="b btn sm"
               onClick={async () => {
                 try {
-                  tryOpen(await api.value!.backupGet(c.ns, b.name), c.password);
+                  tryOpen(await syncApi.value!.backupGet(c.ns, b.name), c.password);
                 } catch {
                   setErr('Couldn’t download that backup.');
                 }

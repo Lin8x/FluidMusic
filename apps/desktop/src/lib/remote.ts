@@ -6,7 +6,7 @@ import { isLibraryTrack, type RemotePlayer, type Track } from './api';
 import { filterTracks } from './library';
 import { duration, nextTrack, nowPlaying, playTracks, playing, position, prevTrack, remote, seek, toggle } from './player';
 import { active } from './profiles';
-import { api, conn, settings, tracks } from './store';
+import { settings, syncApi, syncConn, tracks } from './store';
 import { loadJson, saveJson } from './storage';
 
 function newId(): string {
@@ -30,7 +30,7 @@ const kind: RemotePlayer['kind'] = '__TAURI_INTERNALS__' in window ? 'computer' 
 export const otherPlayers = signal<RemotePlayer[]>([]);
 
 export async function refreshPlayers(): Promise<void> {
-  const a = api.value;
+  const a = syncApi.value;
   if (!a) return;
   try {
     otherPlayers.value = (await a.players()).filter((p) => p.id !== playerId);
@@ -44,7 +44,7 @@ let running = false;
 let generation = 0;
 
 function report(): void {
-  const a = api.value;
+  const a = syncApi.value;
   if (!a || remote.value) return;
   const t = nowPlaying.value;
   void a
@@ -92,7 +92,7 @@ async function apply(c: { action: string; track_ids?: number[]; index?: number; 
 
 async function loop(gen: number): Promise<void> {
   while (gen === generation) {
-    const a = api.value;
+    const a = syncApi.value;
     if (!a) return;
     try {
       const cmds = await a.takeCommands(playerId, lastSeq, 25);
@@ -110,7 +110,7 @@ async function loop(gen: number): Promise<void> {
 }
 
 async function register(): Promise<boolean> {
-  const a = api.value;
+  const a = syncApi.value;
   if (!a) return false;
   try {
     await a.registerPlayer(playerId, playerName(), kind);
@@ -125,7 +125,7 @@ export function startRemoteTarget(): void {
   if (running) return;
   running = true;
   effect(() => {
-    const ready = !!conn.value && !!active.value;
+    const ready = !!syncConn.value && !!active.value;
     generation++;
     const gen = generation;
     if (!ready) return;
@@ -133,7 +133,7 @@ export function startRemoteTarget(): void {
       if (!(await register())) return;
       // Commands sent while this app was closed aren't replayed.
       try {
-        const old = await api.value?.takeCommands(playerId, 0, 0);
+        const old = await syncApi.value?.takeCommands(playerId, 0, 0);
         lastSeq = Math.max(0, ...(old ?? []).map((c) => c.seq));
       } catch {
         /* nothing queued */
@@ -142,7 +142,7 @@ export function startRemoteTarget(): void {
     })();
   });
   setInterval(() => {
-    if (conn.value && active.value) {
+    if (syncConn.value && active.value) {
       void register();
       report();
     }

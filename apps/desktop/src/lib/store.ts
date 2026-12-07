@@ -90,6 +90,21 @@ export const api = computed(() => {
   return c ? apiFor(c) : null;
 });
 
+/**
+ * The server sync, server backups and Play on go through. When the music comes
+ * from a server, that server; when it lives on this device, the one chosen in
+ * Settings › Sync (or none, and those features stay off).
+ */
+export const syncServer = signal<ServerConn | null>(loadJson<ServerConn | null>('fm.syncServer', null));
+effect(() => saveJson('fm.syncServer', syncServer.value));
+export const isOnDevice = (c: ServerConn | null | undefined): boolean => !!c && (!!c.local || !!c.browser);
+export const syncConn = computed<ServerConn | null>(() => {
+  const c = conn.value;
+  if (c && !isOnDevice(c)) return usingBackup.value ?? c;
+  return syncServer.value;
+});
+export const syncApi = computed(() => (syncConn.value ? apiFor(syncConn.value) : null));
+
 /** The music in this browser answers through browserFetch; servers over the network. */
 export function apiFor(c: ServerConn): Api {
   return c.browser ? new Api(c, browserFetch) : new Api(c);
