@@ -29,6 +29,7 @@ import {
 import { api, backupServers, conn, health, showToast, usingBackup } from '../lib/store';
 import { PASSWORD_MAX, PASSWORD_MIN, isVaultError } from '../lib/vault';
 import { Connect } from './Connect';
+import { NearbyServers } from '../components/NearbyServers';
 
 function ago(t?: number): string {
   if (!t) return 'never';
@@ -548,6 +549,10 @@ export function BackupServers() {
           </button>
         </div>
       ))}
+      <NearbyServers
+        exclude={[conn.value?.url ?? '', ...backupServers.value.map((x) => x.url)]}
+        onPick={(s) => setUrl(s.url)}
+      />
       <form
         class="inline-form"
         onSubmit={async (e) => {

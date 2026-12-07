@@ -51,9 +51,9 @@ export function formatAgo(when: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - when) / 1000));
   if (s < 60) return 'just now';
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} ${plural(m, 'minute')} ago`;
+  if (m < 60) return `${plural(m, 'minute')} ago`;
   const h = Math.round(m / 60);
-  if (h < 48) return `${h} ${plural(h, 'hour')} ago`;
+  if (h < 48) return `${plural(h, 'hour')} ago`;
   const d = Math.round(h / 24);
-  return `${d} ${plural(d, 'day')} ago`;
+  return `${plural(d, 'day')} ago`;
 }

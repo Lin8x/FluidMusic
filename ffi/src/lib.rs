@@ -438,6 +438,40 @@ pub fn backup_open(file: Vec<u8>, password: Option<String>) -> R<String> {
     Ok(backup::open(&file, pw.as_ref())?.to_string())
 }
 
+// ---------- the library on this device ----------
+
+/// Where this device's own library runs: an address on 127.0.0.1 and its
+/// admin token. The app then uses it exactly like a FluidMusic server.
+#[derive(uniffi::Record)]
+pub struct LocalLibrary {
+    pub url: String,
+    pub token: String,
+}
+
+static LOCAL: std::sync::OnceLock<Result<fluidmusic_server::embedded::Embedded, String>> =
+    std::sync::OnceLock::new();
+
+/// Starts this device's own library (once per app run) with its data in
+/// `data_dir`. A new library starts with `first_folder`, for example the
+/// device's Music folder. No server is needed: a remote one is only for sync.
+#[uniffi::export]
+pub fn start_local_library(data_dir: String, first_folder: Option<String>) -> R<LocalLibrary> {
+    let r = LOCAL
+        .get_or_init(|| {
+            fluidmusic_server::embedded::start(
+                data_dir.into(),
+                first_folder.map(Into::into),
+                "This device",
+            )
+        })
+        .clone();
+    r.map(|e| LocalLibrary {
+        url: e.url,
+        token: e.token,
+    })
+    .map_err(|detail| VaultError::Other { detail })
+}
+
 // ---------- updates ----------
 
 /// Whether this build has the official updater key (otherwise updates can't

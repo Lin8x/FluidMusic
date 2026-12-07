@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { buildRewind, partOfDay, rewindYears } from './rewind';
+import type { HistoryEntry } from './history';
+
+const at = (y: number, m: number, d: number, h: number) => new Date(y, m, d, h, 0, 0).getTime();
+let n = 0;
+const play = (track_id: number | null, title: string, artist: string, album: string | null, when: number, ms = 180_000): HistoryEntry => ({
+  id: `h${n++}`,
+  track_id,
+  title,
+  artist,
+  album,
+  at: when,
+  ms_played: ms,
+});
+
+const history: HistoryEntry[] = [
+  play(1, 'Low Tide Letters', 'Harbor Lights', 'Salt & Static', at(2026, 0, 3, 22)),
+  play(1, 'Low Tide Letters', 'Harbor Lights', 'Salt & Static', at(2026, 0, 4, 23)),
+  play(1, 'Low Tide Letters', 'Harbor Lights', 'Salt & Static', at(2026, 10, 9, 21)),
+  play(2, 'Static Bloom', 'Harbor Lights', 'Salt & Static', at(2026, 10, 9, 22), 240_000),
+  play(3, 'Glass Orchard', 'Mira Okafor', 'Paper Satellites', at(2026, 10, 10, 9), 120_000),
+  play(null, 'Open Road', 'Some Band', null, at(2026, 5, 1, 14), 60_000),
+  play(1, 'Low Tide Letters', 'Harbor Lights', 'Salt & Static', at(2025, 11, 31, 20)),
+];
+const library = [
+  { id: 1, genre: 'Indie pop; Dream pop' },
+  { id: 2, genre: 'Indie pop' },
+  { id: 3, genre: 'Folk' },
+];
+
+describe('Rewind', () => {
+  it('lists years with plays, newest first', () => {
+    expect(rewindYears(history)).toEqual([2026, 2025]);
+  });
+
+  it('adds up the year: plays, minutes and the monthly timeline', () => {
+    const r = buildRewind(history, 2026, library);
+    expect(r.plays).toBe(6);
+    expect(r.minutes).toBe(Math.round((3 * 180 + 240 + 120 + 60) / 60));
+    expect(r.months[0]).toBe(6);
+    expect(r.months[10]).toBe(3 + 4 + 2);
+    expect(r.months[5]).toBe(1);
+    expect(r.peakMonth).toBe(10);
+    expect(r.songs).toBe(4);
+    expect(r.artists).toBe(3);
+  });
+
+  it('ranks top songs, artists, albums and genres', () => {
+    const r = buildRewind(history, 2026, library);
+    expect(r.topSongs[0]).toMatchObject({ title: 'Low Tide Letters', plays: 3, minutes: 9, track_id: 1 });
+    expect(r.topArtists.map((a) => [a.name, a.plays])).toEqual([
+      ['Harbor Lights', 4],
+      ['Mira Okafor', 1],
+      ['Some Band', 1],
+    ]);
+    expect(r.topAlbums.map((a) => a.name)).toEqual(['Salt & Static', 'Paper Satellites']);
+    expect(r.topGenres.map((g) => [g.name, g.plays])).toEqual([
+      ['Indie pop', 4],
+      ['Folk', 1],
+    ]);
+  });
+
+  it('finds when you listen most', () => {
+    const r = buildRewind(history, 2026, library);
+    expect(r.style).toBe('night');
+    expect(r.styleShare).toBeCloseTo(4 / 6);
+    expect(partOfDay(4)).toBe('night');
+    expect(partOfDay(8)).toBe('morning');
+    expect(partOfDay(13)).toBe('daytime');
+    expect(partOfDay(19)).toBe('evening');
+  });
+
+  it('is empty for a year without plays', () => {
+    const r = buildRewind(history, 2024, library);
+    expect(r.plays).toBe(0);
+    expect(r.peakMonth).toBe(-1);
+    expect(r.topSongs).toEqual([]);
+  });
+});

@@ -7,6 +7,9 @@ import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/pla
 import { api, go, showToast } from '../lib/store';
 import { songMix } from '../lib/discovery';
 import { addToPlaylist, createPlaylist, isLiked, toggleLike, viewData, active } from '../lib/profiles';
+import { openInfo } from '../lib/info';
+import { videoByTrack, watching } from '../lib/videos';
+import { t as tr } from '../lib/i18n';
 
 export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
   const liked = isLiked(t);
@@ -86,6 +89,14 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
         {t.album_id != null && (
           <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>
         )}
+        {videoByTrack.value.get(t.id) && (
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => (watching.value = videoByTrack.value.get(t.id)!))}>
+            {tr('videos.watchVideo')}
+          </button>
+        )}
+        <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t))}>
+          {tr('info.open')}
+        </button>
         {t.artist_id != null && (
           <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: t.artist_id! }))}>Go to artist</button>
         )}

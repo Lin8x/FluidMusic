@@ -31,6 +31,8 @@ const toSynced = (d: ProfileData): SyncedData => {
     stations: d.stations ?? [],
     podcasts: d.podcasts ?? [],
     episodes: d.episodes ?? {},
+    history: d.history ?? [],
+    history_cleared_at: d.history_cleared_at ?? 0,
   };
 };
 
@@ -106,6 +108,8 @@ function applyRemote(remote: SyncedData): void {
     stations: merged.stations,
     podcasts: merged.podcasts,
     episodes: merged.episodes,
+    history: merged.history,
+    history_cleared_at: merged.history_cleared_at,
   });
 }
 

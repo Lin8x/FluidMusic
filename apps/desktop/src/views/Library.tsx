@@ -12,6 +12,7 @@ import { inDecoy } from '../lib/profiles';
 import { discoveryAllowed, loadSuggestions, mixes, suggestions } from '../lib/discovery';
 import { suggestionTrack } from '../lib/api';
 import { TrackCover } from '../components/Cover';
+import { RewindCard } from '../components/Rewind';
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -111,6 +112,7 @@ export function Home() {
           </button>
         ))}
       </div>
+      <RewindCard />
       <MadeForYou />
       <NewToYou />
       <section>

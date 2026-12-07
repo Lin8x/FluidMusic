@@ -163,6 +163,147 @@ export interface RemotePlayer {
   kind: 'computer' | 'web' | 'phone' | 'tablet' | 'tv';
   state: PlayerState;
   seen_secs_ago: number;
+  /** Goes up whenever the player reports; missing on older servers (no long polling then). */
+  rev?: number;
+}
+
+// ---------- admin: music folders, tags, covers ----------
+
+export interface LibraryFolder {
+  path: string;
+  /** Set in the server's config file (remove it there). */
+  from_config: boolean;
+  songs: number;
+  exists: boolean;
+  writable: boolean;
+}
+
+export interface FolderListing {
+  path: string;
+  parent: string | null;
+  folders: { path: string; name: string; songs: number }[];
+}
+
+/** Tag changes: only the fields that changed. `null` clears a number. */
+export interface TagEdit {
+  title?: string;
+  artist?: string;
+  album?: string;
+  album_artist?: string;
+  genre?: string;
+  track_no?: number | null;
+  disc_no?: number | null;
+  year?: number | null;
+}
+
+export interface TagCandidate {
+  title: string;
+  artist: string | null;
+  album: string | null;
+  album_artist: string | null;
+  year: number | null;
+  track_no: number | null;
+  disc_no: number | null;
+  /** MusicBrainz release id (for "Save cover"). */
+  release: string | null;
+  score: number;
+}
+
+// ---------- imports, ListenBrainz, videos ----------
+
+export interface ImportItem {
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  /** The matching song in this library, or null when none was found. */
+  track_id: number | null;
+  /** How it matched: "exact", "good" or "title" (null when it didn't). */
+  how: string | null;
+}
+
+export interface ImportResult {
+  format: string;
+  playlists: { name: string; items: ImportItem[] }[];
+  likes: ImportItem[];
+}
+
+export interface Video {
+  id: number;
+  title: string | null;
+  artist: string | null;
+  duration_ms: number;
+  /** The song it belongs to, when one matched. */
+  track_id: number | null;
+}
+
+// ---------- admin: backup destinations ----------
+
+export type Destination =
+  | { kind: 'folder'; path: string }
+  | {
+      kind: 's3';
+      endpoint: string;
+      region: string;
+      bucket: string;
+      access_key: string;
+      secret_key: string;
+      prefix: string;
+      path_style: boolean;
+    }
+  | { kind: 'webdav'; url: string; username: string; password: string }
+  | {
+      kind: 'sftp';
+      host: string;
+      port: number;
+      username: string;
+      password: string;
+      private_key: string;
+      passphrase: string;
+      path: string;
+      fingerprint?: string;
+    };
+
+export interface Retention {
+  last: number;
+  daily: number;
+  weekly: number;
+  monthly: number;
+}
+
+export interface TargetRun {
+  /** Seconds since 1970. */
+  at: number;
+  ok: boolean;
+  note: string;
+  size: number;
+}
+
+export interface BackupTarget {
+  id: string;
+  name: string;
+  /** Secrets come back blank. */
+  dest: Destination;
+  /** "Folder", "S3", "WebDAV" or "SFTP". */
+  kind: string;
+  /** "hourly", "daily", "weekly", "manual" or a cron expression (UTC). */
+  schedule: string;
+  retention: Retention;
+  encrypted: boolean;
+  /** Newest first. */
+  history: TargetRun[];
+  last_ok: number | null;
+  next: number | null;
+  failing: boolean;
+}
+
+export interface TargetBody {
+  name: string;
+  dest: Destination;
+  schedule: string;
+  retention: Retention;
+  /** Empty keeps the current one when editing. */
+  password: string;
+  encrypt: boolean;
 }
 
 export type RemoteCommand =
@@ -485,12 +626,47 @@ export class Api {
 
   players = () => this.req<RemotePlayer[]>('GET', '/api/players');
   player = (id: string) => this.req<RemotePlayer>('GET', `/api/players/${id}`);
+  /** Waits up to `wait` seconds for the player's state to pass `after` (newer servers; older ones answer at once). */
+  playerAfter = (id: string, after: number, wait = 25) => this.req<RemotePlayer>('GET', `/api/players/${id}?after=${after}&wait=${wait}`);
   registerPlayer = (id: string, name: string, kind: RemotePlayer['kind']) => this.req<void>('POST', '/api/players', { id, name, kind });
   unregisterPlayer = (id: string) => this.req<void>('DELETE', `/api/players/${id}`);
   reportPlayer = (id: string, state: PlayerState) => this.req<void>('PUT', `/api/players/${id}/state`, state);
   sendCommand = (id: string, c: RemoteCommand) => this.req<{ seq: number }>('POST', `/api/players/${id}/commands`, c);
   takeCommands = (id: string, after: number, wait = 25) =>
     this.req<({ seq: number } & RemoteCommand)[]>('GET', `/api/players/${id}/commands?after=${after}&wait=${wait}`);
+
+  // ---------- admin: music folders, tags and covers ----------
+
+  libraries = () => this.req<{ libraries: LibraryFolder[]; watching: boolean }>('GET', '/api/libraries');
+  addLibrary = (path: string) => this.req<{ path: string; scanning: boolean }>('POST', '/api/libraries', { path });
+  removeLibrary = (path: string) =>
+    this.req<{ removed_songs: number; files_touched: boolean }>('DELETE', `/api/libraries?path=${encodeURIComponent(path)}`);
+  browse = (path?: string) => this.req<FolderListing>('GET', `/api/fs${path ? `?path=${encodeURIComponent(path)}` : ''}`);
+  editTags = (id: number, edit: TagEdit) => this.req<{ track: Track }>('PUT', `/api/tracks/${id}/tags`, edit);
+  musicbrainz = (id: number) => this.req<{ candidates: TagCandidate[]; lookups: Lookup[] }>('GET', `/api/tracks/${id}/musicbrainz`);
+  saveCover = (albumId: number, release: string) =>
+    this.req<{ saved: string; lookups: Lookup[] }>('PUT', `/api/albums/${albumId}/cover`, { release });
+
+  // ---------- imports, ListenBrainz, videos ----------
+
+  importFile = (name: string, text: string) => this.req<ImportResult>('POST', '/api/import', { name, text });
+  listenbrainzCheck = (token: string) =>
+    this.req<{ valid: boolean; user: string | null; lookups: Lookup[] }>('POST', '/api/listenbrainz/submit', { token, check: true, listens: [] });
+  listenbrainzSubmit = (body: { token: string; listens: { listened_at: number; track: string; artist: string; album?: string; duration_ms?: number }[] }) =>
+    this.req<{ sent: number; lookups: Lookup[] }>('POST', '/api/listenbrainz/submit', body);
+  videos = () => this.req<Video[]>('GET', '/api/videos');
+  videoUrl(id: number): string {
+    return `${this.conn.url}/api/videos/${id}/stream?token=${encodeURIComponent(this.conn.token)}`;
+  }
+
+  // ---------- admin: backup destinations ----------
+
+  targets = () => this.req<{ targets: BackupTarget[] }>('GET', '/api/targets');
+  createTarget = (b: TargetBody) => this.req<BackupTarget>('POST', '/api/targets', b);
+  updateTarget = (id: string, b: TargetBody) => this.req<BackupTarget>('PUT', `/api/targets/${encodeURIComponent(id)}`, b);
+  deleteTarget = (id: string) => this.req<void>('DELETE', `/api/targets/${encodeURIComponent(id)}`);
+  testTarget = (dest: Destination) => this.req<{ ok: boolean; fingerprint: string | null }>('POST', '/api/targets/test', dest);
+  runTarget = (id: string) => this.req<{ run: TargetRun }>('POST', `/api/targets/${encodeURIComponent(id)}/run`);
 
   /** URL for `<audio src>`; the token goes in the query because media elements can't send headers. */
   streamUrl(id: number, quality: StreamQuality = 'Original', canTranscode = true, external?: ExternalSong): string {

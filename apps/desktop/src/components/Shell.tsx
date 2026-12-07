@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, Logo, type IconName } from './Icon';
 import { activeProfile, createPlaylist, viewData, active, inDecoy } from '../lib/profiles';
 import { t } from '../lib/i18n';
+import { visibleVideos } from '../lib/videos';
 import { Avatar } from '../views/Profiles';
 import {
   back,
@@ -12,19 +13,24 @@ import {
   go,
   health,
   overlay,
+  privateSession,
   replace,
   route,
   serverStatus,
   type Route,
 } from '../lib/store';
 
-/** `outside`: looks things up outside your server, so it's hidden in decoy mode. */
-const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean }[] = [
+/**
+ * `outside`: looks things up outside your server, so it's hidden in decoy mode.
+ * `when`: shown only when this is true.
+ */
+const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean; when?: () => boolean }[] = [
   { label: () => 'Home', icon: 'home', to: { name: 'home' } },
   { label: () => 'Search', icon: 'search', to: { name: 'search' } },
   { label: () => 'Albums', icon: 'album', to: { name: 'albums' } },
   { label: () => 'Artists', icon: 'artist', to: { name: 'artists' } },
   { label: () => 'Songs', icon: 'songs', to: { name: 'songs' } },
+  { label: () => t('videos.title'), icon: 'video', to: { name: 'videos' }, outside: true, when: () => visibleVideos.value.length > 0 },
   { label: () => t('nav.radio'), icon: 'radio', to: { name: 'radio' }, outside: true },
   { label: () => t('nav.podcasts'), icon: 'podcast', to: { name: 'podcasts' }, outside: true },
   { label: () => 'Settings', icon: 'settings', to: { name: 'settings' } },
@@ -52,7 +58,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           <Logo />
           <span>FluidMusic</span>
         </div>
-        {NAV.filter((n) => !(n.outside && inDecoy.value)).map((n) => {
+        {NAV.filter((n) => !(n.outside && inDecoy.value) && (!n.when || n.when())).map((n) => {
           const cur = isCurrent(n.to);
           return (
             <button
@@ -182,6 +188,15 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         )}
       </label>
       <div class="top-right">
+        {privateSession.value && !inDecoy.value && (
+          <button
+            class="b private-pill"
+            title={t('privacy.privatePill')}
+            onClick={() => go({ name: 'settings', section: 'privacy' })}
+          >
+            <Icon name="eye" size={13} /> {t('privacy.private')}
+          </button>
+        )}
         <button class="b hv kbd-hint" onClick={() => (overlay.value = 'palette')} title="Command palette">
           <Icon name="command" size={14} />
           <span>{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'}</span>

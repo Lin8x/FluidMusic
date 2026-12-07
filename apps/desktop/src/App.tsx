@@ -11,6 +11,13 @@ import { ProfileGate } from './views/Profiles';
 import { LikedPage, PlaylistPage } from './views/Playlists';
 import { RadioPage } from './views/Radio';
 import { PodcastPage, PodcastsPage } from './views/Podcasts';
+import { VideosPage } from './views/Videos';
+import { InfoPanel } from './components/InfoPanel';
+import { RewindOverlay } from './components/Rewind';
+import { VideoPlayer } from './components/VideoPlayer';
+import { infoTrack } from './lib/info';
+import './lib/listening';
+import './lib/videos';
 import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
 import { back, conn, forward, overlay, refreshLibrary, route, settings } from './lib/store';
@@ -65,6 +72,8 @@ function View() {
       return <PodcastsPage />;
     case 'podcast':
       return <PodcastPage feed={r.feed} />;
+    case 'videos':
+      return <VideosPage />;
   }
 }
 
@@ -144,6 +153,9 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       {ov === 'palette' && <CommandPalette />}
       {ov === 'profile' && <ProfileMenu />}
       {ov === 'nowplaying' && <NowPlaying />}
+      {ov === 'rewind' && <RewindOverlay />}
+      {infoTrack.value && <InfoPanel />}
+      <VideoPlayer />
       <Toast />
     </div>
   );

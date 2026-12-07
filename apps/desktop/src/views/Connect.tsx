@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Logo } from '../components/Icon';
 import { Api, normaliseUrl } from '../lib/api';
 import { conn, refreshLibrary } from '../lib/store';
+import { NearbyServers } from '../components/NearbyServers';
 
 /** Shown until this device is connected to a FluidMusic server. */
 export function Connect() {
@@ -56,6 +57,12 @@ export function Connect() {
           FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.
           {found ? ` Found ${found} at this address.` : ''}
         </p>
+        <NearbyServers
+          onPick={(s) => {
+            setUrl(s.url);
+            setErr('');
+          }}
+        />
         <label class="field">
           <span>Server address</span>
           <input

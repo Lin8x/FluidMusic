@@ -5,6 +5,7 @@ import type { Track } from './api';
 import { loadJson, saveJson } from './storage';
 import * as V from './vault';
 import { emptyClock, stamp, type Clock } from './merge';
+import type { HistoryEntry } from './history';
 import { DEFAULT_SETTINGS, conn, forgetLegacySettings, health, settings, type Settings } from './store';
 
 export interface Playlist {
@@ -63,7 +64,12 @@ export const episodeKey = (feed: string, guid: string) => `${feed}|${guid}`;
  *   "episodes": { "<feed>|<guid>": { "pos_s", "done", "at" } },
  *   "clock": { ..., "stations": { "<uuid>": t }, "podcasts": { "<feed>": t } }
  *
- * Merge rules are in merge.ts.
+ * Listening history (synced; see history.ts for the rules):
+ *
+ *   "history": [{ "id", "track_id", "title", "artist", "album", "at", "ms_played" }],
+ *   "history_cleared_at": ms
+ *
+ * Merge rules are in merge.ts and history.ts.
  */
 export interface ProfileData {
   v: 1;
@@ -76,6 +82,12 @@ export interface ProfileData {
   podcasts?: PodcastSub[];
   /** Episode progress by `episodeKey(feed, guid)`. */
   episodes?: Record<string, EpisodeProgress>;
+  /** Plays that counted, newest first (at most 5000). Never in decoy mode. */
+  history?: HistoryEntry[];
+  /** "Delete history everywhere": plays at or before this time (ms) are dropped on every device. */
+  history_cleared_at?: number;
+  /** This device only: ids of history entries still to send to ListenBrainz. */
+  listenbrainz_queue?: string[];
   /** Decoy mode only: album ids it shows, per server address. */
   show?: Record<string, number[]>;
   /** When each like, playlist and the settings last changed (for sync). */
@@ -366,7 +378,8 @@ export function decoyOn(): boolean {
 export function setDecoy(secret: string | null): void {
   saveNow();
   const a = requireNormal();
-  const initial: ProfileData = { ...emptyData(data.value.settings), show: {} };
+  // The decoy starts with your look and sound, but never your ListenBrainz token.
+  const initial: ProfileData = { ...emptyData({ ...data.value.settings, listenbrainzToken: '' }), show: {} };
   putRecord(V.setDecoy(recordOf(a.id), a.session, secret, JSON.stringify(initial), deviceSecret.value));
 }
 

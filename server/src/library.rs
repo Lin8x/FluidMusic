@@ -113,6 +113,10 @@ pub fn browse(path: &Path) -> std::io::Result<Vec<DirEntry>> {
 
 /// Rescans the library a few seconds after files change in any music folder.
 /// Restarted whenever folders are added or removed.
+#[cfg(target_os = "ios")]
+pub fn watch(_s: AppState) {}
+
+#[cfg(not(target_os = "ios"))]
 pub fn watch(s: AppState) {
     use notify::{RecursiveMode, Watcher};
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();

@@ -27,7 +27,14 @@ export interface Settings {
   calm: boolean;
   /** Suggest songs you don't have yet (sends only genre and artist names). */
   discover: boolean;
+  /** How often discovery shuffle mixes in songs you don't have yet. */
+  discoverLevel: DiscoverLevel;
+  /** ListenBrainz user token ('' = don't send listens). Sent only to your server, which passes it on. */
+  listenbrainzToken: string;
 }
+
+export const DISCOVER_LEVELS = ['Off', 'A little', 'Balanced', 'Lots'] as const;
+export type DiscoverLevel = (typeof DISCOVER_LEVELS)[number];
 
 export const CROSSFADES = [0, 3, 6, 12] as const;
 export type Crossfade = (typeof CROSSFADES)[number];
@@ -48,6 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   visual: 'Waves',
   calm: false,
   discover: true,
+  discoverLevel: 'Balanced',
+  listenbrainzToken: '',
 };
 
 /**
@@ -100,6 +109,15 @@ async function reachable(c: ServerConn): Promise<boolean> {
   }
 }
 
+/** Called after the library loads (videos listen, so there's no import cycle). */
+export const onLibraryLoaded = new Set<() => void>();
+
+/** Private session: nothing you play is saved to history, Rewind or ListenBrainz. Ends when the app closes. */
+export const privateSession = signal(false);
+
+/** Bumped after a cover is saved on the server, so cached covers reload. */
+export const coverVersion = signal(0);
+
 export async function refreshLibrary(): Promise<void> {
   if (!conn.value) return;
   serverStatus.value = 'checking';
@@ -125,6 +143,7 @@ export async function refreshLibrary(): Promise<void> {
     tracks.value = tr;
     libraryLoaded.value = true;
     serverStatus.value = 'ok';
+    onLibraryLoaded.forEach((f) => f());
   } catch (e) {
     const status = (e as { status?: number }).status;
     serverStatus.value = status === 401 || status === 403 ? 'denied' : 'offline';
@@ -159,6 +178,7 @@ export type Route =
   | { name: 'radio' }
   | { name: 'podcasts' }
   | { name: 'podcast'; feed: string }
+  | { name: 'videos' }
   | { name: 'settings'; section?: string };
 
 const nav = signal<{ stack: Route[]; at: number }>({ stack: [{ name: 'home' }], at: 0 });
@@ -190,7 +210,7 @@ export function forward(): void {
 
 // ---------- overlays and toasts ----------
 
-export type Overlay = null | 'palette' | 'playon' | 'profile' | 'nowplaying';
+export type Overlay = null | 'palette' | 'playon' | 'profile' | 'nowplaying' | 'rewind';
 export const overlay = signal<Overlay>(null);
 
 export const toast = signal<{ text: string; id: number } | null>(null);

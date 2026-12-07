@@ -46,6 +46,10 @@ import { THEMES } from '../lib/theme';
 import { activeProfile, inDecoy, lockNow, switchProfile } from '../lib/profiles';
 import { otherPlayers, refreshPlayers } from '../lib/remote';
 import { Avatar } from '../views/Profiles';
+import { openInfo } from '../lib/info';
+import { videoByTrack, watching, visibleVideos } from '../lib/videos';
+import { privateSession } from '../lib/store';
+import { history } from '../lib/listening';
 
 function useEscape(close: () => void) {
   useEffect(() => {
@@ -229,8 +233,24 @@ export function CommandPalette() {
       },
       ...THEMES.map((t) => ({ id: 'theme:' + t.id, label: `Theme: ${t.n}`, icon: 'palette' as IconName, run: () => updateSettings({ theme: t.id, themeCustom: {} }) })),
       { id: 'refresh', label: 'Refresh library', icon: 'refresh', run: () => void refreshLibrary() },
+      ...(inDecoy.value
+        ? []
+        : [
+            {
+              id: 'private',
+              label: privateSession.value ? t('palette.privateOff') : t('palette.privateOn'),
+              icon: 'eye' as IconName,
+              run: () => (privateSession.value = !privateSession.value),
+            },
+            { id: 'import', label: t('palette.import'), icon: 'upload' as IconName, run: () => go({ name: 'settings', section: 'library' }) },
+            ...(history.value.length
+              ? [{ id: 'rewind', label: t('palette.rewind'), icon: 'sparkle' as IconName, run: () => setTimeout(() => (overlay.value = 'rewind')) }]
+              : []),
+            ...(visibleVideos.value.length ? [{ id: 'go:videos', label: t('palette.videos'), icon: 'video' as IconName, run: () => go({ name: 'videos' }) }] : []),
+          ]),
+      ...(nowPlaying.value ? [{ id: 'info', label: t('palette.info'), icon: 'info' as IconName, run: () => openInfo(nowPlaying.value!) }] : []),
     ];
-  }, [playing.value, settings.value, inDecoy.value, nowPlaying.value]);
+  }, [playing.value, settings.value, inDecoy.value, nowPlaying.value, privateSession.value, history.value.length, visibleVideos.value.length]);
 
   const items: Cmd[] = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -367,6 +387,7 @@ export function NowPlaying() {
   const showLyrics = lib && lyricsOpen.value;
   const lines = showLyrics ? null : currentLines(lyr);
   const top = tr.radio ? t('radio.liveRadio') : tr.podcast ? tr.podcast.show : (tr.album ?? '');
+  const video = lib ? videoByTrack.value.get(tr.id) : undefined;
   return (
     <div role="dialog" aria-label="Now playing" class={`nowplaying${showLyrics ? ' with-lyrics' : ''}`}>
       <div class="np-bg">
@@ -389,6 +410,14 @@ export function NowPlaying() {
             </button>
           ))}
         </div>
+        {video && (
+          <button class="b hv np-watch" onClick={() => (watching.value = video)}>
+            <Icon name="video" size={16} /> {t('videos.watchVideo')}
+          </button>
+        )}
+        <button class="b hv round np-x" aria-label={t('info.open')} title={t('info.open')} onClick={() => openInfo(tr)}>
+          <Icon name="info" size={18} />
+        </button>
         {lib && (
           <button
             class={`b hv round np-x${lyricsOpen.value ? ' on' : ''}`}

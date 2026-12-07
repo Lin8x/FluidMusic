@@ -6,7 +6,11 @@ import { deckVolume, fadeGains, gainFactor, planTransition } from './playback';
 import { t } from './i18n';
 import * as Q from './queue';
 import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
-import { discoveryAllowed, loadSuggestions, recordPlay, suggestions } from './discovery';
+import { discoveryAllowed, loadSuggestions, suggestions } from './discovery';
+import { ListenTracker } from './history';
+import { playContinued, playCounted } from './listening';
+import { suggestionSlots } from './discoveryLevel';
+import { watchPlayer } from './watch';
 import { trackArtist, trackTitle } from './format';
 import { visibleAlbumIds } from './profiles';
 
@@ -65,6 +69,9 @@ let cur = 0;
 let fading: { from: Deck; to: Deck; start: number; len: number; timer: ReturnType<typeof setInterval> } | null = null;
 let gapTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Decides when a play counts for history, Rewind and ListenBrainz. */
+const listens = new ListenTracker({ counted: playCounted, played: playContinued, now: () => Date.now() });
+
 /** True while the current item is live radio (no seeking, no next/previous). */
 export const isLive = computed(() => !!nowPlaying.value?.radio);
 /** True while the current item is a podcast episode (speed and skip buttons). */
@@ -80,6 +87,7 @@ function makeDeck(): Deck {
   a.addEventListener('timeupdate', () => {
     if (!isCur()) return;
     position.value = a.currentTime;
+    listens.progress(a.currentTime, duration.value);
     saveProgressSoon(d);
     plan();
   });
@@ -95,6 +103,7 @@ function makeDeck(): Deck {
   a.addEventListener('pause', () => {
     if (!isCur()) return;
     playing.value = false;
+    listens.pause();
     saveProgress(d, false, true);
   });
   a.addEventListener('waiting', () => isCur() && (buffering.value = true));
@@ -211,7 +220,7 @@ function started(tr: Track, a: NonNullable<typeof api.value>): void {
   position.value = resumeAt(tr);
   duration.value = tr.radio ? 0 : tr.duration_ms / 1000;
   updateMediaSession(tr);
-  recordPlay(tr);
+  listens.start(tr);
   keepForOffline(a, tr);
 }
 
@@ -244,6 +253,7 @@ function loadCurrent(autoplay = true): void {
   const preloaded = spare();
   cancelTransitions(true);
   if (!tr || !a) {
+    listens.start(null);
     stopDeck(old);
     if (preloaded.track) stopDeck(preloaded);
     playing.value = false;
@@ -388,6 +398,8 @@ function advance(auto: boolean): void {
   queue.value = n;
   if (again) {
     el().currentTime = 0;
+    // Repeat one: each time round is a new play.
+    listens.start(Q.current(n));
     void el().play();
   } else loadCurrent();
 }
@@ -547,8 +559,8 @@ export function toggleShuffle(): void {
   if (mode === 'off') {
     shuffleMode.value = 'on';
     queue.value = Q.setShuffle(queue.value, true);
-    if (discoveryAllowed.value) showToast('Shuffle on. Press again for discovery shuffle.');
-  } else if (mode === 'on' && discoveryAllowed.value) {
+    if (discoveryAllowed.value && settings.value.discoverLevel !== 'Off') showToast('Shuffle on. Press again for discovery shuffle.');
+  } else if (mode === 'on' && discoveryAllowed.value && settings.value.discoverLevel !== 'Off') {
     shuffleMode.value = 'discovery';
     void loadSuggestions().then(mixInSuggestions);
   } else {
@@ -560,7 +572,10 @@ export function toggleShuffle(): void {
   }
 }
 
-/** Puts a suggested song after every three of yours in what's coming up. */
+/**
+ * Mixes suggested songs into what's coming up: how often depends on the
+ * discovery level (A little: one in six, Balanced: one in three, Lots: every other song).
+ */
 function mixInSuggestions(): void {
   if (shuffleMode.value !== 'discovery') return;
   const fresh = suggestions.value.map(suggestionTrack).filter((s) => !queue.value.items.some((t) => t.id === s.id));
@@ -569,19 +584,19 @@ function mixInSuggestions(): void {
     return;
   }
   let q = queue.value;
-  const upcoming = Q.upNext(q).length;
-  fresh.slice(0, Math.max(1, Math.floor(upcoming / 3))).forEach((s, i) => {
-    q = Q.playNext(q, [s]);
+  const slots = suggestionSlots(Q.upNext(q).length, fresh.length, settings.value.discoverLevel);
+  slots.forEach((offset, i) => {
+    q = Q.playNext(q, [fresh[i]]);
     // playNext puts it right after the current song; move it further along.
     const at = q.pos + 1;
-    const target = Math.min(q.order.length - 1, q.pos + 1 + (i + 1) * 3);
+    const target = Math.min(q.order.length - 1, q.pos + offset);
     const order = [...q.order];
     const [x] = order.splice(at, 1);
     order.splice(target, 0, x);
     q = { ...q, order };
   });
   queue.value = q;
-  showToast(`Discovery shuffle: ${Math.min(fresh.length, Math.max(1, Math.floor(upcoming / 3)))} songs you don't have yet joined the mix`);
+  showToast(`Discovery shuffle: ${slots.length} ${slots.length === 1 ? 'song' : 'songs'} you don't have yet joined the mix`);
 }
 
 function restrictQueueTo(keep: (t: Track) => boolean): void {
@@ -602,22 +617,32 @@ export function cycleRepeat(): void {
 
 // ---------- remote playback ("Play on" another FluidMusic device) ----------
 
-let remotePoll: ReturnType<typeof setInterval> | undefined;
+/** Stops following the other device's state. */
+let stopWatching: (() => void) | null = null;
 
-async function pollRemote(): Promise<void> {
+function showRemote(p: { state: PlayerState }): void {
+  remoteState.value = p.state;
+  playing.value = p.state.playing;
+  position.value = p.state.position_ms / 1000;
+  duration.value = p.state.duration_ms / 1000;
+}
+
+/**
+ * Follows the other device: the server answers the moment its state changes
+ * (long polling with `rev`); older servers without `rev` are asked every 2 s.
+ */
+function watchRemote(target: { id: string; name: string }): void {
+  stopWatching?.();
   const a = api.value;
-  const r = remote.value;
-  if (!a || !r) return;
-  try {
-    const p = await a.player(r.id);
-    remoteState.value = p.state;
-    playing.value = p.state.playing;
-    position.value = p.state.position_ms / 1000;
-    duration.value = p.state.duration_ms / 1000;
-  } catch {
-    showToast(`${r.name} isn't answering`);
-    void selectRemote(null);
-  }
+  if (!a) return;
+  stopWatching = watchPlayer(a, target.id, {
+    onState: (p) => remote.value?.id === target.id && showRemote(p),
+    onGone: () => {
+      if (remote.value?.id !== target.id) return;
+      showToast(`${target.name} isn't answering`);
+      void selectRemote(null);
+    },
+  });
 }
 
 /**
@@ -627,7 +652,8 @@ async function pollRemote(): Promise<void> {
 export async function selectRemote(target: { id: string; name: string } | null): Promise<void> {
   const a = api.value;
   if (!a) return;
-  clearInterval(remotePoll);
+  stopWatching?.();
+  stopWatching = null;
   const prev = remote.value;
   if (target) {
     // Hand over what's playing here.
@@ -643,8 +669,7 @@ export async function selectRemote(target: { id: string; name: string } | null):
     }
     cancelTransitions();
     el().pause();
-    remotePoll = setInterval(() => void pollRemote(), 2000);
-    void pollRemote();
+    watchRemote(target);
     showToast(`Now playing on ${target.name}`);
     return;
   }

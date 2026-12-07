@@ -10,6 +10,7 @@ pub mod api_targets;
 pub mod auth;
 pub mod config;
 pub mod discover;
+pub mod embedded;
 pub mod error;
 pub mod library;
 pub mod media;

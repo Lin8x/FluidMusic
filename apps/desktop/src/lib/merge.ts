@@ -16,6 +16,8 @@
 // Episode progress ("<feed>|<guid>" → {pos_s, done, at}) is a union where
 // the entry with the larger `at` wins (on a tie: done beats not done, then the
 // larger pos_s). Progress is never deleted.
+// Listening history is a union by id; see history.ts.
+import { mergeHistory, type HistoryEntry } from './history';
 import type { EpisodeProgress, Playlist, PodcastSub, ProfileData, SavedStation } from './profiles';
 
 export interface Clock {
@@ -41,6 +43,8 @@ export interface SyncedData {
   stations?: SavedStation[];
   podcasts?: PodcastSub[];
   episodes?: Record<string, EpisodeProgress>;
+  history?: HistoryEntry[];
+  history_cleared_at?: number;
 }
 
 const newer = (a: number | undefined, b: number | undefined) => Math.abs(a ?? 0) >= Math.abs(b ?? 0);
@@ -170,6 +174,7 @@ export function merge(a: SyncedData, b: SyncedData): SyncedData {
   const profileA = a.profile.t >= b.profile.t;
   const st = mergeKeyed(a.stations ?? [], b.stations ?? [], a.clock.stations ?? {}, b.clock.stations ?? {}, (x) => x.uuid);
   const pc = mergeKeyed(a.podcasts ?? [], b.podcasts ?? [], a.clock.podcasts ?? {}, b.clock.podcasts ?? {}, (x) => x.feed);
+  const hi = mergeHistory(a.history, b.history, a.history_cleared_at, b.history_cleared_at);
   return {
     v: 1,
     settings: settingsA ? a.settings : b.settings,
@@ -186,5 +191,7 @@ export function merge(a: SyncedData, b: SyncedData): SyncedData {
     stations: st.list,
     podcasts: pc.list,
     episodes: mergeEpisodes(a.episodes, b.episodes),
+    history: hi.history,
+    history_cleared_at: hi.cleared,
   };
 }

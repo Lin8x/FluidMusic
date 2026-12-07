@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { api } from '../lib/store';
+import { api, coverVersion } from '../lib/store';
 
 // Deterministic gradient for items without artwork, so the grid never has holes.
 function hue(seed: string): number {
@@ -35,7 +35,8 @@ export function Cover({
     borderRadius: round ? '50%' : px(radius),
     background: `linear-gradient(150deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 22%))`,
   };
-  const url = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) : null;
+  const v = coverVersion.value;
+  const url = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) + (v ? `&v=${v}` : '') : null;
   if (!a || !url || failedUrl === url) {
     return (
       <span class="cover" style={style} aria-hidden="true">

@@ -1,7 +1,7 @@
 // This device as a "Play on" target for your other FluidMusic devices: it
 // registers with the server while open, reports what it's playing, and
 // follows commands (play these songs, pause, next, seek).
-import { effect, signal } from '@preact/signals';
+import { effect, signal, untracked } from '@preact/signals';
 import { isLibraryTrack, type RemotePlayer, type Track } from './api';
 import { filterTracks } from './library';
 import { duration, nextTrack, nowPlaying, playTracks, playing, position, prevTrack, remote, seek, toggle } from './player';
@@ -151,6 +151,7 @@ export function startRemoteTarget(): void {
     // Report promptly when play/pause or the song changes.
     void playing.value;
     void nowPlaying.value;
-    report();
+    // Only those two: reading the position here would report on every tick.
+    untracked(report);
   });
 }

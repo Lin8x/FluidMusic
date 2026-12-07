@@ -5,16 +5,24 @@ import { AboutUpdates } from './AboutUpdates';
 import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
-import { clearLog, discoveryAllowed, loadSuggestions } from '../lib/discovery';
-import { viewData } from '../lib/profiles';
+import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/discovery';
+import { activeProfile, data, viewData } from '../lib/profiles';
+import { BackupCopies, MusicFolders } from './ServerAdmin';
+import { ImportSection } from './Import';
+import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
+import { looksLikeToken } from '../lib/listenbrainz';
+import { buildExport, downloadText, exportFileName } from '../lib/exportData';
+import { errText } from '../components/InfoPanel';
 import type { StreamQuality, TokenInfo } from '../lib/api';
-import { plural } from '../lib/format';
 import { t } from '../lib/i18n';
 import { speedLabel } from '../lib/playback';
 import {
   CROSSFADES,
+  DISCOVER_LEVELS,
   PODCAST_SPEEDS,
   api,
+  privateSession,
+  tracks,
   conn,
   disconnect,
   health,
@@ -44,6 +52,7 @@ const SECTIONS = [
   ['backups', 'Backups'],
   ['appearance', 'Appearance'],
   ['playback', 'Playback'],
+  ['library', 'Library'],
   ['privacy', 'Privacy'],
   ['server', 'Server'],
   ['keys', 'Keyboard'],
@@ -285,7 +294,6 @@ function Server() {
   const h = health.value;
   // Decoy mode can't manage the server or its devices.
   const admin = me.value?.role === 'admin' && !inDecoy.value;
-  const [scanning, setScanning] = useState(false);
   return (
     <>
       <Row title={h?.name ?? 'Server'} sub={`${conn.value?.url ?? ''}${h ? ` · version ${h.version}` : ''}`}>
@@ -295,29 +303,8 @@ function Server() {
       </Row>
       <Row title="Transcoding" sub={h?.transcoding ? 'ffmpeg is installed: lower streaming qualities are available.' : 'Not available: install ffmpeg on the server.'} />
       {h?.onion_address && <Row title="Onion address" sub={h.onion_address} />}
-      {admin && (
-        <Row title="Scan library" sub="Look for new, changed and removed files in the server’s music folders.">
-          <button
-            class="b btn"
-            disabled={scanning}
-            onClick={async () => {
-              setScanning(true);
-              try {
-                const r = await api.value!.scan();
-                const sum = r.libraries.reduce((a, l) => ({ added: a.added + l.added, removed: a.removed + l.removed, updated: a.updated + l.updated }), { added: 0, removed: 0, updated: 0 });
-                showToast(`Scan finished: ${plural(sum.added, 'new song')}, ${sum.updated} updated, ${sum.removed} removed`);
-                await refreshLibrary();
-              } catch {
-                showToast('The scan failed');
-              } finally {
-                setScanning(false);
-              }
-            }}
-          >
-            {scanning ? 'Scanning…' : 'Scan now'}
-          </button>
-        </Row>
-      )}
+      {admin && <MusicFolders />}
+      {admin && <BackupCopies />}
       {admin && <Devices />}
       {!inDecoy.value && <BackupServers />}
       {!inDecoy.value && (
@@ -331,11 +318,139 @@ function Server() {
   );
 }
 
+function ListenBrainz() {
+  const s = settings.value;
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const waiting = data.value.listenbrainz_queue?.length ?? 0;
+  if (inDecoy.value) return null;
+  const check = async (e: Event) => {
+    e.preventDefault();
+    setErr('');
+    if (!looksLikeToken(token)) return setErr(t('lb.badToken'));
+    setBusy(true);
+    try {
+      const r = await api.value!.listenbrainzCheck(token.trim());
+      logLookups(r.lookups ?? [], 'your server');
+      if (!r.valid) return setErr(t('lb.notAccepted'));
+      setListenBrainzToken(token.trim());
+      setToken('');
+      showToast(r.user ? t('lb.onAs', { user: r.user }) : t('lb.on'));
+    } catch (ex) {
+      setErr(errText(ex));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="set-block">
+      <div class="set-t">{t('lb.title')}</div>
+      <div class="set-s">{t('lb.sub')}</div>
+      {s.listenbrainzToken ? (
+        <>
+          <p class="set-s">
+            {privateSession.value ? t('lb.pausedPrivate') : waiting ? t('lb.waiting', { n: waiting === 1 ? '1 listen is' : `${waiting} listens are` }) : t('lb.upToDate')}
+          </p>
+          <div class="row-btns">
+            {waiting > 0 && !privateSession.value && (
+              <button
+                class="b btn sm"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const r = await flushListens();
+                  setBusy(false);
+                  if (r.error) setErr(r.error);
+                  else showToast(t('lb.sent', { n: r.sent === 1 ? '1 listen' : `${r.sent} listens` }));
+                }}
+              >
+                {t('lb.sendNow')}
+              </button>
+            )}
+            <button class="b btn danger sm" onClick={() => setListenBrainzToken('')}>
+              {t('lb.turnOff')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <form class="inline-form" onSubmit={check}>
+          <input
+            type="password"
+            value={token}
+            maxLength={100}
+            autoComplete="off"
+            spellcheck={false}
+            placeholder={t('lb.tokenPh')}
+            aria-label={t('lb.token')}
+            onInput={(e) => setToken((e.target as HTMLInputElement).value)}
+          />
+          <button class="b btn" type="submit" disabled={busy || !token.trim()}>
+            {busy ? t('lb.checking') : t('lb.check')}
+          </button>
+        </form>
+      )}
+      {!s.listenbrainzToken && <p class="set-s">{t('lb.where')}</p>}
+      {err && (
+        <p class="err" role="alert">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function YourData() {
+  if (inDecoy.value) return null;
+  return (
+    <Row title={t('data.title')} sub={t('data.sub')}>
+      <div class="row-btns tight">
+        <button
+          class="b btn"
+          onClick={() => {
+            const d = data.value;
+            const out = buildExport(d, tracks.value, activeProfile.value?.name ?? '');
+            downloadText(exportFileName(), JSON.stringify(out, null, 2));
+            showToast(t('data.exported', { file: exportFileName() }));
+          }}
+        >
+          <Icon name="download" size={15} /> {t('data.export')}
+        </button>
+        <button
+          class="b btn danger"
+          onClick={() => {
+            const n = (data.value.history ?? []).length;
+            if (!confirm(t('data.deleteConfirm', { n: n === 1 ? '1 play' : `${n.toLocaleString()} plays` }))) return;
+            deleteHistoryEverywhere();
+            showToast(t('data.deleted'));
+          }}
+        >
+          {t('data.delete')}
+        </button>
+      </div>
+    </Row>
+  );
+}
+
+const LEVEL_KEY = { Off: 'disc.level.off', 'A little': 'disc.level.little', Balanced: 'disc.level.balanced', Lots: 'disc.level.lots' } as const;
+
 function Privacy() {
   const s = settings.value;
   const log = viewData.value.log ?? [];
   return (
     <>
+      {!inDecoy.value && (
+        <Row title={t('privacy.private')} sub={t('privacy.privateSub')}>
+          <Toggle
+            label={t('privacy.private')}
+            on={privateSession.value}
+            onFlip={() => {
+              privateSession.value = !privateSession.value;
+              showToast(privateSession.value ? t('privacy.privateOn') : t('privacy.privateOff'));
+            }}
+          />
+        </Row>
+      )}
       <Row
         title="Suggest new music"
         sub={
@@ -354,6 +469,16 @@ function Privacy() {
           }}
         />
       </Row>
+      {!inDecoy.value && s.discover && (
+        <Row title={t('disc.level')} sub={t(`${LEVEL_KEY[s.discoverLevel]}Sub` as 'disc.level.offSub')}>
+          <Seg<string>
+            label={t('disc.level')}
+            value={t(LEVEL_KEY[s.discoverLevel])}
+            options={DISCOVER_LEVELS.map((l) => t(LEVEL_KEY[l]))}
+            onPick={(v) => updateSettings({ discoverLevel: DISCOVER_LEVELS.find((l) => t(LEVEL_KEY[l]) === v) ?? 'Balanced' })}
+          />
+        </Row>
+      )}
       <Row title="Only free and Creative Commons songs" sub="Suggestions only come from catalogues that need no account and let you play songs in full." />
       <Row title={t('privacy.lyrics')} sub={inDecoy.value ? t('privacy.offInDecoy') : t('privacy.lyricsSub')}>
         <Toggle
@@ -363,6 +488,8 @@ function Privacy() {
         />
       </Row>
       {!inDecoy.value && <Row title={t('privacy.radioPodcasts')} sub={t('privacy.radioPodcastsSub')} />}
+      <YourData />
+      <ListenBrainz />
       <div class="set-block">
         <div class="set-head">
           <div class="set-t">What left this computer</div>
@@ -423,6 +550,7 @@ export function SettingsPage({ section }: { section?: string }) {
         {cur === 'backups' && <BackupsSection />}
         {cur === 'appearance' && <Appearance />}
         {cur === 'playback' && <Playback />}
+        {cur === 'library' && <ImportSection />}
         {cur === 'server' && <Server />}
         {cur === 'privacy' && <Privacy />}
         {cur === 'keys' && (
