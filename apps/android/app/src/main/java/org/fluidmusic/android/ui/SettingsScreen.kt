@@ -1,5 +1,7 @@
 package org.fluidmusic.android.ui
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -376,6 +378,31 @@ private fun BackupsSection(backups: Backups) {
     var opened by remember { mutableStateOf<BackupPayload?>(null) }
     var err by remember { mutableStateOf("") }
     LaunchedEffect(c?.ns, c?.lastBackup) { if (c != null) list = runCatching { app.api!!.backupList(c.ns) }.getOrDefault(emptyList()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Backups to and from a file you pick (a folder, a USB drive, a cloud app): no server needed.
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val bytes = backups.createFile()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) } }
+            }.onSuccess { app.showToast("Backup saved") }.onFailure { app.showToast("Couldn't save the backup") }
+        }
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && c != null) scope.launch {
+            err = ""
+            try {
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+                opened = backups.open(bytes, c.password).first
+            } catch (e: VaultException.WrongPassword) {
+                err = "Wrong backup password."
+            } catch (e: VaultException.NeedsPassword) {
+                err = "This backup is encrypted. Set the backup password it was made with above."
+            } catch (e: Exception) {
+                err = "That isn't a FluidMusic backup, or it's damaged."
+            }
+        }
+    }
     if (c == null) {
         SetRow("Backups", "Keep copies of your likes, playlists and settings on your server, encrypted with a password.") {
             Btn("Set up backups", primary = true) { backups.setConf { it } }
@@ -410,6 +437,12 @@ private fun BackupsSection(backups: Backups) {
                 runCatching { backups.backupToServer() }.onSuccess { app.showToast("Backed up to ${app.health?.name ?: "your server"}") }
                     .onFailure { app.showToast("Backup failed") }
             }
+        }
+    }
+    SetRow("Backup file", "Save a backup anywhere you like (a folder, a USB drive or a cloud app), and restore from one. No server needed.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("Save to a file") { saveFile.launch(backups.fileName()) }
+            Btn("Restore from a file") { openFile.launch(arrayOf("*/*")) }
         }
     }
     Spacer(Modifier.height(10.dp))

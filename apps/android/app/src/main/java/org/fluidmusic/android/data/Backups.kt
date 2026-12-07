@@ -61,6 +61,15 @@ class Backups(private val s: AppState) {
 
     fun fileName(): String = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString().replace(":", "-") + ".fmbackup"
 
+    /** A backup file to save anywhere (no server needed). */
+    fun createFile(): ByteArray {
+        if (s.active?.mode != "normal") throw IllegalStateException("Open your normal profile to back up")
+        if (conf() == null) setConf { it }
+        val bytes = backupCreate(payload(), conf()!!.password, s.epoch().toULong())
+        setConf { it.copy(lastBackup = s.now(), lastError = null) }
+        return bytes
+    }
+
     suspend fun backupToServer(): String {
         val a = s.api ?: throw ApiException(0, "Not connected")
         if (s.active?.mode != "normal") throw IllegalStateException("Open your normal profile to back up")
