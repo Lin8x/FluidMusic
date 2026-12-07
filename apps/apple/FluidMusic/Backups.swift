@@ -74,7 +74,7 @@ final class BackupEngine {
 
     @discardableResult
     func backupToServer() async throws -> String {
-        guard let a = app.api, app.active?.mode == "normal" else { throw ApiError(status: 0, message: "Open your normal profile to back up") }
+        guard let a = app.syncApi, app.active?.mode == "normal" else { throw ApiError(status: 0, message: "Open your normal profile to back up") }
         if conf == nil { setConf { _ in } }
         guard let c = conf else { throw ApiError(status: 0, message: "Backups aren't set up") }
         do {

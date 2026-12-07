@@ -33,11 +33,11 @@ final class RemoteEngine {
         Task { [weak self] in
             while true {
                 guard let self else { return }
-                let ready = self.app.conn != nil && self.app.active != nil
+                let ready = self.app.syncConn != nil && self.app.active != nil
                 if ready, self.loopTask == nil { self.loopTask = Task { await self.run() } }
                 if !ready { self.loopTask?.cancel(); self.loopTask = nil }
                 if ready {
-                    try? await self.app.api?.registerPlayer(id: self.playerId, name: self.name, kind: self.kind)
+                    try? await self.app.syncApi?.registerPlayer(id: self.playerId, name: self.name, kind: self.kind)
                     self.report()
                 }
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
@@ -46,7 +46,7 @@ final class RemoteEngine {
     }
 
     func report() {
-        guard let a = app.api, target == nil, let p = player else { return }
+        guard let a = app.syncApi, target == nil, let p = player else { return }
         let t = p.current
         let st = PlayerState(track_id: t?.isLibrary == true ? t?.id : nil, title: t?.title, artist: t?.artist,
                              position_ms: Int64(p.position * 1000), duration_ms: Int64(p.duration * 1000), playing: p.playing, volume: 1)
@@ -54,7 +54,7 @@ final class RemoteEngine {
     }
 
     private func run() async {
-        guard let a = app.api else { return }
+        guard let a = app.syncApi else { return }
         try? await a.registerPlayer(id: playerId, name: name, kind: kind)
         // Commands sent while the app was closed aren't replayed.
         let old = (try? await a.takeCommands(playerId, after: 0, wait: 0)) ?? []
@@ -103,7 +103,7 @@ final class RemoteEngine {
         var rev: Int64?
         var misses = 0
         while !Task.isCancelled {
-            guard let a = app.api else { return }
+            guard let a = app.syncApi else { return }
             let started = Date()
             do {
                 let got: RemotePlayer
@@ -136,11 +136,11 @@ final class RemoteEngine {
     }
 
     func refreshOthers() async {
-        others = ((try? await app.api?.players()) ?? []).filter { $0.id != playerId }
+        others = ((try? await app.syncApi?.players()) ?? []).filter { $0.id != playerId }
     }
 
     func send(_ c: [String: Any]) {
-        guard let a = app.api, let t = target else { return }
+        guard let a = app.syncApi, let t = target else { return }
         Task {
             do { try await a.sendCommand(t.id, c) } catch { app.showToast("Can't reach \(t.name)") }
         }
@@ -173,7 +173,7 @@ final class RemoteEngine {
         target = nil
         targetState = nil
         if let prev, let st, let id = st.track_id, let t = app.tracks.first(where: { $0.id == id }) {
-            let a = app.api
+            let a = app.syncApi
             Task { try? await a?.sendCommand(prev.id, ["action": "pause"]) }
             player.play([t], fromRemote: true)
             player.seek(Double(st.position_ms) / 1000, fromRemote: true)

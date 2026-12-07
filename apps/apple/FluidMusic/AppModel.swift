@@ -53,6 +53,20 @@ final class AppModel {
     var usingBackup: ServerConn?
     var api: Api? { (usingBackup ?? conn).map(Api.init) }
 
+    /// The server chosen for sync, server backups and Play on when the music lives on this device.
+    var syncServer: ServerConn? = Keychain.get("sync-server").flatMap { try? JSONDecoder().decode(ServerConn.self, from: $0) }
+    func chooseSyncServer(_ c: ServerConn?) {
+        syncServer = c
+        _ = Keychain.set("sync-server", c.flatMap { try? JSONEncoder().encode($0) })
+    }
+
+    /// Where sync, server backups and Play on go: the music server, or the chosen sync server.
+    var syncConn: ServerConn? {
+        if let c = conn, c.local != true { return usingBackup ?? c }
+        return syncServer
+    }
+    var syncApi: Api? { syncConn.map(Api.init) }
+
     var status: ServerStatus = .none
     var health: Health?
     var me: Me?

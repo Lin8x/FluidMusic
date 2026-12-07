@@ -52,7 +52,7 @@ final class SyncEngine {
     }
 
     func enable() async throws {
-        guard let a = app.api, app.active?.mode == "normal" else { return }
+        guard let a = app.syncApi, app.active?.mode == "normal" else { return }
         let id = try syncNewId(), key = try syncNewKey(), device = try syncNewId()
         let keys = try syncDeviceKeys()
         let pub = try syncDevicePublic(keys: keys)
@@ -68,7 +68,7 @@ final class SyncEngine {
     }
 
     func disable() async throws {
-        guard let a = app.api, let info = app.data.sync else { return }
+        guard let a = app.syncApi, let info = app.data.sync else { return }
         do { try await a.syncDelete(info.id, device: info.device) } catch let e as ApiError where e.status == 404 {}
         var d = app.data
         d.sync = nil
@@ -100,7 +100,7 @@ final class SyncEngine {
         status = "syncing"
         do {
             for _ in 0..<4 {
-                guard let a = app.api, let info = app.data.sync else { return }
+                guard let a = app.syncApi, let info = app.data.sync else { return }
                 let remote = try await a.syncGet(info.id, device: info.device)
                 var key = info.key
                 if remote.epoch != info.epoch {
@@ -133,13 +133,13 @@ final class SyncEngine {
     }
 
     func devices() async -> [Api.DeviceInfo] {
-        guard let a = app.api, let info = app.data.sync else { return [] }
+        guard let a = app.syncApi, let info = app.data.sync else { return [] }
         return (try? await a.syncDevices(info.id, device: info.device)) ?? []
     }
 
     func revoke(_ deviceId: String) async throws {
         await syncNow()
-        guard let a = app.api, let info = app.data.sync else { return }
+        guard let a = app.syncApi, let info = app.data.sync else { return }
         let keys = try await a.syncPublicKeys(info.id, device: info.device)
         let newKey = try syncNewKey()
         let remote = try await a.syncGet(info.id, device: info.device)
@@ -158,7 +158,7 @@ final class SyncEngine {
     struct PendingLink { let code: String; let name: String; let publicKey: String; let verification: String }
 
     func lookUp(_ code: String) async throws -> PendingLink {
-        guard let a = app.api else { throw ApiError(status: 0, message: "Not connected") }
+        guard let a = app.syncApi else { throw ApiError(status: 0, message: "Not connected") }
         let c = code.trimmingCharacters(in: .whitespaces).uppercased().replacingOccurrences(of: " ", with: "")
         let (pub, name) = try await a.pairGet(c)
         return PendingLink(code: c, name: name, publicKey: pub, verification: try syncVerificationCode(public: pub, pairingId: c))
@@ -172,7 +172,7 @@ final class SyncEngine {
 
     func approve(_ link: PendingLink) async throws {
         await syncNow()
-        guard let a = app.api, let info = app.data.sync else { return }
+        guard let a = app.syncApi, let info = app.data.sync else { return }
         let id = Self.linkDeviceId(code: link.code, publicKey: link.publicKey)
         do {
             try await a.syncAddDevice(info.id, device: info.device, epoch: info.epoch, newDevice: [
@@ -185,7 +185,7 @@ final class SyncEngine {
 
     /// On a new device: returns the link code, the check code and a wait function.
     func startLinking() async throws -> (String, String, @MainActor () async throws -> Void) {
-        guard let a = app.api else { throw ApiError(status: 0, message: "Not connected") }
+        guard let a = app.syncApi else { throw ApiError(status: 0, message: "Not connected") }
         let keys = try syncDeviceKeys()
         let pub = try syncDevicePublic(keys: keys)
         let code = try await a.pairStart(publicKey: pub, name: deviceName)

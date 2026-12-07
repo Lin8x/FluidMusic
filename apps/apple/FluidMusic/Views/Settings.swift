@@ -306,6 +306,54 @@ struct LockSettings: View {
     }
 }
 
+/// For music on this device: the server that carries sync, server backups and Play on.
+struct SyncServerPicker: View {
+    @Environment(AppModel.self) private var app
+    @State private var url = ""
+    @State private var token = ""
+    @State private var err = ""
+
+    var body: some View {
+        Section {
+            if let cur = app.syncServer {
+                HStack {
+                    Text(cur.name ?? cur.url)
+                    Spacer()
+                    Button("Remove", role: .destructive) {
+                        if app.data.sync != nil { app.showToast("Turn off sync first") } else { app.chooseSyncServer(nil) }
+                    }
+                }
+            } else {
+                TextField("nas.home.lan:8920", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                SecureField("Token from that server", text: $token).textInputAutocapitalization(.never)
+                if !err.isEmpty { Text(err).foregroundStyle(.red) }
+                Button("Connect") { connect() }
+            }
+        } header: { Text("Sync server") } footer: {
+            Text("Your music lives on this device. To sync, back up to a server and use Play on, connect a FluidMusic server here. Your music stays where it is.")
+        }
+    }
+
+    private func connect() {
+        let u = normaliseUrl(url)
+        let t = token.trimmingCharacters(in: .whitespaces)
+        guard !u.isEmpty, validToken(t) else { err = "Enter the server's address and a token from it."; return }
+        Task {
+            do {
+                let c = ServerConn(url: u, token: t)
+                let h = try await Api(conn: c).health()
+                _ = try await Api(conn: c).me()
+                app.chooseSyncServer(ServerConn(url: u, token: t, name: h.name))
+                url = ""
+                token = ""
+                err = ""
+            } catch {
+                err = "Could not connect"
+            }
+        }
+    }
+}
+
 struct SyncSettings: View {
     @Environment(AppModel.self) private var app
     @Environment(SyncEngine.self) private var sync
@@ -316,8 +364,10 @@ struct SyncSettings: View {
 
     var body: some View {
         Form {
+            if app.conn?.local == true { SyncServerPicker() }
             Section {
                 Toggle("Sync this profile", isOn: Binding(get: { app.data.sync != nil }, set: { on in
+                    if on && app.syncApi == nil { app.showToast("Connect a sync server first"); return }
                     Task {
                         do { if on { try await sync.enable() } else { try await sync.disable() } } catch { app.showToast("Couldn't change sync") }
                     }
@@ -460,7 +510,7 @@ struct BackupSettings: View {
                                 Task {
                                     err = ""
                                     do {
-                                        guard let data = try await app.api?.backupGet(c.ns, name: item.name) else { return }
+                                        guard let data = try await app.syncApi?.backupGet(c.ns, name: item.name) else { return }
                                         opened = try b.open(data, password: c.password)
                                     } catch VaultError.WrongPassword {
                                         err = "Wrong backup password."
@@ -502,7 +552,7 @@ struct BackupSettings: View {
             }
         }
         .task(id: app.data.backups?.lastBackup) {
-            if let c = app.data.backups { list = (try? await app.api?.backupList(c.ns)) ?? [] }
+            if let c = app.data.backups { list = (try? await app.syncApi?.backupList(c.ns)) ?? [] }
         }
     }
 }
