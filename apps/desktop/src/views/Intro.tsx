@@ -592,7 +592,7 @@ function Server(_: SceneProps) {
         <div class="sv-stats">
           {[
             ['Listening now', String(2 + (n % 3))],
-            ['Updates', 'Automatic'],
+            ['Auto-updates', 'On'],
             ['Your data', 'Yours'],
           ].map(([k, v], i) => (
             <div style={{ animationDelay: `${1.8 + i * 0.15}s` }}>

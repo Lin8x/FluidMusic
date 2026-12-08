@@ -102,16 +102,22 @@ import kotlin.math.sin
 // The first-run intro: six short animated scenes, story-style. Everything is
 // drawn here, with made-up songs and no real artwork. It plays once.
 
-private const val SCENE_MS = 6500
-private const val SCENES = 6
+private const val SCENE_MS = 6000
+private const val SCENES = 12
 
 private val PALETTES = listOf(
-    listOf(0xFF5E5CE6, 0xFFFF2D55, 0xFF0A84FF),
-    listOf(0xFFFF2D55, 0xFFFF9F0A, 0xFFBF5AF2),
-    listOf(0xFF0A84FF, 0xFF64D2FF, 0xFF30D158),
-    listOf(0xFF30D158, 0xFF5E5CE6, 0xFF0A84FF),
-    listOf(0xFFBF5AF2, 0xFFFF375F, 0xFFFF9F0A),
-    listOf(0xFF5E5CE6, 0xFF64D2FF, 0xFFFF2D55),
+    listOf(0xFF5E5CE6, 0xFFFF2D55, 0xFF0A84FF), // hero
+    listOf(0xFFFF2D55, 0xFFFF9F0A, 0xFFBF5AF2), // now playing
+    listOf(0xFFBF5AF2, 0xFF5E5CE6, 0xFFFF2D55), // themes
+    listOf(0xFFFF9F0A, 0xFFFF375F, 0xFFFFD60A), // radio
+    listOf(0xFF64D2FF, 0xFFBF5AF2, 0xFF30D158), // discover
+    listOf(0xFF0A84FF, 0xFF64D2FF, 0xFF30D158), // everywhere
+    listOf(0xFF30D158, 0xFF64D2FF, 0xFF0A84FF), // offline
+    listOf(0xFF30D158, 0xFF5E5CE6, 0xFF0A84FF), // private
+    listOf(0xFF0A84FF, 0xFF5E5CE6, 0xFF64D2FF), // backups
+    listOf(0xFFBF5AF2, 0xFFFF375F, 0xFFFF9F0A), // bring
+    listOf(0xFFFF9F0A, 0xFF5E5CE6, 0xFF30D158), // server
+    listOf(0xFF5E5CE6, 0xFF64D2FF, 0xFFFF2D55), // ready
 ).map { p -> p.map { Color(it) } }
 
 private fun prefs(ctx: Context) = ctx.getSharedPreferences("fm-ui", Context.MODE_PRIVATE)
@@ -213,9 +219,15 @@ fun Intro(onDone: () -> Unit) {
                     when (i) {
                         0 -> Hero()
                         1 -> NowPlayingScene()
-                        2 -> Everywhere()
-                        3 -> PrivateScene()
-                        4 -> Bring()
+                        2 -> ThemesScene()
+                        3 -> RadioScene()
+                        4 -> DiscoverScene()
+                        5 -> Everywhere()
+                        6 -> OfflineScene()
+                        7 -> PrivateScene()
+                        8 -> BackupsScene()
+                        9 -> Bring()
+                        10 -> ServerScene()
                         else -> Ready(finish)
                     }
                 }
@@ -540,6 +552,271 @@ private fun Bring() {
             }
         }
     }
+}
+
+private val THEMES = listOf(0xFF5E5CE6, 0xFFFF2D55, 0xFF30D158, 0xFFFF9F0A, 0xFF0A84FF, 0xFFBF5AF2).map { Color(it) }
+private val VISUALS = listOf("Bars", "Waves", "Orbit")
+
+@Composable
+private fun ThemesScene() {
+    var k by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(1500); k++ } }
+    val acc by animateColorAsState(THEMES[k % THEMES.size], tween(600), label = "acc")
+    val mode = k % VISUALS.size
+    val inf = rememberInfiniteTransition(label = "th")
+    val t by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "t")
+    val orbit by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(3000, easing = LinearEasing)), label = "o")
+    Split("Make it yours", "Your colours. Your vibe.", "Themes in any colour, light and dark, calm mode, and visualisers that dance to every song. Each profile keeps its own look.") {
+        Glass(Modifier.widthIn(max = 340.dp).fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    THEMES.forEachIndexed { i, c ->
+                        val on = i == k % THEMES.size
+                        val sc by animateFloatAsState(if (on) 1.3f else 1f, spring(dampingRatio = .4f), label = "sw")
+                        Box(Modifier.size(26.dp).scale(sc).clip(CircleShape).background(c).then(if (on) Modifier.border(2.dp, Color.White, CircleShape) else Modifier))
+                    }
+                }
+                Canvas(Modifier.fillMaxWidth().height(120.dp).padding(vertical = 12.dp)) {
+                    val n = 24
+                    when (mode) {
+                        0 -> repeat(n) { i ->
+                            val w = size.width / n
+                            val h = size.height * (.2f + .8f * ((sin(t * (1 + rnd(i + 41)) + rnd(i + 40) * 6f) + 1f) / 2f))
+                            drawRoundRect(Brush.verticalGradient(listOf(acc, Color.White.copy(alpha = .3f))), Offset(i * w + w * .2f, size.height - h),
+                                androidx.compose.ui.geometry.Size(w * .6f, h), androidx.compose.ui.geometry.CornerRadius(4f))
+                        }
+                        1 -> repeat(n) { i ->
+                            val x = (i + .5f) * size.width / n
+                            val y = size.height / 2 + sin(t + i * .5f) * size.height * .35f
+                            drawCircle(acc.copy(alpha = .35f), 9.dp.toPx(), Offset(x, y))
+                            drawCircle(acc, 5.dp.toPx(), Offset(x, y))
+                        }
+                        else -> repeat(n) { i ->
+                            val a = orbit + i * (2 * PI / n).toFloat()
+                            val r = size.height * (.32f + .08f * sin(a * 2))
+                            val p = Offset(center.x + cos(a) * r, center.y + sin(a) * r)
+                            drawCircle(acc.copy(alpha = .35f), 9.dp.toPx(), p)
+                            drawCircle(acc, 5.dp.toPx(), p)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    VISUALS.forEachIndexed { i, v ->
+                        Text(v, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(if (i == mode) acc else Color.White.copy(alpha = .1f)).padding(horizontal = 12.dp, vertical = 5.dp))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                listOf("Light", "Dark", "Calm mode").forEachIndexed { i, r ->
+                    val on = i == k % 3
+                    val x by animateFloatAsState(if (on) 16f else 0f, label = "tg")
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(r, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Box(Modifier.size(38.dp, 22.dp).clip(RoundedCornerShape(99.dp)).background(if (on) acc else Color.White.copy(alpha = .2f)).padding(2.dp)) {
+                            Box(Modifier.graphicsLayer { translationX = x.dp.toPx() }.size(18.dp).clip(CircleShape).background(Color.White))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val STATIONS = listOf("Lo-fi Lighthouse", "Jazz After Dark", "Morning Coastline", "Synthwave Avenue", "Classical Hour")
+
+@Composable
+private fun RadioScene() {
+    var k by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(1200); k++ } }
+    val needle by animateFloatAsState(.1f + ((k * 37) % 80) / 100f, spring(dampingRatio = .55f, stiffness = Spring.StiffnessLow), label = "needle")
+    val inf = rememberInfiniteTransition(label = "live")
+    val live by inf.animateFloat(1f, 1.1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "live")
+    Split("Radio and podcasts", "Thousands of stations. Every podcast.", "Tune in to free radio from around the world, follow podcasts, pick up episodes where you left off, and play them faster. All through your own server.") {
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .3f))
+                .border(1.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(16.dp))) {
+                val pad = 14.dp.toPx()
+                repeat(41) { i ->
+                    val x = pad + i * (size.width - 2 * pad) / 40
+                    val big = i % 5 == 0
+                    drawLine(Color.White.copy(alpha = if (big) 1f else .4f), Offset(x, pad), Offset(x, pad + (if (big) 26 else 14).dp.toPx()), 2.dp.toPx())
+                }
+                val nx = size.width * needle
+                drawLine(Color(0x66FF375F), Offset(nx, 6.dp.toPx()), Offset(nx, size.height - 6.dp.toPx()), 9.dp.toPx(), StrokeCap.Round)
+                drawLine(Color(0xFFFF375F), Offset(nx, 6.dp.toPx()), Offset(nx, size.height - 6.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.scale(live).clip(RoundedCornerShape(6.dp)).background(Color(0xFFFF375F)).padding(horizontal = 8.dp, vertical = 3.dp))
+                Spacer(Modifier.width(10.dp))
+                AnimatedContent(STATIONS[k % STATIONS.size], transitionSpec = { (fadeIn() + slideInHorizontally { it / 4 }).togetherWith(fadeOut()) }, label = "st") {
+                    Text(it, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Tiny Science", "The Night Kitchen", "Long Walks", "Signal & Noise").forEachIndexed { i, p ->
+                    val h = ((i * 70 + 200) % 360).toFloat()
+                    Box(Modifier.weight(1f)) {
+                        Rise(300 + i * 150) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(Color.hsl(h, .8f, .6f), Color.hsl((h + 50) % 360, .7f, .3f)))).padding(8.dp),
+                                contentAlignment = Alignment.BottomStart) {
+                                Text(p, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val FINDS = listOf("Field Recordings, 1962", "Late Night Organ Jams", "Coastal Folk Sessions", "Lost Tapes Vol. 3", "Midnight Piano Études")
+
+@Composable
+private fun DiscoverScene() {
+    val inf = rememberInfiniteTransition(label = "dc")
+    val tw by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "tw")
+    Split("Discover", "Find your next favourite.", "Suggestions woven into your queue from free, legal music on the Internet Archive, tuned to what you love. Turn it up, down, or off.") {
+        Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(260.dp), contentAlignment = Alignment.TopCenter) {
+            Canvas(Modifier.fillMaxSize()) {
+                repeat(14) { i ->
+                    val k = ((sin(tw + rnd(i + 5) * 6f) + 1f) / 2f)
+                    val p = Offset(rnd(i + 70) * size.width, rnd(i + 90) * size.height)
+                    drawCircle(Color.White.copy(alpha = .3f * k), 8.dp.toPx() * k, p)
+                    drawCircle(Color.White.copy(alpha = k), 3.dp.toPx() * k, p)
+                }
+            }
+            FINDS.forEachIndexed { i, f ->
+                var shown by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { delay(200L + i * 120); shown = true }
+                val k by animateFloatAsState(if (shown) 1f else 0f, spring(dampingRatio = .6f, stiffness = Spring.StiffnessLow), label = "fan")
+                val h = ((i * 57 + 180) % 360).toFloat()
+                Box(Modifier.padding(top = 24.dp).graphicsLayer {
+                    translationX = (i - 2) * 46.dp.toPx() * k
+                    translationY = (1 - k) * 60.dp.toPx()
+                    rotationZ = (i - 2) * 9f * k
+                    alpha = k
+                }) {
+                    Glass(Modifier.width(140.dp)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                                .background(Brush.linearGradient(listOf(Color.hsl(h, .8f, .6f), Color.hsl((h + 80) % 360, .7f, .35f)))))
+                            Spacer(Modifier.height(8.dp))
+                            Text(f, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineScene() {
+    val inf = rememberInfiniteTransition(label = "of")
+    val fly by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "fly")
+    Split("Offline", "No signal? No problem.", "Download albums and playlists in full quality and they play anywhere: on a plane, underground, or off the grid. Your library opens offline too.") {
+        Column(Modifier.widthIn(max = 380.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = .14f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("✈", color = Color.White, fontSize = 16.sp, modifier = Modifier.graphicsLayer { translationX = fly * 4f; translationY = -fly * 4f; rotationZ = -8f * fly })
+                Spacer(Modifier.width(8.dp))
+                Text("Offline", color = Color.White, fontWeight = FontWeight.ExtraBold)
+            }
+            listOf("Midnight Tide", "Paper Planes", "Northern Lights", "Golden Hour").forEachIndexed { i, t ->
+                val ring = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { delay(500L + i * 450); ring.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+                Rise(150 + i * 120) {
+                    Glass(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Canvas(Modifier.size(30.dp)) {
+                                drawCircle(Color.White.copy(alpha = .2f), size.minDimension / 2 - 2.dp.toPx(), style = Stroke(4.dp.toPx()))
+                                drawArc(Color(0xFF30D158), -90f, 360f * ring.value, false, Offset(2.dp.toPx(), 2.dp.toPx()),
+                                    androidx.compose.ui.geometry.Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(t, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text("Downloaded", color = Color(0xFF30D158), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.alpha(if (ring.value >= 1f) 1f else 0f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BackupsScene() {
+    val line = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { line.animateTo(1f, tween(1000)) }
+    Split("Backups", "Never lose a playlist.", "Automatic, encrypted backups on a schedule, kept daily, weekly and monthly. Save them to a folder, S3, WebDAV, SFTP or a file, and restore in one tap.") {
+        Column(Modifier.widthIn(max = 380.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box {
+                Box(Modifier.padding(start = 6.dp, top = 12.dp).width(2.dp).height(220.dp).graphicsLayer { scaleY = line.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) }
+                    .background(Brush.verticalGradient(listOf(Color(0xFF64D2FF), Color.White.copy(alpha = .1f)))))
+                Column(Modifier.padding(start = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf("Today, 03:00", "Yesterday", "Last week", "Last month").forEachIndexed { i, d ->
+                        Rise(200 + i * 200) {
+                            Glass(Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(d, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    Text("Encrypted", color = Color(0xFF7FF0A0), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(Color(0x3330D158)).padding(horizontal = 8.dp, vertical = 3.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Folder", "S3", "WebDAV", "SFTP", "File").forEachIndexed { i, t -> Rise(1100 + i * 100) { Chip(t) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerScene() {
+    var n by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(900); n++ } }
+    Split("Your own server, if you want one", "Share it with everyone at home.", "Run the FluidMusic server on a NAS, a Raspberry Pi or any computer. Separate people and profiles, tag editing, artwork, live updates and backups. Optional, never required.") {
+        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .45f))
+                .border(1.dp, Color.White.copy(alpha = .14f), RoundedCornerShape(14.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(3) { Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White.copy(alpha = .3f))) } }
+                Spacer(Modifier.height(4.dp))
+                Typed("$ docker compose up -d", 200, Color.White)
+                Typed("✓ fluidmusic is running", 900, Color(0xFF7FF0A0))
+                Typed("✓ 12,480 songs · 3 people · 5 devices", 1400, Color.White)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Listening now" to "${2 + n % 3}", "Auto-updates" to "On", "Your data" to "Yours").forEachIndexed { i, (k, v) ->
+                    Box(Modifier.weight(1f)) {
+                        Rise(1800 + i * 150) {
+                            Glass(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(k, color = Color.White.copy(alpha = .7f), fontSize = 11.sp)
+                                    Text(v, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A terminal line that types itself out. */
+@Composable
+private fun Typed(text: String, delayMs: Int, color: Color) {
+    var shown by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        delay(delayMs.toLong())
+        while (shown < text.length) { shown++; delay(22) }
+    }
+    Text(text.take(shown), color = color, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1)
 }
 
 @Composable
