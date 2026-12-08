@@ -1,6 +1,22 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.3.0] - 2026-12-08
+
+### Added
+- New app icon on every platform
+- **web:** Cinematic first-run intro
+- **android:** Cinematic first-run intro, on phones, tablets and TV
+- **ios:** Cinematic first-run intro
+- **web:** Twelve intro scenes, one for each big feature
+- **android:** Twelve intro scenes, one for each big feature
+- **ios:** Twelve intro scenes, one for each big feature
+- Clear Back and Next buttons in the intro
+- Intro buttons at the corners, "Take the tour" to start, TV focus ring
+
+### Fixed
+- **server:** Explain unreadable folders instead of "internal error"
+- Intro scenes wait for you, and Next on the last one finishes
 ## [0.2.0] - 2026-12-07
 
 ### Added
