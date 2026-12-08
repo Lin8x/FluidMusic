@@ -139,27 +139,13 @@ fun Intro(onDone: () -> Unit) {
     val tv = LocalTv.current
     val still = remember { reducedMotion(ctx) }
     var at by remember { mutableIntStateOf(0) }
-    var paused by remember { mutableStateOf(false) }
     val finish = {
         markIntroSeen(ctx)
         onDone()
     }
     val go = { i: Int -> at = i.coerceIn(0, SCENES - 1) }
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(at, paused) {
-        if (at == SCENES - 1 || still) {
-            progress.snapTo(1f)
-            return@LaunchedEffect
-        }
-        if (paused) {
-            progress.stop()
-            return@LaunchedEffect
-        }
-        progress.animateTo(1f, tween(((1f - progress.value) * SCENE_MS).toInt(), easing = LinearEasing))
-        progress.snapTo(0f)
-        at = (at + 1).coerceAtMost(SCENES - 1)
-    }
-    LaunchedEffect(at) { if (!paused) progress.snapTo(0f) }
+    // Scenes never move on by themselves. Next on the last one finishes the intro.
+    val next = { if (at == SCENES - 1) finish() else go(at + 1) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -169,22 +155,15 @@ fun Intro(onDone: () -> Unit) {
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
-                    Key.DirectionRight -> { go(at + 1); true }
+                    Key.DirectionRight -> { next(); true }
                     Key.DirectionLeft -> { go(at - 1); true }
                     Key.Back, Key.Escape -> { finish(); true }
-                    Key.DirectionCenter, Key.Enter -> { if (at == SCENES - 1) finish() else go(at + 1); true }
+                    Key.DirectionCenter, Key.Enter -> { next(); true }
                     else -> false
                 }
             }
             .pointerInput(at) {
-                detectTapGestures(
-                    onPress = {
-                        paused = true
-                        tryAwaitRelease()
-                        paused = false
-                    },
-                    onTap = { o -> go(at + if (o.x > size.width * 0.35f) 1 else -1) },
-                )
+                detectTapGestures(onTap = { o -> go(at + if (o.x > size.width * 0.35f) 1 else -1) })
             },
     ) {
         Liquid(PALETTES[at], still)
@@ -195,7 +174,7 @@ fun Intro(onDone: () -> Unit) {
                     repeat(SCENES) { i ->
                         val f = when {
                             i < at -> 1f
-                            i == at -> progress.value
+                            i == at -> 1f
                             else -> 0f
                         }
                         Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .22f))) {
@@ -235,7 +214,7 @@ fun Intro(onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Pill("‹", enabled = at > 0) { go(at - 1) }
                 Text("${at + 1} / $SCENES", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp))
-                Pill("›", enabled = at < SCENES - 1) { go(at + 1) }
+                Pill("›", onClick = next)
             }
         }
     }

@@ -4406,10 +4406,6 @@ kbd {
   background: #fff;
 }
 .intro-bars span.now i {
-  width: 0;
-  animation: intro-fill linear forwards;
-}
-.intro.still .intro-bars span.now i {
   width: 100%;
 }
 @keyframes intro-fill {

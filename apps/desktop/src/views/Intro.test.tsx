@@ -25,4 +25,18 @@ describe('Intro', () => {
     expect(done).toBe(true);
     expect(introSeen()).toBe(true);
   });
+
+  it('never moves on by itself, and Next on the last scene finishes', async () => {
+    markIntroSeen(false);
+    let done = false;
+    const root = mount(<Intro onDone={() => (done = true)} />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(root.querySelector('.intro-count')?.textContent).toContain('1 /');
+    const next = () => act(() => (root.querySelector('.intro-arrow[aria-label=Next], .intro-arrow[aria-label=Finish]') as HTMLButtonElement).click());
+    for (let i = 0; i < 11; i++) next();
+    expect(root.querySelector('.intro-count')?.textContent).toContain('12 / 12');
+    expect(done).toBe(false);
+    next();
+    expect(done).toBe(true);
+  });
 });

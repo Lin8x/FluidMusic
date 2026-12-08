@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadJson, saveJson } from '../lib/storage';
 
-const SCENE_MS = 6000;
 
 /** Colours of the flowing background, per scene. */
 const PALETTES: [string, string, string][] = [
@@ -30,7 +29,6 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
 
 export function Intro({ onDone }: { onDone: () => void }) {
   const [at, setAt] = useState(0);
-  const [paused, setPaused] = useState(false);
   const still = useRef(reduced()).current;
   const last = SCENES.length - 1;
   const finish = () => {
@@ -38,34 +36,26 @@ export function Intro({ onDone }: { onDone: () => void }) {
     onDone();
   };
   const go = (i: number) => setAt(Math.max(0, Math.min(last, i)));
-
-  // Moves on by itself (not on the last scene, not while held, not with reduced motion).
-  useEffect(() => {
-    if (still || paused || at === last) return;
-    const t = setTimeout(() => setAt((x) => Math.min(last, x + 1)), SCENE_MS);
-    return () => clearTimeout(t);
-  }, [at, paused]);
+  /** Next scene; on the last one, Next finishes the intro and goes on to setup. */
+  const next = () => (at === last ? finish() : go(at + 1));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') go(at + 1);
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === 'Enter') next();
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(at - 1);
       else if (e.key === 'Escape') finish();
-      else if (e.key === 'Enter' && at === last) finish();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [at]);
 
-  // Swipe and tap: right side goes on, left side goes back, holding pauses.
+  // Swipe and tap: right side goes on, left side goes back. Scenes never move on by themselves.
   const down = useRef<{ x: number; t: number } | null>(null);
   const onDown = (e: PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
     down.current = { x: e.clientX, t: Date.now() };
-    setPaused(true);
   };
   const onUp = (e: PointerEvent) => {
-    setPaused(false);
     const d = down.current;
     down.current = null;
     if (!d) return;
@@ -82,14 +72,14 @@ export function Intro({ onDone }: { onDone: () => void }) {
       aria-label="Welcome to FluidMusic"
       onPointerDown={onDown}
       onPointerUp={onUp}
-      onPointerCancel={() => setPaused(false)}
+      onPointerCancel={() => (down.current = null)}
     >
       <Liquid palette={PALETTES[at]} still={still} />
       <div class="intro-grain" aria-hidden="true" />
       <div class="intro-bars" aria-hidden="true">
         {SCENES.map((_, i) => (
           <span class={i < at ? 'done' : i === at ? 'now' : ''}>
-            <i style={i === at && !still ? { animationDuration: `${SCENE_MS}ms`, animationPlayState: paused ? 'paused' : 'running' } : undefined} />
+            <i />
           </span>
         ))}
       </div>
@@ -108,7 +98,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
         <span class="intro-count">
           {at + 1} / {SCENES.length}
         </span>
-        <button class="b intro-arrow" aria-label="Next" disabled={at === last} onClick={() => go(at + 1)}>
+        <button class="b intro-arrow" aria-label={at === last ? 'Finish' : 'Next'} onClick={next}>
           ›
         </button>
       </div>

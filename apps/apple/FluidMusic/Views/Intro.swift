@@ -44,9 +44,6 @@ struct IntroView: View {
     let onDone: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var at = 0
-    @State private var started = Date()
-    @State private var paused = false
-    @State private var pausedAt: Date?
 
     private func finish() {
         IntroState.seen = true
@@ -57,7 +54,11 @@ struct IntroView: View {
         let n = max(0, min(sceneCount - 1, i))
         guard n != at else { return }
         withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { at = n }
-        started = Date()
+    }
+
+    /// Scenes never move on by themselves. Next on the last one finishes the intro.
+    private func next() {
+        if at == sceneCount - 1 { finish() } else { go(at + 1) }
     }
 
     var body: some View {
@@ -66,28 +67,18 @@ struct IntroView: View {
             LiquidBackground(palette: palettes[at], still: still).ignoresSafeArea()
             RadialGradient(colors: [.clear, Color.black.opacity(0.6)], center: .center, startRadius: 120, endRadius: 700).ignoresSafeArea()
             VStack(spacing: 0) {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: still || paused)) { tl in
-                    let p = progress(tl.date)
-                    HStack(spacing: 12) {
-                        HStack(spacing: 5) {
-                            ForEach(0..<sceneCount, id: \.self) { i in
-                                Capsule().fill(.white.opacity(0.22)).frame(height: 3)
-                                    .overlay(alignment: .leading) {
-                                        GeometryReader { g in
-                                            Capsule().fill(.white).frame(width: g.size.width * (i < at ? 1 : i == at ? p : 0))
-                                        }
-                                    }
-                            }
-                        }
-                        if at < sceneCount - 1 {
-                            Button("Skip") { finish() }
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 16).padding(.vertical, 8)
-                                .background(.white.opacity(0.14), in: Capsule())
+                HStack(spacing: 12) {
+                    HStack(spacing: 5) {
+                        ForEach(0..<sceneCount, id: \.self) { i in
+                            Capsule().fill(.white.opacity(i <= at ? 1 : 0.22)).frame(height: 3)
+                                .animation(.easeOut(duration: 0.3), value: at)
                         }
                     }
-                    .onChange(of: p >= 1) { _, done in
-                        if done && !still && at < sceneCount - 1 { go(at + 1) }
+                    if at < sceneCount - 1 {
+                        Button("Skip") { finish() }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(.white.opacity(0.14), in: Capsule())
                     }
                 }
                 .padding(.horizontal, 18).padding(.top, 8)
@@ -105,7 +96,7 @@ struct IntroView: View {
                 HStack(spacing: 18) {
                     navButton("chevron.left", enabled: at > 0) { go(at - 1) }
                     Text("\(at + 1) / \(sceneCount)").font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
-                    navButton("chevron.right", enabled: at < sceneCount - 1) { go(at + 1) }
+                    navButton("chevron.right", enabled: true) { next() }
                 }
                 .padding(.bottom, 10)
             }
@@ -117,24 +108,8 @@ struct IntroView: View {
                 go(at + (v.translation.width < 0 ? 1 : -1))
             }
         )
-        .onLongPressGesture(minimumDuration: 0.25, maximumDistance: 20, perform: {}, onPressingChanged: { pressing in
-            if pressing {
-                pausedAt = Date()
-                paused = true
-            } else {
-                if let p = pausedAt { started = started.addingTimeInterval(Date().timeIntervalSince(p)) }
-                pausedAt = nil
-                paused = false
-            }
-        })
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Welcome to FluidMusic")
-    }
-
-    private func progress(_ now: Date) -> Double {
-        if still || at == sceneCount - 1 { return 1 }
-        let t = (pausedAt ?? now).timeIntervalSince(started)
-        return min(1, max(0, t / sceneSeconds))
     }
 
     private func navButton(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
