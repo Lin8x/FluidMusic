@@ -211,13 +211,26 @@ fun Intro(onDone: () -> Unit) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Pill("‹", enabled = at > 0) { go(at - 1) }
-                Text("${at + 1} / $SCENES", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp))
-                Pill("›", onClick = next)
+            Row(Modifier.fillMaxWidth().padding(bottom = 18.dp, top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                NavButton("←  Back", primary = false, modifier = Modifier.alpha(if (at > 0) 1f else 0f)) { if (at > 0) go(at - 1) }
+                Text("${at + 1} / $SCENES", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                NavButton(if (at == SCENES - 1) "Get started  →" else "Next  →", primary = true, onClick = next)
             }
         }
     }
+}
+
+/** The big Back and Next buttons at the bottom. */
+@Composable
+private fun NavButton(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(99.dp)
+    Box(
+        modifier.widthIn(min = 112.dp).clip(shape)
+            .background(if (primary) Color.White else Color.White.copy(alpha = .16f))
+            .border(1.dp, if (primary) Color.White else Color.White.copy(alpha = .28f), shape)
+            .tappable(shape, onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (primary) Color(0xFF07070C) else Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
 }
 
 @Composable

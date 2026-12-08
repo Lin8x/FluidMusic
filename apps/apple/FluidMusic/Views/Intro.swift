@@ -93,12 +93,15 @@ struct IntroView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 22)
 
-                HStack(spacing: 18) {
-                    navButton("chevron.left", enabled: at > 0) { go(at - 1) }
+                HStack(spacing: 10) {
+                    navButton("Back", icon: "arrow.left", primary: false) { go(at - 1) }
+                        .opacity(at > 0 ? 1 : 0)
+                        .disabled(at == 0)
                     Text("\(at + 1) / \(sceneCount)").font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
-                    navButton("chevron.right", enabled: true) { next() }
+                    navButton(at == sceneCount - 1 ? "Get started" : "Next", icon: "arrow.right", primary: true) { next() }
                 }
-                .padding(.bottom, 10)
+                .padding(.top, 8)
+                .padding(.bottom, 18)
             }
         }
         .foregroundStyle(.white)
@@ -112,14 +115,21 @@ struct IntroView: View {
         .accessibilityLabel("Welcome to FluidMusic")
     }
 
-    private func navButton(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+    private func navButton(_ title: String, icon: String, primary: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.headline).frame(width: 44, height: 44)
-                .background(.white.opacity(0.14), in: Circle())
+            HStack(spacing: 8) {
+                if !primary { Image(systemName: icon) }
+                Text(title)
+                if primary { Image(systemName: icon) }
+            }
+            .font(.headline)
+            .foregroundStyle(primary ? Color(red: 0.03, green: 0.03, blue: 0.05) : .white)
+            .frame(minWidth: 84)
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .background(primary ? Color.white : Color.white.opacity(0.16), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(primary ? 1 : 0.28)))
         }
-        .foregroundStyle(.white)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.3)
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private func scene(_ i: Int) -> some View {

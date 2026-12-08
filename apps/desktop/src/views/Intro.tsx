@@ -92,14 +92,14 @@ export function Intro({ onDone }: { onDone: () => void }) {
         <Scene onDone={finish} />
       </div>
       <div class="intro-nav">
-        <button class="b intro-arrow" aria-label="Back" disabled={at === 0} onClick={() => go(at - 1)}>
-          ‹
+        <button class="b intro-btn intro-back" style={at === 0 ? { visibility: 'hidden' } : undefined} onClick={() => go(at - 1)}>
+          <span aria-hidden="true">←</span> Back
         </button>
         <span class="intro-count">
           {at + 1} / {SCENES.length}
         </span>
-        <button class="b intro-arrow" aria-label={at === last ? 'Finish' : 'Next'} onClick={next}>
-          ›
+        <button class="b intro-btn intro-next" onClick={next}>
+          {at === last ? 'Get started' : 'Next'} <span aria-hidden="true">→</span>
         </button>
       </div>
     </div>

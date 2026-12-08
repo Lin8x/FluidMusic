@@ -32,7 +32,7 @@ describe('Intro', () => {
     const root = mount(<Intro onDone={() => (done = true)} />);
     await new Promise((r) => setTimeout(r, 50));
     expect(root.querySelector('.intro-count')?.textContent).toContain('1 /');
-    const next = () => act(() => (root.querySelector('.intro-arrow[aria-label=Next], .intro-arrow[aria-label=Finish]') as HTMLButtonElement).click());
+    const next = () => act(() => (root.querySelector('.intro-next') as HTMLButtonElement).click());
     for (let i = 0; i < 11; i++) next();
     expect(root.querySelector('.intro-count')?.textContent).toContain('12 / 12');
     expect(done).toBe(false);

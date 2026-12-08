@@ -4430,7 +4430,7 @@ kbd {
 }
 .intro-stage {
   position: absolute;
-  inset: 48px 0 70px;
+  inset: 48px 0 96px;
   display: grid;
   place-items: center;
   padding: 0 clamp(20px, 6vw, 90px);
@@ -4438,7 +4438,7 @@ kbd {
 }
 .intro-nav {
   position: absolute;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(22px, env(safe-area-inset-bottom));
   left: 0;
   right: 0;
   display: flex;
@@ -4447,18 +4447,39 @@ kbd {
   gap: 18px;
   z-index: 3;
 }
-.intro-arrow {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  font-size: 26px;
-  line-height: 1;
+.intro-btn {
+  min-width: 132px;
+  padding: 14px 26px;
+  border-radius: 99px;
+  font-size: 17px;
+  font-weight: 700;
   color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   backdrop-filter: blur(12px);
+  transition:
+    transform 0.15s,
+    background 0.2s;
 }
-.intro-arrow:disabled {
-  opacity: 0.3;
+.intro-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  transform: translateY(-1px);
+}
+.intro-next {
+  color: #07070c;
+  background: #fff;
+  border-color: #fff;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+.intro-next:hover {
+  background: #fff;
+  transform: translateY(-1px) scale(1.03);
+}
+@media (max-width: 480px) {
+  .intro-btn {
+    min-width: 0;
+    padding: 13px 20px;
+  }
 }
 .intro-count {
   font-variant-numeric: tabular-nums;
