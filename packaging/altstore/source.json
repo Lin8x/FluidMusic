@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.3.0",
+          "buildVersion": "3000",
+          "date": "2026-12-08",
+          "localizedDescription": "### Added\n- New app icon on every platform\n- **web:** Cinematic first-run intro\n- **android:** Cinematic first-run intro, on phones, tablets and TV\n- **ios:** Cinematic first-run intro\n- **web:** Twelve intro scenes, one for each big feature\n- **android:** Twelve intro scenes, one for each big feature\n- **ios:** Twelve intro scenes, one for each big feature\n- Clear Back and Next buttons in the intro\n- Intro buttons at the corners, \"Take the tour\" to start, TV focus ring\n\n### Fixed\n- **server:** Explain unreadable folders instead of \"internal error\"\n- Intro scenes wait for you, and Next on the last one finishes",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.3.0/FluidMusic-iOS.ipa",
+          "size": 10879436,
+          "minOSVersion": "17.0",
+          "sha256": "673926710ca08bbe6a12939255ddaa732ee8022011635c7feaca971673bd9beb"
+        },
+        {
           "version": "0.2.0",
           "buildVersion": "2000",
           "date": "2026-12-07",

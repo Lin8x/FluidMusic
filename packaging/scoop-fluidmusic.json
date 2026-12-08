@@ -1,17 +1,17 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free, local-first music player for the music you own. No account, no ads, no tracking.",
   "homepage": "https://github.com/Lin8x/FluidMusic",
   "license": "Apache-2.0",
   "notes": "Update with: scoop update fluidmusic (the app can run this for you from Settings > About and updates).",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Lin8x/FluidMusic/releases/download/v0.2.0/FluidMusic-Windows-x64-portable.zip",
-      "hash": "899679db248e9ce4335fbf6e335060705d38a8a2385551f5fc702308f2ee8c3e"
+      "url": "https://github.com/Lin8x/FluidMusic/releases/download/v0.3.0/FluidMusic-Windows-x64-portable.zip",
+      "hash": "6e0c206de0997f7f73245b245a492f09b378382b384871f8ce2632194c9feda8"
     },
     "arm64": {
-      "url": "https://github.com/Lin8x/FluidMusic/releases/download/v0.2.0/FluidMusic-Windows-arm64-portable.zip",
-      "hash": "ecc652aeecae296e201ff50eff7422c601b393459c7736cafdfc3f125542a4e7"
+      "url": "https://github.com/Lin8x/FluidMusic/releases/download/v0.3.0/FluidMusic-Windows-arm64-portable.zip",
+      "hash": "71484e9491c13529a64a4d180fa149474c359fe0b10b7fbd518151d66968151e"
     }
   },
   "extract_dir": "FluidMusic",
