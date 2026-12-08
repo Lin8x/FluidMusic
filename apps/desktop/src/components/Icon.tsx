@@ -76,14 +76,17 @@ export function Icon({ name, size = 18, stroke = 1.9, fill = false }: { name: Ic
   );
 }
 
+/** The app icon (public/icon.svg, drawn by scripts/icons.py). */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <span class="logo" style={{ width: `${size}px`, height: `${size}px` }}>
-      <svg width={size * 0.57} height={size * 0.57} viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true">
-        <path d="M9 18V5l11-2v13" stroke="#FFFFFF" stroke-width="2" fill="none" />
-        <circle cx="6" cy="18" r="3" />
-        <circle cx="17" cy="16" r="3" />
-      </svg>
-    </span>
+    <img
+      src={`${import.meta.env.BASE_URL}icon.svg`}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      style={{ flex: 'none', display: 'inline-block' }}
+    />
   );
 }
