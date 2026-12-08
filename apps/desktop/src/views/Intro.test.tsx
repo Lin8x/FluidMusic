@@ -17,7 +17,9 @@ describe('Intro', () => {
     let done = false;
     const root = mount(<Intro onDone={() => (done = true)} />);
     expect(root.querySelector('.hero-word')).not.toBeNull();
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })));
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    });
     expect(root.querySelector('.inp-card')).not.toBeNull();
     act(() => (root.querySelector('.intro-skip') as HTMLButtonElement).click());
     expect(done).toBe(true);

@@ -5,16 +5,22 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadJson, saveJson } from '../lib/storage';
 
-const SCENE_MS = 6500;
+const SCENE_MS = 6000;
 
 /** Colours of the flowing background, per scene. */
 const PALETTES: [string, string, string][] = [
-  ['#5e5ce6', '#ff2d55', '#0a84ff'],
-  ['#ff2d55', '#ff9f0a', '#bf5af2'],
-  ['#0a84ff', '#64d2ff', '#30d158'],
-  ['#30d158', '#5e5ce6', '#0a84ff'],
-  ['#bf5af2', '#ff375f', '#ff9f0a'],
-  ['#5e5ce6', '#64d2ff', '#ff2d55'],
+  ['#5e5ce6', '#ff2d55', '#0a84ff'], // hero
+  ['#ff2d55', '#ff9f0a', '#bf5af2'], // now playing
+  ['#bf5af2', '#5e5ce6', '#ff2d55'], // themes
+  ['#ff9f0a', '#ff375f', '#ffd60a'], // radio
+  ['#64d2ff', '#bf5af2', '#30d158'], // discover
+  ['#0a84ff', '#64d2ff', '#30d158'], // everywhere
+  ['#30d158', '#64d2ff', '#0a84ff'], // offline
+  ['#30d158', '#5e5ce6', '#0a84ff'], // private
+  ['#0a84ff', '#5e5ce6', '#64d2ff'], // backups
+  ['#bf5af2', '#ff375f', '#ff9f0a'], // bring
+  ['#ff9f0a', '#5e5ce6', '#30d158'], // server
+  ['#5e5ce6', '#64d2ff', '#ff2d55'], // ready
 ];
 
 export const introSeen = () => loadJson<boolean>('fm.introSeen', false);
@@ -395,6 +401,216 @@ function Bring(_: SceneProps) {
   );
 }
 
+
+const THEMES = ['#5e5ce6', '#ff2d55', '#30d158', '#ff9f0a', '#0a84ff', '#bf5af2'];
+const VISUALS = ['Bars', 'Waves', 'Orbit'];
+
+function Themes(_: SceneProps) {
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setK((x) => x + 1), 1500);
+    return () => clearInterval(t);
+  }, []);
+  const accent = THEMES[k % THEMES.length];
+  const mode = VISUALS[k % VISUALS.length];
+  return (
+    <div class="sc sc-split">
+      <div class="th-card" style={{ '--acc': accent } as Record<string, string>}>
+        <div class="th-top">
+          {THEMES.map((c, i) => (
+            <span class={i === k % THEMES.length ? 'on' : ''} style={{ background: c }} />
+          ))}
+        </div>
+        <div class={`th-viz th-${mode.toLowerCase()}`} aria-hidden="true">
+          {Array.from({ length: 24 }, (_, i) => (
+            <span style={{ '--i': i, animationDelay: `${-rnd(i + 40) * 1.2}s`, animationDuration: `${0.6 + rnd(i + 41) * 0.7}s` } as Record<string, string | number>} />
+          ))}
+        </div>
+        <div class="th-modes">
+          {VISUALS.map((v) => (
+            <span class={v === mode ? 'on' : ''}>{v}</span>
+          ))}
+        </div>
+        <div class="th-rows">
+          {['Light', 'Dark', 'Calm mode'].map((r, i) => (
+            <div>
+              <span>{r}</span>
+              <i class={i === k % 3 ? 'on' : ''} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <Copy
+        kicker="Make it yours"
+        title="Your colours. Your vibe."
+        sub="Themes in any colour, light and dark, calm mode, and visualisers that dance to every song. Each profile keeps its own look."
+      />
+    </div>
+  );
+}
+
+const STATIONS = ['Lo-fi Lighthouse', 'Jazz After Dark', 'Morning Coastline', 'Synthwave Avenue', 'Classical Hour'];
+
+function Radio(_: SceneProps) {
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setK((x) => x + 1), 1200);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div class="sc sc-split rev">
+      <div class="rd">
+        <div class="rd-dial">
+          <div class="rd-scale">
+            {Array.from({ length: 41 }, (_, i) => (
+              <i class={i % 5 === 0 ? 'big' : ''} />
+            ))}
+          </div>
+          <div class="rd-needle" style={{ left: `${10 + ((k * 37) % 80)}%` }} />
+        </div>
+        <div class="rd-now">
+          <span class="rd-live">LIVE</span>
+          <b key={k}>{STATIONS[k % STATIONS.length]}</b>
+        </div>
+        <div class="rd-pods">
+          {['Tiny Science', 'The Night Kitchen', 'Long Walks', 'Signal & Noise'].map((p, i) => (
+            <div class="rd-pod" style={{ animationDelay: `${0.3 + i * 0.15}s`, '--h': `${(i * 70 + 200) % 360}` } as Record<string, string>}>
+              <span>{p}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <Copy
+        kicker="Radio and podcasts"
+        title="Thousands of stations. Every podcast."
+        sub="Tune in to free radio from around the world, follow podcasts, pick up episodes where you left off, and play them faster. All through your own server."
+      />
+    </div>
+  );
+}
+
+const FINDS = ['Field Recordings, 1962', 'Late Night Organ Jams', 'Coastal Folk Sessions', 'Lost Tapes Vol. 3', 'Midnight Piano Études'];
+
+function Discover(_: SceneProps) {
+  return (
+    <div class="sc sc-split">
+      <div class="dc">
+        {FINDS.map((f, i) => (
+          <div class="dc-card" style={{ '--r': `${(i - 2) * 9}deg`, '--x': `${(i - 2) * 46}px`, animationDelay: `${0.2 + i * 0.12}s`, '--h': `${(i * 57 + 180) % 360}` } as Record<string, string>}>
+            <div class="dc-art" />
+            <span>{f}</span>
+          </div>
+        ))}
+        <div class="dc-spark" aria-hidden="true">
+          {Array.from({ length: 14 }, (_, i) => (
+            <i style={{ left: `${rnd(i + 70) * 100}%`, top: `${rnd(i + 90) * 100}%`, animationDelay: `${rnd(i + 5) * 2}s` }} />
+          ))}
+        </div>
+      </div>
+      <Copy
+        kicker="Discover"
+        title="Find your next favourite."
+        sub="Suggestions woven into your queue from free, legal music on the Internet Archive, tuned to what you love. Turn it up, down, or off."
+      />
+    </div>
+  );
+}
+
+function Offline(_: SceneProps) {
+  return (
+    <div class="sc sc-split rev">
+      <div class="of">
+        <div class="of-badge">
+          <span>✈</span> Offline
+        </div>
+        {['Midnight Tide', 'Paper Planes', 'Northern Lights', 'Golden Hour'].map((t, i) => (
+          <div class="of-row" style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
+            <svg viewBox="0 0 36 36" class="of-ring">
+              <circle cx="18" cy="18" r="15" />
+              <circle cx="18" cy="18" r="15" class="fill" style={{ animationDelay: `${0.5 + i * 0.45}s` }} />
+            </svg>
+            <span>{t}</span>
+            <em style={{ animationDelay: `${1.6 + i * 0.45}s` }}>Downloaded</em>
+          </div>
+        ))}
+      </div>
+      <Copy
+        kicker="Offline"
+        title="No signal? No problem."
+        sub="Download albums and playlists in full quality and they play anywhere: on a plane, underground, or off the grid. Your library opens offline too."
+      />
+    </div>
+  );
+}
+
+function Backups(_: SceneProps) {
+  return (
+    <div class="sc sc-split">
+      <div class="bk">
+        <div class="bk-line" />
+        {['Today, 03:00', 'Yesterday', 'Last week', 'Last month'].map((d, i) => (
+          <div class="bk-snap" style={{ animationDelay: `${0.2 + i * 0.2}s` }}>
+            <span class="bk-dot" />
+            <b>{d}</b>
+            <span class="bk-tag">Encrypted</span>
+          </div>
+        ))}
+        <div class="bk-targets">
+          {['Folder', 'S3', 'WebDAV', 'SFTP', 'File'].map((t, i) => (
+            <span style={{ animationDelay: `${1.1 + i * 0.1}s` }}>{t}</span>
+          ))}
+        </div>
+      </div>
+      <Copy
+        kicker="Backups"
+        title="Never lose a playlist."
+        sub="Automatic, encrypted backups on a schedule, kept daily, weekly and monthly. Save them to a folder, S3, WebDAV, SFTP or a file, and restore in one tap."
+      />
+    </div>
+  );
+}
+
+function Server(_: SceneProps) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setN((x) => x + 1), 900);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div class="sc sc-split rev">
+      <div class="sv">
+        <div class="sv-term">
+          <div class="sv-dots">
+            <i />
+            <i />
+            <i />
+          </div>
+          <code class="sv-l" style={{ animationDelay: '0.2s' }}>$ docker compose up -d</code>
+          <code class="sv-l ok" style={{ animationDelay: '0.9s' }}>✓ fluidmusic is running</code>
+          <code class="sv-l" style={{ animationDelay: '1.4s' }}>✓ 12,480 songs · 3 people · 5 devices</code>
+        </div>
+        <div class="sv-stats">
+          {[
+            ['Listening now', String(2 + (n % 3))],
+            ['Updates', 'Automatic'],
+            ['Your data', 'Yours'],
+          ].map(([k, v], i) => (
+            <div style={{ animationDelay: `${1.8 + i * 0.15}s` }}>
+              <span>{k}</span>
+              <b>{v}</b>
+            </div>
+          ))}
+        </div>
+      </div>
+      <Copy
+        kicker="Your own server, if you want one"
+        title="Share it with everyone at home."
+        sub="Run the FluidMusic server on a NAS, a Raspberry Pi or any computer. Separate people and profiles, tag editing, artwork, live updates and backups. Optional, never required."
+      />
+    </div>
+  );
+}
+
 function Ready({ onDone }: SceneProps) {
   return (
     <div class="sc sc-ready">
@@ -412,4 +628,4 @@ function Ready({ onDone }: SceneProps) {
   );
 }
 
-const SCENES = [Hero, NowPlaying, Everywhere, Private, Bring, Ready];
+const SCENES = [Hero, NowPlaying, Themes, Radio, Discover, Everywhere, Offline, Private, Backups, Bring, Server, Ready];
