@@ -4,6 +4,7 @@ import UIKit
 struct AboutUpdatesView: View {
     @Environment(AppModel.self) private var app
     @Environment(UpdateEngine.self) private var updates
+    @State private var intro = false
 
     var body: some View {
         @Bindable var u = updates
@@ -13,6 +14,7 @@ struct AboutUpdatesView: View {
                 Text("Installed: \(updates.source.rawValue)").font(.footnote).foregroundStyle(.secondary)
                 Text("A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your servers, no accounts with us.")
                     .font(.footnote).foregroundStyle(.secondary)
+                Button("Watch the intro again") { intro = true }
             }
             Section("Updates") {
                 HStack {
@@ -71,6 +73,7 @@ struct AboutUpdatesView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("About and updates")
+        .fullScreenCover(isPresented: $intro) { IntroView { intro = false } }
     }
 
     private var statusText: String {

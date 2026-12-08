@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(Player.self) private var player
     @Environment(\.colorScheme) private var scheme
     @State private var adding = false
+    @State private var intro = !IntroState.seen
 
     var body: some View {
         let s = app.settings
@@ -30,7 +31,9 @@ struct RootView: View {
     }
 
     @ViewBuilder private var gate: some View {
-        if app.profiles.isEmpty {
+        if app.profiles.isEmpty && intro {
+            IntroView { withAnimation(.easeInOut(duration: 0.5)) { intro = false } }
+        } else if app.profiles.isEmpty {
             SetupView(first: true)
         } else if adding {
             SetupView(first: false) { adding = false }
