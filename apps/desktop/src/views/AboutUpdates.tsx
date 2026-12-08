@@ -1,4 +1,5 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { Intro } from './Intro';
 import { Row } from '../components/SettingsUi';
 import { t } from '../lib/i18n';
 import { formatAgo } from '../lib/format';
@@ -53,6 +54,7 @@ export function AboutUpdates() {
   const v = verification.value;
   const c = conn.value;
   const admin = me.value?.role === 'admin';
+  const [intro, setIntro] = useState(false);
   useEffect(() => {
     if (c && admin) void refreshServerUpdate(c.url, c.token);
   }, [c?.url, admin]);
@@ -76,8 +78,12 @@ export function AboutUpdates() {
 
   return (
     <div class="set-block about">
+      {intro && <Intro onDone={() => setIntro(false)} />}
       <div class="set-t">FluidMusic {VERSION}</div>
       <p class="set-s">{t('about.tagline')}</p>
+      <button class="b lnk" onClick={() => setIntro(true)}>
+        Watch the intro again
+      </button>
       {info && <p class="set-s">{t('about.version', { version: VERSION, label: info.label })}</p>}
 
       <h3 class="set-h">{t('updates.header')}</h3>

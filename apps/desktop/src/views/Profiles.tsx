@@ -1,3 +1,4 @@
+import { Intro, introSeen } from './Intro';
 // First-run setup, "Who's listening?" and the lock screen. Wording follows
 // the approved mockup.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -391,6 +392,7 @@ export function LockScreen({ id }: { id: string }) {
 /** Decides which profile screen (if any) the app shows. */
 export function ProfileGate({ children }: { children: preact.ComponentChildren }) {
   const [adding, setAdding] = useState(false);
+  const [showIntro, setShowIntro] = useState(() => !introSeen());
   const list = profiles.value;
   const open = active.value;
   useEffect(() => {
@@ -402,7 +404,7 @@ export function ProfileGate({ children }: { children: preact.ComponentChildren }
   useEffect(() => {
     if (open) setAdding(false);
   }, [open?.id]);
-  if (list.length === 0) return <Setup mode="first" />;
+  if (list.length === 0) return showIntro ? <Intro onDone={() => setShowIntro(false)} /> : <Setup mode="first" />;
   if (adding) return <Setup mode="add" onCancel={() => setAdding(false)} />;
   if (unlocking.value) return <LockScreen id={unlocking.value} />;
   if (!open) return list.length === 1 ? null : <Picker onAdd={() => setAdding(true)} />;
