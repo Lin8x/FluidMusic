@@ -38,6 +38,9 @@ impl Folders {
 
     fn save(&self, list: &[PathBuf]) -> std::io::Result<()> {
         if let Some(f) = self.file.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+            if let Some(dir) = f.parent().filter(|d| !d.as_os_str().is_empty()) {
+                std::fs::create_dir_all(dir)?;
+            }
             let tmp = f.with_extension("json.tmp");
             std::fs::write(&tmp, serde_json::to_vec_pretty(list).unwrap_or_default())?;
             std::fs::rename(tmp, f)?;
@@ -50,19 +53,23 @@ impl Folders {
         if a.contains(&p) {
             return Ok(false);
         }
-        a.push(p);
-        self.save(&a)?;
+        // Save first, so a failed write doesn't leave a folder that's
+        // scanned now but forgotten at the next start.
+        let mut next = a.clone();
+        next.push(p);
+        self.save(&next)?;
+        *a = next;
         Ok(true)
     }
 
     pub fn remove(&self, p: &Path) -> std::io::Result<bool> {
         let mut a = self.added.lock().unwrap_or_else(|p| p.into_inner());
-        let before = a.len();
-        a.retain(|x| x != p);
-        if a.len() == before {
+        if !a.iter().any(|x| x == p) {
             return Ok(false);
         }
-        self.save(&a)?;
+        let next: Vec<PathBuf> = a.iter().filter(|x| *x != p).cloned().collect();
+        self.save(&next)?;
+        *a = next;
         Ok(true)
     }
 }

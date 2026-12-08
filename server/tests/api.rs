@@ -39,6 +39,7 @@ struct Fixture {
     _music: tempfile::TempDir,
     _web: tempfile::TempDir,
     _backups: tempfile::TempDir,
+    _data: tempfile::TempDir,
     state: AppState,
     admin: String,
     listener: String,
@@ -91,9 +92,11 @@ fn fixture() -> Fixture {
     .unwrap();
     std::fs::write(web.path().join("app.js"), "console.log(1)").unwrap();
 
+    let data = tempfile::tempdir().unwrap();
     let config = Config {
         libraries: vec![music.path().to_path_buf()],
         web_dir: Some(web.path().to_path_buf()),
+        data_dir: data.path().to_path_buf(),
         ..Config::default()
     };
     let tokens = Tokens::open_in_memory().unwrap();
@@ -113,6 +116,7 @@ fn fixture() -> Fixture {
         _music: music,
         _web: web,
         _backups: backups,
+        _data: data,
         state,
         admin,
         listener,
@@ -571,4 +575,59 @@ async fn imports_match_the_library() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+/// Adding a music folder: unreadable folders get a clear message, not
+/// "internal error", and the browser opens somewhere it can list.
+#[cfg(unix)]
+#[tokio::test]
+async fn adding_folders_explains_unreadable_ones() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture();
+    let (s, v) = json(&f, "GET", "/api/fs", Some(&f.admin)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let locked = dir.path().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // Root can read anything, so there's nothing to check there.
+    if std::fs::read_dir(&locked).is_err() {
+        let q = format!("/api/fs?path={}", locked.display());
+        let (s, v) = json(&f, "GET", &q, Some(&f.admin)).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{v}");
+        assert!(
+            v["error"].as_str().unwrap().contains("isn't allowed"),
+            "{v}"
+        );
+
+        let body = serde_json::json!({ "path": locked });
+        let (s, _, b) = call(
+            &f,
+            "POST",
+            "/api/libraries",
+            Some(&f.admin),
+            &[],
+            Some(body),
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{}", String::from_utf8_lossy(&b));
+    }
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let open = dir.path().join("open");
+    std::fs::create_dir(&open).unwrap();
+    let body = serde_json::json!({ "path": open });
+    let (s, _, b) = call(
+        &f,
+        "POST",
+        "/api/libraries",
+        Some(&f.admin),
+        &[],
+        Some(body),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{}", String::from_utf8_lossy(&b));
+    let (_, v) = json(&f, "GET", "/api/libraries", Some(&f.admin)).await;
+    assert_eq!(v["libraries"].as_array().unwrap().len(), 2, "{v}");
 }

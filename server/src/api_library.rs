@@ -84,12 +84,57 @@ fn folder(p: &str) -> ApiResult<PathBuf> {
     Ok(p)
 }
 
+/// Turns a failure to open a folder into a message people can act on,
+/// instead of "internal error". Phones and sandboxed apps can't read many
+/// system folders (on Android, not even "/").
+fn unreadable(p: &std::path::Path, e: std::io::Error) -> ApiError {
+    match e.kind() {
+        std::io::ErrorKind::PermissionDenied => ApiError::new(
+            StatusCode::FORBIDDEN,
+            format!(
+                "FluidMusic isn't allowed to open {}. Pick a folder it can read, like your Music folder.",
+                p.display()
+            ),
+        ),
+        std::io::ErrorKind::NotFound => {
+            ApiError::bad_request("that folder doesn't exist on the server")
+        }
+        _ => ApiError::internal(e),
+    }
+}
+
+/// Where the folder browser opens when no path is given: a folder that is
+/// both likely to hold music and readable (never "/" first, which phones
+/// and sandboxes can't list).
+fn browse_start(s: &AppState) -> String {
+    let mut tries: Vec<PathBuf> = vec![PathBuf::from("/music")];
+    for r in library::roots(s) {
+        if let Some(parent) = r.parent() {
+            tries.push(parent.to_path_buf());
+        }
+        tries.push(r);
+    }
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        tries.push(PathBuf::from(home));
+    }
+    tries.push(PathBuf::from("/"));
+    tries
+        .into_iter()
+        .find(|p| p.is_absolute() && std::fs::read_dir(p).is_ok())
+        .unwrap_or_else(|| PathBuf::from("/"))
+        .to_string_lossy()
+        .into_owned()
+}
+
 async fn add(
     _: Admin,
     State(s): State<AppState>,
     Json(b): Json<PathBody>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     let p = folder(&b.path)?;
+    if let Err(e) = std::fs::read_dir(&p) {
+        return Err(unreadable(&p, e));
+    }
     if library::roots(&s)
         .iter()
         .any(|r| p.starts_with(r) || r.starts_with(&p))
@@ -98,7 +143,10 @@ async fn add(
             "that folder is already in the library, or inside one that is",
         ));
     }
-    s.inner.folders.add(p.clone())?;
+    s.inner
+        .folders
+        .add(p.clone())
+        .map_err(|e| ApiError::internal(format!("saving the folder list: {e}")))?;
     library::rewatch(&s);
     let st = s.clone();
     tokio::spawn(async move {
@@ -137,20 +185,22 @@ struct BrowseQuery {
     path: Option<String>,
 }
 
-async fn browse(_: Admin, Query(q): Query<BrowseQuery>) -> ApiResult<Json<Value>> {
-    let start = q.path.filter(|p| !p.trim().is_empty()).unwrap_or_else(|| {
-        if std::path::Path::new("/music").is_dir() {
-            "/music".into()
-        } else {
-            "/".into()
-        }
-    });
+async fn browse(
+    _: Admin,
+    State(s): State<AppState>,
+    Query(q): Query<BrowseQuery>,
+) -> ApiResult<Json<Value>> {
+    let start = q
+        .path
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or_else(|| browse_start(&s));
     let p = folder(&start)?;
     let dirs = tokio::task::spawn_blocking({
         let p = p.clone();
         move || library::browse(&p)
     })
-    .await??;
+    .await?
+    .map_err(|e| unreadable(&p, e))?;
     Ok(Json(
         json!({ "path": p, "parent": p.parent(), "folders": dirs }),
     ))
