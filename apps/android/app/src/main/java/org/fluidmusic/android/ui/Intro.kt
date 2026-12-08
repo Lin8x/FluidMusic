@@ -25,7 +25,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -147,7 +149,9 @@ fun Intro(onDone: () -> Unit) {
     // Scenes never move on by themselves. Next on the last one finishes the intro.
     val next = { if (at == SCENES - 1) finish() else go(at + 1) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val nextFocus = remember { FocusRequester() }
+    // On TV the Next button holds focus, so its ring shows; elsewhere the screen does (for keys).
+    LaunchedEffect(at) { runCatching { if (tv) nextFocus.requestFocus() else focus.requestFocus() } }
 
     Box(
         Modifier.fillMaxSize().background(Color(0xFF07070C))
@@ -211,26 +215,37 @@ fun Intro(onDone: () -> Unit) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 18.dp, top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                NavButton("←  Back", primary = false, modifier = Modifier.alpha(if (at > 0) 1f else 0f)) { if (at > 0) go(at - 1) }
-                Text("${at + 1} / $SCENES", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
-                NavButton(if (at == SCENES - 1) "Get started  →" else "Next  →", primary = true, onClick = next)
+            Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 18.dp, top = 8.dp)) {
+                if (at > 0) NavButton("←  Back", primary = false, modifier = Modifier.align(Alignment.CenterStart)) { go(at - 1) }
+                // Not on the first page, where the wider "Take the tour" button needs the room.
+                if (at > 0) Text("${at + 1} / $SCENES", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
+                NavButton(
+                    when (at) { SCENES - 1 -> "Get started  →"; 0 -> "Take the tour  →"; else -> "Next  →" },
+                    primary = true, modifier = Modifier.align(Alignment.CenterEnd), focus = nextFocus, onClick = next,
+                )
             }
         }
     }
 }
 
-/** The big Back and Next buttons at the bottom. */
+/** The big Back and Next buttons at the bottom. On TV the focused one grows and gets a white ring. */
 @Composable
-private fun NavButton(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun NavButton(text: String, primary: Boolean, modifier: Modifier = Modifier, focus: FocusRequester? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(99.dp)
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val grow by animateFloatAsState(if (focused) 1.1f else 1f, spring(dampingRatio = .6f), label = "focus")
     Box(
-        modifier.widthIn(min = 112.dp).clip(shape)
+        modifier.scale(grow)
+            .then(if (focused) Modifier.border(3.dp, Color.White, shape).padding(5.dp) else Modifier.padding(5.dp))
+            .widthIn(min = 104.dp).clip(shape)
             .background(if (primary) Color.White else Color.White.copy(alpha = .16f))
             .border(1.dp, if (primary) Color.White else Color.White.copy(alpha = .28f), shape)
-            .tappable(shape, onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .clickable(interactionSource = src, indication = androidx.compose.material3.ripple(), onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (primary) Color(0xFF07070C) else Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+    ) { Text(text, color = if (primary) Color(0xFF07070C) else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
 }
 
 @Composable

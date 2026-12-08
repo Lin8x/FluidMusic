@@ -32,9 +32,12 @@ describe('Intro', () => {
     const root = mount(<Intro onDone={() => (done = true)} />);
     await new Promise((r) => setTimeout(r, 50));
     expect(root.querySelector('.intro-count')?.textContent).toContain('1 /');
+    expect(root.querySelector('.intro-next')?.textContent).toContain('Take the tour');
+    expect((root.querySelector('.intro-back') as HTMLElement).style.visibility).toBe('hidden');
     const next = () => act(() => (root.querySelector('.intro-next') as HTMLButtonElement).click());
     for (let i = 0; i < 11; i++) next();
     expect(root.querySelector('.intro-count')?.textContent).toContain('12 / 12');
+    expect(root.querySelector('.intro-next')?.textContent).toContain('Get started');
     expect(done).toBe(false);
     next();
     expect(done).toBe(true);

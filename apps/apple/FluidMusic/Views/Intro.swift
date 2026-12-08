@@ -93,13 +93,18 @@ struct IntroView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 22)
 
-                HStack(spacing: 10) {
-                    navButton("Back", icon: "arrow.left", primary: false) { go(at - 1) }
-                        .opacity(at > 0 ? 1 : 0)
-                        .disabled(at == 0)
+                ZStack {
+                    HStack {
+                        if at > 0 { navButton("Back", icon: "arrow.left", primary: false) { go(at - 1) } }
+                        Spacer()
+                        navButton(at == sceneCount - 1 ? "Get started" : at == 0 ? "Take the tour" : "Next", icon: "arrow.right", primary: true) { next() }
+                    }
+                    // Not on the first page, where the wider "Take the tour" button needs the room.
                     Text("\(at + 1) / \(sceneCount)").font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
-                    navButton(at == sceneCount - 1 ? "Get started" : "Next", icon: "arrow.right", primary: true) { next() }
+                        .allowsHitTesting(false)
+                        .opacity(at == 0 ? 0 : 1)
                 }
+                .padding(.horizontal, 18)
                 .padding(.top, 8)
                 .padding(.bottom, 18)
             }
