@@ -3,16 +3,22 @@ import SwiftUI
 // The first-run intro: six short animated scenes, story-style. Everything is
 // drawn here, with made-up songs and no real artwork. It plays once.
 
-private let sceneSeconds: Double = 6.5
-private let sceneCount = 6
+private let sceneSeconds: Double = 6
+private let sceneCount = 12
 
 private let palettes: [[Color]] = [
-    [Color(rgb: 0x5E5CE6), Color(rgb: 0xFF2D55), Color(rgb: 0x0A84FF)],
-    [Color(rgb: 0xFF2D55), Color(rgb: 0xFF9F0A), Color(rgb: 0xBF5AF2)],
-    [Color(rgb: 0x0A84FF), Color(rgb: 0x64D2FF), Color(rgb: 0x30D158)],
-    [Color(rgb: 0x30D158), Color(rgb: 0x5E5CE6), Color(rgb: 0x0A84FF)],
-    [Color(rgb: 0xBF5AF2), Color(rgb: 0xFF375F), Color(rgb: 0xFF9F0A)],
-    [Color(rgb: 0x5E5CE6), Color(rgb: 0x64D2FF), Color(rgb: 0xFF2D55)],
+    [Color(rgb: 0x5E5CE6), Color(rgb: 0xFF2D55), Color(rgb: 0x0A84FF)], // hero
+    [Color(rgb: 0xFF2D55), Color(rgb: 0xFF9F0A), Color(rgb: 0xBF5AF2)], // now playing
+    [Color(rgb: 0xBF5AF2), Color(rgb: 0x5E5CE6), Color(rgb: 0xFF2D55)], // themes
+    [Color(rgb: 0xFF9F0A), Color(rgb: 0xFF375F), Color(rgb: 0xFFD60A)], // radio
+    [Color(rgb: 0x64D2FF), Color(rgb: 0xBF5AF2), Color(rgb: 0x30D158)], // discover
+    [Color(rgb: 0x0A84FF), Color(rgb: 0x64D2FF), Color(rgb: 0x30D158)], // everywhere
+    [Color(rgb: 0x30D158), Color(rgb: 0x64D2FF), Color(rgb: 0x0A84FF)], // offline
+    [Color(rgb: 0x30D158), Color(rgb: 0x5E5CE6), Color(rgb: 0x0A84FF)], // private
+    [Color(rgb: 0x0A84FF), Color(rgb: 0x5E5CE6), Color(rgb: 0x64D2FF)], // backups
+    [Color(rgb: 0xBF5AF2), Color(rgb: 0xFF375F), Color(rgb: 0xFF9F0A)], // bring
+    [Color(rgb: 0xFF9F0A), Color(rgb: 0x5E5CE6), Color(rgb: 0x30D158)], // server
+    [Color(rgb: 0x5E5CE6), Color(rgb: 0x64D2FF), Color(rgb: 0xFF2D55)], // ready
 ]
 
 private extension Color {
@@ -145,9 +151,15 @@ struct IntroView: View {
         switch i {
         case 0: HeroScene()
         case 1: NowPlayingScene()
-        case 2: EverywhereScene()
-        case 3: PrivateScene()
-        case 4: BringScene()
+        case 2: ThemesScene()
+        case 3: RadioScene()
+        case 4: DiscoverScene()
+        case 5: EverywhereScene()
+        case 6: OfflineScene()
+        case 7: PrivateScene()
+        case 8: BackupsScene()
+        case 9: BringScene()
+        case 10: ServerScene()
         default: ReadyScene(onDone: finish)
         }
     }
@@ -526,6 +538,335 @@ private struct ImportRow: View {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.75).delay(delay)) { shown = true }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.45).delay(delay + 0.55)) { ok = true }
         }
+    }
+}
+
+private let themeColors: [Color] = [Color(rgb: 0x5E5CE6), Color(rgb: 0xFF2D55), Color(rgb: 0x30D158), Color(rgb: 0xFF9F0A), Color(rgb: 0x0A84FF), Color(rgb: 0xBF5AF2)]
+private let visualModes = ["Bars", "Waves", "Orbit"]
+
+private struct ThemesScene: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var start = Date()
+    var body: some View {
+        Split(kicker: "Make it yours", title: "Your colours. Your vibe.",
+              sub: "Themes in any colour, light and dark, calm mode, and visualisers that dance to every song. Each profile keeps its own look.") {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { tl in
+                let t = tl.date.timeIntervalSince(start)
+                let k = Int(t / 1.5)
+                let acc = themeColors[k % themeColors.count]
+                let mode = k % visualModes.count
+                Glass {
+                    VStack(spacing: 14) {
+                        HStack(spacing: 10) {
+                            ForEach(themeColors.indices, id: \.self) { i in
+                                Circle().fill(themeColors[i]).frame(width: 26, height: 26)
+                                    .overlay(Circle().stroke(.white, lineWidth: i == k % themeColors.count ? 2 : 0))
+                                    .scaleEffect(i == k % themeColors.count ? 1.3 : 1)
+                                    .animation(.spring(response: 0.35, dampingFraction: 0.5), value: k)
+                            }
+                        }
+                        Canvas { ctx, size in
+                            let n = 24
+                            for i in 0..<n {
+                                switch mode {
+                                case 0:
+                                    let w = size.width / CGFloat(n)
+                                    let h = size.height * (0.2 + 0.8 * (sin(t * 5 * (1 + rnd(i + 41)) + rnd(i + 40) * 6) + 1) / 2)
+                                    let r = CGRect(x: CGFloat(i) * w + w * 0.2, y: size.height - h, width: w * 0.6, height: h)
+                                    ctx.fill(Path(roundedRect: r, cornerRadius: 3), with: .linearGradient(Gradient(colors: [acc, .white.opacity(0.3)]), startPoint: CGPoint(x: 0, y: r.minY), endPoint: CGPoint(x: 0, y: size.height)))
+                                case 1:
+                                    let x = (CGFloat(i) + 0.5) * size.width / CGFloat(n)
+                                    let y = size.height / 2 + sin(t * 5 + Double(i) * 0.5) * size.height * 0.35
+                                    ctx.fill(Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10)), with: .color(acc))
+                                default:
+                                    let a = t * 2 + Double(i) * 2 * .pi / Double(n)
+                                    let rr = size.height * (0.32 + 0.08 * sin(a * 2))
+                                    let x = size.width / 2 + cos(a) * rr
+                                    let y = size.height / 2 + sin(a) * rr
+                                    ctx.fill(Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10)), with: .color(acc))
+                                }
+                            }
+                        }
+                        .frame(height: 110)
+                        HStack(spacing: 6) {
+                            ForEach(visualModes.indices, id: \.self) { i in
+                                Text(visualModes[i]).font(.caption.weight(.bold))
+                                    .padding(.horizontal, 12).padding(.vertical, 5)
+                                    .background(i == mode ? acc : .white.opacity(0.1), in: Capsule())
+                            }
+                        }
+                        VStack(spacing: 8) {
+                            ForEach(Array(["Light", "Dark", "Calm mode"].enumerated()), id: \.offset) { i, r in
+                                HStack {
+                                    Text(r).font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Capsule().fill(i == k % 3 ? acc : .white.opacity(0.2)).frame(width: 38, height: 22)
+                                        .overlay(alignment: i == k % 3 ? .trailing : .leading) { Circle().fill(.white).padding(2) }
+                                        .animation(.easeInOut(duration: 0.3), value: k)
+                                }
+                            }
+                        }
+                    }
+                    .padding(20)
+                }
+                .frame(maxWidth: 340)
+            }
+        }
+    }
+}
+
+private let stations = ["Lo-fi Lighthouse", "Jazz After Dark", "Morning Coastline", "Synthwave Avenue", "Classical Hour"]
+
+private struct RadioScene: View {
+    @State private var k = 0
+    @State private var live = false
+    var body: some View {
+        Split(kicker: "Radio and podcasts", title: "Thousands of stations. Every podcast.",
+              sub: "Tune in to free radio from around the world, follow podcasts, pick up episodes where you left off, and play them faster. All through your own server.") {
+            VStack(alignment: .leading, spacing: 14) {
+                GeometryReader { g in
+                    ZStack(alignment: .topLeading) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(0..<41, id: \.self) { i in
+                                Rectangle().fill(.white.opacity(i % 5 == 0 ? 1 : 0.4)).frame(width: 2, height: i % 5 == 0 ? 26 : 14)
+                                if i < 40 { Spacer(minLength: 0) }
+                            }
+                        }
+                        .padding(14)
+                        Capsule().fill(Color(rgb: 0xFF375F)).frame(width: 3)
+                            .shadow(color: Color(rgb: 0xFF375F), radius: 7)
+                            .padding(.vertical, 6)
+                            .offset(x: g.size.width * (0.1 + Double((k * 37) % 80) / 100))
+                            .animation(.spring(response: 0.9, dampingFraction: 0.6), value: k)
+                    }
+                }
+                .frame(height: 70)
+                .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.16)))
+                HStack(spacing: 10) {
+                    Text("LIVE").font(.caption2.weight(.heavy)).tracking(1)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color(rgb: 0xFF375F), in: RoundedRectangle(cornerRadius: 6))
+                        .scaleEffect(live ? 1.1 : 1)
+                    Text(stations[k % stations.count]).font(.title3.bold()).id(k)
+                        .transition(.opacity.combined(with: .offset(x: 20)))
+                }
+                HStack(spacing: 10) {
+                    ForEach(Array(["Tiny Science", "The Night Kitchen", "Long Walks", "Signal & Noise"].enumerated()), id: \.offset) { i, p in
+                        let h = Double((i * 70 + 200) % 360) / 360
+                        Rise(delay: 0.3 + Double(i) * 0.15) {
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(LinearGradient(colors: [Color(hue: h, saturation: 0.7, brightness: 0.95), Color(hue: (h + 0.14).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay(alignment: .bottomLeading) { Text(p).font(.system(size: 11, weight: .bold)).padding(8) }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 420)
+            .task {
+                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { live = true }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    withAnimation(.easeOut(duration: 0.4)) { k += 1 }
+                }
+            }
+        }
+    }
+}
+
+private let finds = ["Field Recordings, 1962", "Late Night Organ Jams", "Coastal Folk Sessions", "Lost Tapes Vol. 3", "Midnight Piano Études"]
+
+private struct DiscoverScene: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var fanned = false
+    var body: some View {
+        Split(kicker: "Discover", title: "Find your next favourite.",
+              sub: "Suggestions woven into your queue from free, legal music on the Internet Archive, tuned to what you love. Turn it up, down, or off.") {
+            ZStack(alignment: .top) {
+                TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { tl in
+                    let t = tl.date.timeIntervalSinceReferenceDate
+                    Canvas { ctx, size in
+                        for i in 0..<14 {
+                            let k = (sin(t * 3 + rnd(i + 5) * 6) + 1) / 2
+                            let p = CGPoint(x: rnd(i + 70) * size.width, y: rnd(i + 90) * size.height)
+                            let r = 3 * k
+                            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(k)))
+                        }
+                    }
+                }
+                ForEach(finds.indices, id: \.self) { i in
+                    let h = Double((i * 57 + 180) % 360) / 360
+                    Glass {
+                        VStack(alignment: .leading, spacing: 8) {
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(LinearGradient(colors: [Color(hue: h, saturation: 0.7, brightness: 0.95), Color(hue: (h + 0.22).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .aspectRatio(1, contentMode: .fit)
+                            Text(finds[i]).font(.footnote.bold()).lineLimit(2)
+                        }
+                        .padding(10)
+                    }
+                    .frame(width: 140)
+                    .rotationEffect(.degrees(fanned ? Double(i - 2) * 9 : 0))
+                    .offset(x: fanned ? CGFloat(i - 2) * 46 : 0, y: fanned ? 24 : 84)
+                    .opacity(fanned ? 1 : 0)
+                    .animation(.spring(response: 0.8, dampingFraction: 0.65).delay(0.2 + Double(i) * 0.12), value: fanned)
+                }
+            }
+            .frame(maxWidth: 420)
+            .frame(height: 260)
+            .onAppear { fanned = true }
+        }
+    }
+}
+
+private struct OfflineScene: View {
+    @State private var fly = false
+    var body: some View {
+        Split(kicker: "Offline", title: "No signal? No problem.",
+              sub: "Download albums and playlists in full quality and they play anywhere: on a plane, underground, or off the grid. Your library opens offline too.") {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "airplane").rotationEffect(.degrees(fly ? -8 : 0)).offset(x: fly ? 4 : 0, y: fly ? -4 : 0)
+                    Text("Offline").fontWeight(.heavy)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(.white.opacity(0.14), in: Capsule())
+                ForEach(Array(["Midnight Tide", "Paper Planes", "Northern Lights", "Golden Hour"].enumerated()), id: \.offset) { i, t in
+                    Rise(delay: 0.15 + Double(i) * 0.12) { DownloadRow(title: t, delay: 0.5 + Double(i) * 0.45) }
+                }
+            }
+            .frame(maxWidth: 380)
+            .onAppear { withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) { fly = true } }
+        }
+    }
+}
+
+private struct DownloadRow: View {
+    let title: String
+    let delay: Double
+    @State private var p: CGFloat = 0
+    @State private var done = false
+    var body: some View {
+        Glass {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.2), lineWidth: 4)
+                    Circle().trim(from: 0, to: p).stroke(Color(rgb: 0x30D158), style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                }
+                .frame(width: 28, height: 28)
+                Text(title).fontWeight(.semibold)
+                Spacer(minLength: 0)
+                Text("Downloaded").font(.caption.weight(.bold)).foregroundStyle(Color(rgb: 0x30D158)).opacity(done ? 1 : 0)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.1).delay(delay)) { p = 1 }
+            withAnimation(.easeOut(duration: 0.3).delay(delay + 1.1)) { done = true }
+        }
+    }
+}
+
+private struct BackupsScene: View {
+    @State private var grown = false
+    var body: some View {
+        Split(kicker: "Backups", title: "Never lose a playlist.",
+              sub: "Automatic, encrypted backups on a schedule, kept daily, weekly and monthly. Save them to a folder, S3, WebDAV, SFTP or a file, and restore in one tap.") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 14) {
+                    Capsule().fill(LinearGradient(colors: [Color(rgb: 0x64D2FF), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 2)
+                        .scaleEffect(x: 1, y: grown ? 1 : 0, anchor: .top)
+                        .padding(.vertical, 10)
+                    VStack(spacing: 12) {
+                        ForEach(Array(["Today, 03:00", "Yesterday", "Last week", "Last month"].enumerated()), id: \.offset) { i, d in
+                            Rise(delay: 0.2 + Double(i) * 0.2) {
+                                Glass {
+                                    HStack {
+                                        Text(d).fontWeight(.bold)
+                                        Spacer()
+                                        Text("Encrypted").font(.caption2.weight(.heavy)).foregroundStyle(Color(rgb: 0x7FF0A0))
+                                            .padding(.horizontal, 8).padding(.vertical, 3)
+                                            .background(Color(rgb: 0x30D158).opacity(0.2), in: Capsule())
+                                    }
+                                    .padding(.horizontal, 14).padding(.vertical, 12)
+                                }
+                            }
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    ForEach(Array(["Folder", "S3", "WebDAV", "SFTP", "File"].enumerated()), id: \.offset) { i, t in
+                        Rise(delay: 1.1 + Double(i) * 0.1) { IntroChip(text: t) }
+                    }
+                }
+            }
+            .frame(maxWidth: 380)
+            .onAppear { withAnimation(.easeOut(duration: 1)) { grown = true } }
+        }
+    }
+}
+
+private struct ServerScene: View {
+    @State private var n = 0
+    var body: some View {
+        Split(kicker: "Your own server, if you want one", title: "Share it with everyone at home.",
+              sub: "Run the FluidMusic server on a NAS, a Raspberry Pi or any computer. Separate people and profiles, tag editing, artwork, live updates and backups. Optional, never required.") {
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) { ForEach(0..<3, id: \.self) { _ in Circle().fill(.white.opacity(0.3)).frame(width: 10, height: 10) } }
+                        .padding(.bottom, 4)
+                    TypedLine(text: "$ docker compose up -d", delay: 0.2, color: .white)
+                    TypedLine(text: "✓ fluidmusic is running", delay: 0.9, color: Color(rgb: 0x7FF0A0))
+                    TypedLine(text: "✓ 12,480 songs · 3 people · 5 devices", delay: 1.4, color: .white)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.14)))
+                HStack(spacing: 10) {
+                    ForEach(Array([("Listening now", "\(2 + n % 3)"), ("Auto-updates", "On"), ("Your data", "Yours")].enumerated()), id: \.offset) { i, kv in
+                        Rise(delay: 1.8 + Double(i) * 0.15) {
+                            Glass {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(kv.0).font(.caption2).opacity(0.7)
+                                    Text(kv.1).font(.headline).contentTransition(.numericText())
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 440)
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    withAnimation { n += 1 }
+                }
+            }
+        }
+    }
+}
+
+/// A terminal line that types itself out.
+private struct TypedLine: View {
+    let text: String
+    let delay: Double
+    let color: Color
+    @State private var shown = 0
+    var body: some View {
+        Text(String(text.prefix(shown))).font(.system(.footnote, design: .monospaced)).foregroundStyle(color).lineLimit(1)
+            .task {
+                try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
+                while shown < text.count && !Task.isCancelled {
+                    shown += 1
+                    try? await Task.sleep(for: .milliseconds(22))
+                }
+            }
     }
 }
 
