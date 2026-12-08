@@ -54,6 +54,8 @@ fun Root(app: AppState, tv: Boolean, sync: Sync, backups: Backups) {
 @Composable
 private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     var adding by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var intro by remember { mutableStateOf(!introSeen(ctx)) }
     LaunchedEffect(app.profiles.size, app.active, adding) { if (!adding) app.autoOpen() }
     LaunchedEffect(app.active?.id) { if (app.active != null) adding = false }
     // Decoy mode (real or preview) only keeps decoy songs in the queue.
@@ -63,6 +65,7 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     // Even out volume, gapless, crossfade and podcast speed follow the open profile.
     LaunchedEffect(app.settings.normalize, app.settings.gapless, app.settings.crossfade, app.settings.podcastSpeed) { Playback.applySettings() }
     when {
+        app.profiles.isEmpty() && intro -> Intro { intro = false }
         app.profiles.isEmpty() -> Setup(first = true, sync = sync, onCancel = null)
         adding -> Setup(first = false, sync = sync) { adding = false }
         app.unlocking != null -> LockScreen(app.unlocking!!)

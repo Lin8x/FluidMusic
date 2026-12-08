@@ -1,5 +1,7 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -94,6 +96,14 @@ fun AboutSection() {
         if (tv) stringResource(R.string.about_app_tv) else stringResource(R.string.about_app, BuildConfig.VERSION_NAME),
         stringResource(R.string.about_version, BuildConfig.VERSION_NAME, sourceText) + "\n" + stringResource(R.string.about_blurb),
     )
+    var intro by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    SetRow("Intro", "The animated tour from the first time you opened FluidMusic.") { Btn("Watch again") { intro = true } }
+    if (intro) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { intro = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) { Intro { intro = false } }
+    }
 
     // ---------- updates ----------
     Header(stringResource(R.string.updates_header))
