@@ -367,6 +367,9 @@ jobs:
         run: |
           pre=""; latest="--latest"
           [[ "${{ needs.prepare.outputs.prerelease }}" == true ]] && { pre="--prerelease"; latest="--latest=false"; }
+          # Re-running an older tag (to add macOS and iOS, say) mustn't make it "latest" again.
+          newest="$(git ls-remote --tags origin 'v*' | sed 's#.*refs/tags/##; /\^{}$/d; /-/d' | sort -V | tail -1)"
+          [[ -n "$newest" && "$newest" != "$TAG" ]] && latest="--latest=false"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" assets/* --clobber
             gh release edit "$TAG" --notes-file notes.md --draft=false $pre $latest
