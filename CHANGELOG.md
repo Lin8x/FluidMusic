@@ -1,6 +1,15 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.4.0] - 2026-12-10
+
+### Added
+- **web:** Settings laid out like system settings, with grouped sections and search
+- **ios:** Settings laid out like iOS Settings, with icons and groups
+- **android:** Settings as a grouped list you open sections from
+
+### Fixed
+- **desktop:** Keep the desktop shell's Cargo.lock in step with the version
 ## [0.3.0] - 2026-12-08
 
 ### Added
