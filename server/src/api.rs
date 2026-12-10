@@ -76,7 +76,7 @@ impl FromRequestParts<AppState> for Auth {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
-        let ip = client_ip(parts);
+        let ip = client_ip(parts, state);
         let fail = || {
             // Count wrong tokens per address; past the limit, it has to wait.
             if let Some(ip) = ip
@@ -102,12 +102,27 @@ impl FromRequestParts<AppState> for Auth {
     }
 }
 
-/// The caller's address, when the server was started with connection info.
-pub fn client_ip(parts: &Parts) -> Option<std::net::IpAddr> {
-    parts
+/// The caller's address for rate limiting, when the server was started with
+/// connection info. Forwarding headers count only from `trusted_proxies`.
+pub fn client_ip(parts: &Parts, state: &AppState) -> Option<std::net::IpAddr> {
+    let peer = parts
         .extensions
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .map(|c| c.0.ip())
+        .map(|c| c.0.ip())?;
+    Some(crate::trust::client_ip(
+        peer,
+        &parts.headers,
+        &state.inner.proxies,
+    ))
+}
+
+/// Which listener the request arrived on (the LAN one when unset).
+pub fn listener(parts: &Parts) -> crate::trust::Listener {
+    parts
+        .extensions
+        .get::<crate::trust::Listener>()
+        .copied()
+        .unwrap_or(crate::trust::Listener::Lan)
 }
 
 /// An authenticated admin.

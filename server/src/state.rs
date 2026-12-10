@@ -31,6 +31,8 @@ pub struct Inner {
     pub scan_lock: tokio::sync::Mutex<()>,
     /// Failed sign-ins per address.
     pub auth_limiter: crate::ratelimit::Limiter,
+    /// `trusted_proxies`, parsed (see `trust.rs`).
+    pub proxies: crate::trust::ProxyList,
     /// The server's own updates.
     pub updates: crate::update::Checker,
     pub started: std::time::Instant,
@@ -76,6 +78,8 @@ impl AppState {
     ) -> Self {
         let http = crate::discover::client(config.tor.socks_proxy);
         let auth_limiter = crate::ratelimit::Limiter::new(config.auth_failures_per_minute);
+        // Validated with the config; an invalid list here means no proxy is trusted.
+        let proxies = config.proxies().unwrap_or_default();
         let open_http = crate::media::open_client(config.tor.socks_proxy);
         let folders = crate::library::Folders::load(&config.data_dir);
         let targets = crate::targets::Targets::load(&config.data_dir);
@@ -92,6 +96,7 @@ impl AppState {
                 ffmpeg,
                 scan_lock: tokio::sync::Mutex::new(()),
                 auth_limiter,
+                proxies,
                 updates: Default::default(),
                 started: std::time::Instant::now(),
                 open_http,

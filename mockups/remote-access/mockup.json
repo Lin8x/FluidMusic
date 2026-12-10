@@ -1,0 +1,20 @@
+{
+  "name": "remote-access",
+  "title": "FluidMusic: Reach from anywhere",
+  "artifact": "https://claude.ai/artifact/PfbLszCoitXQprG4VArGvH",
+  "artifact_version": "1796777820-4499",
+  "status": "approved",
+  "approved_on": "2026-12-10",
+  "approved_app_version": "0.3.0",
+  "approved_commit": "af92a9eb0c9d66858106f052d288056fe1ba12d4",
+  "license": "Apache-2.0",
+  "files": ["index.html", "styles.css", "guide.js", "app.js"],
+  "real_source_files": ["guide/remote-access.md", "server/src/trust.rs", "compose.yaml"],
+  "notes": [
+    "Web UI (server), desktop, phone and Android TV: first-run prompt, recovery words with a write-down check, Settings > Linked devices with the Reach from anywhere status card, the method picker with a comparison, a step wizard per method (Copy buttons, original drawings, Check this step, saved progress), Link a device (hidden single-use QR, match code, approval), Test connection with Fix this, Security and recovery (Strict mode, approve-on, Test restore, Lost device), Troubleshooting.",
+    "Cloudflare: separate hostnames for apps ({app}-api, client-certificate gated with a WAF rule, service-token fallback shown as Token gate) and browsers (Access with a passkey-capable login, never email codes alone).",
+    "Risky actions always ask for a fresh passkey, fingerprint or PIN; the web UI asks for passkey or password plus TOTP when opened from away.",
+    "Everything shown is made up: example.com names, sample fingerprints, a sample pattern instead of a QR code, example recovery words, original drawings instead of dashboards.",
+    "Approved by Dan on 2026-12-10."
+  ]
+}

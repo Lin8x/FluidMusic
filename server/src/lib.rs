@@ -22,6 +22,7 @@ pub mod state;
 pub mod stream;
 pub mod sync;
 pub mod targets;
+pub mod trust;
 pub mod update;
 
 use std::path::Path;
@@ -44,7 +45,9 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_media::router())
                 .merge(api_library::router())
                 .merge(api_targets::router())
-                .merge(ops::api_router()),
+                .merge(ops::api_router())
+                // API answers are never cached by a proxy or the browser.
+                .layer(axum::middleware::map_response(no_store)),
         )
         .merge(ops::root_router(&state));
     if let Some(dir) = state.inner.config.web_dir.clone() {
@@ -62,6 +65,34 @@ pub fn app(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
             tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
         }))
+}
+
+async fn no_store(mut res: axum::response::Response) -> axum::response::Response {
+    res.headers_mut()
+        .entry(axum::http::header::CACHE_CONTROL)
+        .or_insert(axum::http::HeaderValue::from_static("no-store"));
+    res
+}
+
+/// The app for one listener. On the remote listener every request is marked
+/// remote, whatever its headers say, and `/metrics` isn't served.
+pub fn app_for(state: AppState, listener: trust::Listener) -> Router {
+    let mut r = app(state);
+    if listener.is_remote() {
+        r = r.layer(axum::middleware::from_fn(remote_only_public));
+    }
+    r.layer(axum::Extension(listener))
+}
+
+async fn remote_only_public(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if req.uri().path() == "/metrics" {
+        return axum::http::StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(req).await
 }
 
 /// Opens the databases in `data_dir` and makes sure an admin token exists.

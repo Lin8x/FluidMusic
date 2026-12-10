@@ -631,3 +631,131 @@ async fn adding_folders_explains_unreadable_ones() {
     let (_, v) = json(&f, "GET", "/api/libraries", Some(&f.admin)).await;
     assert_eq!(v["libraries"].as_array().unwrap().len(), 2, "{v}");
 }
+
+/// A state like the fixture's, with a changed config.
+fn with_config(f: &Fixture, edit: impl FnOnce(&mut Config)) -> AppState {
+    let mut config = f.state.inner.config.clone();
+    edit(&mut config);
+    AppState::new(
+        config,
+        Library::open_in_memory().unwrap(),
+        Tokens::open_in_memory().unwrap(),
+        fluidmusic_server::sync::SyncStore::open_in_memory(f._backups.path()).unwrap(),
+        None,
+    )
+}
+
+fn from(peer: [u8; 4], uri: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut req = Request::builder().uri(uri);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut req = req
+        .header(
+            header::AUTHORIZATION,
+            format!("Bearer fm_{}", "0".repeat(64)),
+        )
+        .body(Body::empty())
+        .unwrap();
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+            peer, 40000,
+        ))));
+    req
+}
+
+#[tokio::test]
+async fn spoofed_forwarding_headers_dont_dodge_the_rate_limit() {
+    let f = scanned().await;
+    // No trusted proxies: a client rotating X-Forwarded-For is still one address.
+    let mut last = StatusCode::OK;
+    for i in 0..31 {
+        let fake = format!("203.0.113.{i}");
+        let req = from(
+            [198, 51, 100, 7],
+            "/api/me",
+            &[("x-forwarded-for", &fake), ("cf-connecting-ip", &fake)],
+        );
+        last = app(f.state.clone()).oneshot(req).await.unwrap().status();
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn trusted_proxy_headers_find_each_client() {
+    let f = scanned().await;
+    let s = with_config(&f, |c| c.trusted_proxies = vec!["172.20.0.2".into()]);
+    // Many clients behind one tunnel: one noisy client doesn't lock out the rest.
+    let mut last = StatusCode::OK;
+    for _ in 0..31 {
+        let req = from(
+            [172, 20, 0, 2],
+            "/api/me",
+            &[("cf-connecting-ip", "203.0.113.50")],
+        );
+        last = app(s.clone()).oneshot(req).await.unwrap().status();
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    let other = from(
+        [172, 20, 0, 2],
+        "/api/me",
+        &[("cf-connecting-ip", "203.0.113.51")],
+    );
+    assert_eq!(
+        app(s.clone()).oneshot(other).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn api_answers_are_never_cached() {
+    let f = scanned().await;
+    let (_, h, _) = call(&f, "GET", "/api/health", None, &[], None).await;
+    assert_eq!(h[header::CACHE_CONTROL], "no-store");
+    let (_, h, _) = call(&f, "GET", "/api/me", None, &[], None).await;
+    assert_eq!(h[header::CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn remote_listener_hides_metrics_and_needs_the_same_tokens() {
+    use fluidmusic_server::app_for;
+    use fluidmusic_server::trust::Listener;
+    let f = scanned().await;
+    let s = with_config(&f, |c| c.metrics = true);
+    let get = |uri: &str| Request::builder().uri(uri).body(Body::empty()).unwrap();
+    let lan = app_for(s.clone(), Listener::Lan);
+    let remote = app_for(s.clone(), Listener::Remote);
+    assert_eq!(
+        lan.clone().oneshot(get("/metrics")).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        remote
+            .clone()
+            .oneshot(get("/metrics"))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        remote
+            .clone()
+            .oneshot(get("/healthz"))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    // Claiming to be local through the remote listener gets nothing.
+    let req = Request::builder()
+        .uri("/api/me")
+        .header("x-forwarded-for", "127.0.0.1")
+        .header("x-real-ip", "127.0.0.1")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        remote.oneshot(req).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+}

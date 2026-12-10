@@ -1,0 +1,75 @@
+# Security
+
+This page says exactly what FluidMusic protects, against whom, and what it
+doesn't do yet. FluidMusic's design follows published standards and uses
+maintained, widely used libraries, but **it has not been reviewed by a third
+party**, so don't treat it as audited. To report a problem, see
+[SECURITY.md](../SECURITY.md).
+
+The plan is that each app is secure on its own: its own keys, signed requests
+and an end-to-end encrypted channel protect everything even when no tunnel or
+gate is in front, or when the provider in the middle (Cloudflare or any other)
+is misconfigured, compromised or gone. That is being built in phases; the
+tables below mark what's done.
+
+## Done
+
+| What | How |
+|---|---|
+| Profile data, sync and backups | See [encryption.md](encryption.md): Argon2id, XChaCha20-Poly1305, sync keys wrapped with X25519 + ML-KEM-768 |
+| Separate listeners | `bind` for the home network, `remote_bind` (8921) for the tunnel or proxy. Everything on the remote listener is treated as remote, whatever its headers say, and `/metrics` isn't served there |
+| Forwarding headers | `Forwarded`, `X-Forwarded-For`, `CF-Connecting-IP` and `X-Real-IP` are read only from `trusted_proxies`, and only to find the client's address for rate limiting. Headers from anyone else are ignored. Nothing a tunnel, proxy or neighbouring container sends can make a request count as "this computer" |
+| Rate limiting | Wrong tokens are limited per client address by the server itself, whether or not a provider also limits them |
+| Caching | Every `/api/` answer carries `Cache-Control: no-store` |
+| Tokens | Stored only as SHA-256 hashes and looked up by hash (so lookup timing says nothing about a token), never logged; logs carry the path only |
+| Container | Compose runs it non-root, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, with `mem_limit` and a healthcheck, on its own `fm-remote` network shared only with its tunnel or proxy. The remote listener is never published |
+| Updates | Releases are signed (see [verify.md](verify.md)); the apps check update signatures against a key built into them |
+
+## Not done yet
+
+| Planned | Status |
+|---|---|
+| Personal root key (SLH-DSA + Ed25519), recovery words, cross-signed devices | Not started |
+| Server identity key (ML-DSA-87 + Ed25519) pinned at linking, with signed rotation | Not started |
+| Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | Not started |
+| End-to-end channel inside HTTPS (Noise or HPKE with X25519 + ML-KEM-1024), signed requests, 60-second replay window | Not started |
+| Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
+| Per-device gate credentials (Cloudflare client certificates or service tokens, Pangolin, forward-auth) | Not started |
+| In-app "Reach from anywhere" guide, Test connection and Linked devices screens | Mockup approved; not built |
+| TLS 1.3 in the server itself | The server speaks plain HTTP; TLS 1.3 comes from your proxy or tunnel |
+| Self-update through a socket proxy that allows only pull and restart | Not started. Until then, don't mount the Docker socket; update with `docker compose pull && docker compose up -d` |
+
+## Against whom
+
+- **Someone on the internet:** with nothing forwarded and no tunnel, the server
+  isn't reachable from outside. Through a tunnel or proxy, every API call
+  needs a token, and wrong tokens are rate limited per client.
+- **A tunnel or proxy provider:** today it terminates TLS and **can read
+  traffic** between the apps and the server, except sync data and backups,
+  which are end-to-end encrypted. The planned end-to-end channel removes this;
+  until then, prefer a self-hosted tunnel or your own proxy if this matters to
+  you.
+- **Another container or device on your network:** it can reach the LAN
+  listener and needs a token like anyone else. It never counts as local.
+- **Someone with your unlocked device:** they can use the app like you. Profile
+  PINs and decoy mode limit what they see ([encryption.md](encryption.md)).
+
+## What a provider can still see
+
+Any tunnel or proxy provider can see that you connected, when, from where and
+how much. A self-hosted tunnel or your own reverse proxy keeps that to
+yourself (and your VPS host, who sees traffic pass).
+
+## Keeping the host safe
+
+- Keep Portainer and other admin tools on your home network only, or behind
+  their own gate with one allowed user.
+- Never mount `/var/run/docker.sock` into FluidMusic or a tunnel container.
+- Keep the host, Docker and the images patched.
+- Put secrets in `.env` (mode 600) or Docker secrets, never in `compose.yaml`.
+
+## Recovery
+
+Lost recovery words and all devices means lost data. Nobody can reset this.
+(Recovery words arrive with the personal root key; until then, keep backup
+passwords safe, and test a restore now and then.)
