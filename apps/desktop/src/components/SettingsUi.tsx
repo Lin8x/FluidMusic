@@ -32,3 +32,17 @@ export function Row({ title, sub, children }: { title: string; sub?: string; chi
   );
 }
 
+
+/**
+ * A titled card of rows, like a group in system settings: a small heading
+ * above, the rows inside one rounded card, and an optional note under it.
+ */
+export function Group({ title, foot, children }: { title?: string; foot?: string; children?: preact.ComponentChildren }) {
+  return (
+    <section class="set-group">
+      {title && <h3 class="set-group-h">{title}</h3>}
+      <div class="set-card">{children}</div>
+      {foot && <p class="set-foot">{foot}</p>}
+    </section>
+  );
+}

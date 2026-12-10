@@ -1533,28 +1533,221 @@ span.cover {
 
 /* ---------- settings ---------- */
 
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 20px;
+/* Laid out like system settings (macOS, Windows, GNOME): a sidebar of
+   colour-coded sections in groups, and the open section as titled cards. */
+
+.settings {
+  max-width: 1180px;
 }
 
-.tab {
+.set-layout {
+  display: flex;
+  gap: 32px;
+  align-items: flex-start;
+}
+
+.settings section {
+  margin-top: 0;
+}
+
+.set-nav {
+  flex: 0 0 236px;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.set-nav h1 {
+  margin: 0 0 4px 8px;
+}
+
+.set-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   height: 34px;
-  padding: 0 14px;
-  border-radius: 17px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--ctl);
+  color: var(--muted);
+}
+
+.set-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 13px;
+}
+
+.set-search:focus-within {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+
+.set-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.set-nav-h {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.set-nav-i {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink2);
 }
 
-.tab.on {
-  background: var(--ink);
-  color: var(--bg);
+.set-nav-i:hover {
+  background: var(--hover);
+}
+
+.set-nav-i.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--ink);
+}
+
+.set-nav-n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-tile {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  flex: none;
+}
+
+.set-tile.lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+
+.set-none {
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.set-main {
+  flex: 1;
+  min-width: 0;
+  max-width: 780px;
+}
+
+.set-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 20px;
+}
+
+.set-header h2 {
+  font-size: 22px;
+}
+
+.set-header .set-s {
+  margin: 2px 0 0;
 }
 
 .set-body {
-  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* One rounded card of rows. Rows get dividers; the last one doesn't. */
+.set-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 18px;
+}
+
+.set-body.set-card {
+  display: block;
+}
+
+.set-card > :last-child {
+  border-bottom: 0;
+}
+
+.set-group-h {
+  margin: 0 0 8px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+.set-foot {
+  margin: 8px 4px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 860px) {
+  /* Narrow windows: the section list scrolls sideways above the panel. */
+  .set-layout {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .set-nav {
+    position: static;
+    flex: none;
+    width: 100%;
+  }
+  .set-nav-list {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .set-nav-group {
+    flex-direction: row;
+    gap: 6px;
+  }
+  .set-nav-h {
+    display: none;
+  }
+  .set-nav-i {
+    flex: none;
+  }
+  .set-header .set-tile.lg {
+    display: none;
+  }
+  .set-card {
+    padding: 0 14px;
+  }
 }
 
 .set-row {
@@ -1779,12 +1972,18 @@ span.cover {
 .key-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 14px;
-  padding: 6px 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-row:last-child {
+  border-bottom: 0;
 }
 
 kbd {
-  min-width: 110px;
+  min-width: 0;
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
