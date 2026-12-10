@@ -14,6 +14,10 @@ on:
         description: "Dry run: build everything without signing keys, publish nothing"
         type: boolean
         default: false
+      skip_apple:
+        description: "Publish without macOS and iOS (when GitHub has no Mac free). Run again without this to add them."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,6 +31,7 @@ concurrency:
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
   DRY: ${{ github.event.inputs.dry_run == 'true' }}
+  SKIP_APPLE: ${{ github.event.inputs.skip_apple == 'true' }}
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -70,12 +75,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: macOS universal, os: macos-latest, target: universal-apple-darwin, rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
-          - { name: Linux x86_64, os: ubuntu-22.04 }
-          - { name: Linux aarch64, os: ubuntu-22.04-arm }
-          - { name: Windows x64, os: windows-latest }
-          - { name: Windows arm64, os: windows-latest, target: aarch64-pc-windows-msvc, rust-targets: aarch64-pc-windows-msvc }
+        # skip_apple leaves out macOS. (JSON so the list can change; each entry is one build.)
+        include: ${{ fromJSON(format('[{0}{1}]', github.event.inputs.skip_apple != 'true' && '{"name":"macOS universal","os":"macos-latest","target":"universal-apple-darwin","rust-targets":"aarch64-apple-darwin,x86_64-apple-darwin"},' || '', '{"name":"Linux x86_64","os":"ubuntu-22.04"},{"name":"Linux aarch64","os":"ubuntu-22.04-arm"},{"name":"Windows x64","os":"windows-latest"},{"name":"Windows arm64","os":"windows-latest","target":"aarch64-pc-windows-msvc","rust-targets":"aarch64-pc-windows-msvc"}')) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -215,6 +216,7 @@ jobs:
 
   ios:
     needs: prepare
+    if: github.event.inputs.skip_apple != 'true'
     name: iPhone and iPad
     runs-on: macos-latest
     steps:
@@ -290,6 +292,8 @@ jobs:
     # Not the container image: its arm64 build runs under emulation and takes
     # over an hour, and nothing here uses it. It publishes on its own.
     needs: [prepare, desktop, web-and-server, android, ios]
+    # A skipped iOS build (skip_apple) shouldn't stop the release.
+    if: ${{ !cancelled() && !failure() }}
     name: Sign and publish the release
     runs-on: ubuntu-latest
     env:
@@ -313,7 +317,9 @@ jobs:
           sed "s/__RELEASE_FINGERPRINT__/$fpr/" install.ps1 > assets/install.ps1
           cp packaging/linux/io.github.lin8x.fluidmusic.metainfo.xml assets/
           node scripts/release-assets.mjs notes --version "$VERSION" > notes.md
-          node scripts/release-assets.mjs altstore --version "$VERSION" --dir assets --notes notes.md
+          if [[ -f assets/FluidMusic-iOS.ipa ]]; then
+            node scripts/release-assets.mjs altstore --version "$VERSION" --dir assets --notes notes.md
+          fi
           cp packaging/altstore/source.json assets/altstore-source.json
       - name: SBOM
         uses: anchore/sbom-action@v0
@@ -348,6 +354,7 @@ jobs:
             [[ -z "$f" || "$f" == \#* ]] && continue
             # Without keys a dry run has no signatures or updater metadata.
             [[ "$DRY" == true && "$f" =~ ^(SHA256SUMS\.(asc|sig)|latest\.json|FluidMusic-macOS\.app\.tar\.gz)$ ]] && continue
+            [[ "$SKIP_APPLE" == true && "$f" =~ ^FluidMusic-(macOS|iOS) ]] && continue
             [[ -f "assets/$f" ]] || { echo "::error::$f is missing"; missing=1; }
           done < scripts/release-files.txt
           exit $missing
@@ -373,7 +380,9 @@ jobs:
         run: |
           git fetch origin main && git checkout -B main origin/main
           node scripts/release-assets.mjs manifests --version "$VERSION" --dir assets
-          node scripts/release-assets.mjs altstore --version "$VERSION" --dir assets --notes notes.md
+          if [[ -f assets/FluidMusic-iOS.ipa ]]; then
+            node scripts/release-assets.mjs altstore --version "$VERSION" --dir assets --notes notes.md
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp packaging/dist/nix/package.nix packaging/nix/package.nix
