@@ -1,4 +1,10 @@
 # FluidMusic server. Set the music folder below, then: docker compose up -d --build
+#
+# Remote access (optional, pick one or more; see docs/remote-access.md):
+#   docker compose --profile cloudflared up -d     Cloudflare Tunnel (set CLOUDFLARED_TOKEN)
+#   docker compose --profile pangolin-newt up -d   Pangolin on your VPS (set NEWT_ID, NEWT_SECRET, PANGOLIN_ENDPOINT)
+#   docker compose --profile caddy up -d           Your own domain with Caddy (set FLUIDMUSIC_DOMAIN; forwards port 443)
+# Put secrets in a .env file next to this one (chmod 600), never in this file.
 services:
   fluidmusic:
     build:
@@ -6,21 +12,93 @@ services:
       dockerfile: server/Dockerfile
     image: fluidmusic-server
     container_name: fluidmusic
+    # The home-network listener. Tunnels and proxies reach the separate remote
+    # listener (8921) on the fm-remote network only, so it's never published.
+    # Remove this line to make the server reachable only through a tunnel.
     ports:
       - "8920:8920"
     volumes:
       - fm-data:/data
       # Your music folder, read only. Change the left side to your path.
       - ${FLUIDMUSIC_MUSIC:-./demo/music}:/music:ro
-      # - /var/run/docker.sock:/var/run/docker.sock   # only with FLUIDMUSIC_UPDATE=auto
+      # Never mount /var/run/docker.sock here: see docs/security.md.
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${FLUIDMUSIC_MEM_LIMIT:-1g}
     restart: unless-stopped
     environment:
-      # notify (default): admins see new versions in the app. auto: an admin
-      # can also update from the app; then uncomment the socket below. Mounting
-      # the Docker socket lets FluidMusic control Docker, so only do it if you
-      # accept that. off: never check.
+      # notify (default): admins see new versions in the app. off: never check.
       FLUIDMUSIC_UPDATE: notify
-    # group_add: ["${DOCKER_GID:-999}"]   # with auto: the socket's group
+      # Everything arriving here is treated as remote, whatever its headers say.
+      FLUIDMUSIC_REMOTE_BIND: 0.0.0.0:8921
+      # Only these may set forwarding headers (used for rate limiting only).
+      FLUIDMUSIC_TRUSTED_PROXIES: ${FLUIDMUSIC_TRUSTED_PROXIES:-172.30.92.0/24}
+    healthcheck:
+      test: ["CMD", "fluidmusic-server", "healthcheck"]
+      interval: 30s
+      timeout: 6s
+      start_period: 20s
+      retries: 3
+    networks: [default, fm-remote]
+
+  cloudflared:
+    profiles: [cloudflared]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+    networks: [fm-remote]
+
+  newt:
+    profiles: [pangolin-newt]
+    image: fosrl/newt:latest
+    environment:
+      PANGOLIN_ENDPOINT: ${PANGOLIN_ENDPOINT:-}
+      NEWT_ID: ${NEWT_ID:-}
+      NEWT_SECRET: ${NEWT_SECRET:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+    networks: [fm-remote]
+
+  caddy:
+    profiles: [caddy]
+    image: caddy:2
+    ports:
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      FLUIDMUSIC_DOMAIN: ${FLUIDMUSIC_DOMAIN:-}
+    volumes:
+      - ./server/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+    networks: [fm-remote]
+
+networks:
+  # Shared only by FluidMusic and its tunnel or proxy.
+  fm-remote:
+    ipam:
+      config:
+        - subnet: 172.30.92.0/24
 
 volumes:
   fm-data:
+  caddy-data:
+  caddy-config:

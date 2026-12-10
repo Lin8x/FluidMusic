@@ -16,6 +16,14 @@ struct Args {
     /// Address to listen on (overrides the config), for example 0.0.0.0:8920.
     #[arg(long, env = "FLUIDMUSIC_BIND")]
     bind: Option<std::net::SocketAddr>,
+    /// Second listener for a tunnel or reverse proxy, for example 0.0.0.0:8921.
+    /// Everything on it is treated as remote.
+    #[arg(long, env = "FLUIDMUSIC_REMOTE_BIND")]
+    remote_bind: Option<std::net::SocketAddr>,
+    /// Proxies whose forwarding headers are read (only for rate limiting),
+    /// comma separated: addresses or networks like 172.20.0.0/16.
+    #[arg(long, env = "FLUIDMUSIC_TRUSTED_PROXIES")]
+    trusted_proxies: Option<String>,
     /// Data folder (overrides the config).
     #[arg(long, env = "FLUIDMUSIC_DATA_DIR")]
     data_dir: Option<PathBuf>,
@@ -71,6 +79,16 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     if let Some(b) = args.bind {
         config.bind = b;
     }
+    if let Some(r) = args.remote_bind {
+        config.remote_bind = Some(r);
+    }
+    if let Some(t) = args.trusted_proxies {
+        config.trusted_proxies = t
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+    }
     if let Some(d) = args.data_dir {
         config.data_dir = d;
     }
@@ -110,6 +128,7 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     }
 
     let bind = config.bind;
+    let remote_bind = config.remote_bind;
     let scan_on_start = config.scan_on_start;
     let state = fluidmusic_server::open_state(config)?;
     match &state.inner.ffmpeg {
@@ -142,16 +161,38 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     let _announce = fluidmusic_server::library::announce(&state);
     tokio::spawn(fluidmusic_server::targets::scheduler(state.clone()));
 
-    let listener = tokio::net::TcpListener::bind(bind).await?;
-    tracing::info!("listening on http://{bind}");
-    axum::serve(
-        listener,
-        fluidmusic_server::app(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
-    .await?;
+    use fluidmusic_server::trust::Listener;
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let mut servers = tokio::task::JoinSet::new();
+    let mut listeners = vec![(bind, Listener::Lan)];
+    if let Some(r) = remote_bind {
+        listeners.push((r, Listener::Remote));
+        if state.inner.proxies.is_empty() {
+            tracing::info!(
+                "no trusted_proxies: forwarding headers are ignored, so rate limits count the proxy's address"
+            );
+        }
+    }
+    for (addr, kind) in listeners {
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+        tracing::info!("listening on http://{addr} ({kind:?})");
+        let app = fluidmusic_server::app_for(state.clone(), kind)
+            .into_make_service_with_connect_info::<std::net::SocketAddr>();
+        let stop = shutdown.clone();
+        servers.spawn(async move {
+            axum::serve(listener, app)
+                .with_graceful_shutdown(async move { stop.cancelled().await })
+                .await
+        });
+    }
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        Some(res) = servers.join_next() => { res??; }
+    }
+    shutdown.cancel();
+    while let Some(res) = servers.join_next().await {
+        res??;
+    }
     Ok(())
 }
 

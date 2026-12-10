@@ -16,6 +16,15 @@ pub struct Config {
     /// Address to listen on. Keep it on 127.0.0.1 behind a reverse proxy or
     /// Tor hidden service; use 0.0.0.0 to serve the local network directly.
     pub bind: SocketAddr,
+    /// Optional second listener for a tunnel or reverse proxy (for example
+    /// `0.0.0.0:8921`, reachable only on the tunnel's Docker network).
+    /// Requests on it are always treated as remote, whatever their headers say.
+    pub remote_bind: Option<SocketAddr>,
+    /// Proxies whose forwarding headers (`Forwarded`, `X-Forwarded-For`,
+    /// `CF-Connecting-IP`, `X-Real-IP`) are read, only to find the client's
+    /// address for rate limiting. Addresses or networks, like `172.20.0.2`
+    /// or `10.0.0.0/8`. Empty: every forwarding header is ignored.
+    pub trusted_proxies: Vec<String>,
     /// Where the server keeps its databases and the admin token.
     pub data_dir: PathBuf,
     /// Music folders to scan.
@@ -154,6 +163,8 @@ impl Default for Config {
         Self {
             name: "FluidMusic".into(),
             bind: SocketAddr::from(([127, 0, 0, 1], DEFAULT_PORT)),
+            remote_bind: None,
+            trusted_proxies: Vec::new(),
             data_dir: PathBuf::from("fluidmusic-data"),
             libraries: Vec::new(),
             web_dir: None,
@@ -187,6 +198,10 @@ pub enum ConfigError {
     },
     #[error("invalid onion address {0:?}: expected a v3 address ending in .onion")]
     Onion(String),
+    #[error(transparent)]
+    Proxy(#[from] crate::trust::ProxyListError),
+    #[error("remote_bind must differ from bind ({0})")]
+    SameListener(SocketAddr),
     #[error("mirror {0:?} needs an http(s) URL and an admin token (fm_...) from that server")]
     Mirror(String),
 }
@@ -216,6 +231,10 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.proxies()?;
+        if self.remote_bind == Some(self.bind) {
+            return Err(ConfigError::SameListener(self.bind));
+        }
         for m in &self.mirrors {
             let ok = (m.url.starts_with("http://") || m.url.starts_with("https://"))
                 && m.token.len() == 67
@@ -230,6 +249,13 @@ impl Config {
             return Err(ConfigError::Onion(onion.clone()));
         }
         Ok(())
+    }
+}
+
+impl Config {
+    /// `trusted_proxies`, parsed.
+    pub fn proxies(&self) -> Result<crate::trust::ProxyList, crate::trust::ProxyListError> {
+        crate::trust::ProxyList::from_entries(self.trusted_proxies.iter().map(String::as_str))
     }
 }
 
@@ -281,6 +307,14 @@ mod tests {
         assert_eq!(cfg.bind.port(), DEFAULT_PORT);
         assert!(cfg.bind.ip().is_loopback());
         assert!(Config::parse("nope = 1").is_err());
+        assert!(cfg.remote_bind.is_none() && cfg.trusted_proxies.is_empty());
+        let r =
+            Config::parse("remote_bind = \"0.0.0.0:8921\"\ntrusted_proxies = [\"172.20.0.0/16\"]")
+                .unwrap();
+        assert_eq!(r.remote_bind.unwrap().port(), 8921);
+        assert!(r.proxies().unwrap().contains("172.20.1.1".parse().unwrap()));
+        assert!(Config::parse("trusted_proxies = [\"proxy.lan\"]").is_err());
+        assert!(Config::parse("bind = \"0.0.0.0:1\"\nremote_bind = \"0.0.0.0:1\"").is_err());
         assert!(Config::parse("[tor]\nonion_address = \"example.com\"").is_err());
         assert!(!is_v3_onion(&format!("{}.onion", "A".repeat(56))));
         assert!(!is_v3_onion("short.onion"));

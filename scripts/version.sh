@@ -17,4 +17,5 @@ build_no=$(echo "${v%%-*}" | awk -F. '{print $1*1000000 + $2*1000 + $3}')
 sed -i.bak -e "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"${v%%-*}\"/" \
   -e "s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$build_no\"/" apps/apple/project.yml && rm apps/apple/project.yml.bak
 cargo update -q --workspace 2>/dev/null || true
+( cd apps/desktop/src-tauri && cargo update -q -p fluidmusic-core -p fluidmusic-vault -p fluidmusic-server 2>/dev/null ) || true
 echo "Version is now $v"

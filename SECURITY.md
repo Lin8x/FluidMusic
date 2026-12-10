@@ -24,7 +24,8 @@ share, or gets past the server's token checks.
 
 ## How FluidMusic protects your data
 
-See [docs/encryption.md](docs/encryption.md) and
+See [docs/security.md](docs/security.md) (what's protected, against whom, and
+what isn't done yet), [docs/encryption.md](docs/encryption.md) and
 [vault/README.md](vault/README.md). FluidMusic's encryption design has not
 been reviewed by a third party yet.
 
@@ -39,3 +40,14 @@ Releases are signed with the **FluidMusic Releases** OpenPGP key
 
 The Android app is signed with one certificate, kept forever:
 `21:23:4F:4D:F3:ED:20:00:2B:8B:98:BD:6D:AB:55:2C:EC:B8:E7:1A:D2:76:71:D2:E4:03:5B:F3:6A:86:B0:58` (SHA-256). How to check a download: [docs/verify.md](docs/verify.md).
+
+## Protecting the project itself
+
+The release key and this repository are what every update is checked against,
+so the maintainer:
+
+- uses a hardware security key or passkey for the GitHub account,
+- signs commits and tags,
+- keeps branch protection on `main`.
+
+A changed release key must be signed by the old one.

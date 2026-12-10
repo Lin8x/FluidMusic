@@ -32,7 +32,7 @@ COPY --from=build /src/target/release/fluidmusic-server /usr/local/bin/fluidmusi
 COPY --from=web /web/dist /usr/share/fluidmusic/web
 USER fluidmusic
 VOLUME ["/data"]
-EXPOSE 8920
+EXPOSE 8920 8921
 ENV FLUIDMUSIC_BIND=0.0.0.0:8920 \
     FLUIDMUSIC_DATA_DIR=/data \
     FLUIDMUSIC_WEB_DIR=/usr/share/fluidmusic/web
