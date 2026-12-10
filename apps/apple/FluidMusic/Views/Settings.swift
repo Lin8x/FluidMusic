@@ -2,25 +2,73 @@ import SwiftUI
 import UniformTypeIdentifiers
 import FluidVault
 
+/// A row label in the iOS Settings style: a white symbol on a coloured
+/// rounded tile, then the title.
+struct SettingsLabel: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Form {
-            Section { NavigationLink("Profile") { ProfileSettings() } }
-            Section { NavigationLink("Lock") { LockSettings() } }
-            if !app.inDecoy {
-                Section { NavigationLink("Sync") { SyncSettings() } }
-                Section { NavigationLink("Backups") { BackupSettings() } }
+            // Your profile at the top, like the Apple Account row in iOS Settings.
+            if let p = app.activeProfile {
+                Section {
+                    NavigationLink { ProfileSettings() } label: {
+                        HStack(spacing: 14) {
+                            AvatarView(name: p.name, color: p.color, photo: p.photo, size: 56)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).font(.title3.weight(.semibold))
+                                Text("Name, photo and profiles on this device").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
             }
-            Section { NavigationLink("Appearance") { AppearanceSettings() } }
-            Section { NavigationLink("Playback") { PlaybackSettings() } }
-            Section { NavigationLink("Privacy") { PrivacySettings() } }
-            Section { NavigationLink("Server") { ServerSettings() } }
-            if !app.inDecoy {
-                Section { NavigationLink("Import from other services") { ImportView() } }
+            Section {
+                NavigationLink { LockSettings() } label: { SettingsLabel(title: "Lock and decoy", symbol: "lock.fill", tint: .gray) }
+                NavigationLink { PrivacySettings() } label: { SettingsLabel(title: "Privacy", symbol: "hand.raised.fill", tint: .blue) }
             }
-            Section { NavigationLink("About and updates") { AboutUpdatesView() } }
+            Section("Listening") {
+                NavigationLink { PlaybackSettings() } label: { SettingsLabel(title: "Playback", symbol: "play.fill", tint: .pink) }
+                NavigationLink { AppearanceSettings() } label: { SettingsLabel(title: "Appearance", symbol: "paintpalette.fill", tint: .purple) }
+                if !app.inDecoy {
+                    NavigationLink { ImportView() } label: { SettingsLabel(title: "Import from other services", symbol: "square.and.arrow.down.fill", tint: .orange) }
+                }
+            }
+            if !app.inDecoy {
+                Section("Your data") {
+                    NavigationLink { SyncSettings() } label: { SettingsLabel(title: "Sync", symbol: "arrow.triangle.2.circlepath", tint: .blue) }
+                    NavigationLink { BackupSettings() } label: { SettingsLabel(title: "Backups", symbol: "externaldrive.fill.badge.checkmark", tint: .green) }
+                }
+            }
+            Section("Server and app") {
+                NavigationLink { ServerSettings() } label: {
+                    HStack {
+                        SettingsLabel(title: "Server", symbol: "server.rack", tint: Color(white: 0.45))
+                        Spacer()
+                        if let name = app.health?.name { Text(name).foregroundStyle(.secondary).lineLimit(1) }
+                    }
+                }
+                NavigationLink { AboutUpdatesView() } label: { SettingsLabel(title: "About and updates", symbol: "info.circle.fill", tint: .blue) }
+            }
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Settings")
@@ -632,7 +680,7 @@ struct PlaybackSettings: View {
             if !app.downloads.keys.isEmpty {
                 Section {
                     Button("Remove all downloads", role: .destructive) { app.downloads.removeAll() }
-                } footer: { Text("\(app.downloads.keys.count) songs kept on this device for listening offline.") }
+                } header: { Text("Downloads") } footer: { Text("\(app.downloads.keys.count) songs kept on this device for listening offline.") }
             }
             Section {
                 Picker("Streaming quality", selection: Binding(get: { canT ? app.settings.streamQ : "Original" }, set: { v in
@@ -640,21 +688,18 @@ struct PlaybackSettings: View {
                 })) {
                     ForEach(["Original", "High", "Normal", "Data saver"], id: \.self) { Text($0) }
                 }
-            } footer: {
+            } header: { Text("Quality") } footer: {
                 Text(canT ? "Original plays the file as it is. Lower settings use less data." : "Your server has no ffmpeg, so music always streams in its original format.")
             }
             Section {
                 Toggle("Gapless playback", isOn: Binding(get: { app.settings.gapless }, set: { v in app.updateSettings { $0.gapless = v } }))
-            } footer: { Text("No silence between songs that run into each other.") }
-            Section {
                 Picker("Crossfade", selection: Binding(get: { app.settings.crossfade }, set: { v in app.updateSettings { $0.crossfade = v } })) {
                     ForEach(CROSSFADES, id: \.self) { c in Text(c == 0 ? "Off" : "\(c) s").tag(c) }
                 }
-                .pickerStyle(.segmented)
-            } header: { Text("Crossfade") } footer: { Text("Blend the end of one song into the next.") }
-            Section {
                 Toggle("Even out volume", isOn: Binding(get: { app.settings.normalize }, set: { v in app.updateSettings { $0.normalize = v } }))
-            } footer: { Text("Uses ReplayGain tags so every song plays at the same loudness.") }
+            } header: { Text("Between songs") } footer: {
+                Text("Gapless leaves no silence between songs that run into each other. Crossfade blends the end of one song into the next. Even out volume uses ReplayGain tags so every song plays at the same loudness.")
+            }
             Section {
                 Picker("Podcast speed", selection: Binding(get: { app.settings.podcastSpeed }, set: { v in app.updateSettings { $0.podcastSpeed = v } })) {
                     ForEach(PODCAST_SPEEDS, id: \.self) { v in Text(speedLabel(v)).tag(v) }
@@ -667,8 +712,8 @@ struct PlaybackSettings: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Calm motion", isOn: Binding(get: { app.settings.calm }, set: { v in app.updateSettings { $0.calm = v } }))
-            } header: { Text("Visual") } footer: {
-                Text("Moves with the music behind Now playing. Calm motion and your system’s reduce motion setting turn it off.")
+            } header: { Text("Motion") } footer: {
+                Text("Visual moves with the music behind Now playing. Calm motion and your system’s reduce motion setting turn it off.")
             }
         }
         .navigationTitle("Playback")
@@ -684,12 +729,17 @@ struct ServerSettings: View {
     var body: some View {
         Form {
             Section {
-                Text(app.health?.name ?? "Server")
-                Text("\(app.conn?.url ?? "")\(app.health.map { " · version \($0.version)" } ?? "")").font(.footnote).foregroundStyle(.secondary)
-                Button("Refresh") { app.refreshLibrary() }
-                Text(app.health?.transcoding == true ? "Transcoding: available" : "Transcoding: not available (install ffmpeg on the server)")
-                    .font(.footnote).foregroundStyle(.secondary)
-                if let onion = app.health?.onion_address { Text("Onion address: \(onion)").font(.footnote) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.health?.name ?? "Server").font(.headline)
+                    Text("\(app.conn?.url ?? "")\(app.health.map { " · version \($0.version)" } ?? "")").font(.footnote).foregroundStyle(.secondary)
+                }
+                LabeledContent("Transcoding", value: app.health?.transcoding == true ? "Available" : "Not available")
+                if let onion = app.health?.onion_address {
+                    LabeledContent("Onion address") { Text(onion).font(.footnote.monospaced()).textSelection(.enabled) }
+                }
+                Button("Refresh library") { app.refreshLibrary() }
+            } header: { Text("Connected to") } footer: {
+                if app.health?.transcoding != true { Text("Install ffmpeg on the server to stream at lower qualities.") }
             }
             if !app.inDecoy && app.me?.role == "admin" {
                 Section {
