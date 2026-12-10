@@ -1613,7 +1613,7 @@ dependencies = [
 
 [[package]]
 name = "fluidmusic-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "fluidmusic-vault",
  "lofty",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "fluidmusic-server"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1664,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "fluidmusic-vault"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
