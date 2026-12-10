@@ -2,9 +2,25 @@ package org.fluidmusic.android.ui
 
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -57,16 +72,24 @@ import org.fluidmusic.vault.VaultException
 import org.fluidmusic.vault.validateSecret
 
 @Composable
-internal fun SetRow(title: String, sub: String? = null, right: @Composable () -> Unit = {}) {
+internal fun SetRow(
+    title: String,
+    sub: String? = null,
+    below: (@Composable () -> Unit)? = null,
+    divider: Boolean = true,
+    right: @Composable () -> Unit = {},
+) {
     Column {
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = if (below != null) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 T(title, 15.sp, FontWeight.SemiBold)
                 if (sub != null) Muted(sub)
             }
             right()
         }
-        HorizontalDivider(color = P.pal.line.color())
+        // A control that needs the full width, such as a segmented picker, sits under the title.
+        if (below != null) Box(Modifier.padding(bottom = 14.dp)) { below() }
+        if (divider) HorizontalDivider(color = P.pal.line.color())
     }
 }
 
@@ -75,41 +98,137 @@ private fun Err(text: String) {
     if (text.isNotEmpty()) T(text, 13.sp, color = Color(0xFFFF6961), modifier = Modifier.padding(top = 6.dp))
 }
 
+/** One entry in the settings list: a coloured icon tile, a title and a line under it. */
+private data class SettingsEntry(val id: String, val title: String, val sub: String, val icon: ImageVector, val tint: Long)
+
+/** Grouped the way Android and iOS system settings are. */
+private fun settingsGroups(about: String, import: String): List<Pair<String, List<SettingsEntry>>> = listOf(
+    "You" to listOf(
+        SettingsEntry("Profile", "Profile", "Name, colour, photo and switching profiles", Icons.Filled.Person, 0xFF5E5CE6),
+        SettingsEntry("Lock", "Lock and decoy", "PIN or password, and decoy mode", Icons.Filled.Lock, 0xFF8E8E93),
+    ),
+    "Listening" to listOf(
+        SettingsEntry("Playback", "Playback", "Quality, gapless, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
+        SettingsEntry("Appearance", "Appearance", "Light or dark, theme and colours", Icons.Filled.Palette, 0xFFBF5AF2),
+        SettingsEntry("Import", import, "Likes and playlists from other services", Icons.Filled.Download, 0xFFFF9F0A),
+    ),
+    "Your data" to listOf(
+        SettingsEntry("Sync", "Sync", "Your likes and playlists on every device", Icons.Filled.Sync, 0xFF0A84FF),
+        SettingsEntry("Backups", "Backups", "Encrypted copies of your profile", Icons.Filled.Backup, 0xFF30D158),
+        SettingsEntry("Privacy", "Privacy", "Private session, suggestions and lookups", Icons.Filled.Shield, 0xFF64D2FF),
+    ),
+    "Server and app" to listOf(
+        SettingsEntry("Server", "Server", "Connection, devices and backup servers", Icons.Filled.Dns, 0xFF636366),
+        SettingsEntry("About", about, "Version and updates", Icons.Filled.Info, 0xFF0A84FF),
+    ),
+)
+
+@Composable
+private fun IconTile(icon: ImageVector, tint: Long, size: androidx.compose.ui.unit.Dp = 32.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * .28f)).background(Color(tint)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * .58f))
+    }
+}
+
+/** A rounded card that holds a group of rows, like a group in system settings. */
+@Composable
+internal fun SettingsCard(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.pal.card.color())
+            .border(1.dp, P.pal.line.color(), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp),
+    ) { content() }
+}
+
 @Composable
 fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
     val app = LocalApp.current
     val decoy = app.inDecoy
-    val sections = listOf("Profile", "Lock", "Sync", "Backups", "Appearance", "Playback", "Privacy", "Import", "Server", "About")
-        .filter { !(decoy && (it == "Sync" || it == "Backups" || it == "Import")) }
-    var cur by remember(section) { mutableStateOf(section?.replaceFirstChar { it.uppercase() }?.takeIf { it in sections } ?: "Profile") }
+    val groups = settingsGroups(stringResource(R.string.about_title), stringResource(R.string.import_tab))
+        .map { (title, items) -> title to items.filter { !(decoy && (it.id == "Sync" || it.id == "Backups" || it.id == "Import")) } }
+        .filter { it.second.isNotEmpty() }
+    val all = groups.flatMap { it.second }
+    // No section open shows the list; opening one drills in, and Back returns to the list.
+    var cur by remember(section) { mutableStateOf(section?.replaceFirstChar { it.uppercase() }?.takeIf { id -> all.any { it.id == id } }) }
+    BackHandler(enabled = cur != null) { cur = null }
+    val open = all.firstOrNull { it.id == cur }
     Page {
-        item {
-            T("Settings", 28.sp, FontWeight.ExtraBold)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                sections.forEach { s ->
-                    val on = s == cur
-                    Box(
-                        Modifier.tappable(RoundedCornerShape(17.dp)) { cur = s }.background(if (on) P.pal.ink.color() else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) { T(if (s == "About") stringResource(R.string.about_title) else if (s == "Import") stringResource(R.string.import_tab) else s, 14.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
+        if (open == null) {
+            item {
+                T("Settings", 28.sp, FontWeight.ExtraBold)
+                Spacer(Modifier.height(12.dp))
+                app.activeProfile?.let { p ->
+                    SettingsCard {
+                        Row(
+                            Modifier.fillMaxWidth().tappable(RoundedCornerShape(12.dp)) { cur = "Profile" }.padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Avatar(p, 56.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                T(p.name, 18.sp, FontWeight.Bold, maxLines = 1)
+                                Muted("Name, photo and profiles on this device", maxLines = 1)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.pal.muted.color())
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-        }
-        item {
-            Column(Modifier.fillMaxWidth()) {
-                when (cur) {
-                    "Profile" -> ProfileSection()
-                    "Lock" -> LockSection()
-                    "Sync" -> SyncSection(sync)
-                    "Backups" -> BackupsSection(backups)
-                    "Appearance" -> AppearanceSection()
-                    "Playback" -> PlaybackSection()
-                    "Privacy" -> PrivacySection()
-                    "Import" -> ImportSection()
-                    "Server" -> ServerSection()
-                    "About" -> AboutSection()
+            groups.forEach { (title, items) ->
+                item {
+                    T(title, 13.sp, FontWeight.Bold, P.pal.ink2.color(), modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp))
+                    SettingsCard {
+                        items.forEachIndexed { i, e ->
+                            Row(
+                                Modifier.fillMaxWidth().tappable(RoundedCornerShape(12.dp)) { cur = e.id }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconTile(e.icon, e.tint)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    T(e.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
+                                    Muted(e.sub, maxLines = 1)
+                                }
+                                if (e.id == "Server") app.health?.name?.let { Muted(it, maxLines = 1, modifier = Modifier.padding(start = 8.dp)) }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.pal.muted.color())
+                            }
+                            if (i < items.lastIndex) HorizontalDivider(color = P.pal.line.color(), modifier = Modifier.padding(start = 46.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            item {
+                Row(
+                    Modifier.tappable(RoundedCornerShape(18.dp)) { cur = null }.padding(end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = P.pal.accentInk.color())
+                    T("Settings", 15.sp, FontWeight.SemiBold, P.pal.accentInk.color())
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(open.icon, open.tint, 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    T(open.title, 26.sp, FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            item {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        when (open.id) {
+                            "Profile" -> ProfileSection()
+                            "Lock" -> LockSection()
+                            "Sync" -> SyncSection(sync)
+                            "Backups" -> BackupsSection(backups)
+                            "Appearance" -> AppearanceSection()
+                            "Playback" -> PlaybackSection()
+                            "Privacy" -> PrivacySection()
+                            "Import" -> ImportSection()
+                            "Server" -> ServerSection()
+                            "About" -> AboutSection()
+                        }
+                    }
                 }
             }
         }
@@ -543,11 +662,14 @@ private fun AppearanceSection() {
     val app = LocalApp.current
     val s = app.settings
     val readOnly = app.active?.preview == true
-    SetRow("Appearance", "Light and dark apply to every theme. The accent colour stays yours.") {
-        if (!LocalTv.current) Seg(listOf("Dark", "Light", "Match system"), s.appear) { v -> if (!readOnly) app.updateSettings { it.copy(appear = v) } }
-    }
+    SetRow(
+        "Mode",
+        "Light and dark apply to every theme. The accent colour stays yours.",
+        below = if (LocalTv.current) null else ({ Seg(listOf("Dark", "Light", "Match system"), s.appear) { v -> if (!readOnly) app.updateSettings { it.copy(appear = v) } } }),
+    )
     if (LocalTv.current) Muted("TV stays dark, like Android TV itself.", modifier = Modifier.padding(vertical = 6.dp))
     Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(4.dp))
     T("Theme", 15.sp, FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 10.dp)) {
         THEMES.forEach { t ->
@@ -581,15 +703,23 @@ private fun AppearanceSection() {
         app.updateSettings { it.copy(themeCustom = emptyMap()) }
     }
     Spacer(Modifier.height(16.dp))
-    SetRow(stringResource(R.string.visual_title), stringResource(R.string.visual_sub))
+    HorizontalDivider(color = P.pal.line.color())
     val visuals = VISUALS.associateWith { visualName(it) }
-    Seg(visuals.values.toList(), visuals[s.visual] ?: visuals.values.first()) { v ->
-        if (!readOnly) app.updateSettings { it.copy(visual = visuals.entries.first { e -> e.value == v }.key) }
-    }
-    Box(Modifier.padding(vertical = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.card.color(), RoundedCornerShape(10.dp))) {
-        Visualiser(s.visual, true, P.pal.accent.color(), Modifier.matchParentSize())
-    }
-    SetRow(stringResource(R.string.calm_title), stringResource(R.string.calm_sub)) {
+    SetRow(
+        stringResource(R.string.visual_title),
+        stringResource(R.string.visual_sub),
+        below = {
+            Column {
+                Seg(visuals.values.toList(), visuals[s.visual] ?: visuals.values.first()) { v ->
+                    if (!readOnly) app.updateSettings { it.copy(visual = visuals.entries.first { e -> e.value == v }.key) }
+                }
+                Box(Modifier.padding(top = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.ctl.color(), RoundedCornerShape(10.dp))) {
+                    Visualiser(s.visual, true, P.pal.accent.color(), Modifier.matchParentSize())
+                }
+            }
+        },
+    )
+    SetRow(stringResource(R.string.calm_title), stringResource(R.string.calm_sub), divider = false) {
         Toggle(s.calm, stringResource(R.string.calm_title)) { if (!readOnly) app.updateSettings { it.copy(calm = !it.calm) } }
     }
     val ratio = contrast(colors["ink"]!!, colors["bg"]!!)
@@ -602,30 +732,37 @@ private fun PlaybackSection() {
     val s = app.settings
     val canT = app.health?.transcoding == true
     val dl = app.downloads.keys.size
-    if (dl > 0) SetRow("Downloads", "$dl songs kept on this device for listening offline.") {
-        Btn("Remove all", danger = true) { app.downloads.removeAll() }
-    }
     SetRow(
         "Streaming quality",
         if (canT) "Original plays the file as it is. Lower settings use less data." else "Your server has no ffmpeg, so music always streams in its original format.",
+        below = {
+            Seg(listOf("Original", "High", "Normal", "Data saver"), if (canT) s.streamQ else "Original") { v ->
+                if (canT) app.updateSettings { it.copy(streamQ = v) }
+            }
+        },
     )
-    Seg(listOf("Original", "High", "Normal", "Data saver"), if (canT) s.streamQ else "Original") { v ->
-        if (canT) app.updateSettings { it.copy(streamQ = v) }
-    }
-    Spacer(Modifier.height(8.dp))
-    SetRow(stringResource(R.string.playback_normalize), stringResource(R.string.playback_normalize_sub)) {
-        Toggle(s.normalize, stringResource(R.string.playback_normalize)) { app.updateSettings { it.copy(normalize = !it.normalize) } }
+    if (dl > 0) SetRow("Downloads", "$dl songs kept on this device for listening offline.") {
+        Btn("Remove all", danger = true) { app.downloads.removeAll() }
     }
     SetRow(stringResource(R.string.playback_gapless), stringResource(R.string.playback_gapless_sub)) {
         Toggle(s.gapless, stringResource(R.string.playback_gapless)) { app.updateSettings { it.copy(gapless = !it.gapless) } }
     }
-    SetRow(stringResource(R.string.playback_crossfade), stringResource(R.string.playback_crossfade_sub))
     val off = stringResource(R.string.playback_crossfade_off)
     val labels = CROSSFADES.associateWith { if (it == 0) off else stringResource(R.string.playback_crossfade_secs, it) }
-    Seg(labels.values.toList(), labels[s.crossfade] ?: off) { v -> app.updateSettings { it.copy(crossfade = labels.entries.first { e -> e.value == v }.key) } }
-    Spacer(Modifier.height(8.dp))
-    SetRow(stringResource(R.string.playback_podcast_speed), stringResource(R.string.playback_podcast_speed_sub))
-    Seg(PODCAST_SPEEDS.map(::speedLabel), speedLabel(s.podcastSpeed)) { v -> app.updateSettings { it.copy(podcastSpeed = PODCAST_SPEEDS.first { x -> speedLabel(x) == v }) } }
+    SetRow(
+        stringResource(R.string.playback_crossfade),
+        stringResource(R.string.playback_crossfade_sub),
+        below = { Seg(labels.values.toList(), labels[s.crossfade] ?: off) { v -> app.updateSettings { it.copy(crossfade = labels.entries.first { e -> e.value == v }.key) } } },
+    )
+    SetRow(stringResource(R.string.playback_normalize), stringResource(R.string.playback_normalize_sub)) {
+        Toggle(s.normalize, stringResource(R.string.playback_normalize)) { app.updateSettings { it.copy(normalize = !it.normalize) } }
+    }
+    SetRow(
+        stringResource(R.string.playback_podcast_speed),
+        stringResource(R.string.playback_podcast_speed_sub),
+        divider = false,
+        below = { Seg(PODCAST_SPEEDS.map(::speedLabel), speedLabel(s.podcastSpeed)) { v -> app.updateSettings { it.copy(podcastSpeed = PODCAST_SPEEDS.first { x -> speedLabel(x) == v }) } } },
+    )
 }
 
 @Composable
