@@ -1,8 +1,8 @@
 import { plural } from '../lib/format';
 import { downloaded, removeAllDownloads } from '../lib/downloads';
 import { useEffect, useState } from 'preact/hooks';
-import { Icon } from '../components/Icon';
-import { Row, Seg, Toggle } from '../components/SettingsUi';
+import { Icon, type IconName } from '../components/Icon';
+import { Group, Row, Seg, Toggle } from '../components/SettingsUi';
 import { AboutUpdates } from './AboutUpdates';
 import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
@@ -35,31 +35,139 @@ import {
   updateSettings,
   type Settings as S,
 } from '../lib/store';
-import {
-  APPEARANCES,
-  THEMES,
-  THEME_PARTS,
-  contrast,
-  hexToHsl,
-  hslToHex,
-  isHex,
-  themeColors,
-  type ThemePart,
-} from '../lib/theme';
+import { APPEARANCES, THEMES, THEME_PARTS, contrast, hexToHsl, hslToHex, isHex, themeColors, type ThemePart } from '../lib/theme';
 
-const SECTIONS = [
-  ['profile', 'Profile'],
-  ['lock', 'Lock'],
-  ['sync', 'Sync'],
-  ['backups', 'Backups'],
-  ['appearance', 'Appearance'],
-  ['playback', 'Playback'],
-  ['library', 'Library'],
-  ['privacy', 'Privacy'],
-  ['server', 'Server'],
-  ['keys', 'Keyboard'],
-  ['about', 'About and updates'],
-] as const;
+type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'server' | 'keys' | 'about';
+
+type SectionDef = {
+  id: SectionId;
+  label: string;
+  /** One line under the title, like the subtitle in system settings. */
+  sub: string;
+  icon: IconName;
+  /** Colour of the icon tile, the way macOS, iOS and Android settings colour-code their rows. */
+  tile: string;
+  /** Extra words the search box matches, so "crossfade" finds Playback. */
+  words: string;
+};
+
+// Grouped the way system settings are: who you are, how it sounds and looks,
+// where your data goes, and the app itself.
+const GROUPS: { title: string; items: SectionDef[] }[] = [
+  {
+    title: 'You',
+    items: [
+      {
+        id: 'profile',
+        label: 'Profile',
+        sub: 'Your name, colour and photo, and the other profiles on this computer.',
+        icon: 'artist',
+        tile: '#5E5CE6',
+        words: 'name photo avatar colour switch remove',
+      },
+      {
+        id: 'lock',
+        label: 'Lock and decoy',
+        sub: 'A PIN or password for your profile, and a decoy mode that shows only the music you pick.',
+        icon: 'lock',
+        tile: '#8E8E93',
+        words: 'pin password decoy lock now',
+      },
+    ],
+  },
+  {
+    title: 'Listening',
+    items: [
+      {
+        id: 'playback',
+        label: 'Playback',
+        sub: 'Streaming quality, gapless playback, crossfade and the visualiser.',
+        icon: 'play',
+        tile: '#FF375F',
+        words: 'quality gapless crossfade volume normalize podcast speed visual calm motion downloads offline',
+      },
+      {
+        id: 'appearance',
+        label: 'Appearance',
+        sub: 'Light or dark, the theme, and your own colours.',
+        icon: 'palette',
+        tile: '#BF5AF2',
+        words: 'theme dark light colour color accent contrast',
+      },
+      {
+        id: 'library',
+        label: 'Library and import',
+        sub: 'Bring in likes and playlists from other services.',
+        icon: 'library',
+        tile: '#FF9F0A',
+        words: 'import spotify playlists likes',
+      },
+    ],
+  },
+  {
+    title: 'Your data',
+    items: [
+      {
+        id: 'sync',
+        label: 'Sync',
+        sub: 'Keep your likes, playlists and history the same on every device.',
+        icon: 'sync',
+        tile: '#0A84FF',
+        words: 'devices link pair',
+      },
+      {
+        id: 'backups',
+        label: 'Backups',
+        sub: 'Encrypted copies of your profile, so nothing is lost.',
+        icon: 'backup',
+        tile: '#30D158',
+        words: 'restore encryption password export',
+      },
+      {
+        id: 'privacy',
+        label: 'Privacy',
+        sub: 'Private sessions, suggestions, lyrics lookups, ListenBrainz, and what left this computer.',
+        icon: 'shield',
+        tile: '#64D2FF',
+        words: 'private session suggestions discovery lyrics listenbrainz history export delete log',
+      },
+    ],
+  },
+  {
+    title: 'Server and app',
+    items: [
+      {
+        id: 'server',
+        label: 'Server',
+        sub: 'The server you play from, its devices and folders, and backup servers.',
+        icon: 'server',
+        tile: '#636366',
+        words: 'sign out token devices folders transcoding onion backup servers refresh',
+      },
+      {
+        id: 'keys',
+        label: 'Keyboard shortcuts',
+        sub: 'Keys that work anywhere in FluidMusic.',
+        icon: 'keyboard',
+        tile: '#8E8E93',
+        words: 'shortcuts keys hotkeys',
+      },
+      {
+        id: 'about',
+        label: 'About and updates',
+        sub: 'Version, release notes and updates.',
+        icon: 'info',
+        tile: '#0A84FF',
+        words: 'version update release notes licence',
+      },
+    ],
+  },
+];
+
+const ALL_SECTIONS = GROUPS.flatMap((g) => g.items);
+
+/** Panels laid out as several titled cards; the rest sit in one card. */
+const GROUPED = new Set<SectionId>(['appearance', 'playback', 'privacy', 'server']);
 
 function ColorEditor({ part, label }: { part: ThemePart; label: string }) {
   const s = settings.value;
@@ -120,47 +228,48 @@ function Appearance() {
   const customised = Object.keys(s.themeCustom).length > 0;
   return (
     <>
-      <Row title="Appearance" sub="Light and dark apply to every theme. The accent colour stays yours.">
-        <Seg label="Appearance" value={s.appear} options={APPEARANCES} onPick={(v) => updateSettings({ appear: v })} />
-      </Row>
-      <div class="set-block">
-        <div class="set-t">Theme</div>
-        <div class="themes">
-          {THEMES.map((t) => (
-            <button
-              class={`b theme${s.theme === t.id ? ' on' : ''}`}
-              aria-pressed={s.theme === t.id}
-              onClick={() => updateSettings({ theme: t.id, themeCustom: {} })}
-              style={{ background: t.c.bg, color: t.c.ink }}
-            >
-              <span class="theme-side" style={{ background: t.c.side }} />
-              <span class="theme-card" style={{ background: t.c.card }}>
-                <span style={{ background: t.c.accent }} />
-              </span>
-              <span class="theme-n">{t.n}</span>
-            </button>
-          ))}
+      <Group>
+        <Row title="Mode" sub="Light and dark apply to every theme. The accent colour stays yours.">
+          <Seg label="Mode" value={s.appear} options={APPEARANCES} onPick={(v) => updateSettings({ appear: v })} />
+        </Row>
+      </Group>
+      <Group title="Theme" foot="Picking a theme clears your custom colours.">
+        <div class="set-block">
+          <div class="themes">
+            {THEMES.map((t) => (
+              <button
+                class={`b theme${s.theme === t.id ? ' on' : ''}`}
+                aria-pressed={s.theme === t.id}
+                onClick={() => updateSettings({ theme: t.id, themeCustom: {} })}
+                style={{ background: t.c.bg, color: t.c.ink }}
+              >
+                <span class="theme-side" style={{ background: t.c.side }} />
+                <span class="theme-card" style={{ background: t.c.card }}>
+                  <span style={{ background: t.c.accent }} />
+                </span>
+                <span class="theme-n">{t.n}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <div class="set-block">
-        <div class="set-head">
-          <div class="set-t">Custom colours</div>
+      </Group>
+      <Group title="Custom colours" foot="Change any part of the theme. Pick a colour, type a hex code, or adjust hue, saturation and lightness.">
+        <div class="set-block">
+          {THEME_PARTS.map(([p, label]) => (
+            <ColorEditor part={p} label={label} />
+          ))}
+          {ratio < 4.5 && (
+            <p class="warn" role="status">
+              Text and background are hard to tell apart (contrast {ratio.toFixed(1)}:1). Aim for at least 4.5:1.
+            </p>
+          )}
           {customised && (
-            <button class="b lnk" onClick={() => updateSettings({ themeCustom: {} })}>
+            <button class="b btn sm" onClick={() => updateSettings({ themeCustom: {} })}>
               Reset to {THEMES.find((t) => t.id === s.theme)?.n ?? 'theme'}
             </button>
           )}
         </div>
-        <div class="set-s">Change any part of the theme. Pick a colour, type a hex code, or adjust hue, saturation and lightness.</div>
-        {THEME_PARTS.map(([p, label]) => (
-          <ColorEditor part={p} label={label} />
-        ))}
-        {ratio < 4.5 && (
-          <p class="warn" role="status">
-            Text and background are hard to tell apart (contrast {ratio.toFixed(1)}:1). Aim for at least 4.5:1.
-          </p>
-        )}
-      </div>
+      </Group>
     </>
   );
 }
@@ -172,59 +281,72 @@ function Playback() {
   const canTranscode = health.value?.transcoding ?? false;
   return (
     <>
-      <Row
-        title="Streaming quality"
-        sub={
-          canTranscode
-            ? 'Original plays the file as it is. Lower settings use less data.'
-            : 'Your server has no ffmpeg, so music always streams in its original format.'
-        }
-      >
-        <Seg<StreamQuality>
-          label="Streaming quality"
-          value={canTranscode ? s.streamQ : 'Original'}
-          options={['Original', 'High', 'Normal', 'Data saver']}
-          onPick={(v) => canTranscode && updateSettings({ streamQ: v })}
-        />
-      </Row>
-      {downloaded.value.size > 0 && (
-        <Row title="Downloads" sub={`${plural(downloaded.value.size, 'song')} kept on this device for listening offline.`}>
-          <button
-            class="b btn danger"
-            onClick={() => confirm('Remove every downloaded song from this device? They stay on your server.') && void removeAllDownloads()}
-          >
-            Remove all
-          </button>
+      <Group title="Quality">
+        <Row
+          title="Streaming quality"
+          sub={
+            canTranscode
+              ? 'Original plays the file as it is. Lower settings use less data.'
+              : 'Your server has no ffmpeg, so music always streams in its original format.'
+          }
+        >
+          <Seg<StreamQuality>
+            label="Streaming quality"
+            value={canTranscode ? s.streamQ : 'Original'}
+            options={['Original', 'High', 'Normal', 'Data saver']}
+            onPick={(v) => canTranscode && updateSettings({ streamQ: v })}
+          />
         </Row>
-      )}
-      <Row title={t('playback.gapless')} sub={t('playback.gaplessSub')}>
-        <Toggle label={t('playback.gapless')} on={s.gapless} onFlip={() => updateSettings({ gapless: !s.gapless })} />
-      </Row>
-      <Row title={t('playback.crossfade')} sub={t('playback.crossfadeSub')}>
-        <Seg<string>
-          label={t('playback.crossfade')}
-          value={fadeName(s.crossfade)}
-          options={CROSSFADES.map(fadeName)}
-          onPick={(v) => updateSettings({ crossfade: CROSSFADES.find((c) => fadeName(c) === v) ?? 0 })}
-        />
-      </Row>
-      <Row title={t('playback.normalize')} sub={t('playback.normalizeSub')}>
-        <Toggle label={t('playback.normalize')} on={s.normalize} onFlip={() => updateSettings({ normalize: !s.normalize })} />
-      </Row>
-      <Row title={t('playback.podcastSpeed')} sub={t('playback.podcastSpeedSub')}>
-        <Seg<string>
-          label={t('playback.podcastSpeed')}
-          value={speedLabel(s.podcastSpeed)}
-          options={PODCAST_SPEEDS.map(speedLabel)}
-          onPick={(v) => updateSettings({ podcastSpeed: PODCAST_SPEEDS.find((x) => speedLabel(x) === v) ?? 1 })}
-        />
-      </Row>
-      <Row title={t('visual.title')} sub={t('visual.sub')}>
-        <Seg<S['visual']> label={t('visual.title')} value={s.visual} options={['Off', 'Waves', 'Bars', 'Pulse', 'Orbit']} onPick={(v) => updateSettings({ visual: v })} />
-      </Row>
-      <Row title="Calm motion" sub="Fewer animations everywhere.">
-        <Toggle label="Calm motion" on={s.calm} onFlip={() => updateSettings({ calm: !s.calm })} />
-      </Row>
+        {downloaded.value.size > 0 && (
+          <Row title="Downloads" sub={`${plural(downloaded.value.size, 'song')} kept on this device for listening offline.`}>
+            <button
+              class="b btn danger"
+              onClick={() => confirm('Remove every downloaded song from this device? They stay on your server.') && void removeAllDownloads()}
+            >
+              Remove all
+            </button>
+          </Row>
+        )}
+      </Group>
+      <Group title="Between songs">
+        <Row title={t('playback.gapless')} sub={t('playback.gaplessSub')}>
+          <Toggle label={t('playback.gapless')} on={s.gapless} onFlip={() => updateSettings({ gapless: !s.gapless })} />
+        </Row>
+        <Row title={t('playback.crossfade')} sub={t('playback.crossfadeSub')}>
+          <Seg<string>
+            label={t('playback.crossfade')}
+            value={fadeName(s.crossfade)}
+            options={CROSSFADES.map(fadeName)}
+            onPick={(v) => updateSettings({ crossfade: CROSSFADES.find((c) => fadeName(c) === v) ?? 0 })}
+          />
+        </Row>
+        <Row title={t('playback.normalize')} sub={t('playback.normalizeSub')}>
+          <Toggle label={t('playback.normalize')} on={s.normalize} onFlip={() => updateSettings({ normalize: !s.normalize })} />
+        </Row>
+      </Group>
+      <Group title="Podcasts">
+        <Row title={t('playback.podcastSpeed')} sub={t('playback.podcastSpeedSub')}>
+          <Seg<string>
+            label={t('playback.podcastSpeed')}
+            value={speedLabel(s.podcastSpeed)}
+            options={PODCAST_SPEEDS.map(speedLabel)}
+            onPick={(v) => updateSettings({ podcastSpeed: PODCAST_SPEEDS.find((x) => speedLabel(x) === v) ?? 1 })}
+          />
+        </Row>
+      </Group>
+      <Group title="Motion">
+        <Row title={t('visual.title')} sub={t('visual.sub')}>
+          <Seg<S['visual']>
+            label={t('visual.title')}
+            value={s.visual}
+            options={['Off', 'Waves', 'Bars', 'Pulse', 'Orbit']}
+            onPick={(v) => updateSettings({ visual: v })}
+          />
+        </Row>
+        <Row title="Calm motion" sub="Fewer animations everywhere.">
+          <Toggle label="Calm motion" on={s.calm} onFlip={() => updateSettings({ calm: !s.calm })} />
+        </Row>
+      </Group>
     </>
   );
 }
@@ -269,7 +391,13 @@ function Devices() {
         </div>
       )}
       <form class="inline-form" onSubmit={create}>
-        <input value={name} maxLength={64} placeholder="Device name, e.g. Living room TV" onInput={(e) => setName((e.target as HTMLInputElement).value)} aria-label="Device name" />
+        <input
+          value={name}
+          maxLength={64}
+          placeholder="Device name, e.g. Living room TV"
+          onInput={(e) => setName((e.target as HTMLInputElement).value)}
+          aria-label="Device name"
+        />
         <button class="b btn" type="submit" disabled={!name.trim()}>
           <Icon name="plus" size={15} /> Add device
         </button>
@@ -281,9 +409,7 @@ function Devices() {
             {t.id === me.value?.id && <span class="tag">This device</span>}
             {t.role === 'admin' && <span class="tag">Admin</span>}
           </span>
-          <span class="muted dev-s">
-            {t.last_used_at ? `Last used ${new Date(t.last_used_at * 1000).toLocaleDateString()}` : 'Never used'}
-          </span>
+          <span class="muted dev-s">{t.last_used_at ? `Last used ${new Date(t.last_used_at * 1000).toLocaleDateString()}` : 'Never used'}</span>
           {t.id !== me.value?.id && (
             <button
               class="b btn danger sm"
@@ -308,23 +434,38 @@ function Server() {
   const admin = me.value?.role === 'admin' && !inDecoy.value;
   return (
     <>
-      <Row title={h?.name ?? 'Server'} sub={`${conn.value?.url ?? ''}${h ? ` · version ${h.version}` : ''}`}>
-        <button class="b btn" onClick={() => void refreshLibrary()}>
-          <Icon name="refresh" size={15} /> Refresh
-        </button>
-      </Row>
-      <Row title="Transcoding" sub={h?.transcoding ? 'ffmpeg is installed: lower streaming qualities are available.' : 'Not available: install ffmpeg on the server.'} />
-      {h?.onion_address && <Row title="Onion address" sub={h.onion_address} />}
-      {admin && <MusicFolders />}
-      {admin && <BackupCopies />}
-      {admin && <Devices />}
-      {!inDecoy.value && <BackupServers />}
-      {!inDecoy.value && (
-        <Row title="Sign out" sub="Forget this server on this device. Your music stays on the server.">
-          <button class="b btn danger" onClick={disconnect}>
-            Sign out
+      <Group title="Connected to">
+        <Row title={h?.name ?? 'Server'} sub={`${conn.value?.url ?? ''}${h ? ` · version ${h.version}` : ''}`}>
+          <button class="b btn" onClick={() => void refreshLibrary()}>
+            <Icon name="refresh" size={15} /> Refresh
           </button>
         </Row>
+        <Row
+          title="Transcoding"
+          sub={h?.transcoding ? 'ffmpeg is installed: lower streaming qualities are available.' : 'Not available: install ffmpeg on the server.'}
+        />
+        {h?.onion_address && <Row title="Onion address" sub={h.onion_address} />}
+      </Group>
+      {admin && (
+        <Group title="Manage this server" foot="Only people with an admin token see this.">
+          <MusicFolders />
+          <BackupCopies />
+          <Devices />
+        </Group>
+      )}
+      {!inDecoy.value && (
+        <Group>
+          <BackupServers />
+        </Group>
+      )}
+      {!inDecoy.value && (
+        <Group>
+          <Row title="Sign out" sub="Forget this server on this device. Your music stays on the server.">
+            <button class="b btn danger" onClick={disconnect}>
+              Sign out
+            </button>
+          </Row>
+        </Group>
       )}
     </>
   );
@@ -362,7 +503,11 @@ function ListenBrainz() {
       {s.listenbrainzToken ? (
         <>
           <p class="set-s">
-            {privateSession.value ? t('lb.pausedPrivate') : waiting ? t('lb.waiting', { n: waiting === 1 ? '1 listen is' : `${waiting} listens are` }) : t('lb.upToDate')}
+            {privateSession.value
+              ? t('lb.pausedPrivate')
+              : waiting
+                ? t('lb.waiting', { n: waiting === 1 ? '1 listen is' : `${waiting} listens are` })
+                : t('lb.upToDate')}
           </p>
           <div class="row-btns">
             {waiting > 0 && !privateSession.value && (
@@ -452,80 +597,92 @@ function Privacy() {
   return (
     <>
       {!inDecoy.value && (
-        <Row title={t('privacy.private')} sub={t('privacy.privateSub')}>
+        <Group>
+          <Row title={t('privacy.private')} sub={t('privacy.privateSub')}>
+            <Toggle
+              label={t('privacy.private')}
+              on={privateSession.value}
+              onFlip={() => {
+                privateSession.value = !privateSession.value;
+                showToast(privateSession.value ? t('privacy.privateOn') : t('privacy.privateOff'));
+              }}
+            />
+          </Row>
+        </Group>
+      )}
+      <Group title="Suggestions">
+        <Row
+          title="Suggest new music"
+          sub={
+            inDecoy.value
+              ? 'Off in this mode.'
+              : 'New to you, the extra songs in your mixes and discovery shuffle. Your server asks Openverse (free and Creative Commons songs, no account) using only genre and artist names, never what you play or who you are.'
+          }
+        >
           <Toggle
-            label={t('privacy.private')}
-            on={privateSession.value}
+            label="Suggest new music"
+            on={s.discover && !inDecoy.value}
             onFlip={() => {
-              privateSession.value = !privateSession.value;
-              showToast(privateSession.value ? t('privacy.privateOn') : t('privacy.privateOff'));
+              if (inDecoy.value) return;
+              updateSettings({ discover: !s.discover });
+              if (!s.discover) setTimeout(() => void loadSuggestions(true), 50);
             }}
           />
         </Row>
-      )}
-      <Row
-        title="Suggest new music"
-        sub={
-          inDecoy.value
-            ? 'Off in this mode.'
-            : 'New to you, the extra songs in your mixes and discovery shuffle. Your server asks Openverse (free and Creative Commons songs, no account) using only genre and artist names, never what you play or who you are.'
-        }
-      >
-        <Toggle
-          label="Suggest new music"
-          on={s.discover && !inDecoy.value}
-          onFlip={() => {
-            if (inDecoy.value) return;
-            updateSettings({ discover: !s.discover });
-            if (!s.discover) setTimeout(() => void loadSuggestions(true), 50);
-          }}
-        />
-      </Row>
-      {!inDecoy.value && s.discover && (
-        <Row title={t('disc.level')} sub={t(`${LEVEL_KEY[s.discoverLevel]}Sub` as 'disc.level.offSub')}>
-          <Seg<string>
-            label={t('disc.level')}
-            value={t(LEVEL_KEY[s.discoverLevel])}
-            options={DISCOVER_LEVELS.map((l) => t(LEVEL_KEY[l]))}
-            onPick={(v) => updateSettings({ discoverLevel: DISCOVER_LEVELS.find((l) => t(LEVEL_KEY[l]) === v) ?? 'Balanced' })}
+        {!inDecoy.value && s.discover && (
+          <Row title={t('disc.level')} sub={t(`${LEVEL_KEY[s.discoverLevel]}Sub` as 'disc.level.offSub')}>
+            <Seg<string>
+              label={t('disc.level')}
+              value={t(LEVEL_KEY[s.discoverLevel])}
+              options={DISCOVER_LEVELS.map((l) => t(LEVEL_KEY[l]))}
+              onPick={(v) => updateSettings({ discoverLevel: DISCOVER_LEVELS.find((l) => t(LEVEL_KEY[l]) === v) ?? 'Balanced' })}
+            />
+          </Row>
+        )}
+        <Row title="Only free and Creative Commons songs" sub="Suggestions only come from catalogues that need no account and let you play songs in full." />
+      </Group>
+      <Group title="Online lookups">
+        <Row title={t('privacy.lyrics')} sub={inDecoy.value ? t('privacy.offInDecoy') : t('privacy.lyricsSub')}>
+          <Toggle
+            label={t('privacy.lyrics')}
+            on={s.lyricsOnline && !inDecoy.value}
+            onFlip={() => !inDecoy.value && updateSettings({ lyricsOnline: !s.lyricsOnline })}
           />
         </Row>
+        {!inDecoy.value && <Row title={t('privacy.radioPodcasts')} sub={t('privacy.radioPodcastsSub')} />}
+      </Group>
+      {!inDecoy.value && (
+        <Group title="Your listening">
+          <YourData />
+          <ListenBrainz />
+        </Group>
       )}
-      <Row title="Only free and Creative Commons songs" sub="Suggestions only come from catalogues that need no account and let you play songs in full." />
-      <Row title={t('privacy.lyrics')} sub={inDecoy.value ? t('privacy.offInDecoy') : t('privacy.lyricsSub')}>
-        <Toggle
-          label={t('privacy.lyrics')}
-          on={s.lyricsOnline && !inDecoy.value}
-          onFlip={() => !inDecoy.value && updateSettings({ lyricsOnline: !s.lyricsOnline })}
-        />
-      </Row>
-      {!inDecoy.value && <Row title={t('privacy.radioPodcasts')} sub={t('privacy.radioPodcastsSub')} />}
-      <YourData />
-      <ListenBrainz />
-      <div class="set-block">
-        <div class="set-head">
-          <div class="set-t">What left this computer</div>
-          {log.length > 0 && (
-            <button class="b lnk" onClick={clearLog}>
-              Clear
+      <Group title="Activity">
+        <div class="set-block">
+          <div class="set-head">
+            <div class="set-t">What left this computer</div>
+            {log.length > 0 && (
+              <button class="b lnk" onClick={clearLog}>
+                Clear
+              </button>
+            )}
+          </div>
+          <div class="set-s">Every lookup FluidMusic made for this profile, newest first. There's no analytics and no crash reporting.</div>
+          {log.length === 0 && <p class="muted">Nothing yet. Turn on suggestions or play a mix to see entries here.</p>}
+          {log.slice(0, 100).map((l) => (
+            <div class="log-row">
+              <span class="log-at">{new Date(l.at).toLocaleString()}</span>
+              <span class="log-to">{l.to}</span>
+              <span class="log-what">{l.what}</span>
+            </div>
+          ))}
+          {discoveryAllowed.value && (
+            <button class="b btn sm" onClick={() => void loadSuggestions(true)}>
+              Look for new songs now
             </button>
           )}
         </div>
-        <div class="set-s">Every lookup FluidMusic made for this profile, newest first. There's no analytics and no crash reporting.</div>
-        {log.length === 0 && <p class="muted">Nothing yet. Turn on suggestions or play a mix to see entries here.</p>}
-        {log.slice(0, 100).map((l) => (
-          <div class="log-row">
-            <span class="log-at">{new Date(l.at).toLocaleString()}</span>
-            <span class="log-to">{l.to}</span>
-            <span class="log-what">{l.what}</span>
-          </div>
-        ))}
-        {discoveryAllowed.value && (
-          <button class="b btn sm" onClick={() => void loadSuggestions(true)}>
-            Look for new songs now
-          </button>
-        )}
-      </div>
+      </Group>
     </>
   );
 }
@@ -540,42 +697,97 @@ const KEYS: [string, string][] = [
   ['Esc', 'Close menus and panels'],
 ];
 
+/** Sections that don't apply in decoy mode are left out of the list. */
+const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups');
+
+const matches = (d: SectionDef, q: string) => !q || `${d.label} ${d.sub} ${d.words}`.toLowerCase().includes(q);
+
 export function SettingsPage({ section }: { section?: string }) {
-  const [cur, setCur] = useState(section ?? 'appearance');
+  const pick = (id?: string): SectionId => ALL_SECTIONS.find((d) => d.id === id && !hidden(d.id))?.id ?? 'appearance';
+  const [cur, setCur] = useState<SectionId>(pick(section));
+  const [query, setQuery] = useState('');
   useEffect(() => {
-    if (section) setCur(section);
+    if (section) setCur(pick(section));
   }, [section]);
+  const q = query.trim().toLowerCase();
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => !hidden(d.id) && matches(d, q)) })).filter((g) => g.items.length);
+  const def = ALL_SECTIONS.find((d) => d.id === cur)!;
   return (
     <div class="page settings">
-      <h1>Settings</h1>
-      <div class="tabs" role="tablist">
-        {SECTIONS.filter(([id]) => !(inDecoy.value && (id === 'sync' || id === 'backups'))).map(([id, label]) => (
-          <button role="tab" aria-selected={cur === id} class={`b tab${cur === id ? ' on' : ''}`} onClick={() => setCur(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div class="set-body" role="tabpanel">
-        {cur === 'profile' && <ProfileSection />}
-        {cur === 'lock' && <LockSection />}
-        {cur === 'sync' && <SyncSection />}
-        {cur === 'backups' && <BackupsSection />}
-        {cur === 'appearance' && <Appearance />}
-        {cur === 'playback' && <Playback />}
-        {cur === 'library' && <ImportSection />}
-        {cur === 'server' && <Server />}
-        {cur === 'privacy' && <Privacy />}
-        {cur === 'keys' && (
-          <div class="set-block">
-            {KEYS.map(([k, d]) => (
-              <div class="key-row">
-                <kbd>{k}</kbd>
-                <span>{d}</span>
+      <div class="set-layout">
+        <nav class="set-nav" aria-label="Settings">
+          <h1>Settings</h1>
+          <label class="set-search">
+            <Icon name="search" size={15} />
+            <input
+              type="search"
+              value={query}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => {
+                // Enter opens the first match, like the search in system settings.
+                if (e.key === 'Enter' && groups[0]) setCur(groups[0].items[0].id);
+              }}
+            />
+          </label>
+          <div class="set-nav-list" role="tablist" aria-orientation="vertical">
+            {groups.map((g) => (
+              <div class="set-nav-group" role="presentation">
+                <div class="set-nav-h">{g.title}</div>
+                {g.items.map((d) => (
+                  <button
+                    role="tab"
+                    id={`set-tab-${d.id}`}
+                    aria-selected={cur === d.id}
+                    aria-controls="set-panel"
+                    class={`b set-nav-i${cur === d.id ? ' on' : ''}`}
+                    onClick={() => setCur(d.id)}
+                  >
+                    <span class="set-tile" style={{ background: d.tile }}>
+                      <Icon name={d.icon} size={14} stroke={2.2} />
+                    </span>
+                    <span class="set-nav-n">{d.label}</span>
+                  </button>
+                ))}
               </div>
             ))}
+            {groups.length === 0 && <p class="muted set-none">No settings match “{query.trim()}”.</p>}
           </div>
-        )}
-        {cur === 'about' && <AboutUpdates />}
+        </nav>
+        <section class="set-main" id="set-panel" role="tabpanel" aria-labelledby={`set-tab-${cur}`}>
+          <header class="set-header">
+            <span class="set-tile lg" style={{ background: def.tile }}>
+              <Icon name={def.icon} size={22} stroke={2.1} />
+            </span>
+            <div>
+              <h2>{def.label}</h2>
+              <p class="set-s">{def.sub}</p>
+            </div>
+          </header>
+          <div class={`set-body set-${cur}${GROUPED.has(cur) ? '' : ' set-card'}`}>
+            {cur === 'profile' && <ProfileSection />}
+            {cur === 'lock' && <LockSection />}
+            {cur === 'sync' && <SyncSection />}
+            {cur === 'backups' && <BackupsSection />}
+            {cur === 'appearance' && <Appearance />}
+            {cur === 'playback' && <Playback />}
+            {cur === 'library' && <ImportSection />}
+            {cur === 'server' && <Server />}
+            {cur === 'privacy' && <Privacy />}
+            {cur === 'keys' && (
+              <div class="set-block">
+                {KEYS.map(([k, d]) => (
+                  <div class="key-row">
+                    <span>{d}</span>
+                    <kbd>{k}</kbd>
+                  </div>
+                ))}
+              </div>
+            )}
+            {cur === 'about' && <AboutUpdates />}
+          </div>
+        </section>
       </div>
     </div>
   );
