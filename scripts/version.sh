@@ -17,4 +17,6 @@ build_no=$(echo "${v%%-*}" | awk -F. '{print $1*1000000 + $2*1000 + $3}')
 sed -i.bak -e "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"${v%%-*}\"/" \
   -e "s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$build_no\"/" apps/apple/project.yml && rm apps/apple/project.yml.bak
 cargo update -q --workspace 2>/dev/null || true
+# The desktop shell has its own lock file that pins the workspace crates' versions.
+( cd apps/desktop/src-tauri && cargo metadata -q --format-version 1 >/dev/null 2>&1 ) || true
 echo "Version is now $v"
