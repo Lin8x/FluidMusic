@@ -21,47 +21,50 @@ DESKTOP = ROOT / "apps/desktop"
 ANDROID_RES = ROOT / "apps/android/app/src/main/res"
 IOS_ICON = ROOT / "apps/apple/FluidMusic/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
 
-DEFS = """
-    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="102" y1="0" x2="870" y2="1024">
-      <stop offset="0" stop-color="#A48CFF"/>
-      <stop offset="0.48" stop-color="#5B57EE"/>
-      <stop offset="1" stop-color="#1AA7E6"/>
+DROP = "M512 176 C 548 226 772 446 772 610 A 260 260 0 1 1 252 610 C 252 446 476 226 512 176 Z"
+NOTE = """
+        <ellipse cx="478" cy="700" rx="86" ry="65" transform="rotate(-22 478 700)"/>
+        <rect x="522" y="446" width="34" height="240" rx="17"/>
+        <path d="M539 446 C 600 452 650 480 662 534 C 670 570 656 604 632 630 C 636 596 626 572 598 560 C 584 554 570 552 556 553 L 556 470 Z"/>"""
+
+DEFS = f"""
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="300" y1="0" x2="724" y2="1024">
+      <stop offset="0" stop-color="#9C8DFF"/>
+      <stop offset="0.55" stop-color="#6A5CF6"/>
+      <stop offset="1" stop-color="#4434DC"/>
     </linearGradient>
-    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="225" cy="123" r="768">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.38"/>
+    <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="512" cy="-80" r="900">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.28"/>
       <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="0" y1="-40" x2="0" y2="520">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.30"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="glyph" gradientUnits="userSpaceOnUse" x1="0" y1="190" x2="0" y2="770">
+    <linearGradient id="drop" gradientUnits="userSpaceOnUse" x1="0" y1="180" x2="0" y2="860">
       <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#E9ECFF"/>
+      <stop offset="1" stop-color="#ECEBFF"/>
     </linearGradient>
     <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#1E1B6B" flood-opacity="0.35"/>
+      <feDropShadow dx="0" dy="18" stdDeviation="28" flood-color="#2A1FA8" flood-opacity="0.35"/>
     </filter>
-    <mask id="note" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
-      <g fill="#fff" transform="translate(-14 -36)">
-        <ellipse cx="424" cy="698" rx="126" ry="96" transform="rotate(-24 424 698)"/>
-        <rect x="503" y="262" width="46" height="396" rx="23"/>
-        <path d="M526 262 C 610 268 700 300 730 380 C 752 440 728 500 690 548 C 700 480 682 430 630 410 C 600 398 570 396 549 400 L 549 285 Z"/>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <path fill="#fff" d="{DROP}"/>
+      <g fill="#000">{NOTE}
       </g>
     </mask>"""
 
-# The glossy background: gradient, a soft light from the top left, two
-# translucent waves (the "fluid") and a sheen over the top half.
+# A soft violet gradient, lit from the top.
 BACKGROUND = """
     <rect width="1024" height="1024" fill="url(#bg)"/>
-    <rect width="1024" height="1024" fill="url(#glow)"/>
-    <path d="M0 760 C 180 690 330 830 520 770 S 860 680 1024 740 V1024 H0Z" fill="#fff" fill-opacity="0.09"/>
-    <path d="M0 850 C 200 790 360 900 560 850 S 880 780 1024 830 V1024 H0Z" fill="#fff" fill-opacity="0.11"/>
-    <path d="M-40 -40 H1064 V420 C 820 470 300 520 -40 470 Z" fill="url(#gloss)"/>"""
+    <rect width="1024" height="1024" fill="url(#light)"/>"""
 
-# A single note with a flowing flag, lifted off the background.
+# A white drop (the "fluid") with a note cut out of it.
 GLYPH = """
-    <g filter="url(#sh)"><rect width="1024" height="1024" fill="url(#glyph)" mask="url(#note)"/></g>"""
+    <g filter="url(#sh)"><rect width="1024" height="1024" fill="url(#drop)" mask="url(#cut)"/></g>"""
+
+# Android 13+ themed icons: the same shape in one color, no shadow.
+MONO = """
+    <rect width="1024" height="1024" fill="#fff" mask="url(#cut)"/>"""
+
+# Android shows the middle 72dp of a 108dp adaptive icon.
+ADAPTIVE = "translate(512 512) scale(0.667) translate(-512 -512)"
 
 
 def svg(body: str, clip: str | None = None, view: str = "0 0 1024 1024") -> str:
@@ -86,9 +89,8 @@ VARIANTS = {
     "round": svg(BACKGROUND + GLYPH, CIRCLE),
     # Android adaptive layers: 108dp canvas, about 72dp of it shows.
     "background": svg(BACKGROUND),
-    "foreground": svg(
-        f'<g transform="translate(512 512) scale(0.667) translate(-512 -512)">{GLYPH}</g>'
-    ),
+    "foreground": svg(f'<g transform="{ADAPTIVE}">{GLYPH}</g>'),
+    "monochrome": svg(f'<g transform="{ADAPTIVE}">{MONO}</g>'),
 }
 
 BANNER = f"""<!doctype html><html><head><style>
@@ -100,7 +102,7 @@ html,body{{margin:0;width:320px;height:180px;overflow:hidden}}
 font:600 30px/1 "SF Pro Display","Inter","Cantarell","Noto Sans",system-ui,sans-serif;letter-spacing:-.5px;
 text-shadow:0 2px 8px rgba(30,27,107,.3)}}
 </style></head><body><div class="b">
-{svg(BACKGROUND, view="0 300 1024 576").replace("<svg ", '<svg class="bg" ', 1)}
+{svg(BACKGROUND, view="0 224 1024 576").replace("<svg ", '<svg class="bg" ', 1)}
 <div class="i">{VARIANTS["rounded"]}</div><div class="t">FluidMusic</div>
 </div></body></html>"""
 
@@ -151,6 +153,7 @@ def main() -> None:
         render(src["round"], d / "ic_launcher_round.png", px)
         render(src["foreground"], d / "ic_launcher_foreground.png", px * 108 // 48)
         render(src["background"], d / "ic_launcher_background.png", px * 108 // 48)
+        render(src["monochrome"], d / "ic_launcher_monochrome.png", px * 108 // 48)
     # Android TV banner (320x180dp, drawn at xhdpi).
     (work / "banner.html").write_text(BANNER)
     render(work / "banner.html", ANDROID_RES / "drawable-xhdpi/tv_banner.png", 320, 180, scale=2)
