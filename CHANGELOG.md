@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.5.0] - 2026-12-10
+
+### Added
+- Cleaner app icon; Android icon fills the launcher shape
 ## [0.4.0] - 2026-12-10
 
 ### Added
