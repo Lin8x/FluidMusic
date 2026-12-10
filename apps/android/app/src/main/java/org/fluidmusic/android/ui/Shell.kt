@@ -47,6 +47,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import org.fluidmusic.android.R
 import androidx.compose.ui.unit.dp
@@ -230,7 +232,17 @@ fun Shell(sync: Sync, backups: Backups) {
                 }
             } else {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Box(Modifier.weight(1f)) { Body(sync, backups) }
+                    Box(Modifier.weight(1f)) {
+                        Body(sync, backups)
+                        // Phones open Settings from your profile picture, top right (as in the mockup).
+                        if (Nav.current !is Route.Settings) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp)
+                                    .tappable(androidx.compose.foundation.shape.CircleShape) { Nav.tab(Route.Settings()) }
+                                    .semantics { contentDescription = "Settings and profile" },
+                            ) { Avatar(app.activeProfile, 36.dp) }
+                        }
+                    }
                     MiniPlayer(compact = true)
                     BottomBar()
                 }
@@ -246,11 +258,12 @@ private fun BottomBar() {
         Modifier.fillMaxWidth().background(P.pal.side.color()).navigationBarsPadding().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceAround,
     ) {
-        // Phones: Home, Search, Albums, Radio, Podcasts, Settings (Liked songs and
-        // playlists are on the Albums page). Decoy mode has no Radio or Podcasts.
+        // Phones: Home, Search, Albums, Radio, Podcasts (Liked songs and playlists are on
+        // the Albums page; Settings opens from your profile picture, top right).
+        // Decoy mode has no Radio or Podcasts.
         val liked = Tab("Liked", Icons.Filled.Favorite, Route.Liked)
-        val tabs = if (app.inDecoy) listOf(HOME, SEARCH, ALBUMS, liked, SETTINGS)
-        else listOf(HOME, SEARCH, ALBUMS, Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio), Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts), SETTINGS)
+        val tabs = if (app.inDecoy) listOf(HOME, SEARCH, ALBUMS, liked)
+        else listOf(HOME, SEARCH, ALBUMS, Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio), Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts))
         tabs.forEach { t ->
             val on = isTab(Nav.current, t)
             Column(Modifier.tappable { Nav.tab(t.route) }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
