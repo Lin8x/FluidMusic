@@ -98,10 +98,13 @@ object FolderStep {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("fm-ui", Context.MODE_PRIVATE)
 
-    fun load(ctx: Context) {
-        if (loaded) return
-        loaded = true
-        pending = prefs(ctx).getBoolean("folder-step", false)
+    /** Reads the saved state once; returns whether the step is open. */
+    fun load(ctx: Context): Boolean {
+        if (!loaded) {
+            loaded = true
+            pending = prefs(ctx).getBoolean("folder-step", false)
+        }
+        return pending
     }
 
     fun set(ctx: Context, v: Boolean) {
@@ -259,7 +262,7 @@ fun MusicSources(variant: String) {
     val askMusic = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed = hasMusicPermission(ctx)
         if (allowed) scope.launch {
-            runCatching { app.api?.scan() }
+            try { app.api?.scan() } catch (_: Exception) { /* the list below shows what it can read */ }
             rev++
         } else if (!canAskAgain(ctx)) ctx.startActivity(appSettings(ctx))
     }
