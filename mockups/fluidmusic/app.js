@@ -318,6 +318,9 @@ const EXT = [
   {id:'x:static',svc:'jamendo',t:'Static Harbor',ar:'Night Relay',g:'Electronic',dur:233,img:B.x_static,lic:'CC BY 4.0',free:true},
   {id:'x:tidal',svc:'bandcamp',t:'Tidal Choir',ar:'Low Orbit Club',g:'Post-rock',dur:402,img:B.x_tidal,price:'$1',free:false}
 ];
+// Mockup only: extra services for the "100 services" switch, to show Add music scaling.
+const FM_FAKE_SVC = (() => { const a = ['North', 'Vinyl', 'Echo', 'Paper', 'Night', 'Open', 'Copper', 'Little', 'Wild', 'Blue', 'Field', 'Tape']; const b = ['Archive', 'Records', 'Tapes', 'Sound', 'Library', 'Waves', 'Crate', 'Radio'];
+  const out = []; a.forEach((x, i) => b.forEach((y, j) => { if (out.length < 92) out.push({ id: 'fx' + out.length, n: x + ' ' + y, role: ['Free downloads', 'Preview and buy', 'Your other server', 'Import playlists'][(i + j) % 4], con: (i * 7 + j * 3) % 5 === 0, bad: (i + j * 5) % 17 === 0 }); })); return out; })();
 const SERVICES_ALL = [
   {id:'server',n:'Home server',k:'Your FluidMusic server · fluid.home.lan',caps:['Play','Search','Sync'],fixed:true},
   {id:'jamendo',n:'Jamendo',k:'Free music under Creative Commons',caps:['Search','Play','Download']},
@@ -503,7 +506,9 @@ function fmHomeCtx(app, SONGS, size) {
   const plugSearch = decoy || !app.plugGet ? [] : PLUG_ALL.filter((p) => (p.kind === 'Source' || p.kind === 'Store') && FM_SRC_RESULTS[p.id]).map((p) => ({ p, g: app.plugGet(p) })).filter((x) => x.g.inst)
     .map(({ p, g }) => ({ id: p.id, n: p.n, kind: p.rev ? 'Plugin' : 'Plugin · not reviewed', live: g.on && g.crash < 3, err: g.crash >= 3 ? 'Stopped after crashing 3 times' : !g.on ? 'Turned off' : (s.plugTimeout || {})[p.id] ? 'Didn\'t answer in 10 seconds' : '' }))
     .filter((x) => !SERVICES_ALL.some((y) => y.n === x.n));
-  const sources = svcSearch.concat(plugSearch);
+  const many = !decoy && s.svcScale === 'many';
+  const extraSrc = many ? FM_FAKE_SVC.filter((x) => x.con && x.role !== 'Import playlists').map((x) => ({ id: x.id, n: x.n, kind: 'Service', live: true, err: x.bad ? 'Didn\'t answer in 10 seconds' : '' })) : [];
+  const sources = svcSearch.concat(plugSearch, extraSrc);
   const liveSources = sources.filter((x) => x.live && !x.err);
   const freeSvc = !decoy && liveSources.length > 0;
   const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? (sources.length ? 'None of your sources can search right now' : 'Connect a music service in Settings › Services, or install a source plugin') : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? noSrvText + ' right now' + (srvs.length > 1 ? ' · ' + srvCount : '') : '';
@@ -531,7 +536,7 @@ function fmHomeCtx(app, SONGS, size) {
     btns: o.btns.map(([t, go, main]) => ({ t, go: o.ok ? go : () => {}, dis: !o.ok, bg: o.ok && main ? 'var(--accent)' : 'var(--ctl)', color: o.ok && main ? '#FFFFFF' : 'var(--ink)', op: o.ok ? '1' : '.4', cur: o.ok ? 'pointer' : 'not-allowed' })) }; });
   const q = (s.amQ || '').trim().toLowerCase(); const off = s.amSrcOff || {};
   const srcRows = sources.map((x) => { const on = !off[x.id]; const bad = !x.live || !!x.err;
-    return { ...x, on: on && !bad ? 'true' : 'false', dot: bad ? '#FF6961' : on ? '#30D158' : 'var(--muted)', st: bad ? x.err : on ? x.kind : x.kind + ' · skipped', bg: on && !bad ? 'color-mix(in srgb, var(--accent) 18%, var(--card))' : 'var(--card)', bd: on && !bad ? 'color-mix(in srgb, var(--accent) 45%, transparent)' : 'var(--line)',
+    return { ...x, on: on && !bad ? 'true' : 'false', tick: on && !bad ? '✓' : '', dot: bad ? '#FF6961' : on ? '#30D158' : 'var(--muted)', st: bad ? x.err : on ? x.kind : x.kind + ' · skipped', bg: on && !bad ? 'color-mix(in srgb, var(--accent) 18%, var(--card))' : 'var(--card)', bd: on && !bad ? 'color-mix(in srgb, var(--accent) 45%, transparent)' : 'var(--line)',
       flip: () => { if (bad) { app.say(x.n + ': ' + x.err.toLowerCase() + '. Check it in Settings › Plugins.'); return; } app.setState({ amSrcOff: { ...off, [x.id]: on } }); } }; });
   const amRes = []; const seen = new Set();
   srcRows.filter((x) => x.on === 'true').forEach((x) => (FM_SRC_RESULTS[x.id] || []).forEach((r) => {
@@ -543,8 +548,21 @@ function fmHomeCtx(app, SONGS, size) {
       add: () => { app.say(e.free || e.owned ? e.t + ' is downloading into your library from ' + x.n : 'Opening ' + x.n + ' to buy ' + e.t + '. It downloads into your library after.'); if ((e.free || e.owned) && size !== 'many') app.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); } });
   }));
   const failing = srcRows.filter((x) => x.on !== 'true' && x.dot === '#FF6961');
+  // Scales to any number of sources: a one-line summary, the first few that are on, and a searchable chooser for the rest.
+  const onRows = srcRows.filter((x) => x.on === 'true');
+  const fewSrc = srcRows.length <= 6;
+  const srcChips = fewSrc ? srcRows : onRows.slice(0, 4);
+  const sq = (s.amSrcQ || '').trim().toLowerCase();
+  const srcList = srcRows.filter((x) => !sq || x.n.toLowerCase().includes(sq)).sort((a, b) => (a.dot === '#FF6961') - (b.dot === '#FF6961'));
+  const srcPick = !!s.amSrcPick && !fewSrc;
   const amSearchVals = { amSearch: s.amView === 'search', amMain: s.amView !== 'search', amBack: () => app.setState({ amView: null }), amQ: s.amQ || '', onAmQ: (e) => app.setState({ amQ: e.target.value }),
-    amSrc: srcRows, amRes, amHasRes: amRes.length > 0, amNoRes: amRes.length === 0,
+    amSrc: srcChips, amRes,
+    amSrcSum: srcRows.length === 0 ? 'No sources yet' : onRows.length === srcRows.length ? 'All ' + srcRows.length + ' sources' : onRows.length + ' of ' + srcRows.length + ' sources' + (failing.length ? ' · ' + failing.length + ' not answering' : ''),
+    amSrcMany: !fewSrc, amSrcMore: !fewSrc && !srcPick, amSrcMoreT: srcRows.length - srcChips.length > 0 ? 'Choose from all ' + srcRows.length : 'Choose sources',
+    amSrcPickOn: srcPick, amSrcChipsOn: !srcPick, amSrcToggle: () => app.setState({ amSrcPick: !s.amSrcPick, amSrcQ: '' }), amSrcToggleT: srcPick ? 'Done' : 'Choose',
+    amSrcQ: s.amSrcQ || '', onAmSrcQ: (e) => app.setState({ amSrcQ: e.target.value }), amSrcList: srcList.slice(0, 60),
+    amSrcListMore: srcList.length > 60 ? 'Showing 60 of ' + srcList.length + '. Type to find the rest.' : srcList.length ? '' : 'No source called “' + (s.amSrcQ || '').trim() + '”',
+    amSrcAllOn: () => app.setState({ amSrcOff: {} }), amSrcAllOff: () => app.setState({ amSrcOff: Object.fromEntries(srcRows.map((x) => [x.id, true])) }), amHasRes: amRes.length > 0, amNoRes: amRes.length === 0,
     amNoResText: !srcRows.some((x) => x.on === 'true') ? 'Turn on at least one source above.' : 'Nothing found for “' + (s.amQ || '').trim() + '” in the sources you picked.',
     amResHead: amRes.length + (amRes.length === 1 ? ' result' : ' results') + ' from ' + srcRows.filter((x) => x.on === 'true').length + ' of ' + srcRows.length + ' sources' + (failing.length ? ' · ' + failing.length + ' not answering' : ''),
     amTries: ['harbor', 'folk', 'ambient', 'remix'].map((t) => ({ t, go: () => app.setState({ amQ: t }) })),
@@ -564,9 +582,18 @@ function fmHomeCtx(app, SONGS, size) {
     const btn = !con ? 'Connect' : act === 'Search' ? 'Search ' + x.n.split(' ')[0] : act === 'Radio' ? 'Browse stations' : act === 'Podcasts' ? 'Find a show' : 'Import';
     return { n: x.n, i: x.n[0], bg: SVC_BG[x.id], role, k: x.k, con, st: !con ? 'Not connected' : why ? why : 'Connected', stColor: !con ? 'var(--muted)' : why ? '#FFB340' : '#30D158',
       btn, go: why ? () => {} : go, dis: !!why, bBg: !con ? 'var(--ctl)' : 'var(--accent)', bColor: !con ? 'var(--ink)' : '#FFFFFF', op: why ? '.5' : '1', sort: con ? 0 : 1 };
-  }).sort((a, b) => a.sort - b.sort);
+  }).concat(many ? FM_FAKE_SVC.map((x) => ({ n: x.n, i: x.n[0], bg: ['#5E5CE6', '#30B0C7', '#FF9F0A', '#34C759', '#BF5AF2', '#FF375F'][x.n.length % 6], role: x.role, con: x.con,
+      st: !x.con ? 'Not connected' : x.bad ? 'Didn\'t answer in 10 seconds' : 'Connected', stColor: !x.con ? 'var(--muted)' : x.bad ? '#FFB340' : '#30D158',
+      btn: !x.con ? 'Connect' : x.role === 'Import playlists' ? 'Import' : 'Search ' + x.n.split(' ')[0], go: () => app.say(x.con ? 'Searching ' + x.n : x.n + ' connected'), dis: false,
+      bBg: !x.con ? 'var(--ctl)' : 'var(--accent)', bColor: !x.con ? 'var(--ink)' : '#FFFFFF', op: '1', sort: x.con ? 0 : 1 })) : []).sort((a, b) => a.sort - b.sort);
+  const svq = (s.amSvcQ || '').trim().toLowerCase();
+  const svcHit = svcTiles.filter((x) => !svq || (x.n + ' ' + x.role).toLowerCase().includes(svq));
+  const SVC_CAP = 8; const svcCapped = !svq && !s.amSvcAll && svcHit.length > SVC_CAP;
   const searchable = liveSources.length > 0 && online;
-  const amTop = { amSvcTiles: svcTiles, amSvcCon: svcTiles.filter((x) => x.con).length + ' of ' + svcTiles.length + ' connected',
+  const amTop = { amSvcTiles: svcCapped ? svcHit.slice(0, SVC_CAP) : svcHit.slice(0, 120),
+    amSvcFindOn: svcTiles.length > SVC_CAP, amSvcQ: s.amSvcQ || '', onAmSvcQ: (e) => app.setState({ amSvcQ: e.target.value }),
+    amSvcMoreOn: svcCapped || (!!s.amSvcAll && !svq && svcHit.length > SVC_CAP), amSvcMoreT: svcCapped ? 'Show all ' + svcHit.length + ' services' : 'Show fewer', amSvcMore: () => app.setState({ amSvcAll: !s.amSvcAll }),
+    amSvcNone: !!svq && svcHit.length === 0, amSvcNoneT: 'No service matches “' + (s.amSvcQ || '').trim() + '”', amSvcCon: svcTiles.filter((x) => x.con).length + ' of ' + svcTiles.length + ' connected',
     amSearchHint: searchable ? 'Search ' + liveSources.slice(0, 2).map((x) => x.n).join(', ') + (liveSources.length > 2 ? ' and ' + (liveSources.length - 2) + ' more' : '') : freeWhy || 'Connect a service below to search for music',
     amCanSearch: searchable, amSearchOp: searchable ? '1' : '.6', amOpenSearch: () => { if (searchable) app.setState({ amView: 'search', amQ: '', amSrcOff: {} }); },
     amDevice: amOpts[0] };
@@ -3616,13 +3643,13 @@ window.FMOnboard = (() => {
    connected services, listening history). Not part of the app. */
 {
   const SVC = { none: ['server'], free: ['server', 'jamendo', 'bandcamp'], radio: ['server', 'radio'], all: ['server', 'jamendo', 'bandcamp', 'radio', 'spotify'] };
-  const cur = { libSize: 'many', svcMode: 'all', histMode: 'some', netMode: 'online', plugMode: 'catalog' };
+  const cur = { libSize: 'many', svcMode: 'all', histMode: 'some', netMode: 'online', plugMode: 'catalog', svcScale: 'few' };
   const PLUGS = { catalog: {}, examples: { jam: { inst: true, on: true }, scf: { inst: true, on: true }, aud: { inst: true, on: true }, ccm: { inst: true, on: true } },
     broken: { jam: { inst: true, on: true }, scf: { inst: true, on: true }, aud: { inst: true, on: true, crash: 3 }, ccm: { inst: true, on: true }, ia: { crash: 3 } }, none: Object.fromEntries(PLUG_ALL.map((p) => [p.id, { inst: false, on: false }])) };
   window.__fmSetNet = (v) => { cur.netMode = v; apply(); };
   const apply = () => {
     window.__fmLibSize = cur.libSize;
-    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all', plugs: JSON.parse(JSON.stringify(PLUGS[cur.plugMode])), plugTimeout: cur.plugMode === 'broken' ? { scf: true } : {}, ...(a.state && a.state.servers ? { servers: a.state.servers.map((x) => { const st0 = x.st0 || x.st; return { ...x, st0, st: cur.netMode === 'server' || (cur.netMode === 'main' && x.main) ? 'bad' : st0 }; }) } : {}) }); } catch (e) {} });
+    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcScale: cur.svcScale, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all', plugs: JSON.parse(JSON.stringify(PLUGS[cur.plugMode])), plugTimeout: cur.plugMode === 'broken' ? { scf: true } : {}, ...(a.state && a.state.servers ? { servers: a.state.servers.map((x) => { const st0 = x.st0 || x.st; return { ...x, st0, st: cur.netMode === 'server' || (cur.netMode === 'main' && x.main) ? 'bad' : st0 }; }) } : {}) }); } catch (e) {} });
     document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === cur[g.dataset.key] ? 'true' : 'false')));
   };
   document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { cur[g.dataset.key] = b.dataset.v; apply(); })));
