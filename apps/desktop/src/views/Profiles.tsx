@@ -3,6 +3,7 @@ import { Intro, introSeen } from './Intro';
 // the approved mockup.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
+import { PhotoCrop, renderCrop } from '../components/PhotoCrop';
 import { LinkFromDevice } from './SyncSettings';
 import {
   PROFILE_COLORS,
@@ -28,32 +29,28 @@ export function Avatar({ p, size = 44 }: { p: Pick<ProfileRecord, 'name' | 'colo
   );
 }
 
-/** Reads an image file and shrinks it to a small square data URL. */
-export async function photoFromFile(file: File): Promise<string> {
+/** Opens an image file. The caller revokes `img.src` when done with it. */
+export function loadPhoto(file: File): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error('That image could not be opened'));
-      i.src = url;
-    });
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const ctx = c.getContext('2d');
-    if (!ctx) throw new Error('That image could not be opened');
-    const s = Math.min(img.naturalWidth, img.naturalHeight);
-    ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
-    return c.toDataURL('image/jpeg', 0.85);
-  } finally {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => (i.naturalWidth && i.naturalHeight ? resolve(i) : reject(new Error('empty')));
+    i.onerror = () => reject(new Error('That image could not be opened'));
+    i.src = url;
+  }).catch((e) => {
     URL.revokeObjectURL(url);
-  }
+    throw e;
+  });
 }
 
 export function PhotoButton({ onPhoto, has }: { onPhoto: (p: string | null) => void; has: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState('');
+  const [editing, setEditing] = useState<HTMLImageElement | null>(null);
+  const close = () => {
+    if (editing) URL.revokeObjectURL(editing.src);
+    setEditing(null);
+  };
   return (
     <div class="photo-btns">
       <input
@@ -67,7 +64,7 @@ export function PhotoButton({ onPhoto, has }: { onPhoto: (p: string | null) => v
           if (!f) return;
           try {
             setErr('');
-            onPhoto(await photoFromFile(f));
+            setEditing(await loadPhoto(f));
           } catch {
             setErr('That image could not be opened');
           }
@@ -82,6 +79,20 @@ export function PhotoButton({ onPhoto, has }: { onPhoto: (p: string | null) => v
         </button>
       )}
       {err && <span class="err">{err}</span>}
+      {editing && (
+        <PhotoCrop
+          img={editing}
+          onCancel={close}
+          onDone={(c) => {
+            try {
+              onPhoto(renderCrop(editing, c));
+            } catch {
+              setErr('That image could not be opened');
+            }
+            close();
+          }}
+        />
+      )}
     </div>
   );
 }
