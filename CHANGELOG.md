@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.6.0] - 2026-12-11
+
+### Added
+- Keep what the library knows about each song in a library file, and add songs into your music folder (#9)
 ## [0.5.2] - 2026-12-11
 
 ### Added
