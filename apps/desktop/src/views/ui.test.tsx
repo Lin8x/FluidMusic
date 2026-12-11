@@ -86,23 +86,34 @@ describe('Home and Your Library', () => {
     libraryLoaded.value = true;
   };
 
-  it('shows one song big', async () => {
+  it('is still a full Home with no songs: ways in, then where to add music', async () => {
+    await lib(0);
+    const { Home } = await import('./Home');
+    const root = mount(<Home />);
+    expect([...root.querySelectorAll('.tile .tile-t')].map((x) => x.textContent)).toEqual(['Add your music', 'Search', 'Live radio', 'Podcasts']);
+    expect(root.textContent).toContain('Add your music');
+    expect(root.textContent).not.toContain('Shuffle');
+  });
+
+  it('looks the same with one song: tiles, then shelves', async () => {
     await lib(1);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
-    expect(root.querySelector('.spot')?.textContent).toContain('Song 1');
-    expect(root.querySelector('.tiles')).toBeNull();
-    // Even one song gets an album card.
-    expect(root.textContent).toContain('Your albums');
+    expect(root.querySelector('.spot')).toBeNull();
+    // Liked songs and the song's album.
+    expect(root.querySelectorAll('.tile').length).toBe(2);
+    expect(root.textContent).toContain('Recently added');
+    expect(root.textContent).toContain('Your artists');
+    expect(root.textContent).toContain('Add more music');
   });
 
-  it('lists every song when there are a few, with tiles on top', async () => {
+  it('has no song list with a few songs, only tiles and shelves', async () => {
     await lib(5);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
-    expect(root.textContent).toContain('Your songs');
-    expect(root.querySelectorAll('.tr.row').length).toBe(5);
-    expect(root.querySelectorAll('.tile').length).toBe(4);
+    expect(root.textContent).not.toContain('Your songs');
+    expect(root.querySelectorAll('.tile').length).toBe(5);
+    expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });
 
   it('switches to shelves for a big library', async () => {
@@ -110,7 +121,7 @@ describe('Home and Your Library', () => {
     const { Home } = await import('./Home');
     const root = mount(<Home />);
     expect(root.textContent).not.toContain('Your songs');
-    expect(root.textContent).toContain('Your albums');
+    expect(root.textContent).toContain('Recently added');
     expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });
 

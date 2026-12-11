@@ -31,6 +31,9 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.DropdownMenu
@@ -49,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,7 +71,6 @@ import org.fluidmusic.android.data.homeTiles
 import org.fluidmusic.android.data.libSize
 import org.fluidmusic.android.data.libraryItems
 import org.fluidmusic.android.data.sortItems
-import org.fluidmusic.android.data.albumShelf
 import org.fluidmusic.android.data.sortSongs
 import org.fluidmusic.android.data.topArtists
 import org.fluidmusic.android.playback.Playback
@@ -135,6 +138,20 @@ private fun PlayDot(app: AppState, x: LibItem, size: Dp = 36.dp) {
         }.background(P.pal.accent.color()),
         contentAlignment = Alignment.Center,
     ) { Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (on) "Pause ${x.title}" else "Play ${x.title}", tint = Color.White) }
+}
+
+/** A "way in" tile on an empty Home: an icon on the accent instead of a cover. */
+@Composable
+private fun StartTile(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(56.dp).tappable(RoundedCornerShape(6.dp)) { onClick() }.background(P.pal.ink.color().copy(alpha = .08f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(56.dp).background(P.pal.accent.color()), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        T(label, 13.sp, FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp).weight(1f), maxLines = 2)
+    }
 }
 
 /** A wide tile for the top of Home. */
@@ -223,28 +240,31 @@ fun Home() {
             item { Hello(app) }
             when (size) {
                 LibSize.Empty -> item {
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(12.dp))
                     if (app.inDecoy) {
                         T("Nothing here yet", 20.sp, FontWeight.Bold)
                         Muted("Add some music to get started.")
                     } else {
-                        Column(
-                            Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(20.dp)).padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            T("Let's find your music", 22.sp, FontWeight.ExtraBold)
-                            Muted("FluidMusic plays the songs in these folders. Add the folder you keep music in, or copy songs into one of them. New songs show up on their own.", 14.sp)
+                        // Still a full Home with no songs: ways in, then where to add music.
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StartTile(Icons.Filled.Search, "Search", Modifier.weight(1f)) { Nav.go(Route.Search()) }
+                                StartTile(Icons.Filled.Radio, "Live radio", Modifier.weight(1f)) { Nav.go(Route.Radio) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StartTile(Icons.Filled.Podcasts, "Podcasts", Modifier.weight(1f)) { Nav.go(Route.Podcasts) }
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        MusicSources("empty")
+                        Section("Add your music", "Home fills up with your albums, artists and mixes as soon as there's a song") { MusicSources("empty") }
                     }
                 }
-                LibSize.One -> item { OneSong(app, songs.first()) }
-                LibSize.Few, LibSize.Many -> {
+                // The same layout from one song up: tiles, then shelves of what the library has.
+                LibSize.One, LibSize.Few, LibSize.Many -> {
                     item {
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Muted("${songs.size} songs", 13.sp, Modifier.weight(1f))
+                            Muted(if (songs.size == 1) "1 song" else "${songs.size} songs", 13.sp, Modifier.weight(1f))
                             Row(
                                 Modifier.tappable(RoundedCornerShape(16.dp)) { Playback.shufflePlay(songs) }.background(P.pal.ctl.color()).padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -258,59 +278,24 @@ fun Home() {
                         val tiles = homeTiles(items, 8)
                         if (tiles.isNotEmpty()) Tiles(app, tiles)
                     }
-                    if (size == LibSize.Few) {
-                        val albums = albumShelf(items)
-                        if (albums.isNotEmpty()) item { Shelf("Your albums", onAll = { Nav.go(Route.Library) }, cards = albums, app = app) }
-                        item { Section("Your songs", "${songs.size} songs") {} }
-                        val list = songs.sortedByDescending { it.id }
-                        itemsIndexed(list) { i, _ -> TrackRow(list, i) }
-                        val artists = items.filter { it.kind == ItemKind.Artist }
-                        if (artists.isNotEmpty()) item { Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app) }
-                        if (!app.inDecoy) item {
-                            Section("Add more music", "Home fills up as your library grows") { MusicSources("compact") }
-                        }
-                    } else {
-                        val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
-                        if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
-                        item { DiscoverySections() }
-                        val added = albumShelf(items, 14)
-                        item { Shelf("Your albums", "Newest first, singles included", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
-                        val artists = topArtists(items, 14)
-                        if (artists.isNotEmpty()) item {
-                            Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app, subFor = { "Artist · ${it.count} songs" })
-                        }
-                        // Decoy mode shows only its chosen albums, so it never lists the real folders.
-                        if (!app.inDecoy) item { MusicFootnote() }
+                    val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
+                    if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
+                    item { DiscoverySections() }
+                    val added = sortItems(items.filter { it.kind == ItemKind.Album || it.kind == ItemKind.Song }, LibSort.Added).take(14)
+                    if (added.isNotEmpty()) item { Shelf("Recently added", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
+                    val artists = topArtists(items, 14)
+                    if (artists.isNotEmpty()) item {
+                        Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app, subFor = { "Artist · ${it.count} ${if (it.count == 1) "song" else "songs"}" })
+                    }
+                    // Decoy mode shows only its chosen albums, so it never lists the real folders.
+                    if (!app.inDecoy) item {
+                        if (size == LibSize.Many) MusicFootnote()
+                        else Section("Add more music", "Home fills up as your library grows") { MusicSources("compact") }
                     }
                 }
             }
         }
     }
-}
-
-/** One song: show it big, with a way to add more. */
-@Composable
-private fun OneSong(app: AppState, t: Track) {
-    val here = Playback.current?.id == t.id
-    Spacer(Modifier.height(16.dp))
-    Column(Modifier.fillMaxWidth().background(P.pal.ink.color().copy(alpha = .06f), RoundedCornerShape(18.dp)).padding(18.dp)) {
-        Box(Modifier.width(220.dp)) { TrackCover(t, radius = 12.dp) }
-        Spacer(Modifier.height(14.dp))
-        Muted("YOUR FIRST SONG", 11.sp)
-        T(t.displayTitle, 26.sp, FontWeight.ExtraBold, maxLines = 2)
-        Muted(t.displayArtist + (t.album?.let { " · $it" } ?: ""), 14.sp)
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(if (here && Playback.playing) "Pause" else "Play", primary = true) { if (here) Playback.toggle() else Playback.playTracks(listOf(t)) }
-            LikeButton(t)
-        }
-        Spacer(Modifier.height(10.dp))
-        Muted("Home fills up as you add music: your albums, artists and mixes show up here on their own.", 13.sp)
-    }
-    // Even one song gets an album card (a single, if it has no album).
-    val albums = albumShelf(rememberItems(app))
-    if (albums.isNotEmpty()) Shelf("Your albums", onAll = { Nav.go(Route.Library) }, cards = albums, app = app)
-    if (!app.inDecoy) Section("Add more music") { MusicSources("empty") }
 }
 
 @Composable

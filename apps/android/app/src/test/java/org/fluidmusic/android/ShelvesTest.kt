@@ -13,7 +13,6 @@ import org.fluidmusic.android.data.homeTiles
 import org.fluidmusic.android.data.libSize
 import org.fluidmusic.android.data.libraryItems
 import org.fluidmusic.android.data.sortItems
-import org.fluidmusic.android.data.albumShelf
 import org.fluidmusic.android.data.sortSongs
 import org.fluidmusic.android.data.topArtists
 import org.junit.Assert.assertEquals
@@ -54,14 +53,6 @@ class ShelvesTest {
         assertEquals(emptyList<LibFilter>(), availableFilters(emptyList(), 0))
         assertEquals(listOf("album:11", "artist:101"), filterItems(all, LibFilter.All, "JUNÍPER").map { it.key })
         assertEquals(listOf("liked", "playlist:p1"), filterItems(all, LibFilter.Playlists).map { it.key })
-        assertEquals(listOf("album:10", "album:11", "song:4"), filterItems(all, LibFilter.Albums).map { it.key })
-    }
-
-    @Test
-    fun evenOneSongMakesAnAlbum() {
-        val one = libraryItems(emptyList(), emptyList(), listOf(tracks[3]), emptyList(), emptyList(), { emptyList() }, { 0 }, showLiked = false)
-        assertEquals(listOf("Single · Ola Brandt"), albumShelf(one).map { it.sub })
-        assertEquals(listOf(LibFilter.Albums, LibFilter.Songs), availableFilters(one, 1))
     }
 
     @Test
@@ -81,7 +72,7 @@ class ShelvesTest {
     fun fillsHomeTilesAndRanksArtists() {
         val all = items(plays = mapOf(3L to 4), liked = listOf(tracks[0]))
         assertEquals(listOf("album:11", "playlist:p1", "liked", "song:4", "album:10"), homeTiles(all).map { it.key })
-        assertEquals(false, homeTiles(items()).any { it.key == "liked" })
+        assertEquals("liked", homeTiles(items()).first().key)
         assertEquals(listOf("101", "100", "102"), topArtists(all).map { it.id })
     }
 }

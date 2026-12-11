@@ -112,8 +112,11 @@ export async function loadSuggestions(force = false): Promise<void> {
   const a = api.value;
   if (!a || !discoveryAllowed.value || busy.value) return;
   if (!force && Date.now() - suggestionsAt.value < 6 * 3600_000 && suggestions.value.length) return;
-  const { genres, artists } = tastes();
-  if (!genres.length && !artists.length) return;
+  const t = tastes();
+  // No library yet: suggest from a few broad genres, so Home still has songs to try.
+  const empty = !t.genres.length && !t.artists.length;
+  const genres = empty ? ['pop', 'indie', 'electronic'] : t.genres;
+  const artists = t.artists;
   busy.value = true;
   try {
     const r = await a.discover(genres, artists, 12);
