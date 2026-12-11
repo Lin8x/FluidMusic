@@ -17,8 +17,8 @@ body{margin:0;background:#0B0B0D;color:#F5F5F7;font:14px/1.4 Inter,-apple-system
 .seg a:hover{color:#FFFFFF}
 .seg a[aria-current="page"]{background:#F5F5F7;color:#141416}
 .seg a:focus-visible{outline:2px solid #9C9AFF;outline-offset:2px}
-.note{color:#98989F;font-size:12px;white-space:nowrap}
-.libsize{display:flex;align-items:center;gap:2px;padding:3px;border:1px dashed #5a5a62;border-radius:16px;font-size:12px;margin-left:auto;margin-right:12px}.libsize span{color:#98989F;padding:0 6px 0 8px}.libsize button{height:24px;padding:0 10px;border:0;border-radius:12px;background:transparent;color:#cbcbcf;font:inherit;font-weight:600;cursor:pointer}.libsize button[aria-pressed=true]{background:#F5F5F7;color:#141416}
+.note{display:none}
+.mk-ctl{display:flex;gap:6px;margin-left:auto;margin-right:8px;flex-wrap:nowrap}.libsize{display:flex;align-items:center;gap:2px;padding:3px;border:1px dashed #5a5a62;border-radius:16px;font-size:12px;white-space:nowrap}.libsize span{color:#98989F;padding:0 6px 0 8px}.libsize button{height:24px;padding:0 10px;border:0;border-radius:12px;background:transparent;color:#cbcbcf;font:inherit;font-weight:600;cursor:pointer}.libsize button[aria-pressed=true]{background:#F5F5F7;color:#141416}
 .stage{position:absolute;top:48px;left:0;right:0;bottom:0}
 .view{position:absolute;inset:0;display:none}
 .view.on{display:block}
