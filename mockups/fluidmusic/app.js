@@ -453,7 +453,10 @@ function fmHomeCtx(app, SONGS, size) {
   const serverDown = net === 'server' || (net === 'main' && !upList.length);
   const mainDown = net === 'main' && !serverDown;
   const srvCount = upList.length + ' of ' + srvs.length + ' servers up';
-  const srvRows = (serverDown || mainDown) && srvs.length > 1 ? srvs.map((x) => { const up = srvUp(x); return { n: x.n + (x.main ? ' (main)' : ''), dot: up ? '#30D158' : '#FF6961', st: up ? (mainDown && x === upList[0] ? 'Up · in use' : 'Up') : (x.st0 || x.st) === 'ok' ? 'Not answering' : 'Down since ' + (x.seen || 'a while') }; }) : [];
+  const srvRows = (serverDown || mainDown) && srvs.length > 1 ? srvs.filter((x) => x.main || x === upList[0]).map((x) => { const up = srvUp(x); return { n: x.n + (x.main ? ' (main)' : ''), dot: up ? '#30D158' : '#FF6961', st: up ? (mainDown && x === upList[0] ? 'Up · in use' : 'Up') : (x.st0 || x.st) === 'ok' ? 'Not answering' : 'Down since ' + (x.seen || 'a while') }; }) : [];
+  const others = srvs.filter((x) => !(x.main || x === upList[0])); const othersUp = others.filter(srvUp).length;
+  const srvMoreText = !srvRows.length || !others.length ? '' : '+ ' + others.length + (others.length === 1 ? ' other server' : ' other servers') + ': ' + (othersUp ? othersUp + ' up' : '') + (othersUp && others.length - othersUp ? ', ' : '') + (others.length - othersUp ? (others.length - othersUp) + ' not answering' : '');
+  const goServers = () => { app.setState({ amOn: false }); if (app.go) app.go('settings', null); else app.setState({ tab: 'settings', stack: [] }); app.setState({ srvAll: true, srvQ: '', srvFilt: 'Not reachable' }); };
   const noSrvText = srvs.length > 1 ? 'Can\'t reach any of your ' + srvs.length + ' servers' : 'Can\'t reach ' + mainS.n;
   const svcOk = (id) => (s.svcAdded || []).includes(id) && !(s.svcOn && s.svcOn[id] === false);
   const online = !offline && !serverDown;
@@ -475,6 +478,15 @@ function fmHomeCtx(app, SONGS, size) {
     return { id: m.id, t: m.t, sub: m.id === 'mix:deep' ? 'Songs you rarely play' : names(ar), img: T(lib[0]).img, ids, n: ids.length,
       newText: ext.length ? ext.length + ' new to you' : lib.length + ' of your songs', play: () => app.playAny(ids), open: () => app.playAny(ids) };
   }).filter(Boolean);
+  if (!decoy && !mixes.length && SONGS.length) {
+    [...new Set(SONGS.map((id) => T(id).artist))].slice(0, 3).forEach((ar) => {
+      const lib = SONGS.filter((id) => T(id).artist === ar); const als = [...new Set(lib.map((id) => T(id).al))];
+      const ext = disc ? EXT.filter((x) => als.includes(FM_RELATED[x.id]) && app.extOk(x) && (svc !== 'free' || x.free)).concat(EXT.filter((x) => !als.includes(FM_RELATED[x.id]) && app.extOk(x) && (svc !== 'free' || x.free)).sort((a, b) => fmH(ar + a.id) - fmH(ar + b.id)).slice(0, 3)).map((x) => x.id) : [];
+      const ids = lib.concat(ext);
+      mixes.push({ id: 'mix:ar:' + ar, t: ar + ' mix', sub: ext.length ? ar + ' and similar artists' : 'Your songs by ' + ar, img: T(lib[0]).img, ids, n: ids.length,
+        newText: ext.length ? lib.length + ' of yours + ' + ext.length + ' new' : (lib.length === 1 ? '1 song' : lib.length + ' songs') + ' · grows as you add music', play: () => app.playAny(ids), open: () => app.playAny(ids) });
+    });
+  }
   const finds = !disc ? [] : app.newToYou().filter((x) => myAlbums.includes(FM_RELATED[x.id]) && (svc !== 'free' || x.free)).map((x) => {
     const al = ALBUMS.find((a) => a.id === FM_RELATED[x.id]);
     return { ...x, why: (hist ? 'Because you play ' : 'Because you have ') + (al ? al.ar : 'your music') };
@@ -512,7 +524,7 @@ function fmHomeCtx(app, SONGS, size) {
     btns: o.btns.map(([t, go, main]) => ({ t, go: o.ok ? go : () => {}, dis: !o.ok, bg: o.ok && main ? 'var(--accent)' : 'var(--ctl)', color: o.ok && main ? '#FFFFFF' : 'var(--ink)', op: o.ok ? '1' : '.4', cur: o.ok ? 'pointer' : 'not-allowed' })) }; });
   const amCount = amOpts.filter((o) => o.ok).length;
   const amIntro = amCount === 3 ? 'Pick where your music comes from.' : 'Pick where your music comes from. ' + (3 - amCount) + (3 - amCount === 1 ? ' option needs' : ' options need') + ' something first, shown below.';
-  return { svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
+  return { srvMoreText, goServers, svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
     netBtn: offline ? 'Turn off' : 'Try again', netWarn: !mainDown,
     netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say(mainDown ? 'Still no answer from ' + mainS.n + '. Staying on ' + upList[0].n + '.' : 'Still ' + noSrvText.replace('Can\'t', 'can\'t')); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
@@ -560,6 +572,24 @@ function fmShelves(app, SONGS, c, nav) {
   return { units, newRel, newRelTitle: relArtist ? 'New releases from ' + relArtist.n : '', newRelSub: 'From ' + (c.svc === 'free' ? 'free music services' : 'the services you connected'),
     topMusic, yourSongs, yourSongsTitle: SONGS.length === 1 ? 'Your song' : 'Your songs', yourSongsSub: c.hist ? 'Most played first' : 'Newest first',
     dropsTitle: day + ' drops picked for you', dropsSub: 'New songs from your services, picked from ' + (c.hist ? 'what you play' : 'the music you have') + ' · new every day' };
+}
+
+/* What a file is. FluidMusic guesses from tags, length and folder, and you can always correct it. */
+const FM_KINDS = [
+  { k: 'song', t: 'Song', sub: 'In your music, mixes, Home and Rewind', to: 'your music' },
+  { k: 'podcast', t: 'Podcast episode', sub: 'In Podcasts, remembers where you stopped, left out of mixes', to: 'Podcasts' },
+  { k: 'audiobook', t: 'Audiobook chapter', sub: 'In Audiobooks, remembers where you stopped, never shuffled', to: 'Audiobooks' },
+  { k: 'memo', t: 'Voice memo or recording', sub: 'In Recordings, left out of mixes, Home and Rewind', to: 'Recordings' },
+  { k: 'other', t: 'Sound or other audio', sub: 'Kept with your files, hidden from music, mixes and Rewind', to: 'your files' },
+];
+const fmKindOf = (app, id) => ((app.state.kinds || {})[id]) || 'song';
+function fmKindVals(app) {
+  const s = app.state; const kp = s.kindPick; if (!kp) return { kindOn: false, kindOpts: [], kindTitle: '', kindSub: '', kindClose: () => {} };
+  const cur = fmKindOf(app, kp.ids[0]);
+  return { kindOn: true, kindTitle: 'What is “' + kp.t + '”?', kindSub: 'FluidMusic guessed from the tags and the folder it\'s in. Pick what it really is.' + (kp.ids.length > 1 ? ' Applies to all ' + kp.ids.length + ' files.' : ''),
+    kindClose: () => app.setState({ kindPick: null }),
+    kindOpts: FM_KINDS.map((o) => ({ ...o, on: o.k === cur ? 'true' : 'false', ring: o.k === cur ? 'var(--accent)' : 'var(--line2)', dot: o.k === cur ? 'var(--accent)' : 'transparent',
+      pick: () => { const m = { ...(app.state.kinds || {}) }; kp.ids.forEach((id) => { m[id] = o.k; }); app.setState({ kinds: m, kindPick: null }); app.say(o.k === cur ? 'Still a ' + o.t.toLowerCase() : 'Now a ' + o.t.toLowerCase() + '. You\'ll find it in ' + o.to + '.'); } })) };
 }
 
 class DesktopApp extends DCLogic {
@@ -1198,7 +1228,8 @@ class DesktopApp extends DCLogic {
       mRadio: () => { this.setState({ menu: null }); this.playList(this.songMix(id), 0); this.say('Mix from “' + t.title + '”' + (this.discOn() ? ', with songs you don’t have yet' : '')); },
       canDl, dlLabel: st === 'done' ? 'Remove download' : (st === 'dl' || st === 'queued' || st === 'wait') ? 'Stop download' : 'Download',
       mDl: () => { if (st === 'server') this.queueDl([id]); else if (st === 'done') this.removeDl([id]); else this.stopDl([id]); this.setState({ menu: null }); },
-      mInfo: () => this.openInfo(id), mCover: () => this.setState({ picker: { kind: 'track', id }, menu: null })
+      mInfo: () => this.openInfo(id), mCover: () => this.setState({ picker: { kind: 'track', id }, menu: null }),
+      kindT: FM_KINDS.find((o) => o.k === fmKindOf(this, id)).t, mKind: () => this.setState({ menu: null, kindPick: { ids: [id], t: t.title } })
     };
   }
 
@@ -1207,13 +1238,13 @@ class DesktopApp extends DCLogic {
   homeLibVals(vis, pls) {
     const s = this.state; const decoy = s.mode === 'decoy'; const size = s.libSize || 'many';
     const hist0 = (s.histMode || 'some') === 'some';
-    const SONGS = { many: this.visIds(), few: ['salt-0', 'salt-1', 'paper-0', 'juniper-0', 'neon-2'], one: ['salt-0'], none: [] }[size];
+    const SONGS = { many: this.visIds(), few: ['salt-0', 'salt-1', 'paper-0', 'juniper-0', 'neon-2'], one: ['salt-0'], none: [] }[size].filter((id) => fmKindOf(this, id) === 'song');
     const albs = vis.filter((a) => a.ids.some((id) => SONGS.includes(id)));
     const T = (id) => this.trk(id);
     const fmD = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     const album = (a) => { const e = this.alb(a.id); const ids = a.ids.filter((id) => SONGS.includes(id)); return { key: 'album:' + a.id, kind: 'album', t: e.t, sub: 'Album · ' + e.ar, cr: e.ar, img: e.img, round: '10px', added: new Date(a.added).getTime(), played: hist0 ? (fmH(a.id + 'p') % 9) : 0, open: () => this.go('album', a.id), play: () => this.playList(ids, 0) }; };
-    const plsHere = size === 'many' ? pls : size === 'few' ? pls.filter((p) => p.id === 'liked') : [];
-    const playlist = (p, n) => ({ key: 'pl:' + p.id, kind: p.id === 'liked' ? 'liked' : 'playlist', t: p.t, sub: 'Playlist · ' + p.ids.filter((id) => SONGS.includes(id)).length + ' songs', cr: '', img: p.img, round: '10px', added: p.id === 'liked' ? 9e15 : 8e15 + n, played: !hist0 ? 0 : p.id === 'late' ? 10 : p.id === 'repeat' ? 9.5 : 0, open: () => this.go('playlist', p.id), play: () => this.playList(p.ids, 0) });
+    const plsHere = size === 'many' ? pls : size !== 'none' ? pls.filter((p) => p.id === 'liked') : [];
+    const playlist = (p, n) => ({ key: 'pl:' + p.id, kind: p.id === 'liked' ? 'liked' : 'playlist', t: p.t, sub: 'Playlist · ' + ((n) => n + (n === 1 ? ' song' : ' songs'))(p.ids.filter((id) => SONGS.includes(id)).length), cr: '', img: p.img, round: '10px', added: p.id === 'liked' ? 9e15 : 8e15 + n, played: !hist0 ? 0 : p.id === 'late' ? 10 : p.id === 'repeat' ? 9.5 : 0, open: () => this.go('playlist', p.id), play: () => this.playList(p.ids, 0) });
     const arNames = [...new Set(albs.map((a) => a.ar))];
     const artist = (n) => { const ids = albs.filter((a) => a.ar === n).flatMap((a) => a.ids).filter((id) => SONGS.includes(id)); return { key: 'ar:' + n, kind: 'artist', t: n, sub: 'Artist', cr: n, img: (ARTISTS[n] || {}).img || albs.find((a) => a.ar === n).img, round: '50%', added: 0, played: hist0 ? (fmH(n) % 7) : 0, n: ids.length, open: () => this.go('artist', n), play: () => this.playList(ids, 0) }; };
     const fmc = fmHomeCtx(this, SONGS, size); const fm = fmShelves(this, SONGS, fmc, { album: (id) => this.go('album', id) });
@@ -1241,7 +1272,7 @@ class DesktopApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), ...fmKindVals(this), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle,
       ...(() => { const sf = s.sideF || 'all'; const kindsOf = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
         const avail = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kindsOf[k].includes(x.kind) && (x.kind !== 'liked' || SONGS.length)));
@@ -1258,7 +1289,7 @@ class DesktopApp extends DCLogic {
       // Round 6: one layout for every library size; each shelf shows up once it has a card.
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         hShowRewind: size === 'many' && c.hist && !decoy, hHasJump: c.hist && size !== 'none' && fmShelves(this, SONGS, c, { album: () => {} }).units.length >= 2, hHasRecent: fmShelves(this, SONGS, c, { album: () => {} }).units.length >= 2, hArtistsTitle: c.hist && SONGS.length > 1 ? 'Your top artists' : 'Your artists',
-        hMixes2: c.mixes, hHasMixes2: c.mixes.length > 0, hFinds: c.finds, hHasFinds: c.finds.length > 0, hRadioOk: c.radio && SONGS.length > 0, hHasFree2: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: (s.route === 'radio') && c.radioState !== 'ok', rRadioOk: s.route === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.go('settings', null); this.setState({ stab: 'services' }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
+        hMixes2: c.mixes, hHasMixes2: c.mixes.length > 0, hFinds: c.finds, hHasFinds: c.finds.length > 0, hRadioOk: c.radio && SONGS.length > 0, hHasFree2: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: (s.route === 'radio') && c.radioState !== 'ok', rRadioOk: s.route === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.go('settings', null); this.setState({ stab: 'services' }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
         hNoSvc: c.noSvcNote, hNoSvcLib: c.noSvcNote && SONGS.length > 0, hNoSvcText: SONGS.length ? 'Connect a music service or radio in Settings to get mixes with new music, suggestions and stations.' : 'Connect free music services or radio in Settings to play something while you add your own music.', goServices: c.goServices,
         hNoHist: !c.hist && SONGS.length > 0,
         hMixSub: (c.hist ? 'Mixes from what you play' : 'Mixes from your music') + (c.disc ? ', with a few songs you don\'t have yet' : '') }; })(),
@@ -2173,7 +2204,7 @@ class PhoneApp extends DCLogic {
   // Home and Library sizes, like the desktop mockup (see homeLibVals there).
   phoneHomeLib(vis, pls) {
     const s = this.state; const size = s.libSize || 'many';
-    const SONGS = { many: this.visIds(), few: ['salt-0', 'salt-1', 'paper-0', 'juniper-0', 'neon-2'], one: ['salt-0'], none: [] }[size];
+    const SONGS = { many: this.visIds(), few: ['salt-0', 'salt-1', 'paper-0', 'juniper-0', 'neon-2'], one: ['salt-0'], none: [] }[size].filter((id) => fmKindOf(this, id) === 'song');
     const T = (id) => this.trk(id); const fmD = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     const albs = vis.filter((a) => a.ids.some((id) => SONGS.includes(id)));
     const album = (a) => { const e = this.alb(a.id); return { t: e.t, cr: e.ar, sub: 'Album · ' + e.ar, img: e.img, round: '8px', added: new Date(a.added).getTime(), played: fmH(a.id + 'p') % 9, open: () => this.push('album', a.id) }; };
@@ -2187,16 +2218,16 @@ class PhoneApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), ...fmKindVals(this), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle, hMadeFor: 'Made for ' + (s.profile || 'you'),
       pChips: ['All', 'Music'].concat(s.mode !== 'decoy' && ['radio', 'all'].includes(s.svcMode || 'all') && !s.tOffline && !['offline', 'server', 'radio'].includes(s.netMode) ? ['Radio'] : []).concat(['Podcasts']).map((t) => { const on = (s.pChip || 'All') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ pChip: on ? 'All' : t }) }; }),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
       pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size !== 'none',
       // Round 6: the same layout for every size; shelves fill in as the library grows.
-      pQuick: (SONGS.length > 1 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(fm.units.slice(0, 3)) : fm.units.slice(0, 4)).slice(0, 8),
+      pQuick: (SONGS.length > 0 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(fm.units.slice(0, 3)) : fm.units.slice(0, 4)).slice(0, 8),
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         pShowRewind: size === 'many' && c.hist && s.mode !== 'decoy', pHasMixes: c.mixes.length > 0, pMixes: c.mixes,
-        pFinds: c.finds, pHasFinds: c.finds.length > 0, pRadioOk: c.radio && SONGS.length > 0, hHasFree: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: ((s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio') && c.radioState !== 'ok', rRadioOk: (s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.setState({ tab: 'settings', stack: [] }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
+        pFinds: c.finds, pHasFinds: c.finds.length > 0, pRadioOk: c.radio && SONGS.length > 0, hHasFree: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: ((s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio') && c.radioState !== 'ok', rRadioOk: (s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.setState({ tab: 'settings', stack: [] }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
         hNoSvc: c.noSvcNote, hNoSvcLib: c.noSvcNote && SONGS.length > 0, goServices: () => { this.setState({ tab: 'settings', stack: [] }); this.say('Settings › Services'); },
         hNoSvcText: SONGS.length ? 'Connect a music service or radio in Settings for mixes with new music, suggestions and stations.' : 'Connect free music services or radio in Settings to play something while you add your own music.' }; })(),
       pHasRecent: fm.units.length >= 2,
@@ -2285,6 +2316,7 @@ class PhoneApp extends DCLogic {
       const items = [['Play next', () => { const qq = s.queue.slice(); qq.splice(s.qi + 1, 0, id); this.setState({ queue: qq, sheet: null }); this.say('Playing next'); }], ['Add to queue', () => { this.setState({ queue: s.queue.concat([id]), sheet: null }); this.say('Added to queue'); }], [lkd ? 'Remove from liked songs' : 'Like', () => { this.like(id); this.setState({ sheet: null }); }]];
       if (!t.ext) items.push([st === 'server' ? 'Download' : st === 'done' ? 'Remove download' : 'Stop download', () => { if (st === 'server') this.queueDl([id]); else if (st === 'done') this.removeDl([id]); else this.stopDl([id]); this.setState({ sheet: null }); }]);
       items.push(['Start a mix from this song', () => { this.setState({ sheet: null }); this.playList(this.songMix(id), 0); this.say('Mix from “' + t.title + '”'); }]);
+      items.push(['What is this? · ' + FM_KINDS.find((o) => o.k === fmKindOf(this, id)).t, () => this.setState({ sheet: null, kindPick: { ids: [id], t: t.title } })]);
       items.push(['Song info and tags', () => this.setState({ sheet: 'info', infoId: id, itab: 'details', draft: null, mb: null })], ['Change cover', () => this.setState({ sheet: 'cover', picker: { kind: 'track', id } })], ['Go to artist', () => this.push('artist', t.artist)]);
       if (t.a) items.push(['Go to album', () => this.push('album', t.al)]);
       actV = { title: t.title, artist: t.artist, img: t.img, items: items.map(([tt, go]) => ({ t: tt, go, color: 'var(--ink)' })) }; }
