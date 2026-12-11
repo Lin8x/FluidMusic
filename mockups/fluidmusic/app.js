@@ -499,13 +499,20 @@ function fmHomeCtx(app, SONGS, size) {
     offline: ['Radio needs the internet', 'Offline mode is on, so nothing leaves this device. Turn it off to listen to live stations.', 'Turn off offline mode'],
     server: [noSrvText, 'Radio is found through your servers. It comes back when one of them is reachable.', 'Try again'],
     down: ['Radio isn\'t answering right now', 'Radio Browser, where the stations come from, didn\'t reply. Your own music still plays.', 'Try again'] }[radioState] || ['', '', ''];
-  const freeSvc = !decoy && (svc === 'free' || svc === 'all') && (svcOk('jamendo') || svcOk('bandcamp'));
-  const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? 'Connect a free music service in Settings › Services first' : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? noSrvText + ' right now' + (srvs.length > 1 ? ' · ' + srvCount : '') : '';
+  const svcSearch = [['jamendo', 'Jamendo'], ['bandcamp', 'Bandcamp'], ['archive', 'Internet Archive'], ['fma', 'Free Music Archive']].filter(([id]) => svcOk(id)).map(([id, n]) => ({ id, n, kind: 'Service', live: true, err: '' }));
+  const plugSearch = decoy || !app.plugGet ? [] : PLUG_ALL.filter((p) => (p.kind === 'Source' || p.kind === 'Store') && FM_SRC_RESULTS[p.id]).map((p) => ({ p, g: app.plugGet(p) })).filter((x) => x.g.inst)
+    .map(({ p, g }) => ({ id: p.id, n: p.n, kind: p.rev ? 'Plugin' : 'Plugin · not reviewed', live: g.on && g.crash < 3, err: g.crash >= 3 ? 'Stopped after crashing 3 times' : !g.on ? 'Turned off' : (s.plugTimeout || {})[p.id] ? 'Didn\'t answer in 10 seconds' : '' }))
+    .filter((x) => !svcSearch.some((y) => y.n === x.n));
+  const sources = svcSearch.concat(plugSearch);
+  const liveSources = sources.filter((x) => x.live && !x.err);
+  const freeSvc = !decoy && liveSources.length > 0;
+  const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? (sources.length ? 'None of your sources can search right now' : 'Connect a music service in Settings › Services, or install a source plugin') : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? noSrvText + ' right now' + (srvs.length > 1 ? ' · ' + srvCount : '') : '';
   const radioWhy = radioState === 'ok' ? '' : radioState === 'off' ? 'Turn on Radio in Settings › Services first' : radioState === 'offline' ? 'Needs the internet. Offline mode is on.' : radioState === 'server' ? noSrvText + ' right now' + (srvs.length > 1 ? ' · ' + srvCount : '') : 'Radio Browser isn\'t answering right now';
   const dev = app.dev && app.dev() === 'phone' ? 'phone' : 'computer';
   const goServices = () => { if (app.go) app.go('settings', null); if (app.setState) app.setState({ stab: 'services', tab: app.state.tab === undefined ? undefined : 'settings' }); app.say && app.say('Settings › Services'); };
   const bump = () => app.setState({ amOn: false, libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' });
   const fixFor = (why) => !why ? null
+    : /plugin/.test(why) ? ['Browse plugins', () => { app.setState({ amOn: false, plugCat: true }); if (app.go) app.go('settings', null); else app.setState({ tab: 'settings', stack: [] }); app.setState({ stab: 'plugins' }); }]
     : /Settings/.test(why) ? ['Open Settings › Services', () => { app.setState({ amOn: false }); goServices(); }]
     : /Offline/.test(why) ? ['Turn off offline mode', () => { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); }]
     : /decoy/i.test(why) ? null
@@ -513,8 +520,8 @@ function fmHomeCtx(app, SONGS, size) {
   const amOpts = [
     { t: 'From this ' + dev, tag: 'Always available', sub: 'Point FluidMusic at a folder you already keep music in, or copy song files into your music folder. They are sorted by artist and album for you.', d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', ok: true, why: '',
       btns: [['Add a folder', () => { bump(); app.say && app.say('Folder added. New songs show up on their own.'); }, true], ['Choose songs', () => { bump(); app.say && app.say('Songs copied into your music folder, filed by artist and album'); }, false]] },
-    { t: 'Find free music', tag: 'Free music services', sub: 'Search Jamendo and Bandcamp free downloads, listen first, then add the songs you like to your library.', d: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', ok: online && freeSvc, why: freeWhy,
-      btns: [['Search free music', () => { app.setState({ amOn: false }); if (app.go) { app.go('search', null); app.setState({ sTab: 'services' }); } else app.setState({ tab: 'search', stack: [] }); }, true]] },
+    { t: 'Search for music', tag: liveSources.length ? liveSources.length + (liveSources.length === 1 ? ' source' : ' sources') : 'Services and plugins', sub: 'Search every service and source plugin you have at once: ' + (sources.length ? sources.map((x) => x.n).slice(0, 4).join(', ') + (sources.length > 4 ? ' and more' : '') : 'none yet') + '. Listen first, then add what you like.', d: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', ok: online && freeSvc, why: freeWhy,
+      btns: [['Search', () => app.setState({ amView: 'search', amQ: '' }), true]] },
     { t: 'Add a radio station', tag: 'Live radio', sub: 'Browse thousands of live stations from Radio Browser and save the ones you like next to your music.', d: 'M3 9h18v11H3zM7 9l10-5M8 15a1.5 1.5 0 1 0 0-.01M14 13h4M14 16h4', ok: radioState === 'ok', why: radioWhy,
       btns: [['Browse stations', () => { app.setState({ amOn: false }); if (app.go) app.go('radio', null); else app.setState({ tab: 'radio', stack: [] }); }, true]] },
   ].map((o) => { const fx = o.ok ? null : fixFor(o.why); return { ...o, dis: !o.ok, op: o.ok ? '1' : '.5',
@@ -522,9 +529,29 @@ function fmHomeCtx(app, SONGS, size) {
     iconBg: o.ok ? 'color-mix(in srgb, var(--accent) 24%, transparent)' : 'var(--ctl)', iconColor: o.ok ? 'var(--accent-ink)' : 'var(--muted)', border: o.ok ? 'var(--line2)' : 'var(--line)',
     hasFix: !!fx, fixT: fx ? fx[0] : '', fixGo: fx ? fx[1] : () => {},
     btns: o.btns.map(([t, go, main]) => ({ t, go: o.ok ? go : () => {}, dis: !o.ok, bg: o.ok && main ? 'var(--accent)' : 'var(--ctl)', color: o.ok && main ? '#FFFFFF' : 'var(--ink)', op: o.ok ? '1' : '.4', cur: o.ok ? 'pointer' : 'not-allowed' })) }; });
+  const q = (s.amQ || '').trim().toLowerCase(); const off = s.amSrcOff || {};
+  const srcRows = sources.map((x) => { const on = !off[x.id]; const bad = !x.live || !!x.err;
+    return { ...x, on: on && !bad ? 'true' : 'false', dot: bad ? '#FF6961' : on ? '#30D158' : 'var(--muted)', st: bad ? x.err : on ? x.kind : x.kind + ' · skipped', bg: on && !bad ? 'color-mix(in srgb, var(--accent) 18%, var(--card))' : 'var(--card)', bd: on && !bad ? 'color-mix(in srgb, var(--accent) 45%, transparent)' : 'var(--line)',
+      flip: () => { if (bad) { app.say(x.n + ': ' + x.err.toLowerCase() + '. Check it in Settings › Plugins.'); return; } app.setState({ amSrcOff: { ...off, [x.id]: on } }); } }; });
+  const amRes = []; const seen = new Set();
+  srcRows.filter((x) => x.on === 'true').forEach((x) => (FM_SRC_RESULTS[x.id] || []).forEach((r) => {
+    const e = typeof r === 'string' ? EXT.find((y) => y.id === r) : r; if (!e || seen.has(e.id)) return;
+    if (q && !(e.t + ' ' + e.ar + ' ' + (e.g || '')).toLowerCase().includes(q)) return; seen.add(e.id);
+    const tag = e.owned ? 'Your purchase' : e.free ? 'Free download' : 'Preview · ' + (e.price || 'buy to own');
+    amRes.push({ t: e.t, sub: e.ar + ' · ' + x.n, img: e.img, tag, tagColor: e.free || e.owned ? '#30D158' : 'var(--accent-ink)',
+      act: e.free || e.owned ? 'Add' : 'Buy', play: () => app.say((e.free || e.owned ? 'Playing ' : 'Playing a preview of ') + e.t + ' from ' + x.n),
+      add: () => { app.say(e.free || e.owned ? e.t + ' is downloading into your library from ' + x.n : 'Opening ' + x.n + ' to buy ' + e.t + '. It downloads into your library after.'); if ((e.free || e.owned) && size !== 'many') app.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); } });
+  }));
+  const failing = srcRows.filter((x) => x.on !== 'true' && x.dot === '#FF6961');
+  const amSearchVals = { amSearch: s.amView === 'search', amMain: s.amView !== 'search', amBack: () => app.setState({ amView: null }), amQ: s.amQ || '', onAmQ: (e) => app.setState({ amQ: e.target.value }),
+    amSrc: srcRows, amRes, amHasRes: amRes.length > 0, amNoRes: amRes.length === 0,
+    amNoResText: !srcRows.some((x) => x.on === 'true') ? 'Turn on at least one source above.' : 'Nothing found for “' + (s.amQ || '').trim() + '” in the sources you picked.',
+    amResHead: amRes.length + (amRes.length === 1 ? ' result' : ' results') + ' from ' + srcRows.filter((x) => x.on === 'true').length + ' of ' + srcRows.length + ' sources' + (failing.length ? ' · ' + failing.length + ' not answering' : ''),
+    amTries: ['harbor', 'folk', 'ambient', 'remix'].map((t) => ({ t, go: () => app.setState({ amQ: t }) })),
+    amPlugins: () => { app.setState({ amOn: false, amView: null }); if (app.go) app.go('settings', null); else app.setState({ tab: 'settings', stack: [] }); app.setState({ stab: 'plugins', plugCat: true }); } };
   const amCount = amOpts.filter((o) => o.ok).length;
   const amIntro = amCount === 3 ? 'Pick where your music comes from.' : 'Pick where your music comes from. ' + (3 - amCount) + (3 - amCount === 1 ? ' option needs' : ' options need') + ' something first, shown below.';
-  return { srvMoreText, goServers, svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
+  return { amSearchVals, srvMoreText, goServers, svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
     netBtn: offline ? 'Turn off' : 'Try again', netWarn: !mainDown,
     netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say(mainDown ? 'Still no answer from ' + mainS.n + '. Staying on ' + upList[0].n + '.' : 'Still ' + noSrvText.replace('Can\'t', 'can\'t')); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
@@ -591,6 +618,17 @@ function fmKindVals(app) {
     kindOpts: FM_KINDS.map((o) => ({ ...o, on: o.k === cur ? 'true' : 'false', ring: o.k === cur ? 'var(--accent)' : 'var(--line2)', dot: o.k === cur ? 'var(--accent)' : 'transparent',
       pick: () => { const m = { ...(app.state.kinds || {}) }; kp.ids.forEach((id) => { m[id] = o.k; }); app.setState({ kinds: m, kindPick: null }); app.say(o.k === cur ? 'Still a ' + o.t.toLowerCase() : 'Now a ' + o.t.toLowerCase() + '. You\'ll find it in ' + o.to + '.'); } })) };
 }
+
+/* Search for music: every connected service and installed source plugin that can search.
+   Mockup results per source; the real app asks each one in its sandbox and shows who answered. */
+const FM_SRC_RESULTS = {
+  jamendo: ['x:ferry', 'x:lantern', 'x:static'], bandcamp: ['x:sundial', 'x:drift', 'x:tidal'], archive: ['x:tape'], fma: ['x:moss'],
+  jam: ['x:ferry', 'x:lantern', 'x:static'], ia: ['x:tape'], fmaf: ['x:moss'],
+  scf: [{ id: 'p:scf1', t: 'Harbor Nights (free download)', ar: 'Lumen Fields', g: 'Electronic', img: B.x_static, free: true }],
+  aud: [{ id: 'p:aud1', t: 'Low Orbit Lullaby', ar: 'Night Relay', g: 'Ambient', img: B.x_tape, free: true }],
+  ccm: [{ id: 'p:ccm1', t: 'Static Bloom (Harbor remix)', ar: 'mixwell', g: 'Remix', img: B.x_drift, free: true }],
+  bcp: [{ id: 'p:bcp1', t: 'Glass Orchard (deluxe)', ar: 'Mira Okafor', g: 'Art pop', img: B.glass, free: false, owned: true }],
+};
 
 class DesktopApp extends DCLogic {
   constructor(p) {
@@ -1272,7 +1310,7 @@ class DesktopApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), ...fmKindVals(this), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true, amView: null }), ...fmKindVals(this), ...c.amSearchVals, amClose: () => this.setState({ amOn: false, amView: null }) }; })(),
       pbIdle, pbBusy: !pbIdle,
       ...(() => { const sf = s.sideF || 'all'; const kindsOf = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
         const avail = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kindsOf[k].includes(x.kind) && (x.kind !== 'liked' || SONGS.length)));
@@ -2218,7 +2256,7 @@ class PhoneApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), ...fmKindVals(this), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, hSrvMore: c.srvMoreText, goServers: c.goServers, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true, amView: null }), ...fmKindVals(this), ...c.amSearchVals, amClose: () => this.setState({ amOn: false, amView: null }) }; })(),
       pbIdle, pbBusy: !pbIdle, hMadeFor: 'Made for ' + (s.profile || 'you'),
       pChips: ['All', 'Music'].concat(s.mode !== 'decoy' && ['radio', 'all'].includes(s.svcMode || 'all') && !s.tOffline && !['offline', 'server', 'radio'].includes(s.netMode) ? ['Radio'] : []).concat(['Podcasts']).map((t) => { const on = (s.pChip || 'All') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ pChip: on ? 'All' : t }) }; }),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
@@ -3557,11 +3595,13 @@ window.FMOnboard = (() => {
    connected services, listening history). Not part of the app. */
 {
   const SVC = { none: ['server'], free: ['server', 'jamendo', 'bandcamp'], radio: ['server', 'radio'], all: ['server', 'jamendo', 'bandcamp', 'radio', 'spotify'] };
-  const cur = { libSize: 'many', svcMode: 'all', histMode: 'some', netMode: 'online' };
+  const cur = { libSize: 'many', svcMode: 'all', histMode: 'some', netMode: 'online', plugMode: 'catalog' };
+  const PLUGS = { catalog: {}, examples: { jam: { inst: true, on: true }, scf: { inst: true, on: true }, aud: { inst: true, on: true }, ccm: { inst: true, on: true } },
+    broken: { jam: { inst: true, on: true }, scf: { inst: true, on: true }, aud: { inst: true, on: true, crash: 3 }, ccm: { inst: true, on: true }, ia: { crash: 3 } }, none: Object.fromEntries(PLUG_ALL.map((p) => [p.id, { inst: false, on: false }])) };
   window.__fmSetNet = (v) => { cur.netMode = v; apply(); };
   const apply = () => {
     window.__fmLibSize = cur.libSize;
-    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all', ...(a.state && a.state.servers ? { servers: a.state.servers.map((x) => { const st0 = x.st0 || x.st; return { ...x, st0, st: cur.netMode === 'server' || (cur.netMode === 'main' && x.main) ? 'bad' : st0 }; }) } : {}) }); } catch (e) {} });
+    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all', plugs: JSON.parse(JSON.stringify(PLUGS[cur.plugMode])), plugTimeout: cur.plugMode === 'broken' ? { scf: true } : {}, ...(a.state && a.state.servers ? { servers: a.state.servers.map((x) => { const st0 = x.st0 || x.st; return { ...x, st0, st: cur.netMode === 'server' || (cur.netMode === 'main' && x.main) ? 'bad' : st0 }; }) } : {}) }); } catch (e) {} });
     document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === cur[g.dataset.key] ? 'true' : 'false')));
   };
   document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { cur[g.dataset.key] = b.dataset.v; apply(); })));

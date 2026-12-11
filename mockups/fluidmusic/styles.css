@@ -255,3 +255,4 @@ input::placeholder{color:var(--muted)}
 @keyframes rwSlide{from{opacity:0;transform:translateX(-70px)}to{opacity:1;transform:none}}
 @keyframes rwZoom{from{opacity:0;transform:scale(2.4)}to{opacity:1;transform:scale(1)}}
 @keyframes rwPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.stage{top:134px}
