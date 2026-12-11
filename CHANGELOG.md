@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.11.0] - 2026-12-11
+
+### Added
+- Every song shows up as an album, and stronger accent colours
 ## [0.10.0] - 2026-12-11
 
 ### Added
