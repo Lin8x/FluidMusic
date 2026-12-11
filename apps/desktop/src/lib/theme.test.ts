@@ -14,7 +14,7 @@ describe('theme', () => {
     const c = themeColors('ember', { accent: '#112233', bg: 'red' as string });
     expect(c.accent).toBe('#112233');
     expect(c.bg).toBe('#17120F');
-    expect(themeColors('nope').accent).toBe('#5E5CE6');
+    expect(themeColors('nope').accent).toBe('#6A4DFF');
   });
 
   it('builds dark and light variables', () => {
@@ -23,7 +23,7 @@ describe('theme', () => {
     expect(d['color-scheme']).toBe('dark');
     const l = themeVars('fluid', {}, true);
     expect(l['--bg']).toBe('#F2F2F7');
-    expect(l['--accent']).toBe('#5E5CE6');
+    expect(l['--accent']).toBe('#6A4DFF');
     expect(isLight('Match system', true)).toBe(true);
     expect(isLight('Match system', false)).toBe(false);
     expect(isLight('Dark', true)).toBe(false);

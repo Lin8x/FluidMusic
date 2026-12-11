@@ -85,6 +85,14 @@ const MIGRATIONS: &[&str] = &[
     );
     UPDATE tracks SET mtime_ns = 0;
     "#,
+    // 5: every song is on an album. A song without an album tag gets one of
+    // its own (a single, named after the song), so Home and the library can
+    // show albums even when there's only one song. Clearing mtime reads every
+    // file again to make them.
+    r#"
+    ALTER TABLE albums ADD COLUMN single INTEGER NOT NULL DEFAULT 0;
+    UPDATE tracks SET mtime_ns = 0;
+    "#,
 ];
 
 /// A file kept out of the library.
@@ -179,6 +187,8 @@ pub struct AlbumSummary {
     pub duration_ms: u64,
     /// A track whose cover stands for the album.
     pub cover_track_id: Option<i64>,
+    /// Made for a song without an album tag: one song, named after it.
+    pub single: bool,
 }
 
 /// An artist with totals.
@@ -222,7 +232,9 @@ pub struct LibraryStats {
     pub duration_ms: u64,
 }
 
-const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name, al.title, aa.name,
+// A single's title is the song's, not an album tag, so tracks show no album for it.
+const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name,
+        CASE WHEN al.single = 1 THEN NULL ELSE al.title END, aa.name,
         t.track_no, t.disc_no, t.year, t.genre, t.duration_ms,
         t.codec, t.sample_rate, t.bit_depth, t.bitrate, t.album_id, t.artist_id,
         t.gain_track, t.gain_album
@@ -261,7 +273,7 @@ fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
 }
 
 const ALBUM_SELECT: &str = "SELECT al.id, al.title, aa.name, al.album_artist_id, al.year,
-        COUNT(t.id), COALESCE(SUM(t.duration_ms), 0), MIN(t.id)
+        COUNT(t.id), COALESCE(SUM(t.duration_ms), 0), MIN(t.id), al.single
      FROM albums al
      LEFT JOIN artists aa ON aa.id = al.album_artist_id
      LEFT JOIN tracks t ON t.album_id = al.id";
@@ -276,6 +288,7 @@ fn album_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AlbumSummary> {
         track_count: r.get(5)?,
         duration_ms: r.get::<_, i64>(6)?.try_into().unwrap_or(0),
         cover_track_id: r.get(7)?,
+        single: r.get::<_, i64>(8)? != 0,
     })
 }
 
@@ -852,8 +865,16 @@ fn artist_id(tx: &Transaction<'_>, name: Option<&str>) -> Result<Option<i64>> {
     )?))
 }
 
-fn album_id(tx: &Transaction<'_>, track: &Track) -> Result<Option<i64>> {
-    let Some(title) = track.album.as_deref() else {
+fn album_id(tx: &Transaction<'_>, track: &Track, path: &Path) -> Result<Option<i64>> {
+    // No album tag: the song gets an album of its own, named after it.
+    let single = track.album.is_none();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+    let Some(title) = track
+        .album
+        .as_deref()
+        .or(track.title.as_deref())
+        .or(stem.as_deref())
+    else {
         return Ok(None);
     };
     // Group by album artist, falling back to the track artist.
@@ -863,8 +884,8 @@ fn album_id(tx: &Transaction<'_>, track: &Track) -> Result<Option<i64>> {
     )?;
     let found: Option<i64> = tx
         .query_row(
-            "SELECT id FROM albums WHERE title = ?1 AND album_artist_id IS ?2",
-            params![title, aa],
+            "SELECT id FROM albums WHERE title = ?1 AND album_artist_id IS ?2 AND single = ?3",
+            params![title, aa, single],
             |r| r.get(0),
         )
         .optional()?;
@@ -878,8 +899,8 @@ fn album_id(tx: &Transaction<'_>, track: &Track) -> Result<Option<i64>> {
         return Ok(Some(id));
     }
     tx.execute(
-        "INSERT INTO albums(title, album_artist_id, year) VALUES (?1, ?2, ?3)",
-        params![title, aa, track.year],
+        "INSERT INTO albums(title, album_artist_id, year, single) VALUES (?1, ?2, ?3, ?4)",
+        params![title, aa, track.year, single],
     )?;
     Ok(Some(tx.last_insert_rowid()))
 }
@@ -887,7 +908,7 @@ fn album_id(tx: &Transaction<'_>, track: &Track) -> Result<Option<i64>> {
 fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Result<()> {
     let path = path_str(&file.path)?;
     let artist = artist_id(tx, track.artist.as_deref())?;
-    let album = album_id(tx, track)?;
+    let album = album_id(tx, track, &file.path)?;
     tx.execute(
         "INSERT INTO tracks(path, mtime_ns, size, title, artist_id, album_id, track_no, disc_no,
                             year, genre, duration_ms, codec, sample_rate, bit_depth, bitrate,

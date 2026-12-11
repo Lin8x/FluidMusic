@@ -379,6 +379,8 @@ export interface Album {
   track_count: number;
   duration_ms: number;
   cover_track_id: number | null;
+  /** A song with no album tag, shown as an album of its own. */
+  single?: boolean;
 }
 
 export interface Artist {

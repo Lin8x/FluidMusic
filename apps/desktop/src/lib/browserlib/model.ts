@@ -59,13 +59,18 @@ export function buildIndex(items: Scanned[], id: string, now = Date.now()): Inde
     files[tid] = it.file;
     const ar = t.artist ? artist(t.artist) : null;
     const albumArtistName = t.album_artist ?? t.artist;
+    // Every song has an album: one with no album tag gets a single of its own,
+    // named after the song, so Home and the library can always show albums.
+    const single = !t.album;
+    const albumTitle = t.album ?? t.title ?? it.file.path[it.file.path.length - 1].replace(/\.[^.]+$/, '');
     let albumId: number | null = null;
-    if (t.album) {
+    {
       const aa = albumArtistName ? artist(albumArtistName) : null;
-      albumId = stableId('album|' + (albumArtistName ?? '').toLowerCase() + '|' + t.album.toLowerCase());
+      albumId = stableId((single ? 'single|' : 'album|') + (albumArtistName ?? '').toLowerCase() + '|' + albumTitle.toLowerCase());
       const al = albums.get(albumId) ?? {
         id: albumId,
-        title: t.album,
+        title: albumTitle,
+        single,
         album_artist: albumArtistName,
         album_artist_id: aa?.id ?? null,
         year: t.year,

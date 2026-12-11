@@ -56,6 +56,14 @@ describe('libraryItems', () => {
     expect(items.find((x) => x.key === 'artist:102')!.coverTrack).toBe(4);
   });
 
+  it('labels a song with no album tag as a single', () => {
+    const memo = tr(4, 12, 102, 'Voice memo', 'Ola Brandt');
+    const items = libraryItems(base({ tracks: [...tracks.slice(0, 3), memo], albums: [...base().albums, { ...al(12, 'Voice memo', 102, 'Ola Brandt', 4), single: true }] }));
+    expect(items.find((x) => x.key === 'album:12')!.sub).toBe('Single · Ola Brandt');
+    expect(items.find((x) => x.key === 'album:10')!.sub).toBe('Album · Harbor Lights');
+    expect(items.some((x) => x.kind === 'song')).toBe(false);
+  });
+
   it('leaves out an empty Liked songs when it should not show', () => {
     expect(libraryItems(base({ showLiked: false }))[0].key).toBe('playlist:p1');
   });

@@ -206,7 +206,7 @@ export function AlbumPage({ id }: { id: number }) {
           <Cover trackId={a.cover_track_id} seed={a.title} radius={10} />
         </div>
         <div class="hero-info">
-          <div class="eyebrow">Album</div>
+          <div class="eyebrow">{a.single ? 'Single' : 'Album'}</div>
           <h1 class="hero-t">{a.title}</h1>
           {a.album_artist_id != null ? (
             <button class="b lnk hero-a" onClick={() => go({ name: 'artist', id: a.album_artist_id! })}>

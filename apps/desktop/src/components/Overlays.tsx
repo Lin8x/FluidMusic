@@ -261,7 +261,7 @@ export function CommandPalette() {
     const al = albums.value
       .filter((a) => hit(a.title) || hit(a.album_artist))
       .slice(0, 5)
-      .map((a) => ({ id: 'al:' + a.id, label: a.title, sub: `Album · ${a.album_artist ?? 'Unknown artist'}`, icon: 'album' as IconName, run: () => go({ name: 'album', id: a.id }) }));
+      .map((a) => ({ id: 'al:' + a.id, label: a.title, sub: `${a.single ? 'Single' : 'Album'} · ${a.album_artist ?? 'Unknown artist'}`, icon: 'album' as IconName, run: () => go({ name: 'album', id: a.id }) }));
     const ar = artists.value
       .filter((a) => hit(a.name))
       .slice(0, 4)

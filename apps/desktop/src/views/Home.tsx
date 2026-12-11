@@ -122,6 +122,7 @@ export function Home() {
 function OneSong() {
   const t = visibleTracks.value[0];
   const here = nowPlaying.value?.id === t.id;
+  const oneAlbum = libItems.value.filter((x) => x.kind === 'album');
   return (
     <div class="page home">
       <div class="home-glow" aria-hidden="true" />
@@ -146,6 +147,13 @@ function OneSong() {
           <p class="muted spot-note">Home fills up as you add music: your albums, artists and mixes show up here on their own.</p>
         </div>
       </div>
+      {oneAlbum.length > 0 && (
+        <Shelf title={oneAlbum[0].sub.startsWith('Single') ? 'Your single' : 'Your album'} onAll={() => go({ name: 'albums' })}>
+          {oneAlbum.map((x) => (
+            <ItemCard x={x} key={x.key} />
+          ))}
+        </Shelf>
+      )}
       {!inDecoy.value && (
         <section>
           <div class="sec-h">
@@ -173,8 +181,8 @@ function FewShelves() {
         </div>
         <TrackList list={[...songs].sort((a, b) => b.id - a.id)} showAlbum={albums.length > 0} />
       </section>
-      {albums.length > 1 && (
-        <Shelf title="Your albums" onAll={() => go({ name: 'albums' })}>
+      {albums.length > 0 && (
+        <Shelf title={albums.length > 1 ? 'Your albums' : 'Your album'} onAll={() => go({ name: 'albums' })}>
           {albums.map((x) => (
             <ItemCard x={x} key={x.key} />
           ))}

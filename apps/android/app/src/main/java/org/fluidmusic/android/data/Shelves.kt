@@ -62,7 +62,7 @@ fun libraryItems(
     for (a in albums) {
         val ts = byAlbum[a.id].orEmpty()
         out += LibItem(
-            ItemKind.Album, "album:${a.id}", a.id.toString(), a.title, "Album · ${a.album_artist ?: "Unknown artist"}", a.album_artist ?: "",
+            ItemKind.Album, "album:${a.id}", a.id.toString(), a.title, "${if (a.single) "Single" else "Album"} · ${a.album_artist ?: "Unknown artist"}", a.album_artist ?: "",
             a.cover_track_id, ts.maxOfOrNull { it.id } ?: a.cover_track_id ?: 0, sum(ts), a.track_count,
         )
     }

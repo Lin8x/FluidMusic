@@ -104,11 +104,22 @@ fn rescan_adds_updates_and_removes() {
     write_plain_wav(&a3, 1);
     let r = lib.rescan(root).unwrap();
     assert_eq!((r.added, r.unchanged), (1, 2), "{r:?}");
-    // Untagged file: indexed with its file name as the title, no artist/album.
+    // Untagged file: indexed with its file name as the title and no artist.
+    // It still gets an album of its own (a single named after it), but its
+    // track shows no album tag.
     let row = lib.track_by_path(&a3).unwrap().unwrap();
     assert_eq!(row.track.title.as_deref(), Some("03"));
     assert_eq!(row.track.artist, None);
-    assert_eq!(lib.counts().unwrap(), (3, 1, 1));
+    assert_eq!(row.track.album, None);
+    assert!(row.album_id.is_some());
+    assert_eq!(lib.counts().unwrap(), (3, 2, 1));
+    let single = lib
+        .albums()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.single)
+        .unwrap();
+    assert_eq!((single.title.as_str(), single.track_count), ("03", 1));
 }
 
 #[test]

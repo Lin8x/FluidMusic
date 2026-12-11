@@ -19,20 +19,23 @@ describe('browser library index', () => {
 
   it('groups albums and artists with stable ids', () => {
     expect(ix.tracks.map((t) => t.title)).toEqual(['Loose Song', 'Low Tide Letters', 'Static Bloom']);
-    expect(ix.albums).toHaveLength(1);
-    expect(ix.albums[0]).toMatchObject({ title: 'Salt & Static', track_count: 2, album_artist: 'Harbor Lights' });
-    expect(ix.artists.map((a) => [a.name, a.album_count, a.track_count])).toEqual([['Harbor Lights', 1, 2], ['Juniper Vale', 0, 1]]);
+    // A song with no album tag gets a single of its own, named after it.
+    expect(ix.albums.map((a) => [a.title, a.single, a.track_count])).toEqual([['Loose Song', true, 1], ['Salt & Static', false, 2]]);
+    expect(ix.tracks.find((t) => t.title === 'Loose Song')).toMatchObject({ album: null, album_id: ix.albums[0].id });
+    const salt = ix.albums[1];
+    expect(salt).toMatchObject({ title: 'Salt & Static', track_count: 2, album_artist: 'Harbor Lights' });
+    expect(ix.artists.map((a) => [a.name, a.album_count, a.track_count])).toEqual([['Harbor Lights', 1, 2], ['Juniper Vale', 1, 1]]);
     // Ids don't change when scanned again in another order.
     const again = buildIndex([...items].reverse(), 'lib1', 0);
     expect(again.tracks.map((t) => t.id)).toEqual(ix.tracks.map((t) => t.id));
     expect(stableId('a')).toBeGreaterThan(0);
     const low = ix.tracks.find((t) => t.title === 'Low Tide Letters')!;
-    expect(ix.albums[0].cover_track_id).toBe(low.id);
+    expect(salt.cover_track_id).toBe(low.id);
   });
 
   it('answers like a server', async () => {
-    expect(await answer(ix, 'GET', '/local/api/stats').json()).toMatchObject({ tracks: 3, albums: 1, artists: 2 });
-    const album = await answer(ix, 'GET', `/local/api/albums/${ix.albums[0].id}`).json();
+    expect(await answer(ix, 'GET', '/local/api/stats').json()).toMatchObject({ tracks: 3, albums: 2, artists: 2 });
+    const album = await answer(ix, 'GET', `/local/api/albums/${ix.albums[1].id}`).json();
     expect(album.tracks.map((t: { title: string }) => t.title)).toEqual(['Low Tide Letters', 'Static Bloom']);
     const s = await answer(ix, 'GET', '/local/api/search?q=tide&limit=5').json();
     expect(s.tracks).toHaveLength(1);

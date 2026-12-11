@@ -120,7 +120,7 @@ export function libraryItems(i: LibInput): LibItem[] {
       key: `album:${a.id}`,
       id: a.id,
       title: a.title,
-      sub: `Album · ${a.album_artist ?? 'Unknown artist'}`,
+      sub: `${a.single ? 'Single' : 'Album'} · ${a.album_artist ?? 'Unknown artist'}`,
       creator: a.album_artist ?? '',
       coverTrack: a.cover_track_id,
       added: newestInAlbum.get(a.id) ?? a.cover_track_id ?? 0,

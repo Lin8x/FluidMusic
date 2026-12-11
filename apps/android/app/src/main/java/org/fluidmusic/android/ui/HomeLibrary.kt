@@ -215,7 +215,7 @@ fun Home() {
     val songs = app.visibleTracks
     val size = libSize(songs.size)
     val items = rememberItems(app)
-    val glow = Brush.verticalGradient(listOf(P.pal.accent.color().copy(alpha = .22f), Color.Transparent))
+    val glow = Brush.verticalGradient(listOf(P.pal.accent.color().copy(alpha = .34f), Color.Transparent))
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(260.dp).background(glow))
         Page {
@@ -238,7 +238,12 @@ fun Home() {
                         MusicSources("empty")
                     }
                 }
-                LibSize.One -> item { OneSong(app, songs.first()) }
+                LibSize.One -> {
+                    item { OneSong(songs.first()) }
+                    val one = items.filter { it.kind == ItemKind.Album }
+                    if (one.isNotEmpty()) item { Shelf(if (one.first().sub.startsWith("Single")) "Your single" else "Your album", onAll = { Nav.go(Route.Albums) }, cards = one, app = app) }
+                    if (!app.inDecoy) item { Section("Add more music") { MusicSources("empty") } }
+                }
                 LibSize.Few, LibSize.Many -> {
                     item {
                         Spacer(Modifier.height(12.dp))
@@ -263,7 +268,7 @@ fun Home() {
                         itemsIndexed(list) { i, _ -> TrackRow(list, i) }
                         val albums = sortItems(items.filter { it.kind == ItemKind.Album }, LibSort.Added)
                         val artists = items.filter { it.kind == ItemKind.Artist }
-                        if (albums.size > 1) item { Shelf("Your albums", onAll = { Nav.go(Route.Albums) }, cards = albums, app = app) }
+                        if (albums.isNotEmpty()) item { Shelf(if (albums.size > 1) "Your albums" else "Your album", onAll = { Nav.go(Route.Albums) }, cards = albums, app = app) }
                         if (artists.size > 1) item { Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app) }
                         if (!app.inDecoy) item {
                             Section("Add more music", "Home fills up as your library grows") { MusicSources("compact") }
@@ -289,7 +294,7 @@ fun Home() {
 
 /** One song: show it big, with a way to add more. */
 @Composable
-private fun OneSong(app: AppState, t: Track) {
+private fun OneSong(t: Track) {
     val here = Playback.current?.id == t.id
     Spacer(Modifier.height(16.dp))
     Column(Modifier.fillMaxWidth().background(P.pal.ink.color().copy(alpha = .06f), RoundedCornerShape(18.dp)).padding(18.dp)) {
@@ -306,7 +311,6 @@ private fun OneSong(app: AppState, t: Track) {
         Spacer(Modifier.height(10.dp))
         Muted("Home fills up as you add music: your albums, artists and mixes show up here on their own.", 13.sp)
     }
-    if (!app.inDecoy) Section("Add more music") { MusicSources("empty") }
 }
 
 @Composable

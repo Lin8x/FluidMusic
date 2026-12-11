@@ -201,7 +201,7 @@ fun AlbumScreen(id: Long) {
     Page {
         item {
             Hero(
-                "Album", a.album.title, a.album.album_artist,
+                if (a.album.single) "Single" else "Album", a.album.title, a.album.album_artist,
                 listOfNotNull(a.album.year?.toString(), a.tracks.firstOrNull { it.genre != null }?.genre, "${a.tracks.size} songs").joinToString(" · "),
                 { Cover(a.album.cover_track_id, a.album.title, radius = 10.dp) },
                 { Playback.playTracks(a.tracks) }, { Playback.shufflePlay(a.tracks) },

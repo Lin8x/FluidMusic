@@ -469,7 +469,15 @@ async fn edits_and_hidden_files_work_when_files_cant_be_written() {
     assert_eq!(v["track"]["title"], "Harbor Lights (Night Drive)");
     assert_eq!(v["track"]["album"], "Salt");
     let (_, albums) = get(&s, &t, "/api/albums").await;
-    assert_eq!(albums.as_array().unwrap().len(), 1);
+    let mut titles: Vec<_> = albums
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["title"].as_str().unwrap(), a["single"].as_bool().unwrap()))
+        .collect();
+    titles.sort();
+    // The untagged memo still gets an album of its own: a single.
+    assert_eq!(titles, [("Salt", false), ("voice memo", true)]);
     // A rescan keeps it.
     send(&s, &t, "POST", "/api/scan", json!({})).await;
     let (_, v) = get(&s, &t, &format!("/api/tracks/{song_id}")).await;

@@ -6,12 +6,12 @@ import SwiftUI
 struct ThemeDef: Identifiable { let id: String; let name: String; let c: [String: String] }
 
 let THEMES: [ThemeDef] = [
-    ThemeDef(id: "fluid", name: "Fluid", c: ["accent": "#5E5CE6", "bg": "#141416", "side": "#1B1B1F", "card": "#1F1F23", "bar": "#1C1C20", "ink": "#F5F5F7", "muted": "#98989F"]),
-    ThemeDef(id: "midnight", name: "Midnight", c: ["accent": "#0A84FF", "bg": "#050507", "side": "#0D0D11", "card": "#15151B", "bar": "#0F0F14", "ink": "#F5F5F7", "muted": "#9A9AA6"]),
-    ThemeDef(id: "aurora", name: "Aurora", c: ["accent": "#1FA88F", "bg": "#0E1715", "side": "#13201D", "card": "#182824", "bar": "#14211E", "ink": "#F1F7F5", "muted": "#93A8A2"]),
-    ThemeDef(id: "ember", name: "Ember", c: ["accent": "#E0582B", "bg": "#17120F", "side": "#1F1814", "card": "#251D18", "bar": "#1E1713", "ink": "#F8F3EF", "muted": "#A89A90"]),
-    ThemeDef(id: "rose", name: "Rose", c: ["accent": "#D6336C", "bg": "#170F13", "side": "#1F141A", "card": "#26181F", "bar": "#1E1419", "ink": "#F8F1F4", "muted": "#AB959F"]),
-    ThemeDef(id: "graphite", name: "Graphite", c: ["accent": "#6E6E78", "bg": "#121212", "side": "#181818", "card": "#1E1E1E", "bar": "#191919", "ink": "#F2F2F2", "muted": "#A0A0A0"]),
+    ThemeDef(id: "fluid", name: "Fluid", c: ["accent": "#6A4DFF", "bg": "#141416", "side": "#1B1B1F", "card": "#1F1F23", "bar": "#1C1C20", "ink": "#F5F5F7", "muted": "#98989F"]),
+    ThemeDef(id: "midnight", name: "Midnight", c: ["accent": "#1477FF", "bg": "#050507", "side": "#0D0D11", "card": "#15151B", "bar": "#0F0F14", "ink": "#F5F5F7", "muted": "#9A9AA6"]),
+    ThemeDef(id: "aurora", name: "Aurora", c: ["accent": "#00A884", "bg": "#0E1715", "side": "#13201D", "card": "#182824", "bar": "#14211E", "ink": "#F1F7F5", "muted": "#93A8A2"]),
+    ThemeDef(id: "ember", name: "Ember", c: ["accent": "#FF5418", "bg": "#17120F", "side": "#1F1814", "card": "#251D18", "bar": "#1E1713", "ink": "#F8F3EF", "muted": "#A89A90"]),
+    ThemeDef(id: "rose", name: "Rose", c: ["accent": "#F5216A", "bg": "#170F13", "side": "#1F141A", "card": "#26181F", "bar": "#1E1419", "ink": "#F8F1F4", "muted": "#AB959F"]),
+    ThemeDef(id: "graphite", name: "Graphite", c: ["accent": "#8A8AA0", "bg": "#121212", "side": "#181818", "card": "#1E1E1E", "bar": "#191919", "ink": "#F2F2F2", "muted": "#A0A0A0"]),
 ]
 
 let THEME_PARTS: [(String, String)] = [
@@ -55,7 +55,7 @@ func palette(_ id: String, _ custom: [String: String], light: Bool) -> Palette {
                        card: "#FFFFFF", ctl: "#E8E8ED", bar: "#FFFFFF", line: "#E3E3E8", line2: "#D1D1D6", ink: "#1C1C1E",
                        ink2: "#3A3A3C", muted: "#6E6E73", light: true)
     }
-    return Palette(accent: accent, accentInk: mix(accent, "#FFFFFF", 0.45), bg: c["bg"]!, side: c["side"]!,
+    return Palette(accent: accent, accentInk: mix(accent, "#FFFFFF", 0.25), bg: c["bg"]!, side: c["side"]!,
                    panel: mix(c["bg"]!, c["side"]!, 0.5), card: c["card"]!, ctl: mix(c["card"]!, "#FFFFFF", 0.05), bar: c["bar"]!,
                    line: mix(c["card"]!, "#FFFFFF", 0.06), line2: mix(c["card"]!, "#FFFFFF", 0.13), ink: c["ink"]!,
                    ink2: mix(c["ink"]!, c["muted"]!, 0.45), muted: c["muted"]!, light: false)

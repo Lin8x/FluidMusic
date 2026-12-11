@@ -146,6 +146,8 @@ data class Album(
     val track_count: Int = 0,
     val duration_ms: Long = 0,
     val cover_track_id: Long? = null,
+    /** A song with no album tag, shown as an album of its own. */
+    val single: Boolean = false,
 )
 
 @Serializable
