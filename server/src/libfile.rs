@@ -189,10 +189,12 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
             {
                 file = portable::merge(file, there);
             }
+            // Compared with the file as it was before the change, so a change
+            // on its own (such as a song's visual) is saved too.
+            let before = file.clone();
             if let Some(change) = change {
                 change(&mut file);
             }
-            let before = file.clone();
             let now = crate::sync::now();
             let r = {
                 let mut lib = st.inner.library.lock().unwrap_or_else(|p| p.into_inner());
@@ -299,6 +301,53 @@ pub async fn record_cover(s: &AppState, ids: Vec<i64>, release: String) -> ApiRe
         })),
     )
     .await
+}
+
+/// The background visual chosen for each song that has one, by song id.
+pub async fn visuals(s: &AppState) -> ApiResult<std::collections::BTreeMap<i64, String>> {
+    if lock(&s.inner.library_file.current).is_none() {
+        sync(s).await?;
+    }
+    Ok(lock(&s.inner.library_file.current)
+        .as_ref()
+        .map(|f| {
+            f.songs
+                .iter()
+                .filter_map(|x| x.visual.clone().map(|v| (x.id, v)))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Keeps the background visual chosen for a song (`None`: the app's own
+/// setting) in the library file. False when the library file doesn't know
+/// the song.
+pub async fn record_visual(s: &AppState, id: i64, visual: Option<String>) -> ApiResult<bool> {
+    let set = |visual: Option<String>| -> Change {
+        Box::new(move |f: &mut LibraryFile| {
+            if let Some(song) = f.songs.iter_mut().find(|x| x.id == id) {
+                song.visual = visual;
+            }
+        })
+    };
+    let known = |s: &AppState| {
+        lock(&s.inner.library_file.current).as_ref().and_then(|f| {
+            f.songs
+                .iter()
+                .find(|x| x.id == id)
+                .map(|x| x.visual.clone())
+        })
+    };
+    sync_with(s, Some(set(visual.clone()))).await?;
+    match known(s) {
+        Some(v) if v == visual => Ok(true),
+        // A song the library file only learnt about in that sync.
+        Some(_) => {
+            sync_with(s, Some(set(visual.clone()))).await?;
+            Ok(known(s).is_some_and(|v| v == visual))
+        }
+        None => Ok(false),
+    }
 }
 
 /// The music folder new songs go to.

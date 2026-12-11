@@ -344,3 +344,89 @@ async fn library_file_survives_a_reinstall() {
     let (_, tracks) = get(&s2, &t2, "/api/tracks").await;
     assert!(ids_by_title(&tracks).contains(&("Low Tide".into(), low)));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_songs_visual_is_kept_in_the_library_file() {
+    let music = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    song(
+        &music.path().join("01.wav"),
+        1,
+        "Low Tide",
+        "Harbor Lights",
+        "Salt",
+        1,
+    );
+    let (s, t) = start(data.path(), music.path());
+    let (st, v) = send(&s, &t, "POST", "/api/scan", json!({})).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, v) = get(&s, &t, "/api/tracks?limit=10").await;
+    let id = v.as_array().unwrap()[0]["id"].as_i64().unwrap();
+
+    // Nothing chosen yet, and the file doesn't mention it.
+    let (st, v) = get(&s, &t, "/api/visuals").await;
+    assert_eq!((st, v["visuals"].clone()), (StatusCode::OK, json!({})));
+    let lf = music.path().join(".fluidmusic/fluidmusic-library.json");
+    assert!(!std::fs::read_to_string(&lf).unwrap().contains("\"visual\""));
+
+    let (st, v) = send(
+        &s,
+        &t,
+        "PUT",
+        &format!("/api/tracks/{id}/visual"),
+        json!({ "visual": "pulse" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["visual"], "Pulse");
+    let (_, v) = get(&s, &t, "/api/visuals").await;
+    assert_eq!(v["visuals"][id.to_string()], "Pulse");
+    let file: Value = serde_json::from_slice(&std::fs::read(&lf).unwrap()).unwrap();
+    assert_eq!(file["songs"][0]["visual"], "Pulse");
+
+    let (st, _) = send(
+        &s,
+        &t,
+        "PUT",
+        &format!("/api/tracks/{id}/visual"),
+        json!({ "visual": "Lasers" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send(
+        &s,
+        &t,
+        "PUT",
+        "/api/tracks/9999/visual",
+        json!({ "visual": "Bars" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // A reinstall (new app data) gets the song's visual back from the file.
+    drop(s);
+    let data2 = tempfile::tempdir().unwrap();
+    let (s, t) = start(data2.path(), music.path());
+    let (st, _) = send(&s, &t, "POST", "/api/scan", json!({})).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, v) = get(&s, &t, "/api/visuals").await;
+    assert_eq!(
+        v["visuals"][id.to_string()],
+        "Pulse",
+        "{v} {}",
+        std::fs::read_to_string(&lf).unwrap()
+    );
+
+    // Back to the app's own setting.
+    let (st, v) = send(
+        &s,
+        &t,
+        "PUT",
+        &format!("/api/tracks/{id}/visual"),
+        json!({ "visual": null }),
+    )
+    .await;
+    assert_eq!((st, v["visual"].clone()), (StatusCode::OK, Value::Null));
+    let (_, v) = get(&s, &t, "/api/visuals").await;
+    assert_eq!(v["visuals"], json!({}));
+}

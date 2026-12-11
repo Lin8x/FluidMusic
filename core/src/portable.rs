@@ -55,6 +55,10 @@ pub const EDIT_FIELDS: &[&str] = &[
     "year",
 ];
 
+/// Background visuals a song can be set to play with (see [`Song::visual`]):
+/// `Auto` picks one that fits the song's sound, `Off` shows none.
+pub const VISUALS: &[&str] = &["Auto", "Off", "Waves", "Bars", "Pulse", "Orbit"];
+
 /// The whole library file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LibraryFile {
@@ -145,6 +149,10 @@ pub struct Song {
     /// Set while the file can't be found.
     #[serde(default)]
     pub missing_since: Option<i64>,
+    /// The background visual chosen for this song ([`VISUALS`]); unset, the
+    /// app's own setting is used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<String>,
 }
 
 impl Song {
@@ -176,6 +184,14 @@ impl Song {
             }
         }
     }
+}
+
+/// The visual name in [`VISUALS`] that `name` stands for (any letter case).
+pub fn visual_name(name: &str) -> Option<&'static str> {
+    VISUALS
+        .iter()
+        .copied()
+        .find(|v| v.eq_ignore_ascii_case(name.trim()))
 }
 
 /// Reads a library file; `Ok(None)` when there is none.
