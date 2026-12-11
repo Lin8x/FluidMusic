@@ -12,12 +12,12 @@ export interface Theme {
 }
 
 export const THEMES: Theme[] = [
-  { id: 'fluid', n: 'Fluid', c: { accent: '#5E5CE6', bg: '#141416', side: '#1B1B1F', card: '#1F1F23', bar: '#1C1C20', ink: '#F5F5F7', muted: '#98989F' } },
-  { id: 'midnight', n: 'Midnight', c: { accent: '#0A84FF', bg: '#050507', side: '#0D0D11', card: '#15151B', bar: '#0F0F14', ink: '#F5F5F7', muted: '#9A9AA6' } },
-  { id: 'aurora', n: 'Aurora', c: { accent: '#1FA88F', bg: '#0E1715', side: '#13201D', card: '#182824', bar: '#14211E', ink: '#F1F7F5', muted: '#93A8A2' } },
-  { id: 'ember', n: 'Ember', c: { accent: '#E0582B', bg: '#17120F', side: '#1F1814', card: '#251D18', bar: '#1E1713', ink: '#F8F3EF', muted: '#A89A90' } },
-  { id: 'rose', n: 'Rose', c: { accent: '#D6336C', bg: '#170F13', side: '#1F141A', card: '#26181F', bar: '#1E1419', ink: '#F8F1F4', muted: '#AB959F' } },
-  { id: 'graphite', n: 'Graphite', c: { accent: '#6E6E78', bg: '#121212', side: '#181818', card: '#1E1E1E', bar: '#191919', ink: '#F2F2F2', muted: '#A0A0A0' } },
+  { id: 'fluid', n: 'Fluid', c: { accent: '#7A5CFF', bg: '#141416', side: '#1B1B1F', card: '#1F1F23', bar: '#1C1C20', ink: '#F5F5F7', muted: '#98989F' } },
+  { id: 'midnight', n: 'Midnight', c: { accent: '#1F8BFF', bg: '#050507', side: '#0D0D11', card: '#15151B', bar: '#0F0F14', ink: '#F5F5F7', muted: '#9A9AA6' } },
+  { id: 'aurora', n: 'Aurora', c: { accent: '#14C8A2', bg: '#0E1715', side: '#13201D', card: '#182824', bar: '#14211E', ink: '#F1F7F5', muted: '#93A8A2' } },
+  { id: 'ember', n: 'Ember', c: { accent: '#FF5722', bg: '#17120F', side: '#1F1814', card: '#251D18', bar: '#1E1713', ink: '#F8F3EF', muted: '#A89A90' } },
+  { id: 'rose', n: 'Rose', c: { accent: '#FF2D72', bg: '#170F13', side: '#1F141A', card: '#26181F', bar: '#1E1419', ink: '#F8F1F4', muted: '#AB959F' } },
+  { id: 'graphite', n: 'Graphite', c: { accent: '#A3A3B4', bg: '#121212', side: '#181818', card: '#1E1E1E', bar: '#191919', ink: '#F2F2F2', muted: '#A0A0A0' } },
 ];
 
 export const THEME_PARTS: [ThemePart, string][] = [
@@ -89,7 +89,7 @@ export function themeVars(
   }
   return {
     '--accent': c.accent,
-    '--accent-ink': mix(c.accent, '#FFFFFF', 0.45),
+    '--accent-ink': mix(c.accent, '#FFFFFF', 0.22),
     '--bg': c.bg,
     '--side': c.side,
     '--panel': mix(c.bg, c.side, 0.5),

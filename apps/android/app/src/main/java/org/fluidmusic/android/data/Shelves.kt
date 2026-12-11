@@ -76,9 +76,13 @@ fun libraryItems(
     return out
 }
 
+/** Your albums, singles included, newest first: there's at least one as soon as there's a song. */
+fun albumShelf(items: List<LibItem>, max: Int = 14): List<LibItem> =
+    sortItems(items.filter { it.kind == ItemKind.Album || it.kind == ItemKind.Song }, LibSort.Added).take(max)
+
 fun songItem(t: Track, played: Int = 0): LibItem {
     val artist = t.artist ?: t.album_artist ?: "Unknown artist"
-    return LibItem(ItemKind.Song, "song:${t.id}", t.id.toString(), t.title ?: "Unknown song", "Song · $artist", artist, t.id, t.id, played, 1)
+    return LibItem(ItemKind.Song, "song:${t.id}", t.id.toString(), t.title ?: "Unknown song", "Single · $artist", artist, t.id, t.id, played, 1)
 }
 
 enum class LibFilter(val label: String) { All("All"), Playlists("Playlists"), Albums("Albums"), Artists("Artists"), Songs("Songs") }
@@ -88,7 +92,8 @@ enum class LibSort(val label: String) { Played("Most played"), Added("Recently a
 private fun kindsFor(f: LibFilter) = when (f) {
     LibFilter.All -> ItemKind.entries.toSet()
     LibFilter.Playlists -> setOf(ItemKind.Liked, ItemKind.Playlist)
-    LibFilter.Albums -> setOf(ItemKind.Album)
+    // Singles (songs without an album) are albums of their own.
+    LibFilter.Albums -> setOf(ItemKind.Album, ItemKind.Song)
     LibFilter.Artists -> setOf(ItemKind.Artist)
     LibFilter.Songs -> setOf(ItemKind.Song)
 }
@@ -96,7 +101,7 @@ private fun kindsFor(f: LibFilter) = when (f) {
 /** Only the chips the library has, so a small library isn't a row of empty filters. */
 fun availableFilters(items: List<LibItem>, songCount: Int): List<LibFilter> = buildList {
     if (items.any { it.kind == ItemKind.Liked || it.kind == ItemKind.Playlist }) add(LibFilter.Playlists)
-    if (items.any { it.kind == ItemKind.Album }) add(LibFilter.Albums)
+    if (items.any { it.kind == ItemKind.Album || it.kind == ItemKind.Song }) add(LibFilter.Albums)
     if (items.any { it.kind == ItemKind.Artist }) add(LibFilter.Artists)
     if (songCount > 0) add(LibFilter.Songs)
 }

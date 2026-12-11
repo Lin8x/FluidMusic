@@ -1094,7 +1094,7 @@ span.cover {
 
 .sq.on {
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 33%, transparent);
 }
 
 .vol {
@@ -1321,7 +1321,7 @@ span.cover {
 }
 
 .pal-item.sel {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: color-mix(in srgb, var(--accent) 36%, transparent);
   color: var(--ink);
 }
 
@@ -1457,7 +1457,7 @@ span.cover {
   overflow-y: auto;
   display: flex;
   padding: 24px;
-  background: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%), var(--bg);
+  background: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%), var(--bg);
 }
 
 .setup-card {
@@ -1627,7 +1627,7 @@ span.cover {
 }
 
 .set-nav-i.on {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 33%, transparent);
   color: var(--ink);
 }
 
@@ -1954,8 +1954,8 @@ span.cover {
 }
 
 .token-box {
-  background: color-mix(in srgb, var(--accent) 14%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 21%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   border-radius: 10px;
   padding: 12px 14px;
   margin: 12px 0;
@@ -2373,7 +2373,7 @@ kbd {
   gap: 32px;
   padding: 24px;
   overflow-y: auto;
-  background: radial-gradient(1200px 700px at 20% 10%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%), var(--bg);
+  background: radial-gradient(1200px 700px at 20% 10%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%), var(--bg);
   animation: fmIn 0.2s ease;
 }
 
@@ -5864,7 +5864,7 @@ kbd {
   display: grid;
   place-items: center;
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .src-row.t-warn .src-ic {
@@ -5994,8 +5994,8 @@ kbd {
   text-align: left;
   padding: 12px 14px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .perm-card > span:last-child {
@@ -6016,7 +6016,7 @@ kbd {
   display: grid;
   place-items: center;
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: color-mix(in srgb, var(--accent) 27%, transparent);
 }
 
 .fs-folders {
@@ -6058,7 +6058,7 @@ kbd {
   display: grid;
   place-items: center;
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  background: color-mix(in srgb, var(--accent) 24%, var(--card));
 }
 
 /* Settings › Library › Library file */
@@ -6104,7 +6104,7 @@ kbd {
   height: 300px;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 39%, transparent), transparent);
 }
 
 .home-bar {

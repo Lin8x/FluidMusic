@@ -12,12 +12,12 @@ import kotlin.math.roundToInt
 data class ThemeDef(val id: String, val name: String, val c: Map<String, String>)
 
 val THEMES = listOf(
-    ThemeDef("fluid", "Fluid", mapOf("accent" to "#5E5CE6", "bg" to "#141416", "side" to "#1B1B1F", "card" to "#1F1F23", "bar" to "#1C1C20", "ink" to "#F5F5F7", "muted" to "#98989F")),
-    ThemeDef("midnight", "Midnight", mapOf("accent" to "#0A84FF", "bg" to "#050507", "side" to "#0D0D11", "card" to "#15151B", "bar" to "#0F0F14", "ink" to "#F5F5F7", "muted" to "#9A9AA6")),
-    ThemeDef("aurora", "Aurora", mapOf("accent" to "#1FA88F", "bg" to "#0E1715", "side" to "#13201D", "card" to "#182824", "bar" to "#14211E", "ink" to "#F1F7F5", "muted" to "#93A8A2")),
-    ThemeDef("ember", "Ember", mapOf("accent" to "#E0582B", "bg" to "#17120F", "side" to "#1F1814", "card" to "#251D18", "bar" to "#1E1713", "ink" to "#F8F3EF", "muted" to "#A89A90")),
-    ThemeDef("rose", "Rose", mapOf("accent" to "#D6336C", "bg" to "#170F13", "side" to "#1F141A", "card" to "#26181F", "bar" to "#1E1419", "ink" to "#F8F1F4", "muted" to "#AB959F")),
-    ThemeDef("graphite", "Graphite", mapOf("accent" to "#6E6E78", "bg" to "#121212", "side" to "#181818", "card" to "#1E1E1E", "bar" to "#191919", "ink" to "#F2F2F2", "muted" to "#A0A0A0")),
+    ThemeDef("fluid", "Fluid", mapOf("accent" to "#7A5CFF", "bg" to "#141416", "side" to "#1B1B1F", "card" to "#1F1F23", "bar" to "#1C1C20", "ink" to "#F5F5F7", "muted" to "#98989F")),
+    ThemeDef("midnight", "Midnight", mapOf("accent" to "#1F8BFF", "bg" to "#050507", "side" to "#0D0D11", "card" to "#15151B", "bar" to "#0F0F14", "ink" to "#F5F5F7", "muted" to "#9A9AA6")),
+    ThemeDef("aurora", "Aurora", mapOf("accent" to "#14C8A2", "bg" to "#0E1715", "side" to "#13201D", "card" to "#182824", "bar" to "#14211E", "ink" to "#F1F7F5", "muted" to "#93A8A2")),
+    ThemeDef("ember", "Ember", mapOf("accent" to "#FF5722", "bg" to "#17120F", "side" to "#1F1814", "card" to "#251D18", "bar" to "#1E1713", "ink" to "#F8F3EF", "muted" to "#A89A90")),
+    ThemeDef("rose", "Rose", mapOf("accent" to "#FF2D72", "bg" to "#170F13", "side" to "#1F141A", "card" to "#26181F", "bar" to "#1E1419", "ink" to "#F8F1F4", "muted" to "#AB959F")),
+    ThemeDef("graphite", "Graphite", mapOf("accent" to "#A3A3B4", "bg" to "#121212", "side" to "#181818", "card" to "#1E1E1E", "bar" to "#191919", "ink" to "#F2F2F2", "muted" to "#A0A0A0")),
 )
 
 val THEME_PARTS = listOf(
@@ -62,7 +62,7 @@ fun palette(themeId: String, custom: Map<String, String>, light: Boolean): Palet
         )
     }
     return Palette(
-        accent = c["accent"]!!, accentInk = mix(c["accent"]!!, "#FFFFFF", .45), bg = c["bg"]!!, side = c["side"]!!,
+        accent = c["accent"]!!, accentInk = mix(c["accent"]!!, "#FFFFFF", .22), bg = c["bg"]!!, side = c["side"]!!,
         panel = mix(c["bg"]!!, c["side"]!!, .5), card = c["card"]!!, ctl = mix(c["card"]!!, "#FFFFFF", .05),
         bar = c["bar"]!!, line = mix(c["card"]!!, "#FFFFFF", .06), line2 = mix(c["card"]!!, "#FFFFFF", .13),
         ink = c["ink"]!!, ink2 = mix(c["ink"]!!, c["muted"]!!, .45), muted = c["muted"]!!, light = false,

@@ -92,6 +92,8 @@ describe('Home and Your Library', () => {
     const root = mount(<Home />);
     expect(root.querySelector('.spot')?.textContent).toContain('Song 1');
     expect(root.querySelector('.tiles')).toBeNull();
+    // Even one song gets an album card.
+    expect(root.textContent).toContain('Your albums');
   });
 
   it('lists every song when there are a few, with tiles on top', async () => {
@@ -108,7 +110,7 @@ describe('Home and Your Library', () => {
     const { Home } = await import('./Home');
     const root = mount(<Home />);
     expect(root.textContent).not.toContain('Your songs');
-    expect(root.textContent).toContain('Recently added');
+    expect(root.textContent).toContain('Your albums');
     expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });
 

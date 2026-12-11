@@ -6,7 +6,7 @@ describe('theme', () => {
     expect(mix('#000000', '#FFFFFF', 0.5)).toBe('#808080');
     expect(mix('#5E5CE6', '#FFFFFF', 0)).toBe('#5E5CE6');
     expect(mix('#5E5CE6', '#FFFFFF', 1)).toBe('#FFFFFF');
-    // Fluid accent-ink from the mockup: mix(accent, white, .45)
+    // mix() maths (the mockup's original accent-ink)
     expect(mix('#5E5CE6', '#FFFFFF', 0.45)).toBe('#A6A5F1');
   });
 
@@ -14,7 +14,7 @@ describe('theme', () => {
     const c = themeColors('ember', { accent: '#112233', bg: 'red' as string });
     expect(c.accent).toBe('#112233');
     expect(c.bg).toBe('#17120F');
-    expect(themeColors('nope').accent).toBe('#5E5CE6');
+    expect(themeColors('nope').accent).toBe('#7A5CFF');
   });
 
   it('builds dark and light variables', () => {
@@ -23,7 +23,7 @@ describe('theme', () => {
     expect(d['color-scheme']).toBe('dark');
     const l = themeVars('fluid', {}, true);
     expect(l['--bg']).toBe('#F2F2F7');
-    expect(l['--accent']).toBe('#5E5CE6');
+    expect(l['--accent']).toBe('#7A5CFF');
     expect(isLight('Match system', true)).toBe(true);
     expect(isLight('Match system', false)).toBe(false);
     expect(isLight('Dark', true)).toBe(false);
