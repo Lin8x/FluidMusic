@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.8.0] - 2026-12-11
+
+### Added
+- Visuals move with each song's own sound and beat, and each song can keep its own visual (#11)
 ## [0.7.0] - 2026-12-11
 
 ### Added
@@ -55,22 +59,6 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 ## [0.2.0] - 2026-12-07
 
 ### Added
-- **server:** Lyrics, internet radio and podcasts through the server; ReplayGain
-- **server:** Music folders from the apps, folder watching, tag editing, MusicBrainz, covers, LAN announce
-- **server:** Backup destinations (folder/USB, S3, WebDAV, SFTP) with schedules and retention; restore command
-- **server:** Instant Play on state (long-poll on rev); document the new API
-- Import playlists and likes from other services' exports; ListenBrainz relay
-- Music videos found next to your music, linked to their songs
-- **desktop:** Find FluidMusic servers on the local network
-- **server:** Internet Archive as a second discovery source
-- **web:** Crossfade, gapless, ReplayGain, podcast speed, live visualisers, lyrics, Radio and Podcasts
-- **ios:** Radio, Podcasts, lyrics, crossfade/gapless/ReplayGain, visualisers, admin screens, import, LAN servers, instant Play on, Face ID
-- **desktop:** A library on this computer, no server needed
-- Every app gets its own library; history, Rewind, privacy tools, admin screens, imports, videos
-- **android:** Radio, Podcasts, lyrics, crossfade/gapless/ReplayGain, visualisers, admin screens, import, LAN servers, instant Play on, fingerprint unlock
-- **android:** Use music on this device, no server needed
-- **ios:** Use music on this device, no server needed
-- **desktop:** Use music on this computer, no server needed
 - **web:** Music on this device with no server, right in the browser
 - **android:** Save backups to a file and restore from one, no server needed
 - **ios:** Save backups to a file and restore from one, no server needed
@@ -84,32 +72,3 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 
 ### Fixed
 - **ios:** Build the Rust library for iOS 17, the app's deployment target
-
-### Documentation
-- Self-hosting covers music folders, watching, discovery on the network, lookups and backup copies
-## [0.1.0] - 2026-12-06
-
-### Added
-- **vault:** 256 MiB Argon2id keys, lighter on TV and low-memory devices; app IDs io.github.lin8x.fluidmusic
-- **updates:** Verify release downloads in shared Rust code; one VERSION file
-- **updates:** In-app updates on desktop and the web, offline PWA, i18n framework
-- **updates:** Android and iOS updates, server health, metrics, rate limits and Docker self-update
-
-### Fixed
-- **docker:** Copy every workspace crate so the server image builds
-- **ci:** The Docker build gets the updater key file; the iOS Rust build finds its library on macOS
-- **ios:** Run the address test on the main actor; README roadmap reflects the release work
-- **ci:** Pin cosign-installer to v4.1.4 (it has no v4 tag)
-
-### Documentation
-- Restructure the README to the project standard; add guides and repo files
-- Install, update and verify every platform; Linux packages recommend GStreamer codecs
-
-### Maintenance
-- **scripts:** Add setup, doctor, dev, lint, format, test, build, clean, status and mockup-status
-- Lint, test and build every app on every push, including iOS on macOS
-- **release:** Packaging, installers, keys and release scripts
-- **release:** Build, sign and publish every platform from a version tag; fix the first iOS compile error
-- **release:** Add the Release workflow; fix the first iOS compile error
-- **packaging:** Nix flake and an RPM spec for COPR and OBS
-- **release:** A dry-run mode that builds every platform without keys and publishes nothing
