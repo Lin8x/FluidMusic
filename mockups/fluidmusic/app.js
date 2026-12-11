@@ -457,6 +457,7 @@ function fmHomeCtx(app, SONGS, size) {
   const noSrvText = srvs.length > 1 ? 'Can\'t reach any of your ' + srvs.length + ' servers' : 'Can\'t reach ' + mainS.n;
   const svcOk = (id) => (s.svcAdded || []).includes(id) && !(s.svcOn && s.svcOn[id] === false);
   const online = !offline && !serverDown;
+  const catalog = !decoy && online && (svc === 'free' || svc === 'all') && (svcOk('jamendo') || svcOk('bandcamp'));
   const disc = !decoy && online && app.discOn() && (svc === 'free' || svc === 'all') && (svcOk('jamendo') || svcOk('bandcamp'));
   const radioOn = !decoy && (svc === 'radio' || svc === 'all') && svcOk('radio');
   const radio = radioOn && online && net !== 'radio';
@@ -511,12 +512,54 @@ function fmHomeCtx(app, SONGS, size) {
     btns: o.btns.map(([t, go, main]) => ({ t, go: o.ok ? go : () => {}, dis: !o.ok, bg: o.ok && main ? 'var(--accent)' : 'var(--ctl)', color: o.ok && main ? '#FFFFFF' : 'var(--ink)', op: o.ok ? '1' : '.4', cur: o.ok ? 'pointer' : 'not-allowed' })) }; });
   const amCount = amOpts.filter((o) => o.ok).length;
   const amIntro = amCount === 3 ? 'Pick where your music comes from.' : 'Pick where your music comes from. ' + (3 - amCount) + (3 - amCount === 1 ? ' option needs' : ' options need') + ' something first, shown below.';
-  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
+  return { svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
     netBtn: offline ? 'Turn off' : 'Try again', netWarn: !mainDown,
     netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say(mainDown ? 'Still no answer from ' + mainS.n + '. Staying on ' + upList[0].n + '.' : 'Still ' + noSrvText.replace('Can\'t', 'can\'t')); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
     noSvcNote: !decoy && online && svc === 'none',
     goServices };
+}
+
+
+/* New releases from artists in your library, as the services you connected list them (mockup data). */
+const FM_NEW_REL = {
+  'Harbor Lights': [{ t: 'Lantern Season', k: 'Single', d: 'Dec 4', img: B.x_lantern, free: true, svc: 'jamendo' }, { t: 'Low Tide (Live)', k: 'EP', d: 'Nov 20', img: B.x_tidal, free: false, svc: 'bandcamp' }],
+  'Northbound Static': [{ t: 'Night Relay Remixes', k: 'EP', d: 'Dec 1', img: B.x_static, free: true, svc: 'jamendo' }, { t: 'Afterglow Grid', k: 'Single', d: 'Nov 28', img: B.x_drift, free: false, svc: 'bandcamp' }],
+  'Mira Okafor': [{ t: 'Orchard Light', k: 'Single', d: 'Dec 9', img: B.x_sundial, free: false, svc: 'bandcamp' }, { t: 'Paper Moons', k: 'Single', d: 'Nov 14', img: B.x_moss, free: true, svc: 'jamendo' }],
+  'Juniper Vale': [{ t: 'Moss & Ember', k: 'Album', d: 'Dec 5', img: B.x_moss, free: true, svc: 'jamendo' }],
+  'The Quiet Engines': [{ t: 'Long Exposure', k: 'Album', d: 'Dec 2', img: B.x_tape, free: false, svc: 'bandcamp' }],
+};
+/* Shelves both Home screens share. A song stands on its own unless you have 2+ songs from its album,
+   so one song shows as a song, never as an album. */
+function fmShelves(app, SONGS, c, nav) {
+  const s = app.state; const T = (id) => app.trk(id);
+  const groups = ALBUMS.map((a) => ({ a, ids: a.ids.filter((id) => SONGS.includes(id)) })).filter((g) => g.ids.length);
+  const played = (k) => (c.hist ? (fmH(k + 'p') % 9) + 1 : 0);
+  const units = [];
+  groups.forEach(({ a, ids }) => {
+    if (ids.length >= 2) units.push({ key: 'album:' + a.id, kind: 'album', t: a.t, ar: a.ar, sub: 'Album · ' + a.ar, img: a.img, round: '10px', added: new Date(a.added).getTime(), played: played(a.id), open: () => nav.album(a.id), play: () => app.playList(ids, 0) });
+    else { const t = T(ids[0]); units.push({ key: 'song:' + ids[0], kind: 'song', t: t.title, ar: t.artist, sub: 'Song · ' + t.artist, img: t.img, round: '10px', added: new Date(a.added).getTime(), played: played(ids[0]), open: () => app.playList([ids[0]], 0), play: () => app.playList([ids[0]], 0) }); }
+  });
+  const arts = [...new Set(groups.map((g) => g.a.ar))].map((n) => ({ n, songs: groups.filter((g) => g.a.ar === n).reduce((m, g) => m + g.ids.length, 0), plays: c.hist ? groups.filter((g) => g.a.ar === n).reduce((m, g) => m + played(g.a.id), 0) : 0 }))
+    .sort((x, y) => y.plays - x.plays || y.songs - x.songs || x.n.localeCompare(y.n));
+  // New releases from <artist>: needs the internet, your server and a music service to look them up.
+  const relFor = (n) => (FM_NEW_REL[n] || []).filter((r) => c.svc !== 'free' || r.free);
+  const relArtist = c.catalog ? arts.find((x) => relFor(x.n).length) : null;
+  const newRel = relArtist ? relFor(relArtist.n).map((r) => ({ t: r.t, sub: r.k + ' · ' + r.d + ' · ' + SVC_NAME[r.svc], tag: r.free ? 'Free' : 'Preview', img: r.img, round: '10px',
+    open: () => app.say((r.free ? 'Playing ' : 'Playing a preview of ') + r.t + ' from ' + SVC_NAME[r.svc]), play: () => app.say((r.free ? 'Playing ' : 'Playing a preview of ') + r.t + ' from ' + SVC_NAME[r.svc]) })) : [];
+  // Music from your top artists: needs listening history (otherwise nothing is "top") and 2+ artists.
+  const top = arts.slice(0, 3).map((x) => x.n);
+  const topMusic = c.hist && arts.length >= 2 ? units.filter((u) => top.includes(u.ar)).sort((x, y) => top.indexOf(x.ar) - top.indexOf(y.ar) || y.played - x.played).slice(0, 10) : [];
+  // Your songs: works from the very first song.
+  const order = SONGS.slice().sort((x, y) => (c.hist ? played(y) - played(x) : 0) || SONGS.indexOf(y) - SONGS.indexOf(x));
+  const liked = app.liked();
+  const yourSongs = order.slice(0, 8).map((id) => { const t = T(id); const lk = !!liked[id]; return { t: t.title, sub: t.artist, img: t.img, play: () => app.playList(order, order.indexOf(id)),
+    likeLabel: lk ? 'Remove ' + t.title + ' from liked songs' : 'Like ' + t.title, heartColor: lk ? '#FF6482' : 'var(--muted)', heartFill: lk ? 'currentColor' : 'none',
+    like: () => { app.like(id); app.say(lk ? 'Removed from Liked songs' : 'Added to Liked songs'); } }; });
+  const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  return { units, newRel, newRelTitle: relArtist ? 'New releases from ' + relArtist.n : '', newRelSub: 'From ' + (c.svc === 'free' ? 'free music services' : 'the services you connected'),
+    topMusic, yourSongs, yourSongsTitle: SONGS.length === 1 ? 'Your song' : 'Your songs', yourSongsSub: c.hist ? 'Most played first' : 'Newest first',
+    dropsTitle: day + ' drops picked for you', dropsSub: 'New songs from your services, picked from ' + (c.hist ? 'what you play' : 'the music you have') + ' · new every day' };
 }
 
 class DesktopApp extends DCLogic {
@@ -1173,7 +1216,9 @@ class DesktopApp extends DCLogic {
     const playlist = (p, n) => ({ key: 'pl:' + p.id, kind: p.id === 'liked' ? 'liked' : 'playlist', t: p.t, sub: 'Playlist · ' + p.ids.filter((id) => SONGS.includes(id)).length + ' songs', cr: '', img: p.img, round: '10px', added: p.id === 'liked' ? 9e15 : 8e15 + n, played: !hist0 ? 0 : p.id === 'late' ? 10 : p.id === 'repeat' ? 9.5 : 0, open: () => this.go('playlist', p.id), play: () => this.playList(p.ids, 0) });
     const arNames = [...new Set(albs.map((a) => a.ar))];
     const artist = (n) => { const ids = albs.filter((a) => a.ar === n).flatMap((a) => a.ids).filter((id) => SONGS.includes(id)); return { key: 'ar:' + n, kind: 'artist', t: n, sub: 'Artist', cr: n, img: (ARTISTS[n] || {}).img || albs.find((a) => a.ar === n).img, round: '50%', added: 0, played: hist0 ? (fmH(n) % 7) : 0, n: ids.length, open: () => this.go('artist', n), play: () => this.playList(ids, 0) }; };
-    const items = plsHere.map(playlist).concat(albs.map(album), arNames.map(artist));
+    const fmc = fmHomeCtx(this, SONGS, size); const fm = fmShelves(this, SONGS, fmc, { album: (id) => this.go('album', id) });
+    const unitItem = (u) => ({ ...u, cr: u.ar });
+    const items = plsHere.map(playlist).concat(fm.units.map(unitItem), arNames.map(artist));
     const chip = (t, on, pick) => ({ t, on: on ? 'true' : 'false', bg: on ? 'var(--ink)' : 'var(--ctl)', color: on ? 'var(--bg)' : 'var(--ink)', pick });
     const songRow = (id, i) => { const t = T(id); return { n: i + 1, title: t.title, artist: t.artist, album: t.album, img: t.img, dur: fmD(t.dur), play: () => this.playList(SONGS, i) }; };
     const cur = this.trk(this.cur());
@@ -1204,7 +1249,7 @@ class DesktopApp extends DCLogic {
         const list = (SONGS.length ? liked : []).concat(rest).filter((x) => sf === 'all' || (kindsOf[sf] || []).includes(x.kind));
         return {
           sideLib: list.map((x) => ({ t: x.t, img: x.img, round: x.kind === 'artist' ? '50%' : '6px', open: x.open, pinned: x.kind === 'liked', bg: 'transparent', color: x.kind === 'liked' ? 'var(--ink)' : 'var(--ink)',
-            sub: x.kind === 'liked' ? 'Playlist · ' + SONGS.filter((id) => (pls.find((p) => p.id === 'liked') || { ids: [] }).ids.includes(id)).length + ' songs' : x.kind === 'playlist' ? 'Playlist · ' + (s.profile || 'You') : x.kind === 'album' ? 'Album · ' + x.cr : 'Artist' })),
+            sub: x.kind === 'liked' ? 'Playlist · ' + SONGS.filter((id) => (pls.find((p) => p.id === 'liked') || { ids: [] }).ids.includes(id)).length + ' songs' : x.kind === 'playlist' ? 'Playlist · ' + (s.profile || 'You') : x.kind === 'album' ? 'Album · ' + x.cr : x.kind === 'song' ? 'Song · ' + x.cr : 'Artist' })),
           sideChips: avail.map((t) => ({ t, on: sf === t ? 'true' : 'false', bg: sf === t ? 'var(--ink)' : 'var(--ctl)', color: sf === t ? 'var(--bg)' : 'var(--ink)', pick: () => this.setState({ sideF: sf === t ? 'all' : t }) })),
           sideHasChips: avail.length > 1, sideEmpty: SONGS.length === 0 && !decoy, goLibrary: () => this.go('library', null),
           hMadeFor: 'Made for ' + (s.profile || 'you') }; })(),
@@ -1212,7 +1257,7 @@ class DesktopApp extends DCLogic {
       hNone: size === 'none', hOne: false, hHasTiles: SONGS.length > 0, hMusic: music, hFewMusic: false, hManyMusic: SONGS.length > 0 && music, hSmall: size !== 'none',
       // Round 6: one layout for every library size; each shelf shows up once it has a card.
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
-        hShowRewind: size === 'many' && c.hist && !decoy, hHasJump: c.hist && size !== 'none', hArtistsTitle: c.hist && SONGS.length > 1 ? 'Your top artists' : 'Your artists',
+        hShowRewind: size === 'many' && c.hist && !decoy, hHasJump: c.hist && size !== 'none' && fmShelves(this, SONGS, c, { album: () => {} }).units.length >= 2, hHasRecent: fmShelves(this, SONGS, c, { album: () => {} }).units.length >= 2, hArtistsTitle: c.hist && SONGS.length > 1 ? 'Your top artists' : 'Your artists',
         hMixes2: c.mixes, hHasMixes2: c.mixes.length > 0, hFinds: c.finds, hHasFinds: c.finds.length > 0, hRadioOk: c.radio && SONGS.length > 0, hHasFree2: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: (s.route === 'radio') && c.radioState !== 'ok', rRadioOk: s.route === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.go('settings', null); this.setState({ stab: 'services' }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
         hNoSvc: c.noSvcNote, hNoSvcLib: c.noSvcNote && SONGS.length > 0, hNoSvcText: SONGS.length ? 'Connect a music service or radio in Settings to get mixes with new music, suggestions and stations.' : 'Connect free music services or radio in Settings to play something while you add your own music.', goServices: c.goServices,
         hNoHist: !c.hist && SONGS.length > 0,
@@ -1230,7 +1275,10 @@ class DesktopApp extends DCLogic {
       one: SONGS.length === 1 ? { title: T(SONGS[0]).title, sub: T(SONGS[0]).artist + ' · ' + T(SONGS[0]).album, img: T(SONGS[0]).img, play: () => this.playList(SONGS, 0) } : {},
       fewSongs: size === 'few' ? SONGS.map(songRow) : [], fewAlbums: size === 'few' ? albs.map(album) : [], fewArtists: size === 'few' ? arNames.map(artist) : [],
       jumpBack: items.filter((x) => x.played > 0 && x.kind !== 'artist').sort((a, b) => b.played - a.played),
-      recentItems: albs.map(album).sort((a, b) => b.added - a.added),
+      recentItems: fm.units.map(unitItem).sort((a, b) => b.added - a.added),
+      hNewRel: fm.newRel, hHasNewRel: fm.newRel.length > 0, hNewRelTitle: fm.newRelTitle, hNewRelSub: fm.newRelSub,
+      hTopMusic: fm.topMusic, hHasTopMusic: fm.topMusic.length > 0, hYourSongs: fm.yourSongs, hHasYourSongs: fm.yourSongs.length > 0, hYourSongsTitle: fm.yourSongsTitle, hYourSongsSub: fm.yourSongsSub,
+      hDropsTitle: fm.dropsTitle, hDropsSub: fm.dropsSub, goLibSongs: () => { this.go('library', null); this.setState({ lFilter: 'Songs' }); },
       topArtists: arNames.map(artist).sort((a, b) => b.played - a.played).map((x) => ({ ...x, sub: 'Artist · ' + x.n + (x.n === 1 ? ' song' : ' songs') })),
       stationItems: STATIONS.filter((r) => r.id !== 'lib').slice(0, 8).map((r) => ({ t: r.t, sub: r.s, img: r.img, round: '10px', open: () => this.playStation(r.id), play: () => this.playStation(r.id) })),
       songCountText: SONGS.length === 1 ? '1 song' : (size === 'many' ? '12,480' : SONGS.length) + ' songs', addMoreSub: size === 'none' ? '' : 'Home fills up with shelves as your library grows',
@@ -2119,6 +2167,7 @@ class PhoneApp extends DCLogic {
     return { num: ctx === 'album' ? t.i + 1 : i + 1, title: t.title, img: t.img, titleColor: isCur ? 'var(--accent-ink)' : 'var(--ink)',
       sub: (st === 'dl' ? 'Downloading ' + (d ? d.p : 0) + '% · ' : st === 'queued' ? 'Queued · ' : st === 'wait' ? 'Waiting · ' : '') + (t.pod ? t.date + ' · ' + (s.podPos[id] ? fmT(t.dur - s.podPos[id]) + ' left' : fmT(t.dur)) : ctx === 'album' ? t.artist : t.artist + ' · ' + t.album),
       dlMark: st === 'done', markColor: '#30D158', stTitle: st === 'done' ? 'Downloaded' : '',
+      canLike: !t.pod, likeLabel: this.liked()[id] ? 'Remove ' + t.title + ' from liked songs' : 'Like ' + t.title, heartColor: this.liked()[id] ? '#FF6482' : 'var(--ink2)', heartFill: this.liked()[id] ? 'currentColor' : 'none', like: () => { const on = !this.liked()[id]; this.like(id); this.say(on ? 'Added to Liked songs' : 'Removed from Liked songs'); },
       play: () => this.playList(list, i), more: () => this.setState({ sheet: 'act', act: id }) };
   }
   // Home and Library sizes, like the desktop mockup (see homeLibVals there).
@@ -2134,6 +2183,7 @@ class PhoneApp extends DCLogic {
     const sorts = ['Recents', 'Recently added', 'Alphabetical', 'Creator'];
     const order = { Recents: (a, b) => b.played - a.played || b.added - a.added, 'Recently added': (a, b) => b.added - a.added, Alphabetical: (a, b) => cmp(a.t, b.t), Creator: (a, b) => cmp(a.cr || '~', b.cr || '~') || cmp(a.t, b.t) }[s.lSort];
     const mixed = pls.map(pl).concat(vis.map(album), [...new Set(vis.map((a) => this.alb(a.id).ar))].map(art));
+    const fmc = fmHomeCtx(this, SONGS, size); const fm = fmShelves(this, SONGS, fmc, { album: (id) => this.push('album', id) });
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
@@ -2143,13 +2193,17 @@ class PhoneApp extends DCLogic {
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
       pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size !== 'none',
       // Round 6: the same layout for every size; shelves fill in as the library grows.
-      pQuick: (SONGS.length > 1 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album)).slice(0, 8),
+      pQuick: (SONGS.length > 1 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(fm.units.slice(0, 3)) : fm.units.slice(0, 4)).slice(0, 8),
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         pShowRewind: size === 'many' && c.hist && s.mode !== 'decoy', pHasMixes: c.mixes.length > 0, pMixes: c.mixes,
         pFinds: c.finds, pHasFinds: c.finds.length > 0, pRadioOk: c.radio && SONGS.length > 0, hHasFree: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: ((s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio') && c.radioState !== 'ok', rRadioOk: (s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.setState({ tab: 'settings', stack: [] }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
         hNoSvc: c.noSvcNote, hNoSvcLib: c.noSvcNote && SONGS.length > 0, goServices: () => { this.setState({ tab: 'settings', stack: [] }); this.say('Settings › Services'); },
         hNoSvcText: SONGS.length ? 'Connect a music service or radio in Settings for mixes with new music, suggestions and stations.' : 'Connect free music services or radio in Settings to play something while you add your own music.' }; })(),
-      pRecent: albs.slice().sort((x, y) => new Date(y.added) - new Date(x.added)).map(album).map((x) => ({ ...x, ar: x.cr })),
+      pHasRecent: fm.units.length >= 2,
+      pRecent: fm.units.slice().sort((x, y) => y.added - x.added).map((x) => ({ ...x, ar: x.kind === 'song' ? 'Song · ' + x.ar : x.ar })),
+      hNewRel: fm.newRel, hHasNewRel: fm.newRel.length > 0, hNewRelTitle: fm.newRelTitle, hNewRelSub: fm.newRelSub,
+      hTopMusic: fm.topMusic, hHasTopMusic: fm.topMusic.length > 0, hYourSongs: fm.yourSongs, hHasYourSongs: fm.yourSongs.length > 0, hYourSongsTitle: fm.yourSongsTitle, hYourSongsSub: fm.yourSongsSub,
+      hDropsTitle: fm.dropsTitle, hDropsSub: fm.dropsSub,
       pArtists: [...new Set(albs.map((a) => this.alb(a.id).ar))].map(art).map((x) => { const n = SONGS.filter((id) => T(id).artist === x.t).length; return { ...x, sub: 'Artist · ' + n + (n === 1 ? ' song' : ' songs') }; }),
       hFree: EXT.filter((x) => x.free).map((x) => ({ t: x.t, sub: x.ar + ' · ' + x.g, img: x.img, round: '10px', open: () => this.playAny([x.id]) })),
       hGenres: [['Pop', '#E8115B', 'x_sundial'], ['Electronic', '#7A5CFF', 'x_drift'], ['Folk', '#B06239', 'x_lantern'], ['Jazz', '#1E3264', 'x_ferry'], ['Hip hop', '#BA5D07', 'x_static'], ['Rock', '#E91429', 'x_tidal'], ['Ambient', '#148A08', 'x_tape'], ['Classical', '#8D67AB', 'x_moss']]
