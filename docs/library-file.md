@@ -25,7 +25,9 @@ One JSON file, `fluidmusic-library.json`. For every song:
 | `added_at`, `seen_at` | When the song was first and last seen (Unix seconds). |
 | `missing_since` | Set while the file can't be found. The song stays in the file. |
 
-The file also holds `library_id`, the id of the library that wrote it (the
+The file also holds `hidden`, the files you hid from the library (each with
+its `folder`, `path`, `title`, `artist` and `hidden_at`), so they stay hidden
+after a reinstall, `library_id`, the id of the library that wrote it (the
 apps key likes and playlists by it), and `saved_at`. It starts with
 `"format": "fluidmusic-library"` and `"version": 1`; FluidMusic refuses a
 file from a newer version rather than overwrite it.
@@ -71,7 +73,10 @@ After every scan, FluidMusic compares the library with the library file:
    track and disc numbers, ignoring the ones you edited) and a length within
    two seconds.
 3. A matched file gets the song's old id back, so likes and playlists work
-   again, and any tag edits it's missing are written to it again.
+   again, and any tag edits it's missing are written to it again. When the
+   file can't be written (Android doesn't let apps change songs in shared
+   folders like Music and Download), FluidMusic keeps the edits itself and
+   shows the song with them.
 4. A new song never takes the id of a song that's only missing.
 5. A fresh install takes back the library id from the library file when it
    first finds music, so profiles from before still match.

@@ -33,6 +33,49 @@ data class FolderEntry(val path: String, val name: String, val songs: Int = 0)
 @Serializable
 data class FolderList(val path: String, val parent: String? = null, val folders: List<FolderEntry> = emptyList())
 
+/** What saving a song's details did: "file" (written into the song) or "library" (kept by FluidMusic). */
+@Serializable
+data class TagSaved(val track: Track? = null, val saved_in: String = "file")
+
+/** One possible set of details for a song, from one music service. */
+@Serializable
+data class FoundSong(
+    val source: String,
+    val title: String,
+    val artist: String? = null,
+    val album: String? = null,
+    val album_artist: String? = null,
+    val year: Int? = null,
+    val track_no: Int? = null,
+    val disc_no: Int? = null,
+    val genre: String? = null,
+    val duration_ms: Long? = null,
+    val cover: String? = null,
+    val link: String? = null,
+    val score: Int = 0,
+)
+
+@Serializable
+data class LookupSource(val source: String, val found: Int = 0, val error: String? = null)
+
+@Serializable
+data class SongLookup(val query: String = "", val results: List<FoundSong> = emptyList(), val sources: List<LookupSource> = emptyList())
+
+/** A file kept out of the library. */
+@Serializable
+data class HiddenFile(
+    val path: String,
+    val name: String = "",
+    val folder: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val hidden_at: Long = 0,
+    val exists: Boolean = true,
+)
+
+@Serializable
+data class HiddenList(val hidden: List<HiddenFile> = emptyList())
+
 @Serializable
 data class Retention(val last: Int = 3, val daily: Int = 7, val weekly: Int = 4, val monthly: Int = 6)
 
@@ -208,6 +251,26 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     }
 
     suspend fun browse(path: String?): FolderList = get("/api/fs" + (path?.let { "?path=${enc(it)}" } ?: ""))
+
+    // ---------- song details, hidden files (admin) ----------
+
+    /** Saves a song's details. [fields] holds only what changed; null removes a field. */
+    suspend fun editTags(id: Long, fields: JsonObject): TagSaved =
+        json.decodeFromString(call("PUT", "/api/tracks/$id/tags", fields.toString().toRequestBody(JSON)).second.decodeToString())
+
+    /** Looks the song up on every music service the library can ask. Empty [q]: its own title and artist. */
+    suspend fun lookupSong(id: Long, q: String?): SongLookup =
+        Api(conn, slow).get("/api/tracks/$id/lookup" + (q?.takeIf { it.isNotBlank() }?.let { "?q=${enc(it)}" } ?: ""))
+
+    suspend fun hidden(): List<HiddenFile> = get<HiddenList>("/api/hidden").hidden
+
+    suspend fun hide(trackId: Long) {
+        call("POST", "/api/hidden", buildJsonObject { put("track_id", trackId) }.toString().toRequestBody(JSON))
+    }
+
+    suspend fun unhide(path: String) {
+        call("DELETE", "/api/hidden?path=${enc(path)}")
+    }
 
     /** Rescans every music folder; can take minutes on a big library. */
     suspend fun scan() {

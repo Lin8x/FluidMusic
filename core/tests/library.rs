@@ -104,9 +104,10 @@ fn rescan_adds_updates_and_removes() {
     write_plain_wav(&a3, 1);
     let r = lib.rescan(root).unwrap();
     assert_eq!((r.added, r.unchanged), (1, 2), "{r:?}");
-    // Untagged file: indexed with no title/artist/album.
+    // Untagged file: indexed with its file name as the title, no artist/album.
     let row = lib.track_by_path(&a3).unwrap().unwrap();
-    assert_eq!(row.track.title, None);
+    assert_eq!(row.track.title.as_deref(), Some("03"));
+    assert_eq!(row.track.artist, None);
     assert_eq!(lib.counts().unwrap(), (3, 1, 1));
 }
 
@@ -297,4 +298,84 @@ fn finds_music_videos_and_links_them_to_songs() {
     fs::remove_file(root.join("Someone - Unknown Song.webm")).unwrap();
     lib.rescan(root).unwrap();
     assert_eq!(lib.videos().unwrap().len(), 1);
+}
+
+#[test]
+fn untagged_and_mislabelled_files_still_become_songs() {
+    let music = tempfile::tempdir().unwrap();
+    let root = music.path();
+    // A WAV saved with an .mp3 name, the way some download sites do it.
+    let wrong = root.join("Night Drive - Harbor Lights.mp3");
+    write_plain_wav(&wrong, 1);
+    write_plain_wav(&root.join("07. Low Tide.wav"), 1);
+    let mut lib = Library::open_in_memory().unwrap();
+    let r = lib.rescan(root).unwrap();
+    assert_eq!(r.added, 2, "{r:?}");
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    let row = lib.track_by_path(&wrong).unwrap().unwrap();
+    assert_eq!(row.track.title.as_deref(), Some("Harbor Lights"));
+    assert_eq!(row.track.artist.as_deref(), Some("Night Drive"));
+    assert_eq!(row.track.codec, "PCM");
+    let row = lib
+        .track_by_path(&root.join("07. Low Tide.wav"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.track.title.as_deref(), Some("Low Tide"));
+}
+
+#[test]
+fn hidden_files_stay_out_until_unhidden() {
+    use fluidmusic_core::db::HiddenFile;
+    let music = tempfile::tempdir().unwrap();
+    let root = music.path();
+    let memo = root.join("voice memo.wav");
+    write_plain_wav(&memo, 1);
+    write_plain_wav(&root.join("song.wav"), 1);
+    let mut lib = Library::open_in_memory().unwrap();
+    lib.rescan(root).unwrap();
+    assert_eq!(lib.counts().unwrap().0, 2);
+    lib.hide(&HiddenFile {
+        path: memo.clone(),
+        title: Some("voice memo".into()),
+        artist: None,
+        hidden_at: 1,
+    })
+    .unwrap();
+    assert_eq!(lib.counts().unwrap().0, 1);
+    bump_mtime(&memo);
+    lib.rescan(root).unwrap();
+    assert!(lib.track_by_path(&memo).unwrap().is_none());
+    assert!(lib.refresh_file(&memo).unwrap().is_none());
+    assert_eq!(lib.hidden().unwrap().len(), 1);
+    assert!(lib.unhide(&memo).unwrap());
+    assert!(lib.track_by_path(&memo).unwrap().is_some());
+    assert!(lib.hidden().unwrap().is_empty());
+}
+
+#[test]
+fn kept_edits_apply_when_a_file_cant_be_written() {
+    let music = tempfile::tempdir().unwrap();
+    let song = music.path().join("track.wav");
+    write_plain_wav(&song, 1);
+    let mut lib = Library::open_in_memory().unwrap();
+    lib.rescan(music.path()).unwrap();
+    let edits: std::collections::BTreeMap<String, serde_json::Value> = [
+        ("title".to_owned(), serde_json::json!("Real Title")),
+        ("album".to_owned(), serde_json::json!("Real Album")),
+    ]
+    .into();
+    lib.set_override(&song, &edits).unwrap();
+    lib.refresh_file(&song).unwrap();
+    let row = lib.track_by_path(&song).unwrap().unwrap();
+    assert_eq!(row.track.title.as_deref(), Some("Real Title"));
+    assert_eq!(row.track.album.as_deref(), Some("Real Album"));
+    // A rescan that reads the file again keeps them.
+    bump_mtime(&song);
+    lib.rescan(music.path()).unwrap();
+    let row = lib.track_by_path(&song).unwrap().unwrap();
+    assert_eq!(row.track.title.as_deref(), Some("Real Title"));
+    lib.clear_override(&song).unwrap();
+    lib.refresh_file(&song).unwrap();
+    let row = lib.track_by_path(&song).unwrap().unwrap();
+    assert_eq!(row.track.title.as_deref(), Some("track"));
 }
