@@ -57,13 +57,21 @@ async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
                 "from_config": config.contains(r),
                 "songs": n,
                 "exists": r.is_dir(),
+                // False when the OS won't let FluidMusic list it (macOS
+                // privacy settings, Android media permission, sandboxes).
+                "readable": std::fs::read_dir(r).is_ok(),
                 "writable": r.is_dir() && !std::fs::metadata(r).map(|m| m.permissions().readonly()).unwrap_or(true),
             })
         })
         .collect();
-    Ok(Json(
-        json!({ "libraries": list, "watching": s.inner.config.watch }),
-    ))
+    // A scan holds the lock; apps use this to say "Scanning…" instead of
+    // "no music found" for a folder that hasn't been read yet.
+    let scanning = s.inner.scan_lock.try_lock().is_err();
+    Ok(Json(json!({
+        "libraries": list,
+        "watching": s.inner.config.watch,
+        "scanning": scanning,
+    })))
 }
 
 #[derive(Deserialize)]
