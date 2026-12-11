@@ -8,6 +8,8 @@ import { BrowserAccess } from './components/BrowserLibrary';
 import { AlbumPage, Albums, ArtistPage, Artists, Home, QueuePage, Search, Songs } from './views/Library';
 import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
+import { FolderSetup } from './views/FolderSetup';
+import { folderSetupPending } from './lib/sources';
 import { ProfileGate } from './views/Profiles';
 import { LikedPage, PlaylistPage } from './views/Playlists';
 import { RadioPage } from './views/Radio';
@@ -112,7 +114,12 @@ export function App() {
 
   return (
     <ProfileGate>
-      {conn.value ? (
+      {conn.value && folderSetupPending.value ? (
+        <div class="app">
+          <FolderSetup />
+          <Toast />
+        </div>
+      ) : conn.value ? (
         <Main menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
       ) : (
         <div class="app">

@@ -11,6 +11,7 @@ import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/
 import { activeProfile, data, viewData } from '../lib/profiles';
 import { BackupCopies, MusicFolders } from './ServerAdmin';
 import { ImportSection } from './Import';
+import { MusicSources } from '../components/MusicSources';
 import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
 import { looksLikeToken } from '../lib/listenbrainz';
 import { buildExport, downloadText, exportFileName } from '../lib/exportData';
@@ -97,10 +98,10 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
       {
         id: 'library',
         label: 'Library and import',
-        sub: 'Bring in likes and playlists from other services.',
+        sub: 'Your music folders, and likes and playlists from other services.',
         icon: 'library',
         tile: '#FF9F0A',
-        words: 'import spotify playlists likes',
+        words: 'import spotify playlists likes music folders add folder scan rescan local files',
       },
     ],
   },
@@ -772,7 +773,18 @@ export function SettingsPage({ section }: { section?: string }) {
             {cur === 'backups' && <BackupsSection />}
             {cur === 'appearance' && <Appearance />}
             {cur === 'playback' && <Playback />}
-            {cur === 'library' && <ImportSection />}
+            {cur === 'library' && (
+              <>
+                {!inDecoy.value && (
+                  <div class="set-block">
+                    <div class="set-t">Music folders</div>
+                    <div class="set-s">The folders FluidMusic reads your music from. Files are read in place and never moved or changed.</div>
+                    <MusicSources variant="settings" />
+                  </div>
+                )}
+                <ImportSection />
+              </>
+            )}
             {cur === 'server' && <Server />}
             {cur === 'privacy' && <Privacy />}
             {cur === 'keys' && (
