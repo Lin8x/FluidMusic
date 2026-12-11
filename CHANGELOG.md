@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.9.0] - 2026-12-11
+
+### Added
+- Find every song in your folders, edit song details with an online lookup, and hide files (#12)
 ## [0.8.0] - 2026-12-11
 
 ### Added
