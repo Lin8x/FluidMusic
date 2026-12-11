@@ -1,6 +1,26 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.12.0] - 2026-12-11
+
+### Added
+- **visuals:** Follow the music for real, with a Reacts to music setting (Steady, A little, A lot, Max)
+
+### Documentation
+- **mockup:** Round 6 draft; undo "every song is an album"
+- **mockup:** Choose 0, 1, 5 songs or the full library to try Home with
+- **mockup:** Library size switch in the prototype's top bar, not inside the app
+- **mockup:** Switches for library, services and history; Home only shows what you really have
+- **mockup:** Network and radio edge cases (offline, server down, radio down, radio off)
+- **mockup:** Spotify-style placement, Your Library in the sidebar, chips and tiles on top
+- **mockup:** Add music from everywhere, with choices greyed out when a service isn't available
+- **mockup:** Add music opens a full-screen page with every option, greyed out with the reason when unavailable
+- **mockup:** Tell a main server outage apart from all servers down, and show each server's status
+- **mockup:** Phone Home header gets the greeting back, with Add music and the avatar on the right
+- **mockup:** Songs on Home, new releases from your artists, music from your top artists, weekday drops, and hearts on phone song rows
+- **mockup:** Server status that scales, Liked songs and mixes from 1 song, and a way to say what a file is
+- **mockup:** Search every service and source plugin from Add music, with a Plugins switch to try examples and broken plugins
+- **mockup:** Add music is built around services: one search bar, your device, and every service to use or connect
 ## [0.11.0] - 2026-12-11
 
 ### Added
