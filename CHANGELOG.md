@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.7.0] - 2026-12-11
+
+### Added
+- **android:** Search free music sites and download songs into your library (#10)
 ## [0.6.0] - 2026-12-11
 
 ### Added

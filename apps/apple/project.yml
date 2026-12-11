@@ -22,8 +22,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.lin8x.fluidmusic$(BUNDLE_ID_SUFFIX)
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.10"
-        MARKETING_VERSION: "0.6.0"
-        CURRENT_PROJECT_VERSION: "6000"
+        MARKETING_VERSION: "0.7.0"
+        CURRENT_PROJECT_VERSION: "7000"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: FluidMusic
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
