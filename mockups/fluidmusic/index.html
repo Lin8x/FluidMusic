@@ -158,7 +158,7 @@
               <sc-if value="{{hHasFree2}}" hint-placeholder-val="{{ true }}">
               <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Free songs to start with</h2><span style="color: var(--muted); font-size: 13px">Creative Commons music, through your server</span></span></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{hFree}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -200,7 +200,7 @@
             </sc-if>
             <sc-if value="{{hPopOk}}" hint-placeholder-val="{{ true }}"><section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Popular radio</h2><span style="color: var(--muted); font-size: 13px">Live stations from around the world</span></span><button class="b lnk" onClick="{{goRadio}}" style="color: var(--muted); font-weight: 700; font-size: 13px">Show all</button></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{hPopRadio}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -267,7 +267,7 @@
               </section>
               <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your albums</h2></span><button class="b lnk" onClick="{{goLibAlbums}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{fewAlbums}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -282,7 +282,7 @@
             </section>
               <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your artists</h2></span><button class="b lnk" onClick="{{goLibArtists}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{fewArtists}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -320,7 +320,7 @@
             <sc-if value="{{hHasJump}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Jump back in</h2><span style="color: var(--muted); font-size: 13px">What you played lately</span></span></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{jumpBack}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -337,7 +337,7 @@
             <sc-if value="{{hHasMixes2}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 14px">
               <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">{{hMadeFor}}</h2><span style="color: var(--muted); font-size: 13px">{{hMixSub}}</span></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 300px; gap: 16px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 16px; padding-bottom: 8px">
                 <sc-for list="{{hMixes2}}" as="m" hint-placeholder-count="4">
                   <button class="b card" onClick="{{m.play}}" aria-label="Play {{m.t}}" style="position: relative; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 10; text-align: left; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
                     <img x-src="{{m.img}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15); filter: saturate(1.25)">
@@ -351,7 +351,7 @@
             <sc-if value="{{hHasRecent}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Recently added</h2></span><button class="b lnk" onClick="{{goLibAlbums}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{recentItems}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -381,7 +381,7 @@
             <sc-if value="{{hHasNewRel}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">{{hNewRelTitle}}</h2><span style="color: var(--muted); font-size: 13px">{{hNewRelSub}}</span></span></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{hNewRel}}" as="a" hint-placeholder-count="5">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -398,7 +398,7 @@
             <sc-if value="{{hHasTopMusic}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Music from your top artists</h2><span style="color: var(--muted); font-size: 13px">Albums and songs you have by the artists you play most</span></span></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{hTopMusic}}" as="a" hint-placeholder-count="5">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -414,7 +414,7 @@
             </sc-if>
             <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">{{hArtistsTitle}}</h2></span><button class="b lnk" onClick="{{goLibArtists}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{topArtists}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -469,7 +469,7 @@
             <sc-if value="{{hRadioOk}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 6px">
               <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your stations</h2></span><button class="b lnk" onClick="{{goRadio}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
-              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; overflow: hidden; gap: 0 8px; margin: 0 -10px; padding: 4px 10px 8px">
                 <sc-for list="{{stationItems}}" as="a" hint-placeholder-count="6">
                   <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
                     <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
@@ -1583,7 +1583,7 @@
         <input data-pin value="{{amQ}}" onInput="{{onAmQ}}" placeholder="Songs, artists, albums or genres" aria-label="Search for music" style="width: 100%; box-sizing: border-box; height: 46px; border-radius: 23px; border: 1px solid var(--line2); background: var(--card); padding: 0 18px; font-size: 15px; outline: none; color: var(--ink)">
         <div style="display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap"><span style="color: var(--muted); font-size: 13px">Try</span><sc-for list="{{amTries}}" as="t" hint-placeholder-count="4"><button class="b hv" onClick="{{t.go}}" style="height: 28px; padding: 0 12px; border-radius: 14px; background: var(--ctl); font-size: 13px; font-weight: 600">{{t.t}}</button></sc-for></div>
         <div style="display: flex; align-items: baseline; gap: 10px; margin: 16px 0 8px"><h2 style="margin: 0; font-size: 16px; flex: 1">Searching in</h2><button class="b lnk" onClick="{{amPlugins}}" style="color: var(--accent-ink); font-weight: 700; font-size: 13px">Get more plugins</button></div>
-        <div class="ns" style="display: flex; gap: 8px; overflow-x: auto; flex-wrap: wrap; padding-bottom: 4px">
+        <div class="ns" style="display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 4px">
           <sc-for list="{{amSrc}}" as="x" hint-placeholder-count="4"><button class="b hv" role="switch" aria-checked="{{x.on}}" onClick="{{x.flip}}" style="flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: {{x.bg}}; border: 1px solid {{x.bd}}; text-align: left"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{x.dot}}; flex: none"></span><span><span style="display: block; font-weight: 700; font-size: 13px; white-space: nowrap">{{x.n}}</span><span style="display: block; color: var(--muted); font-size: 11px; white-space: nowrap">{{x.st}}</span></span></button></sc-for>
         </div>
         <div style="color: var(--muted); font-size: 13px; margin: 14px 0 8px">{{amResHead}}</div>
@@ -2077,7 +2077,7 @@
         <div style="display: flex; align-items: center; gap: 10px"><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1>
           <button class="b" aria-label="Add music" onClick="{{amOpen}}" style="width: 36px; height: 36px; border-radius: 50%; background: var(--ctl); display: grid; place-items: center; flex: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <button class="b" aria-label="Settings and profile" onClick="{{goSettings}}" style="width: 36px; height: 36px; border-radius: 50%; background: {{avatarBg}}; display: grid; place-items: center; font-weight: 700; color: #FFFFFF; flex: none">{{initial}}</button></div>
-        <div style="display: flex; align-items: center; gap: 8px; margin-top: -10px; margin-bottom: -8px; overflow-x: auto" class="ns">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -10px; margin-bottom: -8px" class="ns">
           <sc-for list="{{pChips}}" as="f" hint-placeholder-count="3"><button class="b" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: {{f.bg}}; color: {{f.color}}; font-size: 13px; font-weight: 600">{{f.t}}</button></sc-for>
         </div>
         
@@ -2097,11 +2097,11 @@
           <sc-if value="{{hHasFree}}" hint-placeholder-val="{{ true }}">
           <section>
           <h2 style="margin: 0 0 4px; font-size: 21px">Free songs to start with</h2><div style="color: var(--muted); font-size: 13px; margin-bottom: 12px">Creative Commons music, through your server</div>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{hFree}}" as="a" hint-placeholder-count="4">
-              <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px; text-align: left">
-                <img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: {{a.round}}; object-fit: cover">
-                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.sub}}</span>
+              <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.sub}}</span>
               </button>
             </sc-for>
           </div>
@@ -2132,11 +2132,11 @@
             </sc-if>
             <sc-if value="{{hPopOk}}" hint-placeholder-val="{{ true }}"><section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Popular radio</h2>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{hPopRadio}}" as="a" hint-placeholder-count="4">
-              <button class="b" onClick="{{a.open}}" style="flex: none; width: 120px; display: flex; flex-direction: column; gap: 6px; text-align: left">
-                <img x-src="{{a.img}}" alt="" style="width: 120px; height: 120px; border-radius: {{a.round}}; object-fit: cover">
-                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.sub}}</span>
+              <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.sub}}</span>
               </button>
             </sc-for>
           </div>
@@ -2169,9 +2169,9 @@
           </section>
           <section>
             <h2 style="margin: 0 0 12px; font-size: 21px">Your albums</h2>
-            <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+            <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
               <sc-for list="{{fewAlbums}}" as="a" hint-placeholder-count="4">
-                <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px; text-align: left"><img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: 10px; object-fit: cover"><span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px">{{a.cr}}</span></button>
+                <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; text-align: left"><img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; object-fit: cover"><span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px">{{a.cr}}</span></button>
               </sc-for>
             </div>
           </section>
@@ -2195,9 +2195,9 @@
         <sc-if value="{{pHasMixes}}" hint-placeholder-val="{{ true }}">
         <section>
           <h2 style="margin: 0 0 12px; font-size: 21px">{{hMadeFor}}</h2>
-          <div class="ns" style="display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{pMixes}}" as="m" hint-placeholder-count="4">
-              <button class="b" onClick="{{m.play}}" aria-label="Play {{m.t}}" style="flex: none; width: 168px; height: 112px; position: relative; border-radius: 12px; overflow: hidden; text-align: left">
+              <button class="b" onClick="{{m.play}}" aria-label="Play {{m.t}}" style="min-width: 0; height: 112px; margin-bottom: 10px; position: relative; border-radius: 12px; overflow: hidden; text-align: left">
                 <img x-src="{{m.img}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15); filter: saturate(1.25)">
                 <span style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.78))"></span>
                 <span style="position: absolute; left: 10px; right: 10px; bottom: 9px; color: #FFFFFF"><span style="display: block; font-size: 16px; font-weight: 800">{{m.t}}</span><span style="display: block; font-size: 11px; opacity: .85; margin-top: 2px">{{m.newText}}</span></span>
@@ -2210,7 +2210,7 @@
         <section>
           <h2 style="margin: 0 0 4px; font-size: 21px">{{hDropsTitle}}</h2>
           <div style="color: var(--muted); font-size: 13px; margin-bottom: 10px">{{hDropsSub}}</div>
-          <div class="ns" style="display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: 82%; gap: 8px 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px">
             <sc-for list="{{pFinds}}" as="x" hint-placeholder-count="4">
               <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
                 <img x-src="{{x.img}}" alt="" style="width: 50px; height: 50px; border-radius: 6px; object-fit: cover; flex: none">
@@ -2224,11 +2224,11 @@
         <sc-if value="{{pHasRecent}}" hint-placeholder-val="{{ true }}">
         <section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Recently added</h2>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{pRecent}}" as="a" hint-placeholder-count="4">
-              <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px">
-                <img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: 10px; object-fit: cover">
-                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px">{{a.ar}}</span>
+              <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px">
+                <img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px">{{a.ar}}</span>
               </button>
             </sc-for>
           </div>
@@ -2250,11 +2250,11 @@
         <section>
           <h2 style="margin: 0 0 4px; font-size: 21px">{{hNewRelTitle}}</h2>
           <div style="color: var(--muted); font-size: 13px; margin-bottom: 10px">{{hNewRelSub}}</div>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{hNewRel}}" as="a" hint-placeholder-count="4">
-              <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px; text-align: left">
-                <img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: 10px; object-fit: cover">
-                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 12px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.sub}}</span><span style="align-self: flex-start; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-ink)">{{a.tag}}</span>
+              <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 12px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.sub}}</span><span style="align-self: flex-start; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-ink)">{{a.tag}}</span>
               </button>
             </sc-for>
           </div>
@@ -2264,11 +2264,11 @@
         <section>
           <h2 style="margin: 0 0 4px; font-size: 21px">Music from your top artists</h2>
           <div style="color: var(--muted); font-size: 13px; margin-bottom: 10px">By the artists you play most</div>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{hTopMusic}}" as="a" hint-placeholder-count="4">
-              <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px; text-align: left">
-                <img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: 10px; object-fit: cover">
-                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 12px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.sub}}</span>
+              <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 12px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.sub}}</span>
               </button>
             </sc-for>
           </div>
@@ -2276,11 +2276,11 @@
         </sc-if>
         <section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Your artists</h2>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{pArtists}}" as="a" hint-placeholder-count="4">
-              <button class="b" onClick="{{a.open}}" style="flex: none; width: 120px; display: flex; flex-direction: column; gap: 6px; text-align: left">
-                <img x-src="{{a.img}}" alt="" style="width: 120px; height: 120px; border-radius: {{a.round}}; object-fit: cover">
-                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.sub}}</span>
+              <button class="b" onClick="{{a.open}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.sub}}</span>
               </button>
             </sc-for>
           </div>
@@ -2306,10 +2306,10 @@
             </sc-if>
             <sc-if value="{{pRadioOk}}" hint-placeholder-val="{{ true }}"><section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Radio</h2>
-          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+          <div class="ns" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-rows: 0; overflow: hidden; gap: 0 10px">
             <sc-for list="{{homeStations}}" as="r" hint-placeholder-count="4">
-              <button class="b" onClick="{{r.play}}" style="flex: none; width: 120px; display: flex; flex-direction: column; gap: 6px">
-                <img x-src="{{r.img}}" alt="" style="width: 120px; height: 120px; border-radius: 12px; object-fit: cover">
+              <button class="b" onClick="{{r.play}}" style="min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px">
+                <img x-src="{{r.img}}" alt="" style="width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; object-fit: cover">
                 <span style="font-weight: 600; font-size: 13px">{{r.t}}</span>
               </button>
             </sc-for>
@@ -2376,7 +2376,7 @@
     <sc-if value="{{rLibrary}}" hint-placeholder-val="{{ false }}">
       <div style="display: flex; flex-direction: column; gap: 14px; animation: pIn .2s ease">
         <h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em">Library</h1>
-        <div class="ns" style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+        <div class="ns" style="display: flex; flex-wrap: wrap; gap: 8px">
           <sc-for list="{{libTabs}}" as="f" hint-placeholder-count="5">
             <button class="b" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{f.bg}}; color: {{f.color}}; font-weight: 600; font-size: 14px">{{f.t}}</button>
           </sc-for>
@@ -2432,7 +2432,7 @@
           <span style="position: relative; padding: 14px 16px; width: 100%; box-sizing: border-box; background: linear-gradient(transparent, rgba(0,0,0,.65))"><span style="display: block; font-size: 20px; font-weight: 800">Library radio</span><span style="display: block; color: #E5E5EA; font-size: 13px; margin-top: 2px">Endless, from your own music</span></span>
         </button>
         <input value="{{rq}}" onChange="{{onRq}}" placeholder="Search 40,000+ stations" aria-label="Search stations" style="background: var(--ctl); border: 0; border-radius: 10px; height: 42px; padding: 0 12px; outline: none; font-size: 15px; width: 100%; box-sizing: border-box">
-        <sc-if value="{{noRq}}" hint-placeholder-val="{{ true }}"><div class="ns" style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+        <sc-if value="{{noRq}}" hint-placeholder-val="{{ true }}"><div class="ns" style="display: flex; flex-wrap: wrap; gap: 8px">
           <sc-for list="{{rGenres}}" as="f" hint-placeholder-count="5"><button class="b" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{f.bg}}; color: {{f.color}}; font-weight: 600; font-size: 14px">{{f.t}}</button></sc-for>
         </div></sc-if>
         <sc-if value="{{rqOn}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px">From Radio Browser, a free and open station directory</div></sc-if>
@@ -2579,7 +2579,7 @@
           </div>
           <div style="color: var(--muted); font-size: 13px; padding: 16px 4px 6px; text-transform: uppercase; letter-spacing: .04em">Visual in Now Playing</div>
           <div style="position: relative; height: 120px; border-radius: 12px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); margin-bottom: 10px"><div aria-hidden="true" style="position: absolute; inset: 0; overflow: hidden; pointer-events: none"><sc-if value="{{visPrev.bars}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 3%; right: 3%; bottom: 0; height: 72%; display: flex; align-items: flex-end; gap: 6px"><sc-for list="{{visPrev.list}}" as="vb" hint-placeholder-count="8"><span style="flex: 1; height: {{vb.h}}; background: linear-gradient(to top, var(--accent), var(--accent-ink)); opacity: {{vb.o}}; border-radius: 6px 6px 0 0; transform-origin: bottom; animation: vBar {{visPrev.dur}} ease-in-out {{vb.d}} infinite alternate; animation-play-state: {{visPrev.state}}"></span></sc-for></div></sc-if><sc-if value="{{visPrev.waves}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; right: 0; top: 22%; bottom: 22%; animation: vBeatY {{visPrev.dur}} ease-in-out infinite; animation-play-state: {{visPrev.state}}"><svg viewBox="0 0 2400 200" preserveAspectRatio="none" style="position: absolute; left: 0; top: 0; width: 200%; height: 100%; animation: vWave {{visPrev.wdur}} linear infinite; animation-play-state: {{visPrev.state}}"><path d="M0,100.0 L20,112.5 L40,124.4 L60,135.3 L80,144.6 L100,152.0 L120,157.1 L140,159.7 L160,159.7 L180,157.1 L200,152.0 L220,144.6 L240,135.3 L260,124.4 L280,112.5 L300,100.0 L320,87.5 L340,75.6 L360,64.7 L380,55.4 L400,48.0 L420,42.9 L440,40.3 L460,40.3 L480,42.9 L500,48.0 L520,55.4 L540,64.7 L560,75.6 L580,87.5 L600,100.0 L620,112.5 L640,124.4 L660,135.3 L680,144.6 L700,152.0 L720,157.1 L740,159.7 L760,159.7 L780,157.1 L800,152.0 L820,144.6 L840,135.3 L860,124.4 L880,112.5 L900,100.0 L920,87.5 L940,75.6 L960,64.7 L980,55.4 L1000,48.0 L1020,42.9 L1040,40.3 L1060,40.3 L1080,42.9 L1100,48.0 L1120,55.4 L1140,64.7 L1160,75.6 L1180,87.5 L1200,100.0 L1220,112.5 L1240,124.4 L1260,135.3 L1280,144.6 L1300,152.0 L1320,157.1 L1340,159.7 L1360,159.7 L1380,157.1 L1400,152.0 L1420,144.6 L1440,135.3 L1460,124.4 L1480,112.5 L1500,100.0 L1520,87.5 L1540,75.6 L1560,64.7 L1580,55.4 L1600,48.0 L1620,42.9 L1640,40.3 L1660,40.3 L1680,42.9 L1700,48.0 L1720,55.4 L1740,64.7 L1760,75.6 L1780,87.5 L1800,100.0 L1820,112.5 L1840,124.4 L1860,135.3 L1880,144.6 L1900,152.0 L1920,157.1 L1940,159.7 L1960,159.7 L1980,157.1 L2000,152.0 L2020,144.6 L2040,135.3 L2060,124.4 L2080,112.5 L2100,100.0 L2120,87.5 L2140,75.6 L2160,64.7 L2180,55.4 L2200,48.0 L2220,42.9 L2240,40.3 L2260,40.3 L2280,42.9 L2300,48.0 L2320,55.4 L2340,64.7 L2360,75.6 L2380,87.5 L2400,100.0" fill="none" style="stroke: var(--accent); stroke-width: 4; opacity: .9" vector-effect="non-scaling-stroke"></path></svg><svg viewBox="0 0 2400 200" preserveAspectRatio="none" style="position: absolute; left: 0; top: 0; width: 200%; height: 100%; animation: vWave calc({{visPrev.wdur}} * 1.6) linear infinite reverse; animation-play-state: {{visPrev.state}}"><path d="M0,139.4 L20,140.0 L40,138.8 L60,135.9 L80,131.4 L100,125.6 L120,118.6 L140,110.9 L160,102.6 L180,94.3 L200,86.2 L220,78.7 L240,72.1 L260,66.8 L280,62.9 L300,60.6 L320,60.0 L340,61.2 L360,64.1 L380,68.6 L400,74.4 L420,81.4 L440,89.1 L460,97.4 L480,105.7 L500,113.8 L520,121.3 L540,127.9 L560,133.2 L580,137.1 L600,139.4 L620,140.0 L640,138.8 L660,135.9 L680,131.4 L700,125.6 L720,118.6 L740,110.9 L760,102.6 L780,94.3 L800,86.2 L820,78.7 L840,72.1 L860,66.8 L880,62.9 L900,60.6 L920,60.0 L940,61.2 L960,64.1 L980,68.6 L1000,74.4 L1020,81.4 L1040,89.1 L1060,97.4 L1080,105.7 L1100,113.8 L1120,121.3 L1140,127.9 L1160,133.2 L1180,137.1 L1200,139.4 L1220,140.0 L1240,138.8 L1260,135.9 L1280,131.4 L1300,125.6 L1320,118.6 L1340,110.9 L1360,102.6 L1380,94.3 L1400,86.2 L1420,78.7 L1440,72.1 L1460,66.8 L1480,62.9 L1500,60.6 L1520,60.0 L1540,61.2 L1560,64.1 L1580,68.6 L1600,74.4 L1620,81.4 L1640,89.1 L1660,97.4 L1680,105.7 L1700,113.8 L1720,121.3 L1740,127.9 L1760,133.2 L1780,137.1 L1800,139.4 L1820,140.0 L1840,138.8 L1860,135.9 L1880,131.4 L1900,125.6 L1920,118.6 L1940,110.9 L1960,102.6 L1980,94.3 L2000,86.2 L2020,78.7 L2040,72.1 L2060,66.8 L2080,62.9 L2100,60.6 L2120,60.0 L2140,61.2 L2160,64.1 L2180,68.6 L2200,74.4 L2220,81.4 L2240,89.1 L2260,97.4 L2280,105.7 L2300,113.8 L2320,121.3 L2340,127.9 L2360,133.2 L2380,137.1 L2400,139.4" fill="none" style="stroke: var(--accent-ink); stroke-width: 3; opacity: .6" vector-effect="non-scaling-stroke"></path></svg><svg viewBox="0 0 2400 200" preserveAspectRatio="none" style="position: absolute; left: 0; top: 0; width: 200%; height: 100%; animation: vWave calc({{visPrev.wdur}} * .7) linear infinite; animation-play-state: {{visPrev.state}}"><path d="M0,112.9 L20,103.1 L40,92.7 L60,83.6 L80,77.3 L100,75.0 L120,77.0 L140,82.9 L160,91.8 L180,102.2 L200,112.1 L220,120.0 L240,124.4 L260,124.5 L280,120.5 L300,112.9 L320,103.1 L340,92.7 L360,83.6 L380,77.3 L400,75.0 L420,77.0 L440,82.9 L460,91.8 L480,102.2 L500,112.1 L520,120.0 L540,124.4 L560,124.5 L580,120.5 L600,112.9 L620,103.1 L640,92.7 L660,83.6 L680,77.3 L700,75.0 L720,77.0 L740,82.9 L760,91.8 L780,102.2 L800,112.1 L820,120.0 L840,124.4 L860,124.5 L880,120.5 L900,112.9 L920,103.1 L940,92.7 L960,83.6 L980,77.3 L1000,75.0 L1020,77.0 L1040,82.9 L1060,91.8 L1080,102.2 L1100,112.1 L1120,120.0 L1140,124.4 L1160,124.5 L1180,120.5 L1200,112.9 L1220,103.1 L1240,92.7 L1260,83.6 L1280,77.3 L1300,75.0 L1320,77.0 L1340,82.9 L1360,91.8 L1380,102.2 L1400,112.1 L1420,120.0 L1440,124.4 L1460,124.5 L1480,120.5 L1500,112.9 L1520,103.1 L1540,92.7 L1560,83.6 L1580,77.3 L1600,75.0 L1620,77.0 L1640,82.9 L1660,91.8 L1680,102.2 L1700,112.1 L1720,120.0 L1740,124.4 L1760,124.5 L1780,120.5 L1800,112.9 L1820,103.1 L1840,92.7 L1860,83.6 L1880,77.3 L1900,75.0 L1920,77.0 L1940,82.9 L1960,91.8 L1980,102.2 L2000,112.1 L2020,120.0 L2040,124.4 L2060,124.5 L2080,120.5 L2100,112.9 L2120,103.1 L2140,92.7 L2160,83.6 L2180,77.3 L2200,75.0 L2220,77.0 L2240,82.9 L2260,91.8 L2280,102.2 L2300,112.1 L2320,120.0 L2340,124.4 L2360,124.5 L2380,120.5 L2400,112.9" fill="none" style="stroke: var(--accent); stroke-width: 2; opacity: .45" vector-effect="non-scaling-stroke"></path></svg></div></sc-if><sc-if value="{{visPrev.pulse}}" hint-placeholder-val="{{ false }}"><sc-for list="{{visPrev.rings}}" as="vr" hint-placeholder-count="4"><span style="position: absolute; left: 50%; top: 50%; width: 90%; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--accent); transform: translate(-50%, -50%) scale(.15); animation: vPulse calc({{visPrev.dur}} * 4) ease-out {{vr.d}} infinite; animation-play-state: {{visPrev.state}}"></span></sc-for><span style="position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; margin: -11% 0 0 -11%; border-radius: 50%; background: radial-gradient(circle, var(--accent-ink), var(--accent) 60%, transparent 72%); animation: vBeat {{visPrev.dur}} ease-in-out infinite; animation-play-state: {{visPrev.state}}"></span></sc-if><sc-if value="{{visPrev.orbit}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 50%; top: 50%; width: min(80%, 80vh); aspect-ratio: 1; transform: translate(-50%, -50%)"><div style="position: absolute; inset: 0; animation: vOrbit {{visPrev.odur}} linear infinite; animation-play-state: {{visPrev.state}}"><sc-for list="{{visPrev.dots}}" as="vd" hint-placeholder-count="6"><span style="position: absolute; left: {{vd.x}}; top: {{vd.y}}; width: {{vd.s}}; height: {{vd.s}}; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent-ink); box-shadow: 0 0 18px var(--accent); animation: vBeat {{visPrev.dur}} ease-in-out infinite; animation-play-state: {{visPrev.state}}"></span></sc-for></div><span style="position: absolute; inset: 18%; border-radius: 50%; border: 2px solid var(--accent); opacity: .5; animation: vBeat {{visPrev.dur}} ease-in-out infinite; animation-play-state: {{visPrev.state}}"></span></div></sc-if></div></div>
-          <div class="ns" style="display: flex; gap: 8px; overflow-x: auto"><sc-for list="{{visDefault}}" as="v" hint-placeholder-count="5"><button class="b" onClick="{{v.pick}}" aria-pressed="{{v.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{v.bg}}; color: {{v.color}}; font-weight: 600; font-size: 14px">{{v.t}}</button></sc-for></div>
+          <div class="ns" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{visDefault}}" as="v" hint-placeholder-count="5"><button class="b" onClick="{{v.pick}}" aria-pressed="{{v.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{v.bg}}; color: {{v.color}}; font-weight: 600; font-size: 14px">{{v.t}}</button></sc-for></div>
           <div style="background: var(--card); border-radius: 12px; padding: 0 14px; margin-top: 10px">
             <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); min-height: 32px"><div style="flex: 1; min-width: 0"><div style="font-weight: 500">Move with the beat</div><div style="color: var(--muted); font-size: 13px; margin-top: 2px">Uses each song's BPM tag</div></div><button class="b" role="switch" aria-checked="{{tVisBeat.aria}}" aria-label="{{tVisBeat.label}}" onClick="{{tVisBeat.flip}}" style="width: 51px; height: 31px; border-radius: 16px; background: {{tVisBeat.bg}}; position: relative; flex: none; transition: background .2s"><span style="position: absolute; top: 2px; left: {{tVisBeat.left}}; width: 27px; height: 27px; border-radius: 50%; background: #FFFFFF; transition: left .2s; box-shadow: 0 2px 4px rgba(0,0,0,.3)"></span></button></div>
             <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); min-height: 32px"><div style="flex: 1; min-width: 0"><div style="font-weight: 500">Calm mode</div><div style="color: var(--muted); font-size: 13px; margin-top: 2px">Turns off visuals and most motion</div></div><button class="b" role="switch" aria-checked="{{tCalm.aria}}" aria-label="{{tCalm.label}}" onClick="{{tCalm.flip}}" style="width: 51px; height: 31px; border-radius: 16px; background: {{tCalm.bg}}; position: relative; flex: none; transition: background .2s"><span style="position: absolute; top: 2px; left: {{tCalm.left}}; width: 27px; height: 27px; border-radius: 50%; background: #FFFFFF; transition: left .2s; box-shadow: 0 2px 4px rgba(0,0,0,.3)"></span></button></div>
@@ -2987,7 +2987,7 @@
         <input data-pin value="{{amQ}}" onInput="{{onAmQ}}" placeholder="Songs, artists, albums or genres" aria-label="Search for music" style="width: 100%; box-sizing: border-box; height: 46px; border-radius: 23px; border: 1px solid var(--line2); background: var(--card); padding: 0 18px; font-size: 15px; outline: none; color: var(--ink)">
         <div style="display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap"><span style="color: var(--muted); font-size: 13px">Try</span><sc-for list="{{amTries}}" as="t" hint-placeholder-count="4"><button class="b hv" onClick="{{t.go}}" style="height: 28px; padding: 0 12px; border-radius: 14px; background: var(--ctl); font-size: 13px; font-weight: 600">{{t.t}}</button></sc-for></div>
         <div style="display: flex; align-items: baseline; gap: 10px; margin: 16px 0 8px"><h2 style="margin: 0; font-size: 16px; flex: 1">Searching in</h2><button class="b lnk" onClick="{{amPlugins}}" style="color: var(--accent-ink); font-weight: 700; font-size: 13px">Get more plugins</button></div>
-        <div class="ns" style="display: flex; gap: 8px; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px">
+        <div class="ns" style="display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 4px">
           <sc-for list="{{amSrc}}" as="x" hint-placeholder-count="4"><button class="b hv" role="switch" aria-checked="{{x.on}}" onClick="{{x.flip}}" style="flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: {{x.bg}}; border: 1px solid {{x.bd}}; text-align: left"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{x.dot}}; flex: none"></span><span><span style="display: block; font-weight: 700; font-size: 13px; white-space: nowrap">{{x.n}}</span><span style="display: block; color: var(--muted); font-size: 11px; white-space: nowrap">{{x.st}}</span></span></button></sc-for>
         </div>
         <div style="color: var(--muted); font-size: 13px; margin: 14px 0 8px">{{amResHead}}</div>
@@ -3214,7 +3214,7 @@
       <div style="display: flex; align-items: center; padding: 0 16px"><button class="b" aria-label="Back" onClick="{{closeSrvAll}}" style="height: 44px; display: flex; align-items: center; gap: 2px; color: var(--accent-ink); font-size: 17px; margin-left: -6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Servers and sync</button><span style="flex: 1"></span><button class="b" onClick="{{openSrvForm}}" style="color: var(--accent-ink); font-weight: 600; font-size: 14px; height: 44px">Add</button></div>
       <div style="padding: 2px 16px 0"><div style="font-size: 30px; font-weight: 800; letter-spacing: -0.02em">Servers</div><div style="color: var(--muted); font-size: 13px; margin-top: 2px">{{srvCountText}}</div></div>
       <div style="padding: 12px 16px 0"><div style="height: 38px; border-radius: 10px; background: var(--card); display: flex; align-items: center; gap: 8px; padding: 0 10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input value="{{srvQ}}" onChange="{{onSrvQ}}" placeholder="Name, address or place" aria-label="Search servers" style="flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 16px"></div></div>
-      <div class="ns" style="display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; flex: none"><sc-for list="{{srvFilts}}" as="c" hint-placeholder-count="4"><button class="b" onClick="{{c.go}}" aria-pressed="{{c.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{c.bg}}; color: {{c.color}}; font-weight: 600; font-size: 14px">{{c.t}}</button></sc-for></div>
+      <div class="ns" style="display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; flex: none"><sc-for list="{{srvFilts}}" as="c" hint-placeholder-count="4"><button class="b" onClick="{{c.go}}" aria-pressed="{{c.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{c.bg}}; color: {{c.color}}; font-weight: 600; font-size: 14px">{{c.t}}</button></sc-for></div>
       <sc-if value="{{srvFormOn}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 8px; padding: 0 16px 10px"><input value="{{srvF.n}}" onChange="{{onSfN}}" placeholder="Name" aria-label="Server name" style="background: var(--ctl); border: 0; border-radius: 10px; height: 42px; padding: 0 12px; outline: none; font-size: 15px; box-sizing: border-box; width: 100%"><input value="{{srvF.url}}" onChange="{{onSfUrl}}" placeholder="https://music.example.org" aria-label="Server address" spellcheck="false" style="background: var(--ctl); border: 0; border-radius: 10px; height: 42px; padding: 0 12px; outline: none; font-size: 15px; box-sizing: border-box; width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 13px"><div style="display: flex; gap: 8px"><button class="b" onClick="{{closeSrvForm}}" style="flex: 1; height: 44px; border-radius: 10px; background: var(--ctl); font-weight: 600; text-align: center">Cancel</button><button class="b" onClick="{{addSrv}}" style="flex: 1; height: 44px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-weight: 600; text-align: center">Add and test</button></div></div></sc-if>
       <div style="padding: 0 16px 4px; color: var(--muted); font-size: 12px">{{srvShownText}}</div>
       <div class="ns" style="flex: 1; overflow-y: auto; padding: 0 16px 30px">
@@ -3453,7 +3453,7 @@
             <sc-if value="{{al.editable}}" hint-placeholder-val="{{ true }}"><button class="b tv" onClick="{{al.edit}}" style="height: 64px; padding: 0 24px; border-radius: 32px; background: rgba(255,255,255,.16); font-weight: 700; font-size: 21px">Edit info</button></sc-if>
           </div>
         </div>
-        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 4px">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; padding-top: 4px">
           <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px">
             <span style="font-size: 18px; color: var(--muted); font-weight: 700; margin-right: 6px">Filter</span>
             <sc-for list="{{fChips}}" as="c" hint-placeholder-count="4"><button class="b tvn" onClick="{{c.go}}" aria-pressed="{{c.on}}" style="height: 52px; padding: 0 24px; border-radius: 26px; background: {{c.bg}}; color: {{c.color}}; font-size: 20px; font-weight: 700">{{c.t}}</button></sc-for>
@@ -3555,7 +3555,7 @@
             <button class="b tv" onClick="{{pod.follow}}" style="height: 64px; padding: 0 28px; border-radius: 32px; background: {{pod.fBg}}; color: {{pod.fColor}}; font-weight: 700; font-size: 22px">{{pod.fText}}</button>
           </div>
         </div>
-        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px">
           <div style="display: flex; gap: 12px; align-items: center; margin-bottom: 12px">
             <span style="font-size: 18px; color: var(--muted); font-weight: 700; margin-right: 6px">Filter</span>
             <sc-for list="{{pChips}}" as="c" hint-placeholder-count="3"><button class="b tvn" onClick="{{c.go}}" aria-pressed="{{c.on}}" style="height: 52px; padding: 0 24px; border-radius: 26px; background: {{c.bg}}; color: {{c.color}}; font-size: 20px; font-weight: 700">{{c.t}}</button></sc-for>
