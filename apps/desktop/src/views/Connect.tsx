@@ -6,6 +6,7 @@ import { Logo } from '../components/Icon';
 import { Api, normaliseUrl } from '../lib/api';
 import { conn, refreshLibrary } from '../lib/store';
 import { NearbyServers } from '../components/NearbyServers';
+import { setFolderSetup } from '../lib/sources';
 
 /** Shown until this device is connected to a FluidMusic server. */
 export function Connect() {
@@ -29,6 +30,8 @@ export function Connect() {
     setErr('');
     setBusy(true);
     try {
+      // Next: show which folders it reads, and let them add more.
+      setFolderSetup(true);
       conn.value = await startThisComputer();
       void refreshLibrary();
     } catch (ex) {
@@ -45,6 +48,7 @@ export function Connect() {
     try {
       const c = await startBrowserLibrary(files, (d, n) => setProgress(`Reading your music: ${d} of ${n}`));
       if (c) {
+        setFolderSetup(true);
         conn.value = c;
         void refreshLibrary();
       }
@@ -93,8 +97,8 @@ export function Connect() {
               Use music on this computer
             </button>
             <p class="muted">
-              No server needed. FluidMusic reads your Music folder and any folder you add. Add a server later to sync
-              between devices.
+              No server needed. Next, you’ll choose which folders FluidMusic reads. Add a server later to sync between
+              devices.
             </p>
           </>
         )}

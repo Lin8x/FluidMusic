@@ -7,13 +7,14 @@ import type { AlbumDetail, ArtistDetail, SearchResults } from '../lib/api';
 import { fmtFormat, fmtLength, greeting, plural } from '../lib/format';
 import { jumpTo, nowPlaying, playTracks, queue, removeFromQueue, shufflePlay } from '../lib/player';
 import { upNext } from '../lib/queue';
-import { api, go, libraryLoaded, me, serverStatus } from '../lib/store';
+import { api, conn, go, isOnDevice, libraryLoaded, me, serverStatus } from '../lib/store';
 import { albumVisible, filterAlbums, filterSearch, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { inDecoy } from '../lib/profiles';
 import { discoveryAllowed, loadSuggestions, mixes, suggestions } from '../lib/discovery';
 import { suggestionTrack } from '../lib/api';
 import { TrackCover } from '../components/Cover';
 import { RewindCard } from '../components/Rewind';
+import { MusicSources } from '../components/MusicSources';
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -128,7 +129,9 @@ export function Home() {
       <section>
         <div class="sec-h">
           <h2>Jump back in</h2>
-          <span class="sec-s">{plural(visibleTracks.value.length, 'song')} on your server</span>
+          <span class="sec-s">
+            {plural(visibleTracks.value.length, 'song')} {isOnDevice(conn.value) ? 'in your library' : 'on your server'}
+          </span>
         </div>
         <div class="row-btns">
           <button class="b btn primary" onClick={() => shufflePlay(visibleTracks.value)} disabled={!visibleTracks.value.length}>
@@ -139,6 +142,15 @@ export function Home() {
           </button>
         </div>
       </section>
+      {/* Decoy mode shows only its chosen albums, so it never lists the real folders. */}
+      {!inDecoy.value && (
+        <section>
+          <div class="sec-h">
+            <h2>Where your music comes from</h2>
+          </div>
+          <MusicSources variant="compact" />
+        </section>
+      )}
     </div>
   );
 }
@@ -154,17 +166,16 @@ function EmptyDecoy() {
 
 function EmptyLibrary() {
   return (
-    <div class="page center-msg">
-      <h1>Your library is empty</h1>
+    <div class="page empty-lib">
+      <div class="empty-art" aria-hidden="true">
+        <Icon name="folder" size={34} />
+      </div>
+      <h1>No music yet</h1>
       <p class="muted">
-        Add music folders to the server (with <code>--library</code> or in its config file) and scan. Songs show up here
-        as soon as the scan finishes.
+        FluidMusic shows the songs in the folders below. Add the folder where you keep your music, or put music files in
+        one of these. New songs show up on their own.
       </p>
-      {me.value?.role === 'admin' && (
-        <button class="b btn primary" onClick={() => go({ name: 'settings', section: 'server' })}>
-          Open server settings
-        </button>
-      )}
+      <MusicSources variant="empty" />
     </div>
   );
 }

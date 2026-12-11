@@ -106,8 +106,13 @@ fun Home() {
         }
         if (recent.isEmpty()) item {
             Spacer(Modifier.height(24.dp))
-            T(if (app.inDecoy) "Nothing here yet" else "Your library is empty", 20.sp, FontWeight.Bold)
-            Muted(if (app.inDecoy) "Add some music to get started." else "Add music folders to the server and scan. Songs show up here as soon as the scan finishes.")
+            T(if (app.inDecoy) "Nothing here yet" else "No music yet", 20.sp, FontWeight.Bold)
+            if (app.inDecoy) Muted("Add some music to get started.")
+            else {
+                Muted("FluidMusic shows the songs in the folders below. Add the folder where you keep your music, or copy music into one of these. New songs show up on their own.")
+                Spacer(Modifier.height(14.dp))
+                MusicSources("empty")
+            }
         }
         if (recent.isNotEmpty()) item {
             Spacer(Modifier.height(16.dp))
@@ -133,6 +138,8 @@ fun Home() {
                 }
             }
         }
+        // Decoy mode shows only its chosen albums, so it never lists the real folders.
+        if (recent.isNotEmpty() && !app.inDecoy) item { Section("Where your music comes from") { MusicSources("compact") } }
     }
 }
 

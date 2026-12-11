@@ -12,12 +12,16 @@ struct LibraryFolder: Codable, Identifiable, Equatable {
     var songs: Int
     var exists: Bool
     var writable: Bool
+    /// False when the OS won't let FluidMusic open it (missing on servers before 0.5.2).
+    var readable: Bool?
     var id: String { path }
 }
 
 struct LibrariesResult: Codable {
     var libraries: [LibraryFolder]
     var watching: Bool?
+    /// True while the library is reading its folders.
+    var scanning: Bool?
 }
 
 struct DirEntry: Codable, Identifiable, Equatable {

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -108,6 +109,7 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
         SettingsEntry("Lock", "Lock and decoy", "PIN or password, and decoy mode", Icons.Filled.Lock, 0xFF8E8E93),
     ),
     "Listening" to listOf(
+        SettingsEntry("Music", "Music folders", "Where FluidMusic finds your music", Icons.Filled.Folder, 0xFFFF9F0A),
         SettingsEntry("Playback", "Playback", "Quality, gapless, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
         SettingsEntry("Appearance", "Appearance", "Light or dark, theme and colours", Icons.Filled.Palette, 0xFFBF5AF2),
         SettingsEntry("Import", import, "Likes and playlists from other services", Icons.Filled.Download, 0xFFFF9F0A),
@@ -144,7 +146,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
     val app = LocalApp.current
     val decoy = app.inDecoy
     val groups = settingsGroups(stringResource(R.string.about_title), stringResource(R.string.import_tab))
-        .map { (title, items) -> title to items.filter { !(decoy && (it.id == "Sync" || it.id == "Backups" || it.id == "Import")) } }
+        .map { (title, items) -> title to items.filter { !(decoy && (it.id == "Sync" || it.id == "Backups" || it.id == "Import" || it.id == "Music")) } }
         .filter { it.second.isNotEmpty() }
     val all = groups.flatMap { it.second }
     // No section open shows the list; opening one drills in, and Back returns to the list.
@@ -225,6 +227,10 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                             "Playback" -> PlaybackSection()
                             "Privacy" -> PrivacySection()
                             "Import" -> ImportSection()
+                            "Music" -> Column(Modifier.padding(vertical = 10.dp)) {
+                                Muted("The folders FluidMusic reads your music from. Files are read where they are and never moved or changed.", modifier = Modifier.padding(bottom = 8.dp))
+                                MusicSources("settings")
+                            }
                             "Server" -> ServerSection()
                             "About" -> AboutSection()
                         }

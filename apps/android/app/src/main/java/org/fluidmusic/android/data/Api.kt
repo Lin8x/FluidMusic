@@ -22,10 +22,10 @@ import java.util.concurrent.TimeUnit
 class ApiException(val status: Int, message: String) : Exception(message)
 
 @Serializable
-data class LibraryFolder(val path: String, val from_config: Boolean = false, val songs: Int = 0, val exists: Boolean = true, val writable: Boolean = false)
+data class LibraryFolder(val path: String, val from_config: Boolean = false, val songs: Int = 0, val exists: Boolean = true, val writable: Boolean = false, val readable: Boolean = true)
 
 @Serializable
-data class LibrariesInfo(val libraries: List<LibraryFolder> = emptyList(), val watching: Boolean = false)
+data class LibrariesInfo(val libraries: List<LibraryFolder> = emptyList(), val watching: Boolean = false, val scanning: Boolean = false)
 
 @Serializable
 data class FolderEntry(val path: String, val name: String, val songs: Int = 0)

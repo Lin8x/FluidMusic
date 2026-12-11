@@ -24,7 +24,7 @@ function OldServer({ title, children }: { title: string; children?: preact.Compo
   );
 }
 
-function FolderPicker({ onPick, onClose }: { onPick: (path: string) => void; onClose: () => void }) {
+export function FolderPicker({ onPick, onClose }: { onPick: (path: string) => void; onClose: () => void }) {
   const [at, setAt] = useState<FolderListing | null>(null);
   const [typed, setTyped] = useState('');
   const [err, setErr] = useState('');

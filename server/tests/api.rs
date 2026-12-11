@@ -630,4 +630,6 @@ async fn adding_folders_explains_unreadable_ones() {
     assert_eq!(s, StatusCode::CREATED, "{}", String::from_utf8_lossy(&b));
     let (_, v) = json(&f, "GET", "/api/libraries", Some(&f.admin)).await;
     assert_eq!(v["libraries"].as_array().unwrap().len(), 2, "{v}");
+    assert!(v["scanning"].is_boolean(), "{v}");
+    assert_eq!(v["libraries"][0]["readable"], true, "{v}");
 }

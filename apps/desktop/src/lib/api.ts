@@ -175,6 +175,8 @@ export interface LibraryFolder {
   from_config: boolean;
   songs: number;
   exists: boolean;
+  /** False when the OS won't let FluidMusic open it (missing on servers before 0.5.2). */
+  readable?: boolean;
   writable: boolean;
 }
 
@@ -641,7 +643,7 @@ export class Api {
 
   // ---------- admin: music folders, tags and covers ----------
 
-  libraries = () => this.req<{ libraries: LibraryFolder[]; watching: boolean }>('GET', '/api/libraries');
+  libraries = () => this.req<{ libraries: LibraryFolder[]; watching: boolean; scanning?: boolean }>('GET', '/api/libraries');
   addLibrary = (path: string) => this.req<{ path: string; scanning: boolean }>('POST', '/api/libraries', { path });
   removeLibrary = (path: string) =>
     this.req<{ removed_songs: number; files_touched: boolean }>('DELETE', `/api/libraries?path=${encodeURIComponent(path)}`);

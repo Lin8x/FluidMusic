@@ -5807,3 +5807,256 @@ kbd {
     transition: none !important;
   }
 }
+
+/* ---------- where your music comes from ---------- */
+
+.src {
+  width: 100%;
+  text-align: left;
+}
+
+.src-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.src-sum {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.src-head .lnk {
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.src-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.src-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 14px;
+}
+
+.src-row + .src-row {
+  border-top: 1px solid var(--line);
+}
+
+.src-ic {
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.src-row.t-warn .src-ic {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+
+.src-row.t-bad .src-ic {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+
+.src-t {
+  /* Takes the row; when the row is too narrow, the state and Remove go underneath. */
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.src-path {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.src-hint {
+  font-size: 12px;
+  color: var(--ink2);
+  line-height: 1.45;
+  margin-top: 2px;
+}
+
+.src-state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.src-state.t-ok {
+  color: var(--ok);
+}
+
+.src-state.t-warn {
+  color: var(--warn);
+}
+
+.src-state.t-bad {
+  color: var(--bad);
+}
+
+.src-spin {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--line2);
+  border-top-color: var(--accent-ink);
+  animation: fmSpin 0.8s linear infinite;
+}
+
+.src-busy {
+  font-size: 12px;
+}
+
+.src-compact .src-list {
+  background: transparent;
+}
+
+/* Narrow windows: the state goes under the name, lined up with it. */
+@media (max-width: 560px) {
+  .src-row {
+    align-items: flex-start;
+  }
+  .src-t {
+    flex-basis: calc(100% - 46px);
+  }
+  .src-state {
+    margin-left: 46px;
+    align-self: center;
+  }
+  .src-row .btn {
+    margin-left: auto;
+  }
+}
+
+/* first run: folders */
+
+.folder-setup {
+  width: min(560px, 100%);
+}
+
+.fs-steps {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink3, var(--ink2));
+}
+
+.fs-steps span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+}
+
+.fs-steps .done {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+}
+
+.fs-steps .now {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+}
+
+.perm-card {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.perm-card > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.setup-card .perm-card .muted {
+  margin: 0;
+  font-size: 13px;
+}
+
+.perm-ic {
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.fs-folders {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.fs-label {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink2);
+  margin-bottom: 6px;
+}
+
+/* the empty library */
+
+.empty-lib {
+  max-width: 620px;
+  margin: 8vh auto 0;
+  text-align: center;
+}
+
+.empty-lib .src {
+  margin-top: 18px;
+}
+
+.empty-lib .row-btns {
+  justify-content: center;
+}
+
+.empty-art {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 6px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+}
