@@ -502,7 +502,7 @@ function fmHomeCtx(app, SONGS, size) {
   const svcSearch = [['jamendo', 'Jamendo'], ['bandcamp', 'Bandcamp'], ['archive', 'Internet Archive'], ['fma', 'Free Music Archive']].filter(([id]) => svcOk(id)).map(([id, n]) => ({ id, n, kind: 'Service', live: true, err: '' }));
   const plugSearch = decoy || !app.plugGet ? [] : PLUG_ALL.filter((p) => (p.kind === 'Source' || p.kind === 'Store') && FM_SRC_RESULTS[p.id]).map((p) => ({ p, g: app.plugGet(p) })).filter((x) => x.g.inst)
     .map(({ p, g }) => ({ id: p.id, n: p.n, kind: p.rev ? 'Plugin' : 'Plugin · not reviewed', live: g.on && g.crash < 3, err: g.crash >= 3 ? 'Stopped after crashing 3 times' : !g.on ? 'Turned off' : (s.plugTimeout || {})[p.id] ? 'Didn\'t answer in 10 seconds' : '' }))
-    .filter((x) => !svcSearch.some((y) => y.n === x.n));
+    .filter((x) => !SERVICES_ALL.some((y) => y.n === x.n));
   const sources = svcSearch.concat(plugSearch);
   const liveSources = sources.filter((x) => x.live && !x.err);
   const freeSvc = !decoy && liveSources.length > 0;
@@ -549,9 +549,30 @@ function fmHomeCtx(app, SONGS, size) {
     amResHead: amRes.length + (amRes.length === 1 ? ' result' : ' results') + ' from ' + srcRows.filter((x) => x.on === 'true').length + ' of ' + srcRows.length + ' sources' + (failing.length ? ' · ' + failing.length + ' not answering' : ''),
     amTries: ['harbor', 'folk', 'ambient', 'remix'].map((t) => ({ t, go: () => app.setState({ amQ: t }) })),
     amPlugins: () => { app.setState({ amOn: false, amView: null }); if (app.go) app.go('settings', null); else app.setState({ tab: 'settings', stack: [] }); app.setState({ stab: 'plugins', plugCat: true }); } };
+  // Services as Add music options: connected ones work now, the rest connect in one tap.
+  const SVC_ROLE = { jamendo: ['Free downloads', 'Search'], archive: ['Free downloads', 'Search'], fma: ['Free downloads', 'Search'], bandcamp: ['Preview and buy', 'Search'], subsonic: ['Your other server', 'Search'],
+    radio: ['Live radio', 'Radio'], podcasts: ['Follow shows by RSS', 'Podcasts'], spotify: ['Import playlists', 'Import'], ytm: ['Import playlists', 'Import'], apple: ['Import playlists', 'Import'], tidal: ['Import playlists', 'Import'], deezer: ['Import playlists', 'Import'] };
+  const SVC_BG = { jamendo: '#34C759', archive: '#8E8E93', fma: '#64D2FF', bandcamp: '#30B0C7', subsonic: '#5E5CE6', radio: '#FF9F0A', podcasts: '#BF5AF2', spotify: '#1DB954', ytm: '#FF453A', apple: '#FF375F', tidal: '#0A84FF', deezer: '#A238FF' };
+  const svcTiles = decoy ? [] : SERVICES_ALL.filter((x) => SVC_ROLE[x.id]).map((x) => {
+    const con = svcOk(x.id); const [role, act] = SVC_ROLE[x.id];
+    const needNet = act !== 'Import' || true; const why = !con ? '' : act === 'Radio' && radioState !== 'ok' ? radioWhy : needNet && offline ? 'Needs the internet. Offline mode is on.' : needNet && serverDown ? noSrvText + ' right now' : '';
+    const go = !con ? () => { app.setState({ svcAdded: [...new Set((app.state.svcAdded || []).concat([x.id]))], svcOn: { ...(app.state.svcOn || {}), [x.id]: true } }); app.say(x.needsUrl ? 'Enter your server\'s address to finish connecting' : x.n + ' connected'); }
+      : act === 'Search' ? () => app.setState({ amView: 'search', amQ: '', amSrcOff: Object.fromEntries(SERVICES_ALL.map((y) => [y.id, y.id !== x.id]).concat(PLUG_ALL.map((y) => [y.id, true]))) })
+      : act === 'Radio' ? () => { app.setState({ amOn: false }); if (app.go) app.go('radio', null); else app.setState({ tab: 'radio', stack: [] }); }
+      : act === 'Podcasts' ? () => { app.setState({ amOn: false }); if (app.go) app.go('podcasts', null); else app.setState({ tab: 'podcasts', stack: [] }); app.say('Paste an RSS link or search for a show'); }
+      : () => app.say('Paste a ' + x.n + ' playlist link, or sign in to import your playlists and likes');
+    const btn = !con ? 'Connect' : act === 'Search' ? 'Search ' + x.n.split(' ')[0] : act === 'Radio' ? 'Browse stations' : act === 'Podcasts' ? 'Find a show' : 'Import';
+    return { n: x.n, i: x.n[0], bg: SVC_BG[x.id], role, k: x.k, con, st: !con ? 'Not connected' : why ? why : 'Connected', stColor: !con ? 'var(--muted)' : why ? '#FFB340' : '#30D158',
+      btn, go: why ? () => {} : go, dis: !!why, bBg: !con ? 'var(--ctl)' : 'var(--accent)', bColor: !con ? 'var(--ink)' : '#FFFFFF', op: why ? '.5' : '1', sort: con ? 0 : 1 };
+  }).sort((a, b) => a.sort - b.sort);
+  const searchable = liveSources.length > 0 && online;
+  const amTop = { amSvcTiles: svcTiles, amSvcCon: svcTiles.filter((x) => x.con).length + ' of ' + svcTiles.length + ' connected',
+    amSearchHint: searchable ? 'Search ' + liveSources.slice(0, 2).map((x) => x.n).join(', ') + (liveSources.length > 2 ? ' and ' + (liveSources.length - 2) + ' more' : '') : freeWhy || 'Connect a service below to search for music',
+    amCanSearch: searchable, amSearchOp: searchable ? '1' : '.6', amOpenSearch: () => { if (searchable) app.setState({ amView: 'search', amQ: '', amSrcOff: {} }); },
+    amDevice: amOpts[0] };
   const amCount = amOpts.filter((o) => o.ok).length;
   const amIntro = amCount === 3 ? 'Pick where your music comes from.' : 'Pick where your music comes from. ' + (3 - amCount) + (3 - amCount === 1 ? ' option needs' : ' options need') + ' something first, shown below.';
-  return { amSearchVals, srvMoreText, goServers, svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
+  return { amSearchVals: { ...amSearchVals, ...amTop }, srvMoreText, goServers, svc, hist, disc, catalog, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
     netBtn: offline ? 'Turn off' : 'Try again', netWarn: !mainDown,
     netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say(mainDown ? 'Still no answer from ' + mainS.n + '. Staying on ' + upList[0].n + '.' : 'Still ' + noSrvText.replace('Can\'t', 'can\'t')); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
