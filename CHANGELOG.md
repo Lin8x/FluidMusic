@@ -1,6 +1,11 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.5.2] - 2026-12-11
+
+### Added
+- **profiles:** Crop and zoom a profile photo before using it (#8)
+- Ask for music access during setup and always show where your music comes from (#7)
 ## [0.5.1] - 2026-12-10
 
 ### Added
