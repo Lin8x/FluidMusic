@@ -376,7 +376,8 @@ fun Library() {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val min = if (LocalTv.current) 190.dp else 150.dp
                     val cols = maxOf(2, (maxWidth / min).toInt())
-                    FlowRow(Modifier.fillMaxWidth()) { shown.forEach { ItemCard(app, it, maxWidth / cols) } }
+                    val w = maxWidth / cols
+                    FlowRow(Modifier.fillMaxWidth()) { shown.forEach { ItemCard(app, it, w) } }
                 }
             }
             else -> items(shown, key = { it.key }) { x -> LibRow(app, x) }
