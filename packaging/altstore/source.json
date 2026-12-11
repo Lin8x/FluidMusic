@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.6.0",
+          "buildVersion": "6000",
+          "date": "2026-12-11",
+          "localizedDescription": "### Added\n- Keep what the library knows about each song in a library file, and add songs into your music folder (#9)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.6.0/FluidMusic-iOS.ipa",
+          "size": 10813345,
+          "minOSVersion": "17.0",
+          "sha256": "a95d72fd101e048c90b445ce1ad6b3a1e2f858d487263401981560f04731b71b"
+        },
+        {
           "version": "0.5.2",
           "buildVersion": "5002",
           "date": "2026-12-11",
