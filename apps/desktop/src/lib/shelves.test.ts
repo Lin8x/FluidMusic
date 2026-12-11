@@ -10,7 +10,6 @@ import {
   libraryItems,
   sortItems,
   sortSongs,
-  albumShelf,
   topArtists,
   type LibInput,
 } from './shelves';
@@ -77,14 +76,12 @@ describe('filters and sorting', () => {
   it('offers only the chips the library has', () => {
     expect(availableFilters(items, 4)).toEqual(['playlists', 'albums', 'artists', 'songs']);
     const onlySongs = libraryItems(base({ albums: [], artists: [], playlists: [], showLiked: false, tracks: [tracks[3]] }));
-    expect(availableFilters(onlySongs, 1)).toEqual(['albums', 'songs']);
-    // A song with no album is a single, which counts as an album.
-    expect(albumShelf(onlySongs).map((x) => x.sub)).toEqual(['Single · ' + (tracks[3].artist ?? 'Unknown artist')]);
+    expect(availableFilters(onlySongs, 1)).toEqual(['songs']);
     expect(availableFilters([], 0)).toEqual([]);
   });
 
   it('filters by kind and by text, ignoring case and accents', () => {
-    expect(filterItems(items, 'albums').map((x) => x.key)).toEqual(['album:10', 'album:11', 'song:4']);
+    expect(filterItems(items, 'albums').map((x) => x.key)).toEqual(['album:10', 'album:11']);
     expect(filterItems(items, 'playlists').map((x) => x.key)).toEqual(['liked', 'playlist:p1']);
     expect(filterItems(items, 'all', 'JUNÍPER').map((x) => x.key)).toEqual(['album:11', 'artist:101']);
   });
@@ -115,8 +112,8 @@ describe('Home', () => {
     expect(homeTiles(items, 2)).toHaveLength(2);
   });
 
-  it('skips an empty Liked songs tile', () => {
-    expect(homeTiles(libraryItems(base())).some((x) => x.kind === 'liked')).toBe(false);
+  it('always offers a Liked songs tile, first when nothing was played', () => {
+    expect(homeTiles(libraryItems(base()))[0].kind).toBe('liked');
   });
 
   it('jumps back into what was played, and ranks artists by plays', () => {

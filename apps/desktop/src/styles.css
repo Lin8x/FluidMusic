@@ -6165,6 +6165,17 @@ kbd {
   font-size: 13px;
 }
 
+/* A "way in" tile on an empty Home: an icon on the accent instead of a cover. */
+.tile-ic {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #000));
+}
+
 .tile-t {
   overflow: hidden;
   text-overflow: ellipsis;
