@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.11.0",
+          "buildVersion": "11000",
+          "date": "2026-12-11",
+          "localizedDescription": "### Added\n- Every song shows up as an album, and stronger accent colours",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.11.0/FluidMusic-iOS.ipa",
+          "size": 10991963,
+          "minOSVersion": "17.0",
+          "sha256": "68c25c03b1453169faf55000f00e87b96c72515774377b2131635ec4e273b26d"
+        },
+        {
           "version": "0.10.0",
           "buildVersion": "10000",
           "date": "2026-12-11",
