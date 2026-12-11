@@ -1110,7 +1110,7 @@ class DesktopApp extends DCLogic {
     const n = lf === 'Songs' ? lSongs.length : lItems.length;
     const mark = (on) => ({ on: on ? 'true' : 'false', mark: on ? '✓' : '', color: on ? 'var(--accent-ink)' : 'var(--ink)' });
     return {
-      sizeChips: [['many', 'Many'], ['few', 'A few'], ['one', 'One'], ['none', 'None']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k, lFilter: 'all' }) })),
+      sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k, lFilter: 'all' }) })),
       hNone: size === 'none', hOne: false, hHasTiles: SONGS.length > 0, hMusic: music, hFewMusic: false, hManyMusic: SONGS.length > 0 && music, hSmall: size === 'one' || size === 'few',
       // Round 6: one layout for every library size; each shelf shows up once it has a card.
       hShowRewind: size === 'many' && !decoy, hHasJump: size === 'many', hArtistsTitle: size === 'many' ? 'Your top artists' : 'Your artists',
@@ -2031,7 +2031,7 @@ class PhoneApp extends DCLogic {
     const order = { Recents: (a, b) => b.played - a.played || b.added - a.added, 'Recently added': (a, b) => b.added - a.added, Alphabetical: (a, b) => cmp(a.t, b.t), Creator: (a, b) => cmp(a.cr || '~', b.cr || '~') || cmp(a.t, b.t) }[s.lSort];
     const mixed = pls.map(pl).concat(vis.map(album), [...new Set(vis.map((a) => this.alb(a.id).ar))].map(art));
     return {
-      sizeChips: [['many', 'Many'], ['few', 'A few'], ['one', 'One'], ['none', 'None']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
+      sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
       pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size === 'one' || size === 'few',
       // Round 6: the same layout for every size; shelves fill in as the library grows.
       pQuick: size === 'many' ? (pls.slice(0, 2).concat(pls[3] ? [pls[3]] : [])).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album),
