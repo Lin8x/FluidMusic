@@ -447,7 +447,14 @@ function fmHomeCtx(app, SONGS, size) {
   const svc = s.svcMode || 'all'; const hist = (s.histMode || 'some') === 'some' && SONGS.length > 0;
   // Network: offline mode keeps everything on this device; radio and suggestions go through your
   // server, so they stop when it can't be reached; Radio Browser itself can be down.
-  const net = s.netMode || 'online'; const offline = !!s.tOffline || net === 'offline'; const serverDown = net === 'server';
+  const net = s.netMode || 'online'; const offline = !!s.tOffline || net === 'offline'; const srvs = (s.servers && s.servers.length ? s.servers : [{ n: 'Home server', main: true, st: 'ok' }]);
+  const srvUp = (x) => !offline && net !== 'server' && (x.st0 || x.st) === 'ok' && !(net === 'main' && x.main);
+  const upList = srvs.filter(srvUp); const mainS = srvs.find((x) => x.main) || srvs[0];
+  const serverDown = net === 'server' || (net === 'main' && !upList.length);
+  const mainDown = net === 'main' && !serverDown;
+  const srvCount = upList.length + ' of ' + srvs.length + ' servers up';
+  const srvRows = (serverDown || mainDown) && srvs.length > 1 ? srvs.map((x) => { const up = srvUp(x); return { n: x.n + (x.main ? ' (main)' : ''), dot: up ? '#30D158' : '#FF6961', st: up ? (mainDown && x === upList[0] ? 'Up · in use' : 'Up') : (x.st0 || x.st) === 'ok' ? 'Not answering' : 'Down since ' + (x.seen || 'a while') }; }) : [];
+  const noSrvText = srvs.length > 1 ? 'Can\'t reach any of your ' + srvs.length + ' servers' : 'Can\'t reach ' + mainS.n;
   const svcOk = (id) => (s.svcAdded || []).includes(id) && !(s.svcOn && s.svcOn[id] === false);
   const online = !offline && !serverDown;
   const disc = !decoy && online && app.discOn() && (svc === 'free' || svc === 'all') && (svcOk('jamendo') || svcOk('bandcamp'));
@@ -472,15 +479,16 @@ function fmHomeCtx(app, SONGS, size) {
     return { ...x, why: (hist ? 'Because you play ' : 'Because you have ') + (al ? al.ar : 'your music') };
   });
   const netText = offline ? 'Offline mode is on. Only songs downloaded to this device play. Radio, suggestions and free songs need the internet.'
-    : serverDown ? 'Can\'t reach Home server. Songs you downloaded still play. Your library, radio and suggestions come back when it\'s reachable.' : '';
+    : serverDown ? noSrvText + (srvs.length > 1 ? ' (' + srvCount + ')' : '') + '. Songs you downloaded still play. Your library, radio and suggestions come back when one is reachable.'
+    : mainDown ? mainS.n + ' (your main server) isn\'t answering, so FluidMusic switched to ' + upList[0].n + '. Everything still works · ' + srvCount + '.' : '';
   const radioState = decoy ? 'ok' : !radioOn ? 'off' : offline ? 'offline' : serverDown ? 'server' : net === 'radio' ? 'down' : 'ok';
   const radioMsg = { off: ['Radio is turned off', 'Turn on Radio in Settings › Services to listen to live stations from Radio Browser.', 'Services'],
     offline: ['Radio needs the internet', 'Offline mode is on, so nothing leaves this device. Turn it off to listen to live stations.', 'Turn off offline mode'],
-    server: ['Can\'t reach Home server', 'Radio is found through your server. It comes back when the server is reachable.', 'Try again'],
+    server: [noSrvText, 'Radio is found through your servers. It comes back when one of them is reachable.', 'Try again'],
     down: ['Radio isn\'t answering right now', 'Radio Browser, where the stations come from, didn\'t reply. Your own music still plays.', 'Try again'] }[radioState] || ['', '', ''];
   const freeSvc = !decoy && (svc === 'free' || svc === 'all') && (svcOk('jamendo') || svcOk('bandcamp'));
-  const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? 'Connect a free music service in Settings › Services first' : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? 'Can\'t reach Home server right now' : '';
-  const radioWhy = radioState === 'ok' ? '' : radioState === 'off' ? 'Turn on Radio in Settings › Services first' : radioState === 'offline' ? 'Needs the internet. Offline mode is on.' : radioState === 'server' ? 'Can\'t reach Home server right now' : 'Radio Browser isn\'t answering right now';
+  const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? 'Connect a free music service in Settings › Services first' : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? noSrvText + ' right now' + (srvs.length > 1 ? ' · ' + srvCount : '') : '';
+  const radioWhy = radioState === 'ok' ? '' : radioState === 'off' ? 'Turn on Radio in Settings › Services first' : radioState === 'offline' ? 'Needs the internet. Offline mode is on.' : radioState === 'server' ? noSrvText + ' right now' + (srvs.length > 1 ? ' · ' + srvCount : '') : 'Radio Browser isn\'t answering right now';
   const dev = app.dev && app.dev() === 'phone' ? 'phone' : 'computer';
   const goServices = () => { if (app.go) app.go('settings', null); if (app.setState) app.setState({ stab: 'services', tab: app.state.tab === undefined ? undefined : 'settings' }); app.say && app.say('Settings › Services'); };
   const bump = () => app.setState({ amOn: false, libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' });
@@ -503,9 +511,9 @@ function fmHomeCtx(app, SONGS, size) {
     btns: o.btns.map(([t, go, main]) => ({ t, go: o.ok ? go : () => {}, dis: !o.ok, bg: o.ok && main ? 'var(--accent)' : 'var(--ctl)', color: o.ok && main ? '#FFFFFF' : 'var(--ink)', op: o.ok ? '1' : '.4', cur: o.ok ? 'pointer' : 'not-allowed' })) }; });
   const amCount = amOpts.filter((o) => o.ok).length;
   const amIntro = amCount === 3 ? 'Pick where your music comes from.' : 'Pick where your music comes from. ' + (3 - amCount) + (3 - amCount === 1 ? ' option needs' : ' options need') + ' something first, shown below.';
-  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, netText, radioState, radioMsg, amOpts, amIntro,
-    netBtn: offline ? 'Turn off' : 'Try again',
-    netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say('Still can\'t reach Home server'); } },
+  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, mainDown, srvRows, srvCount, netText, radioState, radioMsg, amOpts, amIntro,
+    netBtn: offline ? 'Turn off' : 'Try again', netWarn: !mainDown,
+    netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say(mainDown ? 'Still no answer from ' + mainS.n + '. Staying on ' + upList[0].n + '.' : 'Still ' + noSrvText.replace('Can\'t', 'can\'t')); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
     noSvcNote: !decoy && online && svc === 'none',
     goServices };
@@ -1188,7 +1196,7 @@ class DesktopApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle,
       ...(() => { const sf = s.sideF || 'all'; const kindsOf = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
         const avail = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kindsOf[k].includes(x.kind) && (x.kind !== 'liked' || SONGS.length)));
@@ -1205,7 +1213,7 @@ class DesktopApp extends DCLogic {
       // Round 6: one layout for every library size; each shelf shows up once it has a card.
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         hShowRewind: size === 'many' && c.hist && !decoy, hHasJump: c.hist && size !== 'none', hArtistsTitle: c.hist && SONGS.length > 1 ? 'Your top artists' : 'Your artists',
-        hMixes2: c.mixes, hHasMixes2: c.mixes.length > 0, hFinds: c.finds, hHasFinds: c.finds.length > 0, hRadioOk: c.radio && SONGS.length > 0, hHasFree2: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: (s.route === 'radio') && c.radioState !== 'ok', rRadioOk: s.route === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.go('settings', null); this.setState({ stab: 'services' }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hNetBtn: c.netBtn, hNetAct: c.netAct,
+        hMixes2: c.mixes, hHasMixes2: c.mixes.length > 0, hFinds: c.finds, hHasFinds: c.finds.length > 0, hRadioOk: c.radio && SONGS.length > 0, hHasFree2: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: (s.route === 'radio') && c.radioState !== 'ok', rRadioOk: s.route === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.go('settings', null); this.setState({ stab: 'services' }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
         hNoSvc: c.noSvcNote, hNoSvcLib: c.noSvcNote && SONGS.length > 0, hNoSvcText: SONGS.length ? 'Connect a music service or radio in Settings to get mixes with new music, suggestions and stations.' : 'Connect free music services or radio in Settings to play something while you add your own music.', goServices: c.goServices,
         hNoHist: !c.hist && SONGS.length > 0,
         hMixSub: (c.hist ? 'Mixes from what you play' : 'Mixes from your music') + (c.disc ? ', with a few songs you don\'t have yet' : '') }; })(),
@@ -1431,7 +1439,7 @@ class DesktopApp extends DCLogic {
     const extSources = [...new Set(EXT.filter((x) => s.svcOn[x.svc] && s.svcAdded.includes(x.svc)).map((x) => SVC_NAME[x.svc]))].join(', ');
 
     return {
-      ...this.homeLibVals(vis, pls), nav, sidePl, srvDot: s.tOffline ? 'var(--muted)' : s.netMode === 'server' ? '#FF453A' : s.conn !== 'direct' ? '#BF5AF2' : '#30D158', srvText: s.tOffline ? 'Offline mode' : (s.servers.find((x) => x.main) || {}).n + (s.netMode === 'server' ? ' · not reachable' : s.conn !== 'direct' ? ' · via ' + this.connLabel() : ' · connected'),
+      ...this.homeLibVals(vis, pls), nav, sidePl, srvDot: s.tOffline ? 'var(--muted)' : s.netMode === 'server' ? '#FF453A' : s.netMode === 'main' ? '#FF9F0A' : s.conn !== 'direct' ? '#BF5AF2' : '#30D158', srvText: s.tOffline ? 'Offline mode' : (s.servers.find((x) => x.main) || {}).n + (s.netMode === 'server' ? ' · not reachable' : s.netMode === 'main' ? ' · down, using ' + ((s.servers.find((x) => !x.main && x.st === 'ok') || {}).n || 'a backup') : s.conn !== 'direct' ? ' · via ' + this.connLabel() : ' · connected'),
       goSync: () => { this.go('settings', null); this.setState({ stab: 'sync' }); },
       back: () => { if (!s.hist.length) return; const h = s.hist[s.hist.length - 1]; this.setState({ route: h.route, arg: h.arg, hist: s.hist.slice(0, -1), fwdStack: s.fwdStack.concat([{ route: s.route, arg: s.arg }]), menu: null }); },
       fwd: () => { if (!s.fwdStack.length) return; const h = s.fwdStack[s.fwdStack.length - 1]; this.setState({ route: h.route, arg: h.arg, fwdStack: s.fwdStack.slice(0, -1), hist: s.hist.concat([{ route: s.route, arg: s.arg }]) }); },
@@ -2129,7 +2137,7 @@ class PhoneApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amSrvRows: c.srvRows, amHasSrv: c.srvRows.length > 0, amSrvText: c.mainDown ? 'Your main server is down, but a backup took over · ' + c.srvCount : 'Your servers · ' + c.srvCount, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle, hMadeFor: 'Made for ' + (s.profile || 'you'),
       pChips: ['All', 'Music'].concat(s.mode !== 'decoy' && ['radio', 'all'].includes(s.svcMode || 'all') && !s.tOffline && !['offline', 'server', 'radio'].includes(s.netMode) ? ['Radio'] : []).concat(['Podcasts']).map((t) => { const on = (s.pChip || 'All') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ pChip: on ? 'All' : t }) }; }),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
@@ -2138,7 +2146,7 @@ class PhoneApp extends DCLogic {
       pQuick: (SONGS.length > 1 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album)).slice(0, 8),
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         pShowRewind: size === 'many' && c.hist && s.mode !== 'decoy', pHasMixes: c.mixes.length > 0, pMixes: c.mixes,
-        pFinds: c.finds, pHasFinds: c.finds.length > 0, pRadioOk: c.radio && SONGS.length > 0, hHasFree: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: ((s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio') && c.radioState !== 'ok', rRadioOk: (s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.setState({ tab: 'settings', stack: [] }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hNetBtn: c.netBtn, hNetAct: c.netAct,
+        pFinds: c.finds, pHasFinds: c.finds.length > 0, pRadioOk: c.radio && SONGS.length > 0, hHasFree: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: ((s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio') && c.radioState !== 'ok', rRadioOk: (s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.setState({ tab: 'settings', stack: [] }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hSrvRows: c.srvRows, hHasSrvRows: c.srvRows.length > 0, hNetBg: c.mainDown ? 'color-mix(in srgb, var(--accent) 14%, var(--card))' : 'color-mix(in srgb, #FF9F0A 16%, var(--card))', hNetLine: c.mainDown ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'color-mix(in srgb, #FF9F0A 45%, transparent)', hNetBtn: c.netBtn, hNetAct: c.netAct,
         hNoSvc: c.noSvcNote, hNoSvcLib: c.noSvcNote && SONGS.length > 0, goServices: () => { this.setState({ tab: 'settings', stack: [] }); this.say('Settings › Services'); },
         hNoSvcText: SONGS.length ? 'Connect a music service or radio in Settings for mixes with new music, suggestions and stations.' : 'Connect free music services or radio in Settings to play something while you add your own music.' }; })(),
       pRecent: albs.slice().sort((x, y) => new Date(y.added) - new Date(x.added)).map(album).map((x) => ({ ...x, ar: x.cr })),
@@ -3467,7 +3475,7 @@ window.FMOnboard = (() => {
   window.__fmSetNet = (v) => { cur.netMode = v; apply(); };
   const apply = () => {
     window.__fmLibSize = cur.libSize;
-    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all' }); } catch (e) {} });
+    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all', ...(a.state && a.state.servers ? { servers: a.state.servers.map((x) => { const st0 = x.st0 || x.st; return { ...x, st0, st: cur.netMode === 'server' || (cur.netMode === 'main' && x.main) ? 'bad' : st0 }; }) } : {}) }); } catch (e) {} });
     document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === cur[g.dataset.key] ? 'true' : 'false')));
   };
   document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { cur[g.dataset.key] = b.dataset.v; apply(); })));
