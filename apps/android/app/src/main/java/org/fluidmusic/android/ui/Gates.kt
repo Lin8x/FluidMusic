@@ -333,21 +333,11 @@ fun Connect() {
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val tv = LocalTv.current
-    val audioPermission = if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.READ_MEDIA_AUDIO, android.Manifest.permission.READ_MEDIA_VIDEO)
-        else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-    val askRead = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[audioPermission[0]] == true) {
-            busy = true
-            scope.launch {
-                try { app.useThisDevice() } catch (e: Exception) { err = e.message ?: "Couldn't start the library on this device." } finally { busy = false }
-            }
-        } else {
-            err = app.str(org.fluidmusic.android.R.string.use_this_device_denied)
-        }
-    }
     SetupBackdrop {
         T("Welcome", 28.sp, FontWeight.ExtraBold, align = TextAlign.Center)
-        Btn(app.str(org.fluidmusic.android.R.string.use_this_device), primary = true, enabled = !busy) { askRead.launch(audioPermission) }
+        // Next: what Android will ask, and which folders FluidMusic reads (see MusicSources.kt).
+        val ctx = LocalContext.current
+        Btn(app.str(org.fluidmusic.android.R.string.use_this_device), primary = true, enabled = !busy) { FolderStep.set(ctx, true) }
         Muted(app.str(org.fluidmusic.android.R.string.use_this_device_sub), 13.sp, align = TextAlign.Center)
         T(app.str(org.fluidmusic.android.R.string.or_connect), 18.sp, FontWeight.Bold, align = TextAlign.Center)
         Muted("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.", 14.sp, align = TextAlign.Center)

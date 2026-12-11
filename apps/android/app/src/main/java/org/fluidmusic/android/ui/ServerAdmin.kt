@@ -140,7 +140,7 @@ fun ServerAdmin() {
 
 /** Picks a folder on the server: tap to open one, then add the one you're in. */
 @Composable
-private fun FolderBrowser(onClose: () -> Unit, onPick: (String) -> Unit) {
+internal fun FolderBrowser(onClose: () -> Unit, onPick: (String) -> Unit) {
     val app = LocalApp.current
     var path by remember { mutableStateOf<String?>(null) }
     var list by remember { mutableStateOf<FolderList?>(null) }

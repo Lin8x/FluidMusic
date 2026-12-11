@@ -342,7 +342,6 @@
     <string name="import_decoy">Import isn\'t available in this mode.</string>
     <string name="this_device">This device</string>
     <string name="use_this_device">Use music on this device</string>
-    <string name="use_this_device_sub">No server needed. FluidMusic reads the Music folder and any folder you add. Add a server later to sync between devices.</string>
-    <string name="use_this_device_denied">FluidMusic needs permission to read your music. Allow it in Settings › Apps › FluidMusic › Permissions.</string>
+    <string name="use_this_device_sub">No server needed. Next, allow FluidMusic to read your music and choose the folders it uses. Add a server later to sync between devices.</string>
     <string name="or_connect">Or connect to your FluidMusic server</string>
 </resources>

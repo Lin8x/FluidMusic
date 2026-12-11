@@ -56,6 +56,7 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     var adding by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var intro by remember { mutableStateOf(!introSeen(ctx)) }
+    remember { FolderStep.load(ctx) }
     LaunchedEffect(app.profiles.size, app.active, adding) { if (!adding) app.autoOpen() }
     LaunchedEffect(app.active?.id) { if (app.active != null) adding = false }
     // Decoy mode (real or preview) only keeps decoy songs in the queue.
@@ -70,6 +71,7 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
         adding -> Setup(first = false, sync = sync) { adding = false }
         app.unlocking != null -> LockScreen(app.unlocking!!)
         app.active == null -> if (app.profiles.size == 1) Box(Modifier) else Picker { adding = true }
+        FolderStep.pending -> FolderSetup()
         app.conn == null -> Connect()
         else -> Shell(sync, backups)
     }
