@@ -73,3 +73,52 @@ describe('TrackList', () => {
     expect(root.textContent).toContain('No songs here yet.');
   });
 });
+
+describe('Home and Your Library', () => {
+  const lib = async (n: number) => {
+    const { albums, artists, tracks, libraryLoaded } = await import('../lib/store');
+    const list = Array.from({ length: n }, (_, i) => ({ ...track(i + 1, `Song ${i + 1}`), album_id: (i % 4) + 1, artist_id: (i % 3) + 1, artist: `Artist ${(i % 3) + 1}` }));
+    tracks.value = list;
+    albums.value = [...new Set(list.map((t) => t.album_id))].map((id) => ({
+      id, title: `Album ${id}`, album_artist: 'Harbor Lights', album_artist_id: 1, year: 2026, track_count: 1, duration_ms: 1000, cover_track_id: id,
+    }));
+    artists.value = [...new Set(list.map((t) => t.artist_id))].map((id) => ({ id, name: `Artist ${id}`, album_count: 1, track_count: 1 }));
+    libraryLoaded.value = true;
+  };
+
+  it('shows one song big', async () => {
+    await lib(1);
+    const { Home } = await import('./Home');
+    const root = mount(<Home />);
+    expect(root.querySelector('.spot')?.textContent).toContain('Song 1');
+    expect(root.querySelector('.tiles')).toBeNull();
+  });
+
+  it('lists every song when there are a few, with tiles on top', async () => {
+    await lib(5);
+    const { Home } = await import('./Home');
+    const root = mount(<Home />);
+    expect(root.textContent).toContain('Your songs');
+    expect(root.querySelectorAll('.tr.row').length).toBe(5);
+    expect(root.querySelectorAll('.tile').length).toBe(4);
+  });
+
+  it('switches to shelves for a big library', async () => {
+    await lib(40);
+    const { Home } = await import('./Home');
+    const root = mount(<Home />);
+    expect(root.textContent).not.toContain('Your songs');
+    expect(root.textContent).toContain('Recently added');
+    expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
+  });
+
+  it('filters Your Library with chips', async () => {
+    await lib(5);
+    const { YourLibrary } = await import('./YourLibrary');
+    const root = mount(<YourLibrary />);
+    const chips = [...root.querySelectorAll('.lib-chips .chip-b')].map((b) => b.textContent);
+    expect(chips).toEqual(['Playlists', 'Albums', 'Artists', 'Songs']);
+    act(() => (root.querySelector('.lib-chips .chip-b:nth-child(2)') as HTMLButtonElement).click());
+    expect([...root.querySelectorAll('.lrow .tn')].map((x) => x.textContent)).toEqual(['Album 1', 'Album 4', 'Album 3', 'Album 2']); // newest song first: Album 1 has song 5
+  });
+});

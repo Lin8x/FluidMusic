@@ -5,7 +5,9 @@ import { Sidebar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
 import { UpdateNotice } from './components/UpdateNotice';
 import { BrowserAccess } from './components/BrowserLibrary';
-import { AlbumPage, Albums, ArtistPage, Artists, Home, QueuePage, Search, Songs } from './views/Library';
+import { AlbumPage, Albums, ArtistPage, Artists, QueuePage, Search, Songs } from './views/Library';
+import { Home } from './views/Home';
+import { YourLibrary } from './views/YourLibrary';
 import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
 import { FolderSetup } from './views/FolderSetup';
@@ -49,6 +51,8 @@ function View() {
   switch (r.name) {
     case 'home':
       return <Home />;
+    case 'library':
+      return <YourLibrary key={r.filter ?? 'all'} filter={r.filter} />;
     case 'search':
       return <Search q={r.q} />;
     case 'albums':

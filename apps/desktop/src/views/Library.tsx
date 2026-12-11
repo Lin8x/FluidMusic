@@ -4,16 +4,13 @@ import { Icon } from '../components/Icon';
 import { Cover } from '../components/Cover';
 import { AlbumGrid, ArtistGrid, TrackList } from '../components/Lists';
 import type { AlbumDetail, ArtistDetail, SearchResults } from '../lib/api';
-import { fmtFormat, fmtLength, greeting, plural } from '../lib/format';
+import { fmtFormat, fmtLength, plural } from '../lib/format';
 import { jumpTo, nowPlaying, playTracks, queue, removeFromQueue, shufflePlay } from '../lib/player';
 import { upNext } from '../lib/queue';
-import { api, conn, go, isOnDevice, libraryLoaded, me, serverStatus } from '../lib/store';
+import { api, go, libraryLoaded, serverStatus } from '../lib/store';
 import { albumVisible, filterAlbums, filterSearch, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { inDecoy } from '../lib/profiles';
-import { discoveryAllowed, loadSuggestions, mixes, suggestions } from '../lib/discovery';
-import { suggestionTrack } from '../lib/api';
 import { TrackCover } from '../components/Cover';
-import { RewindCard } from '../components/Rewind';
 import { MusicSources } from '../components/MusicSources';
 
 function useCoverForArtist() {
@@ -25,7 +22,7 @@ function useCoverForArtist() {
   }, [visibleAlbums.value, visibleTracks.value]);
 }
 
-function Loading() {
+export function Loading() {
   return (
     <div class="page">
       <div class="skel h1" />
@@ -38,124 +35,7 @@ function Loading() {
   );
 }
 
-function MadeForYou() {
-  const list = mixes.value;
-  if (!list.length) return null;
-  return (
-    <section>
-      <div class="sec-h">
-        <h2>Made for you</h2>
-        <span class="sec-s">Mixes from what you play{discoveryAllowed.value ? ", with a few songs you don't have yet" : ''}</span>
-      </div>
-      <div class="mixes">
-        {list.map((m) => (
-          <button class="b mix" onClick={() => playTracks(m.tracks)} aria-label={`Play ${m.name}`}>
-            <span class="mix-art">
-              {m.tracks.slice(0, 4).map((t) => (
-                <TrackCover t={t} radius={0} />
-              ))}
-            </span>
-            <span class="mix-t">{m.name}</span>
-            <span class="mix-s">{m.sub}</span>
-            {m.newToYou > 0 && <span class="tag new">{m.newToYou} new to you</span>}
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function NewToYou() {
-  useEffect(() => void loadSuggestions(), [discoveryAllowed.value]);
-  if (!discoveryAllowed.value || !suggestions.value.length) return null;
-  const list = suggestions.value.map(suggestionTrack);
-  return (
-    <section>
-      <div class="sec-h">
-        <h2>New to you</h2>
-        <span class="sec-s">Free and Creative Commons songs from Openverse, through your server</span>
-      </div>
-      <div class="newlist">
-        {list.slice(0, 8).map((t, i) => (
-          <button class="b hv new-i" onClick={() => playTracks(list, i)}>
-            <TrackCover t={t} size={48} />
-            <span class="tt">
-              <span class="tn">{t.title}</span>
-              <span class="ta">
-                {t.artist} · {t.external!.source} · {t.external!.license}
-              </span>
-              <span class="ta">{t.external!.because}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-export function Home() {
-  if (!libraryLoaded.value) return serverStatus.value === 'checking' ? <Loading /> : <Offline />;
-  const al = visibleAlbums.value;
-  const recent = [...al].sort((a, b) => b.id - a.id);
-  const quick = recent.slice(0, 6);
-  const name = me.value?.name && me.value.name !== 'admin' ? `, ${me.value.name}` : '';
-  if (!al.length && !visibleTracks.value.length) return inDecoy.value ? <EmptyDecoy /> : <EmptyLibrary />;
-  return (
-    <div class="page">
-      <h1 class="hello">
-        {greeting(new Date().getHours())}
-        {name}
-      </h1>
-      <div class="quick">
-        {quick.map((a) => (
-          <button class="b hv quick-i" onClick={() => go({ name: 'album', id: a.id })}>
-            <Cover trackId={a.cover_track_id} seed={a.title} size={56} radius={0} />
-            <span>{a.title}</span>
-          </button>
-        ))}
-      </div>
-      <RewindCard />
-      <MadeForYou />
-      <NewToYou />
-      <section>
-        <div class="sec-h">
-          <h2>Recently added</h2>
-          <button class="b lnk see" onClick={() => go({ name: 'albums' })}>
-            See all
-          </button>
-        </div>
-        <AlbumGrid list={recent.slice(0, 12)} />
-      </section>
-      <section>
-        <div class="sec-h">
-          <h2>Jump back in</h2>
-          <span class="sec-s">
-            {plural(visibleTracks.value.length, 'song')} {isOnDevice(conn.value) ? 'in your library' : 'on your server'}
-          </span>
-        </div>
-        <div class="row-btns">
-          <button class="b btn primary" onClick={() => shufflePlay(visibleTracks.value)} disabled={!visibleTracks.value.length}>
-            <Icon name="shuffle" size={16} /> Shuffle everything
-          </button>
-          <button class="b btn" onClick={() => go({ name: 'songs' })}>
-            All songs
-          </button>
-        </div>
-      </section>
-      {/* Decoy mode shows only its chosen albums, so it never lists the real folders. */}
-      {!inDecoy.value && (
-        <section>
-          <div class="sec-h">
-            <h2>Where your music comes from</h2>
-          </div>
-          <MusicSources variant="compact" />
-        </section>
-      )}
-    </div>
-  );
-}
-
-function EmptyDecoy() {
+export function EmptyDecoy() {
   return (
     <div class="page center-msg">
       <h1>Nothing here yet</h1>
@@ -164,7 +44,7 @@ function EmptyDecoy() {
   );
 }
 
-function EmptyLibrary() {
+export function EmptyLibrary() {
   return (
     <div class="page empty-lib">
       <div class="empty-art" aria-hidden="true">
@@ -180,7 +60,7 @@ function EmptyLibrary() {
   );
 }
 
-function Offline() {
+export function Offline() {
   const denied = serverStatus.value === 'denied';
   return (
     <div class="page center-msg">

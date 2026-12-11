@@ -22,13 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
@@ -61,7 +59,7 @@ private data class Tab(val label: String, val icon: ImageVector, val route: Rout
 
 private val HOME = Tab("Home", Icons.Filled.Home, Route.Home)
 private val SEARCH = Tab("Search", Icons.Filled.Search, Route.Search())
-private val ALBUMS = Tab("Albums", Icons.Filled.Album, Route.Albums)
+private val LIBRARY = Tab("Library", Icons.Filled.LibraryMusic, Route.Library)
 private val SETTINGS = Tab("Settings", Icons.Filled.Settings, Route.Settings())
 
 /** Tabs for the rail (tablets and TV). Radio and Podcasts aren't there in decoy mode. */
@@ -70,14 +68,14 @@ private fun railTabs(decoy: Boolean): List<Tab> {
     val radio = Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio)
     val podcasts = Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts)
     return listOfNotNull(
-        HOME, SEARCH, radio.takeIf { !decoy }, podcasts.takeIf { !decoy }, ALBUMS,
-        Tab("Artists", Icons.Filled.Person, Route.Artists), Tab("Songs", Icons.Filled.MusicNote, Route.Songs), SETTINGS,
+        HOME, SEARCH, LIBRARY, radio.takeIf { !decoy }, podcasts.takeIf { !decoy }, SETTINGS,
     )
 }
 
 private fun isTab(r: Route, t: Tab) = when (t.route) {
-    Route.Albums -> r == Route.Albums || r is Route.Album
-    Route.Artists -> r == Route.Artists || r is Route.Artist
+    // Albums, artists, songs and playlists are all reached from Your Library.
+    Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist ||
+        r == Route.Songs || r == Route.Liked || r is Route.Playlist
     Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
     is Route.Search -> r is Route.Search
     is Route.Settings -> r is Route.Settings
@@ -88,6 +86,7 @@ private fun isTab(r: Route, t: Tab) = when (t.route) {
 private fun Body(sync: Sync, backups: Backups) {
     when (val r = Nav.current) {
         Route.Home -> Home()
+        Route.Library -> Library()
         is Route.Search -> Search(r.q)
         Route.Albums -> Albums()
         is Route.Album -> AlbumScreen(r.id)
@@ -259,12 +258,11 @@ private fun BottomBar() {
         Modifier.fillMaxWidth().background(P.pal.side.color()).navigationBarsPadding().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceAround,
     ) {
-        // Phones: Home, Search, Albums, Radio, Podcasts (Liked songs and playlists are on
-        // the Albums page; Settings opens from your profile picture, top right).
+        // Phones: Home, Search, Library, Radio, Podcasts (Liked songs, playlists, albums,
+        // artists and songs are in Your Library; Settings opens from your profile picture, top right).
         // Decoy mode has no Radio or Podcasts.
-        val liked = Tab("Liked", Icons.Filled.Favorite, Route.Liked)
-        val tabs = if (app.inDecoy) listOf(HOME, SEARCH, ALBUMS, liked)
-        else listOf(HOME, SEARCH, ALBUMS, Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio), Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts))
+        val tabs = if (app.inDecoy) listOf(HOME, SEARCH, LIBRARY)
+        else listOf(HOME, SEARCH, LIBRARY, Tab(stringResource(R.string.radio_title), Icons.Filled.Radio, Route.Radio), Tab(stringResource(R.string.podcasts_title), Icons.Filled.Podcasts, Route.Podcasts))
         tabs.forEach { t ->
             val on = isTab(Nav.current, t)
             Column(Modifier.tappable { Nav.tab(t.route) }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {

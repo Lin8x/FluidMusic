@@ -198,6 +198,7 @@ export function disconnect(): void {
 
 export type Route =
   | { name: 'home' }
+  | { name: 'library'; filter?: 'playlists' | 'albums' | 'artists' | 'songs' }
   | { name: 'search'; q?: string }
   | { name: 'albums' }
   | { name: 'album'; id: number }

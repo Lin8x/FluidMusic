@@ -27,9 +27,7 @@ import {
 const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean; when?: () => boolean }[] = [
   { label: () => 'Home', icon: 'home', to: { name: 'home' } },
   { label: () => 'Search', icon: 'search', to: { name: 'search' } },
-  { label: () => 'Albums', icon: 'album', to: { name: 'albums' } },
-  { label: () => 'Artists', icon: 'artist', to: { name: 'artists' } },
-  { label: () => 'Songs', icon: 'songs', to: { name: 'songs' } },
+  { label: () => 'Your Library', icon: 'library', to: { name: 'library' } },
   { label: () => t('videos.title'), icon: 'video', to: { name: 'videos' }, outside: true, when: () => visibleVideos.value.length > 0 },
   { label: () => t('nav.radio'), icon: 'radio', to: { name: 'radio' }, outside: true },
   { label: () => t('nav.podcasts'), icon: 'podcast', to: { name: 'podcasts' }, outside: true },
@@ -38,8 +36,8 @@ const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean; 
 
 function isCurrent(to: Route): boolean {
   const r = route.value.name;
-  if (to.name === 'albums') return r === 'albums' || r === 'album';
-  if (to.name === 'artists') return r === 'artists' || r === 'artist';
+  // Albums, artists and songs are all reached from Your Library.
+  if (to.name === 'library') return ['library', 'albums', 'album', 'artists', 'artist', 'songs'].includes(r);
   if (to.name === 'podcasts') return r === 'podcasts' || r === 'podcast';
   return r === to.name;
 }

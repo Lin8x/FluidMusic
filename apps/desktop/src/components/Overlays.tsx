@@ -210,6 +210,7 @@ export function CommandPalette() {
       { id: 'shuffle', label: 'Turn shuffle on or off', icon: 'shuffle', run: toggleShuffle },
       { id: 'all', label: 'Shuffle all songs', icon: 'shuffle', run: () => tracks.value.length && playTracks([...tracks.value].sort(() => Math.random() - 0.5)) },
       nav('Home', { name: 'home' }, 'home'),
+      nav('Your Library', { name: 'library' }, 'library'),
       nav('Albums', { name: 'albums' }, 'album'),
       nav('Artists', { name: 'artists' }, 'artist'),
       nav('Songs', { name: 'songs' }, 'songs'),
