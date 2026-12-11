@@ -378,7 +378,9 @@ the approved mockup and the plan:
 - [ ] Instant control between FluidMusic devices (today it updates every few seconds), and sending songs that aren't in your library
 - [ ] Pairing Bluetooth devices from inside the app
 - [ ] CarPlay, Android Auto, widgets and lock-screen extras
-- [ ] Discovery sources beyond Openverse, discovery levels ("Balanced" and so on), store previews
+- [x] Search free music sites (Jamendo, ccMixter, Wikimedia Commons, Internet Archive) and download songs into your music folder, tagged (Android)
+- [ ] The same search and download on desktop, web and iPhone
+- [ ] More discovery sources (Audius, Free Music Archive, Bandcamp purchases), discovery levels ("Balanced" and so on), store previews
 
 **Apps and the web**
 - [x] The web app as an installable PWA: opens offline, keeps played songs for offline listening, "Update ready, reload"

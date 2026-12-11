@@ -101,6 +101,10 @@ data class Suggestion(
     )
 }
 
+/** A song saved from a free music site into your music folder. */
+@Serializable
+data class SavedSong(val track: Track? = null, val path: String = "", val duplicate: Boolean = false)
+
 @Serializable
 data class Lookup(val at: Long, val to: String, val what: String)
 

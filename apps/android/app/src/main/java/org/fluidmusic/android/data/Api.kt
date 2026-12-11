@@ -126,6 +126,14 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun discover(genres: List<String>, artists: List<String>, limit: Int = 12): DiscoveryResult =
         get("/api/discover?genres=${enc(genres.joinToString(","))}&artists=${enc(artists.joinToString(","))}&limit=$limit")
 
+    /** Songs you can download for free (Jamendo, ccMixter, Wikimedia Commons, Internet Archive). */
+    suspend fun searchFree(q: String, limit: Int = 24): DiscoveryResult =
+        get("/api/discover/search?q=${enc(q)}&limit=$limit")
+
+    /** Downloads a found song into your music folder; returns the library song. */
+    suspend fun saveFound(id: String): SavedSong =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/discover/save/${enc(id)}").second.decodeToString())
+
     fun externalStreamUrl(e: ExternalSong) = "${conn.url}/api/discover/stream/${e.id}?token=${enc(conn.token)}"
 
     fun externalCoverUrl(e: ExternalSong) = if (e.has_cover) "${conn.url}/api/discover/cover/${e.id}?token=${enc(conn.token)}" else null

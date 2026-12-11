@@ -20,6 +20,11 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/discover", get(discover_songs))
+        .route("/discover/search", get(search_songs))
+        .route(
+            "/discover/save/{id}",
+            axum::routing::post(crate::api_library::save_found),
+        )
         .route("/discover/stream/{id}", get(stream))
         .route("/discover/cover/{id}", get(cover))
         .route("/players", get(list_players).post(register))
@@ -72,6 +77,43 @@ async fn discover_songs(
         &s.inner.catalog,
         &genres,
         &artists,
+        limit,
+        &cfg.endpoint,
+        &cfg.archive,
+    )
+    .await;
+    for l in &d.lookups {
+        tracing::info!(to = %l.to, what = %l.what, "discovery lookup");
+    }
+    Ok(Json(d))
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    limit: Option<usize>,
+}
+
+/// Songs you can download for free, found by what you type.
+async fn search_songs(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(q): Query<SearchQuery>,
+) -> ApiResult<impl IntoResponse> {
+    let cfg = &s.inner.config.discovery;
+    if !cfg.enabled {
+        return Err(ApiError::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "searching free music sites is turned off on this server",
+        ));
+    }
+    let query = discover::clean_query(&q.q)
+        .ok_or_else(|| ApiError::bad_request("type a song or artist"))?;
+    let limit = q.limit.unwrap_or(24).clamp(1, 40);
+    let d = discover::search(
+        &s.inner.http,
+        &s.inner.catalog,
+        &query,
         limit,
         &cfg.endpoint,
         &cfg.archive,
