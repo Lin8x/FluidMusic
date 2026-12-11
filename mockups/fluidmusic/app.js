@@ -482,20 +482,33 @@ function fmHomeCtx(app, SONGS, size) {
   const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? 'Connect a free music service in Settings › Services first' : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? 'Can\'t reach Home server right now' : '';
   const radioWhy = radioState === 'ok' ? '' : radioState === 'off' ? 'Turn on Radio in Settings › Services first' : radioState === 'offline' ? 'Needs the internet. Offline mode is on.' : radioState === 'server' ? 'Can\'t reach Home server right now' : 'Radio Browser isn\'t answering right now';
   const dev = app.dev && app.dev() === 'phone' ? 'phone' : 'computer';
+  const goServices = () => { if (app.go) app.go('settings', null); if (app.setState) app.setState({ stab: 'services', tab: app.state.tab === undefined ? undefined : 'settings' }); app.say && app.say('Settings › Services'); };
+  const bump = () => app.setState({ amOn: false, libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' });
+  const fixFor = (why) => !why ? null
+    : /Settings/.test(why) ? ['Open Settings › Services', () => { app.setState({ amOn: false }); goServices(); }]
+    : /Offline/.test(why) ? ['Turn off offline mode', () => { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); }]
+    : /decoy/i.test(why) ? null
+    : ['Try again', () => app.say && app.say(why.replace(/ right now/, ' yet'))];
   const amOpts = [
-    { t: 'From this ' + dev, sub: 'Add a folder you keep music in, or copy songs into your music folder', d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', ok: true, why: '',
-      go: () => { app.setState({ amOn: false }); app.say && app.say('Pick a folder or songs to add'); } },
-    { t: 'Find free music', sub: 'Search free music services and add songs to your library', d: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', ok: online && freeSvc, why: freeWhy,
-      go: () => { app.setState({ amOn: false }); if (app.go) { app.go('search', null); app.setState({ sTab: 'services' }); } else app.setState({ tab: 'search', stack: [] }); } },
-    { t: 'Add a radio station', sub: 'Save a live station to your library', d: 'M3 9h18v11H3zM7 9l10-5M8 15a1.5 1.5 0 1 0 0-.01M14 13h4M14 16h4', ok: radioState === 'ok', why: radioWhy,
-      go: () => { app.setState({ amOn: false }); if (app.go) app.go('radio', null); else app.setState({ tab: 'radio', stack: [] }); } },
-  ].map((o) => ({ ...o, dis: !o.ok, op: o.ok ? '1' : '.45', sub2: o.ok ? o.sub : o.why, subColor: o.ok ? 'var(--muted)' : '#FF9F0A' }));
-  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, netText, radioState, radioMsg, amOpts,
+    { t: 'From this ' + dev, tag: 'Always available', sub: 'Point FluidMusic at a folder you already keep music in, or copy song files into your music folder. They are sorted by artist and album for you.', d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', ok: true, why: '',
+      btns: [['Add a folder', () => { bump(); app.say && app.say('Folder added. New songs show up on their own.'); }, true], ['Choose songs', () => { bump(); app.say && app.say('Songs copied into your music folder, filed by artist and album'); }, false]] },
+    { t: 'Find free music', tag: 'Free music services', sub: 'Search Jamendo and Bandcamp free downloads, listen first, then add the songs you like to your library.', d: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', ok: online && freeSvc, why: freeWhy,
+      btns: [['Search free music', () => { app.setState({ amOn: false }); if (app.go) { app.go('search', null); app.setState({ sTab: 'services' }); } else app.setState({ tab: 'search', stack: [] }); }, true]] },
+    { t: 'Add a radio station', tag: 'Live radio', sub: 'Browse thousands of live stations from Radio Browser and save the ones you like next to your music.', d: 'M3 9h18v11H3zM7 9l10-5M8 15a1.5 1.5 0 1 0 0-.01M14 13h4M14 16h4', ok: radioState === 'ok', why: radioWhy,
+      btns: [['Browse stations', () => { app.setState({ amOn: false }); if (app.go) app.go('radio', null); else app.setState({ tab: 'radio', stack: [] }); }, true]] },
+  ].map((o) => { const fx = o.ok ? null : fixFor(o.why); return { ...o, dis: !o.ok, op: o.ok ? '1' : '.5',
+    tag: o.ok ? o.tag : 'Not available', tagBg: o.ok ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, #FF9F0A 18%, transparent)', tagColor: o.ok ? 'var(--accent-ink)' : '#FFB340',
+    iconBg: o.ok ? 'color-mix(in srgb, var(--accent) 24%, transparent)' : 'var(--ctl)', iconColor: o.ok ? 'var(--accent-ink)' : 'var(--muted)', border: o.ok ? 'var(--line2)' : 'var(--line)',
+    hasFix: !!fx, fixT: fx ? fx[0] : '', fixGo: fx ? fx[1] : () => {},
+    btns: o.btns.map(([t, go, main]) => ({ t, go: o.ok ? go : () => {}, dis: !o.ok, bg: o.ok && main ? 'var(--accent)' : 'var(--ctl)', color: o.ok && main ? '#FFFFFF' : 'var(--ink)', op: o.ok ? '1' : '.4', cur: o.ok ? 'pointer' : 'not-allowed' })) }; });
+  const amCount = amOpts.filter((o) => o.ok).length;
+  const amIntro = amCount === 3 ? 'Pick where your music comes from.' : 'Pick where your music comes from. ' + (3 - amCount) + (3 - amCount === 1 ? ' option needs' : ' options need') + ' something first, shown below.';
+  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, netText, radioState, radioMsg, amOpts, amIntro,
     netBtn: offline ? 'Turn off' : 'Try again',
     netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say('Still can\'t reach Home server'); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
     noSvcNote: !decoy && online && svc === 'none',
-    goServices: () => { if (app.go) app.go('settings', null); if (app.setState) app.setState({ stab: 'services', tab: app.state.tab === undefined ? undefined : 'settings' }); app.say && app.say('Settings › Services'); } };
+    goServices };
 }
 
 class DesktopApp extends DCLogic {
@@ -1175,7 +1188,7 @@ class DesktopApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle,
       ...(() => { const sf = s.sideF || 'all'; const kindsOf = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
         const avail = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kindsOf[k].includes(x.kind) && (x.kind !== 'liked' || SONGS.length)));
@@ -2116,7 +2129,7 @@ class PhoneApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amIntro: c.amIntro, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle, hMadeFor: 'Made for ' + (s.profile || 'you'),
       pChips: ['All', 'Music'].concat(s.mode !== 'decoy' && ['radio', 'all'].includes(s.svcMode || 'all') && !s.tOffline && !['offline', 'server', 'radio'].includes(s.netMode) ? ['Radio'] : []).concat(['Podcasts']).map((t) => { const on = (s.pChip || 'All') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ pChip: on ? 'All' : t }) }; }),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),

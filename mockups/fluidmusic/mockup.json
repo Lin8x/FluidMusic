@@ -2,7 +2,7 @@
   "name": "fluidmusic",
   "title": "FluidMusic prototype",
   "artifact": "https://claude.ai/artifact/3V1jFB6ZeGokNMpGzNEdAA",
-  "artifact_version": "1797011154-ffea",
+  "artifact_version": "1797017062-9459",
   "status": "draft",
   "approved_on": "2026-12-06",
   "approved_app_version": "1796575049-e7e2",
@@ -35,7 +35,8 @@
     "Round 6b: mockup-only switches in the top bar (Library 0/1/5/Full, Services None/Free music/Radio/All, History New/Listened). Home rules: nothing claims music you don't have. Made for you needs 5 of your songs (3 in a mix) and only names your artists; new songs in mixes, New to you, Free songs and Browse by genre need a music service (Free music shows free songs only); stations need radio; Jump back in, Deep cuts, Rewind and 'top' artists need listening history; with no services a card points to Settings > Services; with no songs and nothing playing the player says so (phone hides the mini player); the sidebar lists only Liked songs until there are playlists.",
     "Round 6c: Network switch (Online, Offline mode, Server down, Radio down). Radio follows Settings: not added or turned off in Services, offline mode, server unreachable (radio and suggestions go through the server) and Radio Browser not answering each get their own message on Home and on the Radio page, with the action that fixes it (Services, Turn off offline mode, Try again); playing a station while radio is down says so instead of failing silently; the sidebar shows the server as not reachable; the Radio chip hides when radio can't play. Discovery also needs its services added and switched on, and the Discovery setting on.",
     "Round 6d: Spotify-style placement. Desktop: the sidebar is Home, Search, Radio, Podcasts, Downloads, Settings, then a Your Library panel (filter chips, Liked songs pinned on top, playlists, albums and round artists; with no songs, Bring your music in and Make your first playlist cards). Home opens with the filter chips and the tile grid (Liked songs first), no big greeting; 'Made for <name>'. Phone: avatar and filter chips on top, then a 2-column tile grid with Liked songs first, then shelves.",
-    "Round 6e: Add music is always reachable: a + Add music button next to search on desktop, a + next to the chips on the phone's Home, a card on Search (and under 'No results'), and Add more music on Home at every size with More ways to add. It opens Add music with three choices: From this computer/phone (always), Find free music (needs a free music service, the internet and the server) and Add a radio station (needs Radio on and reachable). A choice that can't work is greyed out and says why."
+    "Round 6e: Add music is always reachable: a + Add music button next to search on desktop, a + next to the chips on the phone's Home, a card on Search (and under 'No results'), and Add more music on Home at every size with More ways to add. It opens Add music with three choices: From this computer/phone (always), Find free music (needs a free music service, the internet and the server) and Add a radio station (needs Radio on and reachable). A choice that can't work is greyed out and says why.",
+    "Round 6f: Add music is a full-screen page with three option cards; unavailable ones are greyed out with the reason and a fix button. Add folder / Add songs buttons replaced by one Add music button."
   ],
   "stale_after_days": 90
 }
