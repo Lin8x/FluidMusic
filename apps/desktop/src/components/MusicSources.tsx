@@ -11,6 +11,8 @@ import { addFolder, allowed, canPickFolders, index, removeSource, scan, sources 
 import { api, conn, go, health, me, refreshLibrary, showToast } from '../lib/store';
 import { blockedHint, guessOs, rowsFromFolders, sourcesSummary, type SourceRow } from '../lib/sources';
 import { plural } from '../lib/format';
+import { SONG_TYPES, addedSummary, isSongName } from '../lib/libraryFile';
+import type { AddedSong } from '../lib/api';
 
 type Kind = 'folders' | 'browser' | 'server';
 
@@ -174,7 +176,34 @@ export function useMusicSources() {
     await follow();
   };
 
-  return { kind, rows, scanning, busy, err, picking, setPicking, add, addPath, remove, rescan };
+  /** Adds song files: each is filed as Artist/Album/01 Title in a music folder. */
+  const addSongs = async (files: File[]) => {
+    if (!files.length) return;
+    setErr('');
+    const added: AddedSong[] = [];
+    const failed: string[] = [];
+    let lastError = '';
+    for (const [i, f] of files.entries()) {
+      setBusy(`Adding ${f.name} (${i + 1} of ${files.length})…`);
+      if (!isSongName(f.name)) {
+        failed.push(f.name);
+        continue;
+      }
+      try {
+        added.push(await api.value!.addSong(f, f.name));
+      } catch (e) {
+        failed.push(f.name);
+        lastError = `${f.name}: ${errText(e)}`;
+      }
+    }
+    setBusy('');
+    showToast(addedSummary(added, failed));
+    if (lastError) setErr(lastError);
+    await refreshLibrary();
+    await load();
+  };
+
+  return { kind, rows, scanning, busy, err, picking, setPicking, add, addPath, addSongs, remove, rescan };
 }
 
 /** One folder: its name, where it is, and what's in it. */
@@ -243,6 +272,8 @@ export function MusicSources({ variant }: { variant: 'setup' | 'empty' | 'compac
   const compact = variant === 'compact';
   const manage = () => go({ name: 'settings', section: 'library' });
   const addLabel = s.kind === 'browser' && !canPickFolders ? null : 'Add folder';
+  // Songs can be added where the library can save into one of its folders.
+  const canAddSongs = s.kind === 'folders' && !compact && !!rows?.some((r) => r.writable && r.state !== 'missing' && r.state !== 'blocked');
   return (
     <div class={`src src-${variant}`}>
       <div class="src-head">
@@ -271,6 +302,24 @@ export function MusicSources({ variant }: { variant: 'setup' | 'empty' | 'compac
           <button class={`b btn${variant === 'compact' || (rows?.length ?? 0) > 0 ? '' : ' primary'}`} onClick={() => void s.add()} disabled={!!s.busy}>
             <Icon name="plus" size={15} /> {addLabel}
           </button>
+        )}
+        {canAddSongs && (
+          <label class={`b btn${s.busy ? ' disabled' : ''}`} title="Copies song files into your music folder, filed by artist and album">
+            <Icon name="upload" size={15} /> Add songs
+            <input
+              type="file"
+              multiple
+              accept={SONG_TYPES}
+              hidden
+              disabled={!!s.busy}
+              onChange={(e) => {
+                const input = e.target as HTMLInputElement;
+                const files = [...(input.files ?? [])];
+                input.value = '';
+                void s.addSongs(files);
+              }}
+            />
+          </label>
         )}
         {!compact && rows && rows.length > 0 && (
           <button class="b btn" onClick={() => void s.rescan()} disabled={s.scanning || !!s.busy}>

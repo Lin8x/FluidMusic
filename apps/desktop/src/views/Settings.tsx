@@ -12,6 +12,7 @@ import { activeProfile, data, viewData } from '../lib/profiles';
 import { BackupCopies, MusicFolders } from './ServerAdmin';
 import { ImportSection } from './Import';
 import { MusicSources } from '../components/MusicSources';
+import { LibraryFileSection } from '../components/LibraryFile';
 import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
 import { looksLikeToken } from '../lib/listenbrainz';
 import { buildExport, downloadText, exportFileName } from '../lib/exportData';
@@ -98,10 +99,10 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
       {
         id: 'library',
         label: 'Library and import',
-        sub: 'Your music folders, and likes and playlists from other services.',
+        sub: 'Your music folders, adding songs, the library file, and likes and playlists from other services.',
         icon: 'library',
         tile: '#FF9F0A',
-        words: 'import spotify playlists likes music folders add folder scan rescan local files',
+        words: 'import spotify playlists likes music folders add folder add songs upload scan rescan local files library file metadata backup reinstall synced',
       },
     ],
   },
@@ -778,10 +779,14 @@ export function SettingsPage({ section }: { section?: string }) {
                 {!inDecoy.value && (
                   <div class="set-block">
                     <div class="set-t">Music folders</div>
-                    <div class="set-s">The folders FluidMusic reads your music from. Files are read in place and never moved or changed.</div>
+                    <div class="set-s">
+                      The folders FluidMusic reads your music from. Files are read in place and never moved. Songs you add with Add songs are copied
+                      into a music folder, filed by artist and album.
+                    </div>
                     <MusicSources variant="settings" />
                   </div>
                 )}
+                {!inDecoy.value && <LibraryFileSection />}
                 <ImportSection />
               </>
             )}

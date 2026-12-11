@@ -233,7 +233,7 @@ pub struct Cover {
 }
 
 /// Image file names checked next to a track when it has no embedded cover.
-const FOLDER_COVERS: &[&str] = &[
+pub const FOLDER_COVERS: &[&str] = &[
     "cover.jpg",
     "cover.jpeg",
     "cover.png",

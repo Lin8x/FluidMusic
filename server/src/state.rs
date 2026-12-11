@@ -16,7 +16,14 @@ pub struct AppState {
 pub struct Inner {
     pub config: Config,
     /// Random, stable id of this server (apps key likes and playlists by it).
-    pub server_id: String,
+    /// Read it with [`Inner::server_id`]: a reinstalled app takes its old id
+    /// back from the library file.
+    pub server_id_lock: std::sync::RwLock<String>,
+    /// True while the id was made at this start and no song has been seen
+    /// yet, so it may still be replaced by the one in a library file.
+    pub id_fresh: std::sync::atomic::AtomicBool,
+    /// The library file kept with the music.
+    pub library_file: crate::libfile::LibraryFileState,
     pub library: Mutex<Library>,
     pub tokens: Mutex<Tokens>,
     pub sync: Mutex<SyncStore>,
@@ -46,6 +53,16 @@ pub struct Inner {
     pub watch_generation: std::sync::atomic::AtomicU64,
     /// Backup destinations.
     pub targets: crate::targets::Targets,
+}
+
+impl Inner {
+    /// This server's id.
+    pub fn server_id(&self) -> String {
+        self.server_id_lock
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
 }
 
 impl AppState {
@@ -81,8 +98,10 @@ impl AppState {
         let targets = crate::targets::Targets::load(&config.data_dir);
         Self {
             inner: Arc::new(Inner {
+                library_file: crate::libfile::LibraryFileState::load(&config.data_dir),
                 config,
-                server_id,
+                server_id_lock: std::sync::RwLock::new(server_id),
+                id_fresh: Default::default(),
                 library: Mutex::new(library),
                 tokens: Mutex::new(tokens),
                 sync: Mutex::new(sync),
