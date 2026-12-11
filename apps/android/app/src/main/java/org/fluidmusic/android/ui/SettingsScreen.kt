@@ -231,6 +231,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                             "Music" -> Column(Modifier.padding(vertical = 10.dp)) {
                                 Muted("The folders FluidMusic reads your music from. Files are read where they are and never moved or changed.", modifier = Modifier.padding(bottom = 8.dp))
                                 MusicSources("settings")
+                                HiddenFiles()
                             }
                             "Server" -> ServerSection()
                             "About" -> AboutSection()

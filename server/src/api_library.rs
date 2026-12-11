@@ -21,6 +21,8 @@ pub fn router() -> Router<AppState> {
         .route("/fs", get(browse))
         .route("/tracks/{id}/tags", put(edit_tags))
         .route("/tracks/{id}/musicbrainz", get(musicbrainz))
+        .route("/tracks/{id}/lookup", get(crate::metadata::lookup_route))
+        .route("/hidden", get(hidden_list).post(hide).delete(unhide))
         .route("/tracks/{id}/visual", put(set_visual))
         .route("/visuals", get(visuals))
         .route("/albums/{id}/cover", put(set_cover))
@@ -240,23 +242,110 @@ async fn edit_tags(
     let mut track = row.track.clone();
     edit.apply(&mut track);
     let path = track.path.clone();
-    tokio::task::spawn_blocking(move || fluidmusic_core::tags::write_track(&track))
-        .await?
-        .map_err(|e| {
-            let msg = e.to_string();
-            if msg.contains("Read-only") || msg.contains("Permission denied") || msg.contains("read-only") {
-                ApiError::new(StatusCode::CONFLICT, "the music folder is read only on the server (in Docker, mount it without :ro to edit tags)")
-            } else {
-                ApiError::bad_request(format!("couldn't save the tags: {msg}"))
-            }
-        })?;
+    // Write the tags into the file when it can be written. When it can't (a
+    // phone's shared music folders, a read-only mount), FluidMusic keeps the
+    // edit itself and shows the song with it, so editing always works.
+    let wrote =
+        tokio::task::spawn_blocking(move || fluidmusic_core::tags::write_track(&track)).await?;
+    let saved_in = match wrote {
+        Ok(()) => {
+            let p = path.clone();
+            s.with_library(move |l| l.clear_override(&p)).await?;
+            "file"
+        }
+        Err(e) => {
+            tracing::info!("keeping the tag edit in the library, the file can't be written: {e}");
+            let p = path.clone();
+            let edits = fluidmusic_core::portable::edit_map(&raw);
+            s.with_library(move |l| l.set_override(&p, &edits)).await?;
+            "library"
+        }
+    };
     s.with_library(move |l| l.refresh_file(&path)).await?;
     // Kept in the library file, so the edit comes back with the song.
     if let Err(e) = crate::libfile::record_edit(&s, id, raw).await {
         tracing::warn!("can't record the edit in the library file: {}", e.message);
     }
     let updated = s.with_library(move |l| l.track(id)).await?;
-    Ok(Json(json!({ "track": updated })))
+    Ok(Json(json!({ "track": updated, "saved_in": saved_in })))
+}
+
+fn hidden_json(h: &fluidmusic_core::db::HiddenFile, roots: &[PathBuf]) -> Value {
+    let name = h
+        .path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let folder = roots.iter().find(|r| h.path.starts_with(r));
+    json!({
+        "path": h.path,
+        "name": name,
+        "folder": folder,
+        "title": h.title,
+        "artist": h.artist,
+        "hidden_at": h.hidden_at,
+        "exists": h.path.is_file(),
+    })
+}
+
+/// Files kept out of the library.
+async fn hidden_list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    let roots = library::roots(&s);
+    let list = s.with_library(|l| l.hidden()).await?;
+    Ok(Json(json!({
+        "hidden": list.iter().map(|h| hidden_json(h, &roots)).collect::<Vec<_>>(),
+    })))
+}
+
+#[derive(Deserialize)]
+struct HideBody {
+    track_id: i64,
+}
+
+/// Keeps a song's file out of the library (it isn't deleted).
+async fn hide(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(b): Json<HideBody>,
+) -> ApiResult<Json<Value>> {
+    let id = b.track_id;
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let h = fluidmusic_core::db::HiddenFile {
+        path: row.track.path.clone(),
+        title: row.track.title.clone(),
+        artist: row.track.artist.clone(),
+        hidden_at: crate::sync::now(),
+    };
+    let roots = library::roots(&s);
+    let out = hidden_json(&h, &roots);
+    s.with_library(move |l| l.hide(&h)).await?;
+    if let Err(e) = crate::libfile::sync(&s).await {
+        tracing::warn!(
+            "can't record the hidden file in the library file: {}",
+            e.message
+        );
+    }
+    Ok(Json(json!({ "hidden": out })))
+}
+
+/// Lets a hidden file back into the library.
+async fn unhide(
+    _: Admin,
+    State(s): State<AppState>,
+    Query(q): Query<PathBody>,
+) -> ApiResult<Json<Value>> {
+    let p = PathBuf::from(q.path.trim());
+    let found = s.with_library(move |l| l.unhide(&p)).await?;
+    if !found {
+        return Err(ApiError::not_found("hidden file"));
+    }
+    if let Err(e) = crate::libfile::sync(&s).await {
+        tracing::warn!("can't update the library file: {}", e.message);
+    }
+    Ok(Json(json!({ "unhidden": true })))
 }
 
 /// The background visual chosen for each song, by id (from the library file).

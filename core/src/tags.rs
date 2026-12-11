@@ -87,9 +87,88 @@ fn codec_name(path: &Path, file_type: FileType) -> Result<String> {
     Ok(name.to_owned())
 }
 
+/// Title and artist from a file name like "Artist - Title.mp3" (or just
+/// "Title.mp3"), for songs whose file has no tags.
+pub fn name_parts(path: &Path) -> (Option<String>, Option<String>) {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().replace('_', " "))
+        .unwrap_or_default();
+    let stem = stem.trim();
+    // "01 Title", "01. Title", "01 - Title": drop a leading track number.
+    let stem = {
+        let digits = stem.chars().take_while(char::is_ascii_digit).count();
+        let rest = stem[digits..].trim_start_matches(['.', ' ', '-']);
+        if (1..=3).contains(&digits) && !rest.is_empty() && rest.len() < stem.len() {
+            rest
+        } else {
+            stem
+        }
+    };
+    let clean = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+    match stem.split_once(" - ") {
+        Some((a, t)) if clean(t).is_some() => (clean(t), clean(a)),
+        _ => (clean(stem), None),
+    }
+}
+
+fn codec_from_extension(path: &Path) -> String {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "mp3" => "MP3",
+        "flac" => "FLAC",
+        "m4a" => "AAC",
+        "ogg" => "Vorbis",
+        "opus" => "Opus",
+        "wav" => "PCM",
+        _ => "Unknown",
+    }
+    .to_owned()
+}
+
 /// Reads tags and properties from `path`.
+///
+/// Never gives up on a song because of its tags: the format is told from the
+/// file's contents when its extension is wrong (an "mp3" that is really
+/// AAC, as some download sites make), a file without a title is named from
+/// its file name, and a file whose tags can't be read at all is still added
+/// with its file name as the title.
 pub fn read_track(path: &Path) -> Result<Track> {
-    let tagged = lofty::read_from_path(path)?;
+    let tagged = match lofty::read_from_path(path) {
+        Ok(t) => Ok(t),
+        Err(first) => lofty::probe::Probe::open(path)
+            .and_then(|p| Ok(p.guess_file_type()?))
+            .and_then(lofty::probe::Probe::read)
+            .map_err(|_| first),
+    };
+    let mut track = match tagged {
+        Ok(tagged) => read_tagged(path, &tagged)?,
+        Err(e) => {
+            // Not a readable audio file at all (an empty or broken file).
+            if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) < 1024 {
+                return Err(e.into());
+            }
+            Track {
+                path: path.to_path_buf(),
+                codec: codec_from_extension(path),
+                ..Track::default()
+            }
+        }
+    };
+    if track.title.is_none() {
+        let (title, artist) = name_parts(path);
+        track.title = title;
+        if track.artist.is_none() {
+            track.artist = artist;
+        }
+    }
+    Ok(track)
+}
+
+fn read_tagged(path: &Path, tagged: &lofty::file::TaggedFile) -> Result<Track> {
     let props = tagged.properties();
     let codec = codec_name(path, tagged.file_type())?;
 

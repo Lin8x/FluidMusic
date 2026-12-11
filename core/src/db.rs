@@ -64,7 +64,38 @@ const MIGRATIONS: &[&str] = &[
         duration_ms INTEGER NOT NULL DEFAULT 0
     );
     "#,
+    // 4: tag edits kept in the library when a file can't be written (a phone's
+    // shared music folders), files people hid from the library, and a few
+    // settings. Clearing mtime reads every file again, so songs without tags
+    // get their file name as a title.
+    r#"
+    CREATE TABLE tag_overrides (
+        path  TEXT PRIMARY KEY,
+        edits TEXT NOT NULL
+    );
+    CREATE TABLE hidden (
+        path      TEXT PRIMARY KEY,
+        title     TEXT,
+        artist    TEXT,
+        hidden_at INTEGER NOT NULL
+    );
+    CREATE TABLE meta (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    UPDATE tracks SET mtime_ns = 0;
+    "#,
 ];
+
+/// A file kept out of the library.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct HiddenFile {
+    pub path: PathBuf,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    /// Unix seconds.
+    pub hidden_at: i64,
+}
 
 /// A music video in the library.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -315,7 +346,12 @@ impl Library {
     /// new files are added, files whose mtime or size changed are re-read and
     /// updated, and rows for files under `root` that no longer exist are removed.
     pub fn rescan(&mut self, root: &Path) -> Result<RescanReport> {
-        let files = scan_dir(root)?;
+        let hidden: HashSet<String> = self.hidden_paths()?;
+        let overrides = self.overrides()?;
+        let files: Vec<ScannedFile> = scan_dir(root)?
+            .into_iter()
+            .filter(|f| f.path.to_str().is_none_or(|p| !hidden.contains(p)))
+            .collect();
         let mut report = RescanReport::default();
         let tx = self.conn.transaction()?;
 
@@ -353,7 +389,10 @@ impl Library {
                 continue;
             }
             match read_track(&file.path) {
-                Ok(track) => {
+                Ok(mut track) => {
+                    if let Some(edits) = overrides.get(p) {
+                        crate::portable::apply_edits(edits, &mut track);
+                    }
                     upsert_track(&tx, &track, file)?;
                     if old.is_some() {
                         report.updated += 1;
@@ -455,6 +494,9 @@ impl Library {
 
     /// Reads one file again (after its tags were edited) and updates its row.
     pub fn refresh_file(&mut self, path: &Path) -> Result<Option<TrackRow>> {
+        if self.hidden_paths()?.contains(path_str(path)?) {
+            return Ok(None);
+        }
         let meta = std::fs::metadata(path)?;
         let file = crate::scan::ScannedFile {
             path: path.to_path_buf(),
@@ -465,12 +507,129 @@ impl Library {
                 .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX)),
             size: meta.len(),
         };
-        let track = read_track(path)?;
+        let mut track = read_track(path)?;
+        if let Some(edits) = self.overrides()?.get(path_str(path)?) {
+            crate::portable::apply_edits(edits, &mut track);
+        }
         let tx = self.conn.transaction()?;
         upsert_track(&tx, &track, &file)?;
         prune_orphans(&tx)?;
         tx.commit()?;
         self.track_by_path(path)
+    }
+
+    /// Tag edits kept in the library for files that couldn't be written, by path.
+    pub fn overrides(
+        &self,
+    ) -> Result<HashMap<String, std::collections::BTreeMap<String, serde_json::Value>>> {
+        let mut stmt = self.conn.prepare("SELECT path, edits FROM tag_overrides")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (p, e) = row?;
+            if let Ok(map) = serde_json::from_str(&e) {
+                out.insert(p, map);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Keeps tag edits for `path` in the library (merged with any kept
+    /// before), for a file that can't be written. They're applied whenever
+    /// the file is read.
+    pub fn set_override(
+        &mut self,
+        path: &Path,
+        edits: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<()> {
+        let p = path_str(path)?;
+        let mut all = self.overrides()?.remove(p).unwrap_or_default();
+        for (k, v) in edits {
+            all.insert(k.clone(), v.clone());
+        }
+        self.conn.execute(
+            "INSERT INTO tag_overrides(path, edits) VALUES (?1, ?2)
+             ON CONFLICT(path) DO UPDATE SET edits = excluded.edits",
+            params![p, serde_json::to_string(&all).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets the kept edits for `path` (after they were written to the file).
+    pub fn clear_override(&mut self, path: &Path) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM tag_overrides WHERE path = ?1",
+            [path_str(path)?],
+        )?;
+        Ok(())
+    }
+
+    fn hidden_paths(&self) -> Result<HashSet<String>> {
+        let mut stmt = self.conn.prepare("SELECT path FROM hidden")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// Files kept out of the library, newest first.
+    pub fn hidden(&self) -> Result<Vec<HiddenFile>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT path, title, artist, hidden_at FROM hidden ORDER BY hidden_at DESC, path",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(HiddenFile {
+                path: PathBuf::from(r.get::<_, String>(0)?),
+                title: r.get(1)?,
+                artist: r.get(2)?,
+                hidden_at: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keeps a file out of the library: its song is removed now, and scans
+    /// skip it until it's unhidden. The file isn't touched.
+    pub fn hide(&mut self, h: &HiddenFile) -> Result<()> {
+        let p = path_str(&h.path)?.to_owned();
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO hidden(path, title, artist, hidden_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(path) DO UPDATE SET title = excluded.title, artist = excluded.artist,
+                hidden_at = excluded.hidden_at",
+            params![p, h.title, h.artist, h.hidden_at],
+        )?;
+        tx.execute("DELETE FROM tracks WHERE path = ?1", [&p])?;
+        prune_orphans(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Lets a hidden file back into the library (it's read again at once
+    /// when it still exists). Returns whether it was hidden.
+    pub fn unhide(&mut self, path: &Path) -> Result<bool> {
+        let n = self
+            .conn
+            .execute("DELETE FROM hidden WHERE path = ?1", [path_str(path)?])?;
+        if n > 0 && path.is_file() {
+            let _ = self.refresh_file(path);
+        }
+        Ok(n > 0)
+    }
+
+    /// A small setting kept in the library.
+    pub fn meta(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
+            .optional()?)
+    }
+
+    pub fn set_meta(&mut self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO meta(key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
     }
 
     /// Every track's id, path, modification time (ns) and size.

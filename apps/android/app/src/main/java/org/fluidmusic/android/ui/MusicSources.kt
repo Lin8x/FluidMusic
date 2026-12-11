@@ -16,15 +16,20 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -281,48 +286,17 @@ fun MusicSources(variant: String) {
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (local && !allowed) {
-            PermissionRow(
-                Icons.Filled.LibraryMusic,
-                "FluidMusic can't see your music",
-                "Android hasn't allowed FluidMusic to read music on this device, so every folder looks empty.",
-                false,
-                "Allow access",
-            ) { askMusic.launch(musicPermissions()) }
-        }
-        val l = libs
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Muted(if (l == null) "Looking at your folders…" else sourcesSummary(l.libraries, l.scanning), 13.sp, Modifier.weight(1f))
-            if (variant == "compact") T("Manage", 13.sp, FontWeight.SemiBold, pal.accentInk.color(), modifier = Modifier.tappable { Nav.go(Route.Settings("music")) }.padding(6.dp))
-        }
-        if (l != null && l.libraries.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().background(pal.card.color(), RoundedCornerShape(14.dp))) {
-                l.libraries.forEachIndexed { i, f ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(pal.ctl.color()))
-                    FolderRow(f, l.scanning, local, removable = variant != "compact" && !f.from_config) {
-                        scope.launch {
-                            err = runCatching { app.api!!.removeLibrary(f.path) }.exceptionOrNull()?.message ?: ""
-                            app.refreshLibrary()
-                            rev++
-                        }
-                    }
-                }
-            }
-        }
-        if (err.isNotEmpty()) T(err, 13.sp, color = BAD)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn("Add folder", primary = variant != "compact" && l?.libraries.isNullOrEmpty()) { browsing = true }
-            if (variant != "compact" && !l?.libraries.isNullOrEmpty()) Btn(if (l?.scanning == true) "Reading…" else "Rescan", enabled = l?.scanning != true) {
-                scope.launch {
-                    runCatching { app.api!!.scan() }.onFailure { err = it.message ?: "" }
-                    rev++
-                }
-            }
-        }
+    // Folders people usually keep music in, offered when they exist and aren't read yet.
+    val suggested = remember(libs) {
+        val l = libs ?: return@remember emptyList<String>()
+        if (!local) return@remember emptyList<String>()
+        @Suppress("DEPRECATION")
+        val base = android.os.Environment.getExternalStorageDirectory()
+        listOf("Music", "Download", "Recordings")
+            .map { java.io.File(base, it).path }
+            .filter { p -> java.io.File(p).isDirectory && l.libraries.none { p.startsWith(it.path) || it.path.startsWith(p) } }
     }
-    if (browsing) FolderBrowser({ browsing = false }) { path ->
-        browsing = false
+    val addPath: (String) -> Unit = { path ->
         scope.launch {
             err = try {
                 app.api!!.addLibrary(path)
@@ -335,6 +309,85 @@ fun MusicSources(variant: String) {
             rev++
         }
     }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (local && !allowed) {
+            PermissionRow(
+                Icons.Filled.LibraryMusic,
+                "FluidMusic can't see your music",
+                "Android hasn't allowed FluidMusic to read music on this device, so every folder looks empty.",
+                false,
+                "Allow access",
+            ) { askMusic.launch(musicPermissions()) }
+        }
+        val l = libs
+        if (variant != "empty") {
+            Muted(if (l == null) "Looking at your folders…" else sourcesSummary(l.libraries, l.scanning), 13.sp)
+        }
+        // One card: each folder on a line, then "Add a folder".
+        Column(Modifier.fillMaxWidth().background(pal.card.color(), RoundedCornerShape(16.dp))) {
+            l?.libraries?.forEachIndexed { i, f ->
+                if (i > 0) Divider()
+                FolderRow(f, l.scanning, local, removable = !f.from_config) {
+                    scope.launch {
+                        err = runCatching { app.api!!.removeLibrary(f.path) }.exceptionOrNull()?.message ?: ""
+                        app.refreshLibrary()
+                        rev++
+                    }
+                }
+            }
+            suggested.forEach { p ->
+                if (l?.libraries?.isNotEmpty() == true || p != suggested.first()) Divider()
+                LineButton(Icons.Filled.Add, "Add ${folderName(p)}", friendlyPath(p), dim = true) { addPath(p) }
+            }
+            if (l?.libraries?.isNotEmpty() == true || suggested.isNotEmpty()) Divider()
+            LineButton(Icons.Filled.CreateNewFolder, "Choose another folder…", null) { browsing = true }
+        }
+        if (err.isNotEmpty()) T(err, 13.sp, color = BAD)
+        if (!l?.libraries.isNullOrEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Muted(if (l?.scanning == true) "Reading your folders…" else "New songs show up on their own.", 12.sp, Modifier.weight(1f))
+                T(
+                    if (l?.scanning == true) "Reading…" else "Read again",
+                    13.sp, FontWeight.SemiBold, if (l?.scanning == true) pal.muted.color() else pal.accentInk.color(),
+                    modifier = Modifier.tappable {
+                        if (l?.scanning != true) scope.launch {
+                            runCatching { app.api!!.scan() }.onFailure { err = it.message ?: "" }
+                            rev++
+                        }
+                    }.padding(8.dp),
+                )
+            }
+        }
+    }
+    if (browsing) FolderBrowser({ browsing = false }) { path ->
+        browsing = false
+        addPath(path)
+    }
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(P.pal.ctl.color()))
+}
+
+/** A row in the folder card that does something, like "Add Download". */
+@Composable
+private fun LineButton(icon: ImageVector, title: String, sub: String?, dim: Boolean = false, onClick: () -> Unit) {
+    val pal = P.pal
+    Row(
+        Modifier.fillMaxWidth().tappable(RoundedCornerShape(16.dp), onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = pal.accentInk.color().copy(alpha = if (dim) .75f else 1f), modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            T(title, 15.sp, FontWeight.SemiBold, pal.accentInk.color(), maxLines = 1)
+            if (sub != null) Muted(sub, 12.sp, maxLines = 1)
+        }
+    }
 }
 
 @Composable
@@ -344,26 +397,57 @@ private fun FolderRow(f: LibraryFolder, scanning: Boolean, local: Boolean, remov
     val (label, tint) = when (st) {
         FolderState.Songs -> "${f.songs} ${if (f.songs == 1) "song" else "songs"}" to OK
         FolderState.Scanning -> "Reading…" to pal.muted.color()
-        FolderState.Empty -> "Empty" to WARN
+        FolderState.Empty -> "No songs yet" to WARN
         FolderState.Missing -> "Not found" to BAD
         FolderState.Blocked -> "No access" to BAD
     }
     val hint = when (st) {
-        FolderState.Empty -> "No music found yet. Copy songs (MP3, FLAC, M4A, OGG, Opus) into this folder, or into folders inside it."
-        FolderState.Missing -> "It may be on an SD card or USB drive that isn't connected. Connect it, or remove the folder."
-        FolderState.Blocked -> if (local) "Allow FluidMusic to read music and audio in Android's settings." else "The server isn't allowed to open this folder."
+        FolderState.Empty -> "Copy songs (MP3, FLAC, M4A, OGG, Opus, WAV) here, or into folders inside it."
+        FolderState.Missing -> "On an SD card or USB drive that isn't connected?"
+        FolderState.Blocked -> if (local) "Allow FluidMusic to read music in Android's settings." else "The server isn't allowed to open it."
         else -> null
     }
-    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(if (st == FolderState.Missing || st == FolderState.Blocked) Icons.Filled.FolderOff else Icons.Filled.Folder, if (st == FolderState.Songs || st == FolderState.Scanning) pal.accentInk.color() else tint)
+    var confirm by remember(f.path) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                if (st == FolderState.Missing || st == FolderState.Blocked) Icons.Filled.FolderOff else Icons.Filled.Folder, null,
+                tint = if (st == FolderState.Songs || st == FolderState.Scanning) pal.accentInk.color() else tint, modifier = Modifier.size(24.dp),
+            )
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             T(folderName(f.path), 15.sp, FontWeight.SemiBold, maxLines = 1)
-            Muted(friendlyPath(f.path), 12.sp, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(tint, RoundedCornerShape(50)))
+                Spacer(Modifier.width(6.dp))
+                T(label, 12.sp, FontWeight.SemiBold, tint, maxLines = 1)
+                Muted("  ·  " + friendlyPath(f.path), 12.sp, maxLines = 1)
+            }
             if (hint != null) Muted(hint, 12.sp)
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(label, 12.sp, FontWeight.SemiBold, tint)
-            if (removable) T("Remove", 12.sp, FontWeight.SemiBold, pal.muted.color(), modifier = Modifier.tappable(onClick = onRemove).padding(4.dp))
+        if (removable) {
+            if (confirm) T("Remove", 13.sp, FontWeight.SemiBold, BAD, modifier = Modifier.tappable(onClick = onRemove).padding(8.dp))
+            else Icon(
+                Icons.Filled.Close, "Remove ${folderName(f.path)}", tint = pal.muted.color(),
+                modifier = Modifier.size(36.dp).tappable(RoundedCornerShape(50)) { confirm = true }.padding(8.dp),
+            )
         }
+    }
+}
+
+/** One quiet line at the foot of Home: how many songs, and a way to the folders. */
+@Composable
+fun MusicFootnote() {
+    val app = LocalApp.current
+    val pal = P.pal
+    val n = app.visibleTracks.size
+    Row(
+        Modifier.fillMaxWidth().padding(top = 28.dp).tappable { Nav.go(Route.Settings("music")) }.padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.Folder, null, tint = pal.muted.color(), modifier = Modifier.size(18.dp))
+        Muted("$n ${if (n == 1) "song" else "songs"} in your library · Music folders", 13.sp, Modifier.weight(1f), maxLines = 1)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = pal.muted.color(), modifier = Modifier.size(18.dp))
     }
 }

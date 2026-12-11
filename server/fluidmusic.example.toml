@@ -70,3 +70,8 @@ scan_on_start = true
 # lyrics = true     # LRCLIB
 # radio = true      # Radio Browser
 # podcasts = true   # iTunes podcast directory and the feeds themselves
+# metadata = true   # song details in the song editor: MusicBrainz, iTunes,
+#                   # Deezer, TheAudioDB and LRCLIB (only the search words)
+# lastfm_key = ""      # also search Last.fm (free key: last.fm/api)
+# discogs_token = ""   # also search Discogs (personal token: discogs.com/settings/developers)
+# acoustid_key = ""    # also identify songs by their sound (acoustid.org; ffmpeg with chromaprint)

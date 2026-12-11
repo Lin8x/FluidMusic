@@ -12,6 +12,7 @@ unless you turn it on.
 | Sync data and backups | Your server (and its mirrors) | End-to-end encrypted; the server can't read them |
 | Genre and artist names (at most 5 of each) | Openverse, through your server | Only for "New to you" and discovery shuffle; never in decoy mode |
 | Suggested songs and covers | Openverse's hosts, through your server | When you play a suggestion |
+| A song's title and artist, or what you type | MusicBrainz, iTunes, Deezer, TheAudioDB and LRCLIB (and Last.fm, Discogs or AcoustID when the server has their keys), through your server | Only when you tap Search in a song's Edit details; turn it off with `[lookups] metadata = false` |
 
 Every discovery lookup is listed in Settings › Privacy. Turn discovery off
 there, or on the server with `[discovery] enabled = false`. With

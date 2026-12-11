@@ -15,6 +15,7 @@ pub mod error;
 pub mod libfile;
 pub mod library;
 pub mod media;
+pub mod metadata;
 pub mod mirror;
 pub mod ops;
 pub mod players;

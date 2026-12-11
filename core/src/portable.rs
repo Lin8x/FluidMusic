@@ -75,6 +75,24 @@ pub struct LibraryFile {
     pub saved_at: i64,
     #[serde(default)]
     pub songs: Vec<Song>,
+    /// Files kept out of the library, so they stay hidden after a reinstall.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<HiddenSong>,
+}
+
+/// A file kept out of the library.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenSong {
+    /// The music folder it's in, and its path inside it (with `/`).
+    pub folder: String,
+    pub path: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    /// Unix seconds.
+    #[serde(default)]
+    pub hidden_at: i64,
 }
 
 impl Default for LibraryFile {
@@ -85,6 +103,7 @@ impl Default for LibraryFile {
             library_id: None,
             saved_at: 0,
             songs: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }
@@ -171,19 +190,27 @@ impl Song {
 
     /// Records a tag edit (a JSON object of [`EDIT_FIELDS`]).
     pub fn record_edits(&mut self, edit: &Value) {
-        if let Some(obj) = edit.as_object() {
-            for f in EDIT_FIELDS {
-                if let Some(v) = obj.get(*f) {
-                    let v = match v {
-                        Value::String(s) if s.trim().is_empty() => Value::Null,
-                        Value::String(s) => Value::String(s.trim().to_owned()),
-                        other => other.clone(),
-                    };
-                    self.edits.insert((*f).to_owned(), v);
-                }
+        self.edits.extend(edit_map(edit));
+    }
+}
+
+/// The fields of a tag edit (a JSON object of [`EDIT_FIELDS`]), trimmed,
+/// with empty text as `null` (remove).
+pub fn edit_map(edit: &Value) -> BTreeMap<String, Value> {
+    let mut out = BTreeMap::new();
+    if let Some(obj) = edit.as_object() {
+        for f in EDIT_FIELDS {
+            if let Some(v) = obj.get(*f) {
+                let v = match v {
+                    Value::String(s) if s.trim().is_empty() => Value::Null,
+                    Value::String(s) => Value::String(s.trim().to_owned()),
+                    other => other.clone(),
+                };
+                out.insert((*f).to_owned(), v);
             }
         }
     }
+    out
 }
 
 /// The visual name in [`VISUALS`] that `name` stands for (any letter case).
@@ -263,6 +290,10 @@ pub fn merge(mut a: LibraryFile, b: LibraryFile) -> LibraryFile {
     if a.library_id.is_none() || (b.saved_at > a.saved_at && b.library_id.is_some()) {
         a.library_id = b.library_id.or(a.library_id);
     }
+    // The hidden list is kept whole: the one saved last wins.
+    if b.saved_at > a.saved_at || a.hidden.is_empty() && a.saved_at == 0 {
+        a.hidden = b.hidden;
+    }
     a.saved_at = a.saved_at.max(b.saved_at);
     a.songs.sort_by_key(|s| s.id);
     a
@@ -316,6 +347,51 @@ fn artwork(path: &Path, rel_dir: &str) -> Option<String> {
 }
 
 /// A path inside `folder`, with `/` between folders.
+/// Keeps the hidden list in the library and in the library file the same.
+/// The library's list wins, except the first time a library meets a library
+/// file (a reinstall): then the file's hidden songs are hidden again.
+pub fn sync_hidden(lib: &mut Library, file: &mut LibraryFile, folders: &[PathBuf]) -> Result<()> {
+    const KEY: &str = "hidden-restored";
+    if lib.meta(KEY)?.is_none() {
+        let have: HashSet<PathBuf> = lib.hidden()?.into_iter().map(|h| h.path).collect();
+        for h in &file.hidden {
+            let path = if h.folder.is_empty() {
+                PathBuf::from(&h.path)
+            } else {
+                Path::new(&h.folder).join(&h.path)
+            };
+            if !have.contains(&path) {
+                lib.hide(&crate::db::HiddenFile {
+                    path,
+                    title: h.title.clone(),
+                    artist: h.artist.clone(),
+                    hidden_at: h.hidden_at,
+                })?;
+            }
+        }
+        lib.set_meta(KEY, "1")?;
+    }
+    file.hidden = lib
+        .hidden()?
+        .into_iter()
+        .map(|h| {
+            let (folder, path) = folders
+                .iter()
+                .find(|f| h.path.starts_with(f))
+                .and_then(|f| Some((f.to_string_lossy().into_owned(), relative(f, &h.path)?)))
+                .unwrap_or_else(|| (String::new(), h.path.to_string_lossy().into_owned()));
+            HiddenSong {
+                folder,
+                path,
+                title: h.title,
+                artist: h.artist,
+                hidden_at: h.hidden_at,
+            }
+        })
+        .collect();
+    Ok(())
+}
+
 fn relative(folder: &Path, path: &Path) -> Option<String> {
     let rel = path.strip_prefix(folder).ok()?;
     let parts: Vec<String> = rel
@@ -448,6 +524,21 @@ pub fn reconcile(
                 live.insert(i);
                 let Some(t) = tracks.get(id) else { continue };
                 let s = &mut file.songs[i];
+                // The same file, untouched, read without the edits: they
+                // never made it into the file (it can't be written, on a
+                // phone) and the library lost them (a new database). Put
+                // them back instead of taking the file's tags as newer.
+                let untouched = s.size == *size && s.mtime_ns == *mtime;
+                if untouched && !s.edits.is_empty() {
+                    let mut edited = t.clone();
+                    if apply_edits(&s.edits, &mut edited) {
+                        edited.path.clone_from(path);
+                        out.reapply.push(edited);
+                        s.seen_at = now;
+                        s.missing_since = None;
+                        continue;
+                    }
+                }
                 if s.size != *size || s.mtime_ns != *mtime || s.fingerprint.is_empty() {
                     s.fingerprint = fingerprint(path).unwrap_or_default();
                     s.size = *size;

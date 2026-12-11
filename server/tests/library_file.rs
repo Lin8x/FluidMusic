@@ -430,3 +430,88 @@ async fn a_songs_visual_is_kept_in_the_library_file() {
     let (_, v) = get(&s, &t, "/api/visuals").await;
     assert_eq!(v["visuals"], json!({}));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edits_and_hidden_files_work_when_files_cant_be_written() {
+    let music = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    // A WAV with an .mp3 name: it plays and is read, but its tags can't be written.
+    std::fs::write(
+        music.path().join("Night Drive - Harbor Lights.mp3"),
+        wav(1, 7),
+    )
+    .unwrap();
+    std::fs::write(music.path().join("voice memo.wav"), wav(1, 9)).unwrap();
+    let (s, t) = start(data.path(), music.path());
+    let (st, v) = send(&s, &t, "POST", "/api/scan", json!({})).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, tracks) = get(&s, &t, "/api/tracks").await;
+    let ids = ids_by_title(&tracks);
+    assert_eq!(
+        ids.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(),
+        ["Harbor Lights", "voice memo"],
+        "untagged songs are named from their file"
+    );
+    let song_id = ids[0].1;
+    let memo = ids[1].1;
+
+    // The edit can't go into the file, so the library keeps it.
+    let (st, v) = send(
+        &s,
+        &t,
+        "PUT",
+        &format!("/api/tracks/{song_id}/tags"),
+        json!({"title": "Harbor Lights (Night Drive)", "album": "Salt", "year": 2019}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["saved_in"], "library");
+    assert_eq!(v["track"]["title"], "Harbor Lights (Night Drive)");
+    assert_eq!(v["track"]["album"], "Salt");
+    let (_, albums) = get(&s, &t, "/api/albums").await;
+    assert_eq!(albums.as_array().unwrap().len(), 1);
+    // A rescan keeps it.
+    send(&s, &t, "POST", "/api/scan", json!({})).await;
+    let (_, v) = get(&s, &t, &format!("/api/tracks/{song_id}")).await;
+    assert_eq!(v["title"], "Harbor Lights (Night Drive)", "{v}");
+
+    // Hide the voice memo: it leaves the library and stays out.
+    let (st, v) = send(&s, &t, "POST", "/api/hidden", json!({"track_id": memo})).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    send(&s, &t, "POST", "/api/scan", json!({})).await;
+    let (_, tracks) = get(&s, &t, "/api/tracks").await;
+    assert_eq!(tracks.as_array().unwrap().len(), 1);
+    let (_, hidden) = get(&s, &t, "/api/hidden").await;
+    let list = hidden["hidden"].as_array().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["name"], "voice memo.wav");
+    let memo_path = list[0]["path"].as_str().unwrap().to_owned();
+    let lf = music.path().join(".fluidmusic/fluidmusic-library.json");
+    let file: Value = serde_json::from_slice(&std::fs::read(&lf).unwrap()).unwrap();
+    assert_eq!(file["hidden"][0]["path"], "voice memo.wav", "{file}");
+
+    // A reinstall hides it again.
+    drop(s);
+    let data2 = tempfile::tempdir().unwrap();
+    let (s2, t2) = start(data2.path(), music.path());
+    send(&s2, &t2, "POST", "/api/scan", json!({})).await;
+    let (_, tracks) = get(&s2, &t2, "/api/tracks").await;
+    assert_eq!(tracks.as_array().unwrap().len(), 1, "{tracks}");
+    let (_, v) = get(&s2, &t2, &format!("/api/tracks/{song_id}")).await;
+    assert_eq!(
+        v["title"], "Harbor Lights (Night Drive)",
+        "the edit came back: {v}"
+    );
+
+    // Unhide it: it's back at once.
+    let uri = format!(
+        "/api/hidden?path={}",
+        url::form_urlencoded::byte_serialize(memo_path.as_bytes()).collect::<String>()
+    );
+    let (st, v) = call(&s2, &t2, "DELETE", &uri, Body::empty(), false).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, tracks) = get(&s2, &t2, "/api/tracks").await;
+    assert_eq!(tracks.as_array().unwrap().len(), 2);
+    let (_, hidden) = get(&s2, &t2, "/api/hidden").await;
+    assert!(hidden["hidden"].as_array().unwrap().is_empty());
+}

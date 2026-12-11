@@ -331,6 +331,21 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
                 if (onRemove != null) DropdownMenuItem({ Text("Remove from this playlist") }, { menu = false; onRemove() })
                 t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { menu = false; Nav.go(Route.Album(id)) }) }
                 t.artist_id?.let { id -> DropdownMenuItem({ Text("Go to artist") }, { menu = false; Nav.go(Route.Artist(id)) }) }
+                if (t.isLibrary && canManage(app)) {
+                    DropdownMenuItem({ Text("Edit details") }, { menu = false; Nav.go(Route.EditSong(t.id)) })
+                    DropdownMenuItem({ Text("Hide from library") }, {
+                        menu = false
+                        app.scope.launch {
+                            try {
+                                app.api!!.hide(t.id)
+                                app.refreshLibrary()
+                                app.showToast("Hid ${t.displayTitle}. Bring it back in Settings › Music folders.")
+                            } catch (e: Exception) {
+                                app.showToast(e.message ?: "Couldn't hide it")
+                            }
+                        }
+                    })
+                }
             }
         }
     }

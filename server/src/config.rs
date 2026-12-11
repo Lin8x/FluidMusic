@@ -58,6 +58,17 @@ pub struct LookupsConfig {
     pub lrclib: String,
     pub radio_browser: String,
     pub itunes: String,
+    /// Look up a song's details (title, artist, album, year, genre, cover)
+    /// on MusicBrainz, iTunes, Deezer, TheAudioDB and LRCLIB when an admin
+    /// asks, in the song editor. Only the search words are sent.
+    pub metadata: bool,
+    /// Also search Last.fm (needs a free API key from last.fm/api).
+    pub lastfm_key: Option<String>,
+    /// Also search Discogs (needs a personal access token from discogs.com).
+    pub discogs_token: Option<String>,
+    /// Also identify songs by their sound on AcoustID (needs a free client
+    /// key from acoustid.org and an ffmpeg built with chromaprint).
+    pub acoustid_key: Option<String>,
 }
 
 impl Default for LookupsConfig {
@@ -69,6 +80,10 @@ impl Default for LookupsConfig {
             lrclib: crate::media::LRCLIB.into(),
             radio_browser: crate::media::RADIO_BROWSER.into(),
             itunes: crate::media::ITUNES.into(),
+            metadata: true,
+            lastfm_key: None,
+            discogs_token: None,
+            acoustid_key: None,
         }
     }
 }

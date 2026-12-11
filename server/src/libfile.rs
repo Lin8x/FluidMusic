@@ -199,6 +199,7 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
             let r = {
                 let mut lib = st.inner.library.lock().unwrap_or_else(|p| p.into_inner());
                 let has_songs = lib.max_track_id()? > 0;
+                portable::sync_hidden(&mut lib, &mut file, &roots)?;
                 let r = portable::reconcile(&mut lib, &mut file, &roots, now)?;
                 // A reinstalled app takes back the id its likes and playlists use.
                 if has_songs
@@ -260,6 +261,7 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
 
     // Files that came back without the edits made in FluidMusic.
     for track in reapply {
+        let s2 = s.clone();
         let path = track.path.clone();
         let wrote =
             tokio::task::spawn_blocking(move || fluidmusic_core::tags::write_track(&track)).await?;
@@ -267,7 +269,34 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
             Ok(()) => {
                 let _ = s.with_library(move |l| l.refresh_file(&path)).await;
             }
-            Err(e) => tracing::warn!("can't put tag edits back into {}: {e}", path.display()),
+            Err(e) => {
+                // The file can't be written (a phone's shared folders):
+                // keep the edits in the library instead.
+                tracing::info!(
+                    "keeping tag edits for {} in the library: {e}",
+                    path.display()
+                );
+                let _ = s
+                    .with_library(move |l| {
+                        let edits = l
+                            .track_by_path(&path)?
+                            .and_then(|row| {
+                                lock(&s2.inner.library_file.current).as_ref().and_then(|f| {
+                                    f.songs
+                                        .iter()
+                                        .find(|x| x.id == row.id)
+                                        .map(|x| x.edits.clone())
+                                })
+                            })
+                            .unwrap_or_default();
+                        if !edits.is_empty() {
+                            l.set_override(&path, &edits)?;
+                            l.refresh_file(&path)?;
+                        }
+                        Ok(())
+                    })
+                    .await;
+            }
         }
     }
     Ok(())

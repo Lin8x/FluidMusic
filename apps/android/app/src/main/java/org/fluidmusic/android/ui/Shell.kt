@@ -94,6 +94,7 @@ private fun Body(sync: Sync, backups: Backups) {
         Route.Artists -> Artists()
         is Route.Artist -> ArtistScreen(r.id)
         Route.Songs -> Songs()
+        is Route.EditSong -> SongEditor(r.id)
         Route.Liked -> Liked()
         is Route.Playlist -> PlaylistScreen(r.id)
         Route.Queue -> QueueScreen()
