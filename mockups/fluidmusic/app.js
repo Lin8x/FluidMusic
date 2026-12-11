@@ -478,7 +478,19 @@ function fmHomeCtx(app, SONGS, size) {
     offline: ['Radio needs the internet', 'Offline mode is on, so nothing leaves this device. Turn it off to listen to live stations.', 'Turn off offline mode'],
     server: ['Can\'t reach Home server', 'Radio is found through your server. It comes back when the server is reachable.', 'Try again'],
     down: ['Radio isn\'t answering right now', 'Radio Browser, where the stations come from, didn\'t reply. Your own music still plays.', 'Try again'] }[radioState] || ['', '', ''];
-  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, netText, radioState, radioMsg,
+  const freeSvc = !decoy && (svc === 'free' || svc === 'all') && (svcOk('jamendo') || svcOk('bandcamp'));
+  const freeWhy = decoy ? 'Not in decoy mode' : !freeSvc ? 'Connect a free music service in Settings › Services first' : offline ? 'Needs the internet. Offline mode is on.' : serverDown ? 'Can\'t reach Home server right now' : '';
+  const radioWhy = radioState === 'ok' ? '' : radioState === 'off' ? 'Turn on Radio in Settings › Services first' : radioState === 'offline' ? 'Needs the internet. Offline mode is on.' : radioState === 'server' ? 'Can\'t reach Home server right now' : 'Radio Browser isn\'t answering right now';
+  const dev = app.dev && app.dev() === 'phone' ? 'phone' : 'computer';
+  const amOpts = [
+    { t: 'From this ' + dev, sub: 'Add a folder you keep music in, or copy songs into your music folder', d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', ok: true, why: '',
+      go: () => { app.setState({ amOn: false }); app.say && app.say('Pick a folder or songs to add'); } },
+    { t: 'Find free music', sub: 'Search free music services and add songs to your library', d: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', ok: online && freeSvc, why: freeWhy,
+      go: () => { app.setState({ amOn: false }); if (app.go) { app.go('search', null); app.setState({ sTab: 'services' }); } else app.setState({ tab: 'search', stack: [] }); } },
+    { t: 'Add a radio station', sub: 'Save a live station to your library', d: 'M3 9h18v11H3zM7 9l10-5M8 15a1.5 1.5 0 1 0 0-.01M14 13h4M14 16h4', ok: radioState === 'ok', why: radioWhy,
+      go: () => { app.setState({ amOn: false }); if (app.go) app.go('radio', null); else app.setState({ tab: 'radio', stack: [] }); } },
+  ].map((o) => ({ ...o, dis: !o.ok, op: o.ok ? '1' : '.45', sub2: o.ok ? o.sub : o.why, subColor: o.ok ? 'var(--muted)' : '#FF9F0A' }));
+  return { svc, hist, disc, radio, radioErr, mixes, finds, offline, serverDown, netText, radioState, radioMsg, amOpts,
     netBtn: offline ? 'Turn off' : 'Try again',
     netAct: () => { if (offline) { window.__fmSetNet ? window.__fmSetNet('online') : app.setState({ tOffline: false }); } else { app.say && app.say('Still can\'t reach Home server'); } },
     radioRetry: () => { app.say && app.say('Radio Browser still isn\'t answering. Try again in a minute.'); },
@@ -1163,6 +1175,7 @@ class DesktopApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle,
       ...(() => { const sf = s.sideF || 'all'; const kindsOf = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
         const avail = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kindsOf[k].includes(x.kind) && (x.kind !== 'liked' || SONGS.length)));
@@ -1175,7 +1188,7 @@ class DesktopApp extends DCLogic {
           sideHasChips: avail.length > 1, sideEmpty: SONGS.length === 0 && !decoy, goLibrary: () => this.go('library', null),
           hMadeFor: 'Made for ' + (s.profile || 'you') }; })(),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k, lFilter: 'all' }) })),
-      hNone: size === 'none', hOne: false, hHasTiles: SONGS.length > 0, hMusic: music, hFewMusic: false, hManyMusic: SONGS.length > 0 && music, hSmall: size === 'one' || size === 'few',
+      hNone: size === 'none', hOne: false, hHasTiles: SONGS.length > 0, hMusic: music, hFewMusic: false, hManyMusic: SONGS.length > 0 && music, hSmall: size !== 'none',
       // Round 6: one layout for every library size; each shelf shows up once it has a card.
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         hShowRewind: size === 'many' && c.hist && !decoy, hHasJump: c.hist && size !== 'none', hArtistsTitle: c.hist && SONGS.length > 1 ? 'Your top artists' : 'Your artists',
@@ -2103,10 +2116,11 @@ class PhoneApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
+      ...(() => { const c = fmHomeCtx(this, SONGS, size); return { amOn: !!s.amOn, amOpts: c.amOpts, amOpen: () => this.setState({ amOn: true }), amClose: () => this.setState({ amOn: false }) }; })(),
       pbIdle, pbBusy: !pbIdle, hMadeFor: 'Made for ' + (s.profile || 'you'),
       pChips: ['All', 'Music'].concat(s.mode !== 'decoy' && ['radio', 'all'].includes(s.svcMode || 'all') && !s.tOffline && !['offline', 'server', 'radio'].includes(s.netMode) ? ['Radio'] : []).concat(['Podcasts']).map((t) => { const on = (s.pChip || 'All') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ pChip: on ? 'All' : t }) }; }),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
-      pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size === 'one' || size === 'few',
+      pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size !== 'none',
       // Round 6: the same layout for every size; shelves fill in as the library grows.
       pQuick: (SONGS.length > 1 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album)).slice(0, 8),
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
