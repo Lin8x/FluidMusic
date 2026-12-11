@@ -84,6 +84,8 @@ was revoked, gets 403.
 | Method | Path | |
 |---|---|---|
 | GET | `/api/discover?genres=&artists=&limit=` | Songs you don't have yet, from Openverse (free and Creative Commons, no account). Sends only the genre and artist names, at most 5 of each, and returns every lookup it made |
+| GET | `/api/discover/search?q=&limit=` | Free songs you can download, found by what you type: Openverse (Jamendo, ccMixter, Wikimedia Commons) and the Internet Archive (Creative Commons and public domain). Sends only the typed words, and returns every lookup it made |
+| POST | `/api/discover/save/{id}` | Admin: download a found or suggested song into the music folder songs are added to, filling in the title, artist, album and genre it lacks, and add it to the library (`201`, or `200` when it was already there) |
 | GET | `/api/discover/stream/{id}`, `/api/discover/cover/{id}` | Play a suggestion through the server (only ids it handed out; allowlisted hosts; Range passes through) |
 | GET, POST | `/api/players` | Open apps that can play ("Play on"); register or refresh one |
 | GET, DELETE | `/api/players/{id}?after=&wait=` | A player's state (with `after`, waits up to 25 s for a newer `rev`, so controllers update at once); forget it |

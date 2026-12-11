@@ -101,9 +101,34 @@ struct OvItem {
     thumbnail: Option<String>,
 }
 
+/// What a song in the catalogue is, so it can be tagged when it's saved.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SongMeta {
+    pub title: String,
+    pub artist: String,
+    pub genre: Option<String>,
+    pub source: String,
+    pub license: String,
+    pub page: Option<String>,
+}
+
+impl SongMeta {
+    fn of(s: &Suggestion) -> Self {
+        Self {
+            title: s.title.clone(),
+            artist: s.artist.clone(),
+            genre: s.genres.first().cloned(),
+            source: s.source.clone(),
+            license: s.license.clone(),
+            page: s.page.clone(),
+        }
+    }
+}
+
 struct Item {
     url: String,
     cover: Option<String>,
+    meta: Option<SongMeta>,
     added: Instant,
 }
 
@@ -115,7 +140,12 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    #[cfg(test)]
     fn put(&self, url: String, cover: Option<String>) -> String {
+        self.put_song(url, cover, None)
+    }
+
+    fn put_song(&self, url: String, cover: Option<String>, meta: Option<SongMeta>) -> String {
         let id = crate::sync::random_hex();
         let mut m = self.items.lock().unwrap_or_else(|p| p.into_inner());
         m.retain(|_, v| v.added.elapsed() < KEEP);
@@ -132,6 +162,7 @@ impl Catalog {
             Item {
                 url,
                 cover,
+                meta,
                 added: Instant::now(),
             },
         );
@@ -143,6 +174,14 @@ impl Catalog {
         m.get(id)
             .filter(|v| v.added.elapsed() < KEEP)
             .map(|v| v.url.clone())
+    }
+
+    /// The song's URL and what it is, for saving it to the library.
+    pub fn song(&self, id: &str) -> Option<(String, Option<SongMeta>)> {
+        let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
+        m.get(id)
+            .filter(|v| v.added.elapsed() < KEEP)
+            .map(|v| (v.url.clone(), v.meta.clone()))
     }
 
     pub fn cover(&self, id: &str) -> Option<String> {
@@ -248,68 +287,13 @@ pub async fn discover(
             to: "api.openverse.org".into(),
             what: what.clone(),
         });
-        let Ok(url) = reqwest::Url::parse_with_params(
-            base,
-            &[
-                ("q", term.as_str()),
-                ("page_size", "20"),
-                // Full songs, not sound effects.
-                ("source", "jamendo,ccmixter,wikimedia_audio"),
-                ("mature", "false"),
-            ],
-        ) else {
-            continue;
-        };
-        let r = http.get(url).send().await;
-        let Ok(resp) = r else { continue };
-        let Ok(page) = resp.json::<OvPage>().await else {
-            continue;
-        };
-        for it in page.results {
-            let (Some(title), Some(url)) = (it.title.clone(), it.url.clone()) else {
-                continue;
-            };
-            let Ok(parsed) = reqwest::Url::parse(&url) else {
-                continue;
-            };
-            if parsed.scheme() != "https" || !parsed.host_str().is_some_and(host_allowed) {
-                continue;
-            }
-            let duration_ms = it.duration.unwrap_or(0);
-            if duration_ms < 60_000 {
-                continue;
-            }
-            let key = format!(
-                "{}|{}",
-                title.to_lowercase(),
-                it.creator.clone().unwrap_or_default().to_lowercase()
-            );
+        let because = format!("Because you play {term}");
+        for sug in openverse(http, catalog, base, &term, &because, 60_000).await {
+            let key = format!("{}|{}", sug.title.to_lowercase(), sug.artist.to_lowercase());
             if !seen.insert(key) {
                 continue;
             }
-            let cover = it.thumbnail.clone().filter(|t| {
-                reqwest::Url::parse(t)
-                    .ok()
-                    .and_then(|u| u.host_str().map(host_allowed))
-                    .unwrap_or(false)
-            });
-            let has_cover = cover.is_some();
-            let id = catalog.put(url, cover);
-            suggestions.push(Suggestion {
-                id,
-                title,
-                artist: it.creator.unwrap_or_else(|| "Unknown artist".into()),
-                source: source_name(it.source.as_deref().unwrap_or("openverse")),
-                license: license_name(
-                    it.license.as_deref().unwrap_or("by"),
-                    it.license_version.as_deref(),
-                ),
-                duration_ms,
-                page: it.foreign_landing_url,
-                genres: it.genres.unwrap_or_default(),
-                because: format!("Because you play {term}"),
-                has_cover,
-            });
+            suggestions.push(sug);
             if suggestions.len() >= limit {
                 break;
             }
@@ -326,12 +310,14 @@ pub async fn discover(
                 to: "archive.org".into(),
                 what: format!("genre: {g}"),
             });
-            for (mut sug, url) in archive(http, archive_base, g).await {
+            let q = format!("subject:\"{g}\" AND mediatype:audio AND licenseurl:*creativecommons*");
+            let because = format!("Because you play {g}");
+            for (mut sug, url) in archive(http, archive_base, &q, 6, &because, Some(g)).await {
                 let key = format!("{}|{}", sug.title.to_lowercase(), sug.artist.to_lowercase());
                 if !seen.insert(key) {
                     continue;
                 }
-                sug.id = catalog.put(url, None);
+                sug.id = catalog.put_song(url, None, Some(SongMeta::of(&sug)));
                 suggestions.push(sug);
                 if suggestions.len() >= limit {
                     break;
@@ -339,6 +325,155 @@ pub async fn discover(
             }
         }
     }
+    Discovery {
+        suggestions,
+        lookups,
+    }
+}
+
+/// Full songs from Openverse (Jamendo, ccMixter, Wikimedia Commons) for a
+/// search term, each put in the catalogue. Songs shorter than `min_ms` are
+/// left out.
+async fn openverse(
+    http: &reqwest::Client,
+    catalog: &Catalog,
+    base: &str,
+    term: &str,
+    because: &str,
+    min_ms: u64,
+) -> Vec<Suggestion> {
+    let Ok(url) = reqwest::Url::parse_with_params(
+        base,
+        &[
+            ("q", term),
+            ("page_size", "20"),
+            // Full songs, not sound effects.
+            ("source", "jamendo,ccmixter,wikimedia_audio"),
+            ("mature", "false"),
+        ],
+    ) else {
+        return vec![];
+    };
+    let Ok(resp) = http.get(url).send().await else {
+        return vec![];
+    };
+    let Ok(page) = resp.json::<OvPage>().await else {
+        return vec![];
+    };
+    let mut out = Vec::new();
+    for it in page.results {
+        let (Some(title), Some(url)) = (it.title.clone(), it.url.clone()) else {
+            continue;
+        };
+        let Ok(parsed) = reqwest::Url::parse(&url) else {
+            continue;
+        };
+        if parsed.scheme() != "https" || !parsed.host_str().is_some_and(host_allowed) {
+            continue;
+        }
+        let duration_ms = it.duration.unwrap_or(0);
+        if duration_ms < min_ms {
+            continue;
+        }
+        let cover = it.thumbnail.clone().filter(|t| {
+            reqwest::Url::parse(t)
+                .ok()
+                .and_then(|u| u.host_str().map(host_allowed))
+                .unwrap_or(false)
+        });
+        let mut sug = Suggestion {
+            id: String::new(),
+            title,
+            artist: it.creator.unwrap_or_else(|| "Unknown artist".into()),
+            source: source_name(it.source.as_deref().unwrap_or("openverse")),
+            license: license_name(
+                it.license.as_deref().unwrap_or("by"),
+                it.license_version.as_deref(),
+            ),
+            duration_ms,
+            page: it.foreign_landing_url,
+            genres: it.genres.unwrap_or_default(),
+            because: because.to_owned(),
+            has_cover: cover.is_some(),
+        };
+        sug.id = catalog.put_song(url, cover, Some(SongMeta::of(&sug)));
+        out.push(sug);
+    }
+    out
+}
+
+/// Cleans a typed search: letters, digits, spaces and a little punctuation,
+/// at most 80 characters.
+pub fn clean_query(raw: &str) -> Option<String> {
+    let q: String = raw
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " &'-.".contains(*c))
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let q: String = q.chars().take(80).collect();
+    (!q.trim().is_empty()).then(|| q.trim().to_owned())
+}
+
+/// Searches free and Creative Commons catalogues for songs you can download:
+/// Openverse (Jamendo, ccMixter, Wikimedia Commons) and the Internet Archive.
+/// Only the typed words leave the server.
+pub async fn search(
+    http: &reqwest::Client,
+    catalog: &Catalog,
+    q: &str,
+    limit: usize,
+    base: &str,
+    archive_base: &str,
+) -> Discovery {
+    let mut lookups = vec![Lookup {
+        at: crate::sync::now(),
+        to: "api.openverse.org".into(),
+        what: format!("search: {q}"),
+    }];
+    let because = format!("Found for “{q}”");
+    let mut seen = std::collections::HashSet::new();
+    let mut suggestions = Vec::new();
+    for sug in openverse(http, catalog, base, q, &because, 30_000).await {
+        let key = format!("{}|{}", sug.title.to_lowercase(), sug.artist.to_lowercase());
+        if seen.insert(key) {
+            suggestions.push(sug);
+        }
+    }
+    if archive_base != "off" {
+        lookups.push(Lookup {
+            at: crate::sync::now(),
+            to: "archive.org".into(),
+            what: format!("search: {q}"),
+        });
+        // Only words go into the archive's query language.
+        let words: String = q
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '\'' {
+                    c
+                } else {
+                    ' '
+                }
+            })
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let iq = format!(
+            "({words}) AND mediatype:audio AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"
+        );
+        for (mut sug, url) in archive(http, archive_base, &iq, 8, &because, None).await {
+            let key = format!("{}|{}", sug.title.to_lowercase(), sug.artist.to_lowercase());
+            if !seen.insert(key) {
+                continue;
+            }
+            sug.id = catalog.put_song(url, None, Some(SongMeta::of(&sug)));
+            suggestions.push(sug);
+        }
+    }
+    suggestions.truncate(limit);
     Discovery {
         suggestions,
         lookups,
@@ -408,17 +543,24 @@ pub fn license_from_url(u: &str) -> Option<String> {
 
 /// Songs in a genre from the Internet Archive (Creative Commons only),
 /// each resolved to one MP3 of 1 to 15 minutes.
-async fn archive(http: &reqwest::Client, base: &str, genre: &str) -> Vec<(Suggestion, String)> {
-    let q = format!("subject:\"{genre}\" AND mediatype:audio AND licenseurl:*creativecommons*");
+async fn archive(
+    http: &reqwest::Client,
+    base: &str,
+    q: &str,
+    rows: usize,
+    because: &str,
+    genre: Option<&str>,
+) -> Vec<(Suggestion, String)> {
+    let rows = rows.to_string();
     let Ok(url) = reqwest::Url::parse_with_params(
         &format!("{base}/advancedsearch.php"),
         &[
-            ("q", q.as_str()),
+            ("q", q),
             ("fl[]", "identifier"),
             ("fl[]", "title"),
             ("fl[]", "creator"),
             ("fl[]", "licenseurl"),
-            ("rows", "6"),
+            ("rows", rows.as_str()),
             ("sort[]", "downloads desc"),
             ("output", "json"),
         ],
@@ -483,8 +625,8 @@ async fn archive(http: &reqwest::Client, base: &str, genre: &str) -> Vec<(Sugges
                 license,
                 duration_ms: (secs * 1000.0) as u64,
                 page: Some(format!("https://archive.org/details/{}", d.identifier)),
-                genres: vec![genre.to_owned()],
-                because: format!("Because you play {genre}"),
+                genres: genre.map(|g| vec![g.to_owned()]).unwrap_or_default(),
+                because: because.to_owned(),
                 has_cover: false,
             },
             file_url,
@@ -509,6 +651,14 @@ pub const OPENVERSE_URL: &str = OPENVERSE;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searches_are_cleaned() {
+        assert_eq!(clean_query("  Low   Tide "), Some("Low Tide".into()));
+        assert_eq!(clean_query("\"x\" OR y:*"), Some("x OR y".into()));
+        assert_eq!(clean_query("<>"), None);
+        assert_eq!(clean_query(&"a".repeat(200)).unwrap().len(), 80);
+    }
 
     #[test]
     fn terms_are_cleaned_and_capped() {

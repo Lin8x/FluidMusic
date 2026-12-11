@@ -102,6 +102,52 @@ class Discovery(private val s: AppState) {
         }
     }
 
+    /** Songs found on free music sites for what you typed, or null when searching isn't allowed. */
+    suspend fun searchFree(q: String): List<Suggestion>? {
+        val a = s.api ?: return null
+        if (!allowed) return null
+        val r = a.searchFree(q.trim())
+        log(r.lookups)
+        return r.suggestions
+    }
+
+    /** Ids of found songs being saved right now, and those already saved. */
+    var saving by mutableStateOf(setOf<String>())
+        private set
+    var saved by mutableStateOf(setOf<String>())
+        private set
+
+    /** Only whoever manages the library can add songs to its folders. */
+    val canSave: Boolean get() = s.api != null && !s.inDecoy && (s.conn?.local == true || s.me?.role == "admin")
+
+    /** Downloads a found or suggested song into your music folder. */
+    fun save(t: Track) {
+        val e = t.external ?: return
+        val a = s.api ?: return
+        if (e.id in saving || e.id in saved) return
+        saving = saving + e.id
+        s.scope.launch {
+            try {
+                val r = a.saveFound(e.id)
+                saved = saved + e.id
+                note(e.source, "Downloaded “${t.displayTitle}” (${e.license})")
+                s.showToast(if (r.duplicate) "“${t.displayTitle}” is already in your library" else "Saved “${t.displayTitle}” to your music folder")
+                s.refreshLibrary()
+            } catch (x: ApiException) {
+                s.showToast(
+                    when (x.status) {
+                        404 -> "That search has expired. Search again to download it."
+                        409 -> "Add a music folder first, in Settings › Library."
+                        403 -> "Only whoever manages this library can add songs."
+                        else -> "Couldn't download “${t.displayTitle}”: ${x.message}"
+                    },
+                )
+            } finally {
+                saving = saving - e.id
+            }
+        }
+    }
+
     suspend fun songMix(t: Track): List<Track> {
         val own = s.visibleTracks.filter { it.id != t.id && ((t.artist != null && it.artist == t.artist) || (t.genre != null && it.genre == t.genre)) }
         val local = listOf(t) + own.shuffled().take(24)
