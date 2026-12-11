@@ -18,7 +18,11 @@ import androidx.media3.common.PlaybackException
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Job
@@ -87,7 +91,16 @@ object Playback {
     fun init(ctx: Context, s: AppState) {
         if (::player.isInitialized) return
         state = s
-        player = ExoPlayer.Builder(ctx.applicationContext)
+        // The visuals hear the sound on its way to the speaker (see AudioTap).
+        val renderers = object : DefaultRenderersFactory(ctx.applicationContext) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioProcessors(arrayOf(TeeAudioProcessor(AudioTap)))
+                    .build()
+        }
+        player = ExoPlayer.Builder(ctx.applicationContext, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true, // handle audio focus
@@ -98,6 +111,7 @@ object Playback {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                AudioTap.setPlaying(isPlaying, rate)
                 if (isPlaying) startTicker() else {
                     ticker?.cancel()
                     // A pause saves an episode's place right away (and syncs it).
@@ -128,6 +142,7 @@ object Playback {
                     saveEpisodeAt(before, if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) lastLen else lastPos, lastLen, reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
                 }
                 val prevTrack = queue.getOrNull(index)
+                AudioTap.songChanged()
                 index = player.currentMediaItemIndex
                 val cur = current
                 lastEpisode = cur?.takeIf { it.podcast != null }
@@ -240,6 +255,7 @@ object Playback {
         val r = if (current?.podcast != null) state.settings.podcastSpeed.toFloat() else 1f
         if (player.playbackParameters.speed != r) player.setPlaybackSpeed(r)
         rate = r
+        AudioTap.setPlaying(playing, r)
     }
 
     private fun applyVolume() {

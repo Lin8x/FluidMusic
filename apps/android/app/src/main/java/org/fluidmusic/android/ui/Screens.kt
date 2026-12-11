@@ -63,6 +63,7 @@ import org.fluidmusic.android.data.AlbumDetail
 import org.fluidmusic.android.data.ArtistDetail
 import org.fluidmusic.android.data.SearchResults
 import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.SongVisuals
 import org.fluidmusic.android.data.Track
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -635,8 +636,14 @@ fun NowPlaying() {
     if (playOn) PlayOnDialog { playOn = false }
     val store = lyricsStore()
     var showVisual by rememberSaveable { mutableStateOf(false) }
-    val style = app.settings.visual
-    val visualOn = style != "Off" && motionAllowed()
+    var pickVisual by remember { mutableStateOf(false) }
+    val api = app.api
+    LaunchedEffect(api) { api?.let { SongVisuals.load(it) } }
+    val songChoice = SongVisuals.of(t)
+    val style = visualFor(t, songChoice, app.settings.visualSetting)
+    val motion = motionAllowed()
+    val visualOn = style != "Off" && motion
+    if (pickVisual) VisualPicker(t, songChoice) { pickVisual = false }
     val live = Playback.isLive
     val (pos, dur) = rememberPosition()
     Box(Modifier.fillMaxSize()) {
@@ -689,6 +696,7 @@ fun NowPlaying() {
                             showVisual = !showVisual
                             if (showVisual) store.open = false
                         }
+                        if (motion) NpChip(stringResource(R.string.visual_change), false) { pickVisual = true }
                         if (Playback.isPodcast) NpChip(speedLabel(app.settings.podcastSpeed), false) {
                             app.updateSettings { it.copy(podcastSpeed = nextSpeed(it.podcastSpeed)) }
                         }
@@ -718,15 +726,6 @@ fun NowPlaying() {
             ) { art(); info() }
         }
     }
-}
-
-@Composable
-fun visualName(style: String) = when (style) {
-    "Waves" -> stringResource(R.string.visual_waves)
-    "Bars" -> stringResource(R.string.visual_bars)
-    "Pulse" -> stringResource(R.string.visual_pulse)
-    "Orbit" -> stringResource(R.string.visual_orbit)
-    else -> stringResource(R.string.visual_off)
 }
 
 /** Keeps these songs on this device for listening offline, or removes them. */

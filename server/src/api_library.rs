@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::Admin;
+use crate::api::{Admin, Auth};
 use crate::error::{ApiError, ApiResult};
 use crate::library::{self, TagEdit};
 use crate::media::lookup;
@@ -21,6 +21,8 @@ pub fn router() -> Router<AppState> {
         .route("/fs", get(browse))
         .route("/tracks/{id}/tags", put(edit_tags))
         .route("/tracks/{id}/musicbrainz", get(musicbrainz))
+        .route("/tracks/{id}/visual", put(set_visual))
+        .route("/visuals", get(visuals))
         .route("/albums/{id}/cover", put(set_cover))
         .route("/library-file", get(library_file).put(set_library_file))
         .route(
@@ -255,6 +257,46 @@ async fn edit_tags(
     }
     let updated = s.with_library(move |l| l.track(id)).await?;
     Ok(Json(json!({ "track": updated })))
+}
+
+/// The background visual chosen for each song, by id (from the library file).
+async fn visuals(_: Auth, State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(
+        json!({ "visuals": crate::libfile::visuals(&s).await? }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct VisualBody {
+    /// One of `fluidmusic_core::portable::VISUALS`, or null for the app's setting.
+    visual: Option<String>,
+}
+
+/// Chooses a song's background visual; kept in the library file with the song.
+async fn set_visual(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<VisualBody>,
+) -> ApiResult<Json<Value>> {
+    let visual = match b.visual.as_deref() {
+        None => None,
+        Some(v) => Some(
+            fluidmusic_core::portable::visual_name(v)
+                .ok_or_else(|| ApiError::bad_request("unknown visual"))?
+                .to_owned(),
+        ),
+    };
+    s.with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    if !crate::libfile::record_visual(&s, id, visual.clone()).await? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "the library file doesn't know this song yet; try again after the scan",
+        ));
+    }
+    Ok(Json(json!({ "id": id, "visual": visual })))
 }
 
 async fn musicbrainz(

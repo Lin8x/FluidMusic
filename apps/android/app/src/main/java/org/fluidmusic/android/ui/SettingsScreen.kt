@@ -67,7 +67,8 @@ import org.fluidmusic.android.data.themeColors
 import org.fluidmusic.android.data.validToken
 import org.fluidmusic.android.data.CROSSFADES
 import org.fluidmusic.android.data.PODCAST_SPEEDS
-import org.fluidmusic.android.data.VISUALS
+import org.fluidmusic.android.data.VISUAL_CHOICES
+import org.fluidmusic.android.playback.Playback
 import org.fluidmusic.android.data.speedLabel
 import org.fluidmusic.vault.VaultException
 import org.fluidmusic.vault.validateSecret
@@ -710,17 +711,18 @@ private fun AppearanceSection() {
     }
     Spacer(Modifier.height(16.dp))
     HorizontalDivider(color = P.pal.line.color())
-    val visuals = VISUALS.associateWith { visualName(it) }
     SetRow(
         stringResource(R.string.visual_title),
         stringResource(R.string.visual_sub),
         below = {
             Column {
-                Seg(visuals.values.toList(), visuals[s.visual] ?: visuals.values.first()) { v ->
-                    if (!readOnly) app.updateSettings { it.copy(visual = visuals.entries.first { e -> e.value == v }.key) }
+                VisualChoices(VISUAL_CHOICES, s.visualSetting) { v ->
+                    if (!readOnly) app.updateSettings { it.copy(visual = v, visualPicked = true) }
                 }
-                Box(Modifier.padding(top = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.ctl.color(), RoundedCornerShape(10.dp))) {
-                    Visualiser(s.visual, true, P.pal.accent.color(), Modifier.matchParentSize())
+                // Auto shows what it picked for the song playing.
+                val preview = visualFor(Playback.current, null, s.visualSetting)
+                if (preview != "Off") Box(Modifier.padding(top = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.ctl.color(), RoundedCornerShape(10.dp))) {
+                    Visualiser(preview, true, P.pal.accent.color(), Modifier.matchParentSize())
                 }
             }
         },
