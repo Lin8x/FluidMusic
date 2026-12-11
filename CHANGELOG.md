@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.10.0] - 2026-12-11
+
+### Added
+- Home and Your Library grow with your music (#13)
 ## [0.9.0] - 2026-12-11
 
 ### Added
@@ -9,6 +13,9 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 
 ### Added
 - Visuals move with each song's own sound and beat, and each song can keep its own visual (#11)
+
+### Documentation
+- Keep the older versions in the changelog
 ## [0.7.0] - 2026-12-11
 
 ### Added
