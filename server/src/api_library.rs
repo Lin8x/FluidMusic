@@ -22,6 +22,12 @@ pub fn router() -> Router<AppState> {
         .route("/tracks/{id}/tags", put(edit_tags))
         .route("/tracks/{id}/musicbrainz", get(musicbrainz))
         .route("/albums/{id}/cover", put(set_cover))
+        .route("/library-file", get(library_file).put(set_library_file))
+        .route(
+            "/songs",
+            axum::routing::post(add_song)
+                .layer(axum::extract::DefaultBodyLimit::max(MAX_SONG_BYTES)),
+        )
         .route(
             "/import",
             axum::routing::post(import)
@@ -218,8 +224,10 @@ async fn edit_tags(
     _: Admin,
     State(s): State<AppState>,
     Path(id): Path<i64>,
-    Json(edit): Json<TagEdit>,
+    Json(raw): Json<Value>,
 ) -> ApiResult<Json<Value>> {
+    let edit: TagEdit = serde_json::from_value(raw.clone())
+        .map_err(|e| ApiError::bad_request(format!("bad tag edit: {e}")))?;
     if !edit.valid() {
         return Err(ApiError::bad_request("a field is too long"));
     }
@@ -240,7 +248,12 @@ async fn edit_tags(
                 ApiError::bad_request(format!("couldn't save the tags: {msg}"))
             }
         })?;
-    let updated = s.with_library(move |l| l.refresh_file(&path)).await?;
+    s.with_library(move |l| l.refresh_file(&path)).await?;
+    // Kept in the library file, so the edit comes back with the song.
+    if let Err(e) = crate::libfile::record_edit(&s, id, raw).await {
+        tracing::warn!("can't record the edit in the library file: {}", e.message);
+    }
+    let updated = s.with_library(move |l| l.track(id)).await?;
     Ok(Json(json!({ "track": updated })))
 }
 
@@ -310,6 +323,7 @@ async fn set_cover(
         .with_library(move |l| l.album(id))
         .await?
         .ok_or_else(|| ApiError::not_found("album"))?;
+    let ids: Vec<i64> = detail.tracks.iter().map(|t| t.id).collect();
     let first = detail
         .tracks
         .first()
@@ -366,6 +380,9 @@ async fn set_cover(
                 ApiError::from(e)
             }
         })?;
+    if let Err(e) = crate::libfile::record_cover(&s, ids, b.release.clone()).await {
+        tracing::warn!("can't record the cover in the library file: {}", e.message);
+    }
     Ok(Json(json!({ "saved": name, "lookups": lookups })))
 }
 
@@ -407,4 +424,147 @@ async fn import(
         })
         .await?;
     Ok(Json(out))
+}
+
+// ---------- the library file and adding songs ----------
+
+/// The largest song that can be added (a long hi-res FLAC fits).
+const MAX_SONG_BYTES: usize = 2 * 1024 * 1024 * 1024;
+
+/// Where the library file is kept, how many songs it remembers, and where
+/// added songs go.
+async fn library_file(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::libfile::status(&s)))
+}
+
+/// Tells a field that is left out (keep) from `null` (back to the default).
+fn some_value<'de, D>(d: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(d).map(Some)
+}
+
+#[derive(Deserialize)]
+struct LibraryFileBody {
+    /// A folder for the library file; `null` for the default place.
+    #[serde(default, deserialize_with = "some_value")]
+    location: Option<Option<String>>,
+    /// The music folder songs are added to; `null` for the first one.
+    #[serde(default, deserialize_with = "some_value")]
+    add_to: Option<Option<String>>,
+}
+
+async fn set_library_file(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(b): Json<LibraryFileBody>,
+) -> ApiResult<Json<Value>> {
+    crate::libfile::configure(&s, b.location, b.add_to).await?;
+    Ok(Json(crate::libfile::status(&s)))
+}
+
+#[derive(Deserialize)]
+struct SongQuery {
+    /// The file's name, for its type and a title when it has none.
+    name: String,
+}
+
+/// Adds a song: the request body is the audio file. It's filed in a music
+/// folder as `Artist/Album/01 Title.ext` and remembered in the library file.
+async fn add_song(
+    _: Admin,
+    State(s): State<AppState>,
+    Query(q): Query<SongQuery>,
+    body: axum::body::Body,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    use futures_core::Stream as _;
+    use tokio::io::AsyncWriteExt as _;
+
+    let name = q.name.trim().to_owned();
+    if !fluidmusic_core::scan::is_audio_file(std::path::Path::new(&name)) {
+        return Err(ApiError::bad_request(
+            "add FLAC, ALAC or AAC (.m4a), MP3, Ogg, Opus or WAV files",
+        ));
+    }
+    let folder = crate::libfile::add_folder(&s).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "add a music folder FluidMusic can save to first",
+        )
+    })?;
+    let ext = std::path::Path::new(&name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let incoming_dir = folder.join(fluidmusic_core::portable::DIR).join("incoming");
+    tokio::fs::create_dir_all(&incoming_dir).await?;
+    let incoming = incoming_dir.join(format!("{}.{ext}", crate::sync::random_hex()));
+
+    // Stream the upload to disk.
+    let written: ApiResult<()> = async {
+        let mut f = tokio::fs::File::create(&incoming).await?;
+        let mut stream = body.into_data_stream();
+        let mut total = 0usize;
+        while let Some(chunk) =
+            std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx)).await
+        {
+            let chunk = chunk.map_err(|_| ApiError::bad_request("the upload was cut off"))?;
+            total += chunk.len();
+            if total > MAX_SONG_BYTES {
+                return Err(ApiError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "that file is too big",
+                ));
+            }
+            f.write_all(&chunk).await?;
+        }
+        f.flush().await?;
+        if total == 0 {
+            return Err(ApiError::bad_request("the file is empty"));
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(e) = written {
+        let _ = tokio::fs::remove_file(&incoming).await;
+        return Err(e);
+    }
+
+    let _scan = s.inner.scan_lock.lock().await;
+    let added = tokio::task::spawn_blocking({
+        let (folder, incoming, name) = (folder.clone(), incoming.clone(), name.clone());
+        move || crate::libfile::file_song(&folder, &incoming, &name)
+    })
+    .await?;
+    let added = match added {
+        Ok(a) => a,
+        Err(msg) => {
+            let _ = tokio::fs::remove_file(&incoming).await;
+            return Err(ApiError::bad_request(msg));
+        }
+    };
+    let path = added.path.clone();
+    s.with_library(move |l| l.refresh_file(&path)).await?;
+    crate::libfile::sync(&s).await?;
+    let path = added.path.clone();
+    let track = s.with_library(move |l| l.track_by_path(&path)).await?;
+    let shown = added
+        .path
+        .strip_prefix(&folder)
+        .unwrap_or(&added.path)
+        .to_path_buf();
+    Ok((
+        if added.duplicate {
+            StatusCode::OK
+        } else {
+            StatusCode::CREATED
+        },
+        Json(json!({
+            "track": track,
+            "folder": folder,
+            "path": shown,
+            "duplicate": added.duplicate,
+        })),
+    ))
 }

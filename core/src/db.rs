@@ -473,6 +473,50 @@ impl Library {
         self.track_by_path(path)
     }
 
+    /// Every track's id, path, modification time (ns) and size.
+    pub fn track_files(&self) -> Result<Vec<(i64, PathBuf, i64, u64)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, path, mtime_ns, size FROM tracks ORDER BY id")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                PathBuf::from(r.get::<_, String>(1)?),
+                r.get::<_, i64>(2)?,
+                u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Gives track `from` the id `to`, so likes and playlists that name `to`
+    /// find it again. Does nothing and returns false when `to` is taken or
+    /// `from` doesn't exist.
+    pub fn reassign_id(&mut self, from: i64, to: i64) -> Result<bool> {
+        if from == to || to <= 0 {
+            return Ok(false);
+        }
+        let tx = self.conn.transaction()?;
+        let taken: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1)",
+            [to],
+            |r| r.get(0),
+        )?;
+        if taken {
+            return Ok(false);
+        }
+        let n = tx.execute("UPDATE tracks SET id = ?1 WHERE id = ?2", [to, from])?;
+        tx.commit()?;
+        Ok(n == 1)
+    }
+
+    /// The largest track id in use (0 when empty).
+    pub fn max_track_id(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM tracks", [], |r| r.get(0))?)
+    }
+
     /// Number of rows in `tracks`, `albums` and `artists`.
     pub fn counts(&self) -> Result<(u64, u64, u64)> {
         let c = |t: &str| -> Result<u64> {

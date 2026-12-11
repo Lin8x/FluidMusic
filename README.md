@@ -46,6 +46,12 @@ The design follows the [approved mockup](mockups/fluidmusic) (open its `index.ht
 - Scans your music folders: FLAC, ALAC and AAC (`.m4a`), MP3, Ogg Vorbis,
   Opus and WAV. Reads and writes tags; finds covers in the files or in
   `cover.jpg` and `folder.jpg`.
+- **Add songs** copies song files into your music folder, filed as
+  Artist › Album › 01 Title.
+- A **library file** kept with your music (or in a folder you choose, like a
+  synced one) remembers every song: its id for your likes and playlists, your
+  tag edits, its cover and when you added it. Reinstall the app or lose a
+  file and it's picked up again. Details: [docs/library-file.md](docs/library-file.md).
 - Home, Search, Albums, Artists, Songs, Liked songs, playlists and the queue,
   following the [approved mockup](mockups/fluidmusic) (open its `index.html`).
 - Streams the original files with seeking, or transcodes to Opus, MP3 or
@@ -324,6 +330,7 @@ More in [docs/building.md](docs/building.md).
 | 🧱 [Building](docs/building.md) | Building every app, and the scripts. |
 | 🔐 [Encryption](docs/encryption.md) | Algorithms, keys and file formats. |
 | 💾 [Backups](docs/backups.md) | What's backed up, and restoring. |
+| 📚 [Library file](docs/library-file.md) | What's kept about each song outside the app, and adding songs. |
 | 🛡️ [Privacy](docs/privacy.md) | What the apps send, and where. |
 | 🔌 [Server API](server/README.md#api) | The HTTP API. |
 | 🎨 [Mockups](mockups/README.md) | The approved design, and how mockups work. |

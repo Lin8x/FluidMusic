@@ -1029,7 +1029,7 @@ pub async fn run(s: &AppState, id: &str, force: bool) -> Res<Run> {
     };
     let now = Utc::now();
     let data_dir = s.inner.config.data_dir.clone();
-    let server_id = s.inner.server_id.clone();
+    let server_id = s.inner.server_id();
     let result: Res<Run> = async {
         let (payload, hash) = tokio::task::spawn_blocking(move || collect(&data_dir, &server_id))
             .await

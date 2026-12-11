@@ -12,6 +12,7 @@ pub mod config;
 pub mod discover;
 pub mod embedded;
 pub mod error;
+pub mod libfile;
 pub mod library;
 pub mod media;
 pub mod mirror;
@@ -86,17 +87,22 @@ pub fn open_state(config: config::Config) -> anyhow_like::Result<AppState> {
     )?;
     let ffmpeg = stream::find_ffmpeg(config.ffmpeg.as_deref());
     let id_file = config.data_dir.join("server-id");
+    let mut fresh = false;
     let server_id = match std::fs::read_to_string(&id_file) {
         Ok(s) if sync::valid_id(s.trim()) => s.trim().to_owned(),
         _ => {
             let id = sync::random_hex();
             std::fs::write(&id_file, &id)?;
+            fresh = true;
             id
         }
     };
-    Ok(AppState::with_id(
-        config, library, tokens, sync, ffmpeg, server_id,
-    ))
+    let state = AppState::with_id(config, library, tokens, sync, ffmpeg, server_id);
+    state
+        .inner
+        .id_fresh
+        .store(fresh, std::sync::atomic::Ordering::SeqCst);
+    Ok(state)
 }
 
 fn write_secret_file(path: &Path, secret: &str) -> std::io::Result<()> {

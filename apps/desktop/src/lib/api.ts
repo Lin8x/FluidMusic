@@ -180,6 +180,39 @@ export interface LibraryFolder {
   writable: boolean;
 }
 
+/** The library file: what the library knows about each song, kept with the music. */
+export interface LibraryFileStatus {
+  /** Where it's written now. */
+  path: string;
+  /** True when someone chose the folder. */
+  custom: boolean;
+  /** The chosen folder, when there is one. */
+  location: string | null;
+  /** Where it goes when no folder is chosen (null with no music folder it can write to). */
+  default_path: string | null;
+  /** True when no music folder can be written to, so it's in the app's own data. */
+  inside_app: boolean;
+  /** Unix seconds of the last save. */
+  saved_at: number | null;
+  songs: number;
+  missing: number;
+  error: string | null;
+  /** The music folder added songs go to. */
+  add_to: string | null;
+  /** The folder chosen for added songs (null: the first one). */
+  add_to_choice: string | null;
+  folders: string[];
+}
+
+export interface AddedSong {
+  track: Track | null;
+  /** The music folder it went to, and its path inside it. */
+  folder: string;
+  path: string;
+  /** The same file was already there. */
+  duplicate: boolean;
+}
+
 export interface FolderListing {
   path: string;
   parent: string | null;
@@ -647,6 +680,15 @@ export class Api {
   addLibrary = (path: string) => this.req<{ path: string; scanning: boolean }>('POST', '/api/libraries', { path });
   removeLibrary = (path: string) =>
     this.req<{ removed_songs: number; files_touched: boolean }>('DELETE', `/api/libraries?path=${encodeURIComponent(path)}`);
+  libraryFile = () => this.req<LibraryFileStatus>('GET', '/api/library-file');
+  /** `null` puts a setting back to its default; leaving a field out keeps it. */
+  setLibraryFile = (b: { location?: string | null; add_to?: string | null }) => this.req<LibraryFileStatus>('PUT', '/api/library-file', b);
+  /** Adds a song file: the server files it as Artist/Album/01 Title in a music folder. */
+  async addSong(file: Blob, name: string): Promise<AddedSong> {
+    return this.jsonOrThrow<AddedSong>(
+      await this.raw('POST', `/api/songs?name=${encodeURIComponent(name)}`, { 'Content-Type': 'application/octet-stream' }, file),
+    );
+  }
   browse = (path?: string) => this.req<FolderListing>('GET', `/api/fs${path ? `?path=${encodeURIComponent(path)}` : ''}`);
   editTags = (id: number, edit: TagEdit) => this.req<{ track: Track }>('PUT', `/api/tracks/${id}/tags`, edit);
   musicbrainz = (id: number) => this.req<{ candidates: TagCandidate[]; lookups: Lookup[] }>('GET', `/api/tracks/${id}/musicbrainz`);

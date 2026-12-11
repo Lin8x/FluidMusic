@@ -6060,3 +6060,32 @@ kbd {
   color: var(--accent-ink);
   background: color-mix(in srgb, var(--accent) 16%, var(--card));
 }
+
+/* Settings › Library › Library file */
+.lf-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.lf-card.t-bad .src-ic {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+
+.lf-add {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+
+.lf-add select {
+  max-width: 100%;
+}

@@ -133,6 +133,8 @@ private networks are refused. Turn each off under `[lookups]`.
 | Method | Path | |
 |---|---|---|
 | GET, POST, DELETE | `/api/libraries` | Music folders; add `{"path"}`, remove `?path=` (files are never touched) |
+| POST | `/api/songs?name=File.flac` | Add a song (the body is the file); it's filed as `Artist/Album/01 Title.ext` in a music folder |
+| GET, PUT | `/api/library-file` | The [library file](../docs/library-file.md): where it is, how many songs it remembers; set `{"location"}` and `{"add_to"}` (`null` for the default) |
 | GET | `/api/fs?path=` | Folders on the server, for picking one |
 | PUT | `/api/tracks/{id}/tags` | Write tags into the file |
 | GET | `/api/tracks/{id}/musicbrainz` | Tag suggestions from MusicBrainz |

@@ -426,7 +426,8 @@ pub fn announce(s: &AppState) -> Option<mdns_sd::ServiceDaemon> {
     let daemon = mdns_sd::ServiceDaemon::new()
         .map_err(|e| tracing::warn!("can't announce on the network: {e}"))
         .ok()?;
-    let host = format!("fluidmusic-{}.local.", &s.inner.server_id[..8]);
+    let server_id = s.inner.server_id();
+    let host = format!("fluidmusic-{}.local.", &server_id[..8]);
     let name = s
         .inner
         .config
@@ -435,13 +436,13 @@ pub fn announce(s: &AppState) -> Option<mdns_sd::ServiceDaemon> {
         .filter(|c| c.is_alphanumeric() || " -".contains(*c))
         .collect::<String>();
     let props = [
-        ("id", s.inner.server_id.as_str()),
+        ("id", server_id.as_str()),
         ("name", name.as_str()),
         ("version", env!("CARGO_PKG_VERSION")),
     ];
     let info = mdns_sd::ServiceInfo::new(
         "_fluidmusic._tcp.local.",
-        &format!("{} {}", name.trim(), &s.inner.server_id[..4]),
+        &format!("{} {}", name.trim(), &server_id[..4]),
         &host,
         "",
         bind.port(),

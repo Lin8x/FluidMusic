@@ -18,6 +18,8 @@ export interface SourceRow {
   state: FolderState;
   /** Set in the server's config file, so it can't be removed here. */
   fixed: boolean;
+  /** FluidMusic can save added songs here. */
+  writable?: boolean;
 }
 
 /** The last part of a path: "/home/sam/Music" → "Music", "C:\\Users\\sam\\Music" → "Music". */
@@ -42,6 +44,7 @@ export function rowsFromFolders(list: LibraryFolder[], scanning: boolean): Sourc
     songs: f.songs,
     state: folderState(f, scanning),
     fixed: f.from_config,
+    writable: f.writable,
   }));
 }
 
