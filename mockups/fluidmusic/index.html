@@ -22,7 +22,7 @@
     <div class="libsize" role="group" data-key="libSize" aria-label="Songs in the library"><span>Library</span><button type="button" data-v="none">0 songs</button><button type="button" data-v="one">1 song</button><button type="button" data-v="few">5 songs</button><button type="button" data-v="many">Full</button></div>
     <div class="libsize" role="group" data-key="svcMode" aria-label="Connected services"><span>Services</span><button type="button" data-v="none">None</button><button type="button" data-v="free">Free music</button><button type="button" data-v="radio">Radio</button><button type="button" data-v="all">All</button></div>
     <div class="libsize" role="group" data-key="netMode" aria-label="Network"><span>Network</span><button type="button" data-v="online">Online</button><button type="button" data-v="offline">Offline mode</button><button type="button" data-v="main">Main server down</button><button type="button" data-v="server">All servers down</button><button type="button" data-v="radio">Radio down</button></div>
-    <div class="libsize" role="group" data-key="svcScale" aria-label="How many services"><span>Services you have</span><button type="button" data-v="few">A few</button><button type="button" data-v="many">100</button></div>
+    <div class="libsize" role="group" data-key="svcScale" aria-label="How many services"><span>Scale</span><button type="button" data-v="few">Normal</button><button type="button" data-v="many">100s of everything</button></div>
     <div class="libsize" role="group" data-key="histMode" aria-label="Listening history"><span>History</span><button type="button" data-v="none">New</button><button type="button" data-v="some">Listened</button></div>
   </div>
   <div class="note" id="note">Prototype with a made-up library</div>
@@ -177,13 +177,13 @@
               <section style="display: flex; flex-direction: column; gap: 12px">
                 <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Browse by genre</h2><span style="color: var(--muted); font-size: 13px">Plays free songs in that genre</span></div>
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px">
-                  <sc-for list="{{hGenres}}" as="g" hint-placeholder-count="8">
+                  <sc-for list="{{capHGen.items}}" as="g" hint-placeholder-count="8">
                     <button class="b hv" onClick="{{g.play}}" aria-label="Play free {{g.t}} songs" style="position: relative; height: 96px; border-radius: 10px; padding: 14px 16px; background: {{g.bg}}; color: #FFFFFF; font-size: 19px; font-weight: 800; text-align: left; overflow: hidden; display: flex; align-items: flex-start">
                       <span>{{g.t}}</span>
                       <img x-src="{{g.img}}" alt="" style="position: absolute; right: -14px; bottom: -8px; width: 74px; height: 74px; border-radius: 6px; object-fit: cover; transform: rotate(25deg); box-shadow: 0 6px 16px rgba(0,0,0,.4)">
                     </button>
                   </sc-for>
-                </div>
+                </div><sc-if value="{{capHGen.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capHGen.noneT}}</div></sc-if><sc-if value="{{capHGen.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capHGen.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capHGen.moreT}}</button></sc-if>
               </section>
               </sc-if>
               <sc-if value="{{hNoSvc}}" hint-placeholder-val="{{ false }}">
@@ -678,13 +678,13 @@
               <h1 style="margin: 0; font-size: 30px; letter-spacing: -0.02em">Browse</h1>
               <button class="b hv" onClick="{{amOpen}}" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); text-align: left"><span style="width: 34px; height: 34px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; font-size: 18px">+</span><span style="flex: 1"><span style="display: block; font-weight: 700">Can't find something? Add music</span><span style="display: block; color: var(--muted); font-size: 13px">From this device, free music services or a radio station</span></span></button>
               <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px">
-                <sc-for list="{{genres}}" as="g" hint-placeholder-count="8">
+                <sc-for list="{{capGen.items}}" as="g" hint-placeholder-count="8">
                   <button class="b" onClick="{{g.pick}}" style="height: 96px; border-radius: 12px; background: {{g.bg}}; padding: 14px; font-weight: 700; font-size: 17px; display: flex; align-items: flex-start; position: relative; overflow: hidden">
                     <span style="position: relative">{{g.t}}</span>
                     <img x-src="{{g.img}}" alt="" style="position: absolute; right: -14px; bottom: -10px; width: 74px; height: 74px; border-radius: 8px; transform: rotate(22deg); box-shadow: 0 6px 16px rgba(0,0,0,.4)">
                   </button>
                 </sc-for>
-              </div>
+              </div><sc-if value="{{capGen.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capGen.noneT}}</div></sc-if><sc-if value="{{capGen.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capGen.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capGen.moreT}}</button></sc-if>
             </sc-if>
             <sc-if value="{{hasQ}}" hint-placeholder-val="{{ false }}">
               <div style="display: flex; gap: 6px; flex-wrap: wrap">
@@ -793,9 +793,9 @@
             <sc-if value="{{hasAllShows}}" hint-placeholder-val="{{ false }}">
               <section style="display: flex; flex-direction: column; gap: 12px">
                 <h2 style="margin: 0; font-size: 19px">Suggested shows</h2>
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px">
-                  <sc-for list="{{allShows}}" as="a" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 12px; padding: 10px"><img x-src="{{a.img}}" alt="" style="width: 52px; height: 52px; border-radius: 8px; object-fit: cover"><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{a.t}}</div><div style="color: var(--muted); font-size: 12px">{{a.by}}</div></div><button class="b hv" onClick="{{a.follow}}" style="height: 30px; padding: 0 12px; border-radius: 15px; background: var(--ctl); font-weight: 600; font-size: 12px">Follow</button></div></sc-for>
-                </div>
+                <sc-if value="{{capShows.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capShows.q}}" onInput="{{capShows.onQ}}" placeholder="Find a show" aria-label="Find a show" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px">
+                  <sc-for list="{{capShows.items}}" as="a" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 12px; padding: 10px"><img x-src="{{a.img}}" alt="" style="width: 52px; height: 52px; border-radius: 8px; object-fit: cover"><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{a.t}}</div><div style="color: var(--muted); font-size: 12px">{{a.by}}</div></div><button class="b hv" onClick="{{a.follow}}" style="height: 30px; padding: 0 12px; border-radius: 15px; background: var(--ctl); font-weight: 600; font-size: 12px">Follow</button></div></sc-for>
+                </div><sc-if value="{{capShows.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capShows.noneT}}</div></sc-if><sc-if value="{{capShows.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capShows.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capShows.moreT}}</button></sc-if>
               </section>
             </sc-if>
             <div style="color: var(--muted); font-size: 12px">Podcasts come straight from each show's public RSS feed. No account, no tracking.</div>
@@ -1179,7 +1179,7 @@
             <sc-if value="{{sServices}}" hint-placeholder-val="{{ false }}">
               <div style="display: flex; flex-direction: column; gap: 10px">
                 <div style="display: flex; align-items: center; gap: 12px"><div style="flex: 1; color: var(--muted); line-height: 1.45">Services you add show up in search and radio. Streaming apps can only be imported from; FluidMusic never copies their music.</div><button class="b" onClick="{{openAddSvc}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); color: #FFFFFF; font-weight: 600">Add a service</button></div>
-                <sc-for list="{{svcs}}" as="v" hint-placeholder-count="4">
+                <sc-if value="{{capSvcs.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capSvcs.q}}" onInput="{{capSvcs.onQ}}" placeholder="Find a connected service" aria-label="Find a connected service" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capSvcs.items}}" as="v" hint-placeholder-count="4">
                   <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--card); border-radius: 12px">
                     <span style="width: 38px; height: 38px; border-radius: 9px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF">{{v.i}}</span>
                     <div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{v.n}}</div><div style="color: var(--muted); font-size: 13px; margin-top: 2px">{{v.k}}</div>
@@ -1188,7 +1188,7 @@
                     <sc-if value="{{v.removable}}" hint-placeholder-val="{{ true }}"><button class="b hv" onClick="{{v.remove}}" style="height: 30px; padding: 0 12px; border-radius: 8px; color: #FF6961; font-size: 13px; font-weight: 600">Remove</button></sc-if>
                     <button class="b" role="switch" aria-checked="{{v.aria}}" aria-label="Use {{v.n}}" onClick="{{v.flip}}" style="width: 44px; height: 26px; border-radius: 13px; background: {{v.tbg}}; position: relative; flex: none; transition: background .2s"><span style="position: absolute; top: 3px; left: {{v.left}}; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; transition: left .2s"></span></button>
                   </div>
-                </sc-for>
+                </sc-for><sc-if value="{{capSvcs.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capSvcs.noneT}}</div></sc-if><sc-if value="{{capSvcs.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capSvcs.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capSvcs.moreT}}</button></sc-if>
               </div>
             </sc-if>
 
@@ -1197,7 +1197,7 @@
                 <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><div style="flex: 1; min-width: 260px; color: var(--muted); line-height: 1.45">Plugins add import tools and download sources. Each one runs in its own sandbox with only the permissions you allow. If a plugin crashes or hangs, FluidMusic stops it and your music keeps playing.</div>
                   <button class="b hv" onClick="{{openPlugWarn}}" style="height: 36px; padding: 0 14px; border-radius: 18px; background: var(--ctl); font-weight: 600">Install from a file…</button>
                   <button class="b" onClick="{{openPlugCat}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); color: #FFFFFF; font-weight: 600">Browse plugins</button></div>
-                <sc-for list="{{plugRows}}" as="v" hint-placeholder-count="4">
+                <sc-if value="{{capPlug.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capPlug.q}}" onInput="{{capPlug.onQ}}" placeholder="Find an installed plugin" aria-label="Find an installed plugin" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capPlug.items}}" as="v" hint-placeholder-count="4">
                   <div style="background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
                     <div style="display: flex; align-items: center; gap: 14px">
                       <span style="width: 38px; height: 38px; border-radius: 9px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span>
@@ -1220,7 +1220,7 @@
                       </div>
                     </sc-if>
                   </div>
-                </sc-for>
+                </sc-for><sc-if value="{{capPlug.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capPlug.noneT}}</div></sc-if><sc-if value="{{capPlug.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capPlug.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capPlug.moreT}}</button></sc-if>
                 <div style="color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 4px">Plugins never run in decoy mode. They can't get around copy protection, and plugins in the catalog only download from sites that allow it, like your own purchases or free and public-domain music.</div>
               </div>
             </sc-if>
@@ -1675,13 +1675,13 @@
       <div role="dialog" aria-label="Browse plugins" class="scr" style="width: 600px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; margin: 20px 0">
         <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Browse plugins</h2><button class="b hv" aria-label="Close" onClick="{{closePlugCat}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
         <div style="color: var(--muted); font-size: 13px; line-height: 1.45">Every plugin here was reviewed: it only uses the sites it lists, and only downloads music those sites allow, such as free and Creative Commons music, store purchases, or your own folders.</div>
-        <sc-for list="{{plugCatRows}}" as="v" hint-placeholder-count="4">
+        <sc-if value="{{capPlugCat.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capPlugCat.q}}" onInput="{{capPlugCat.onQ}}" placeholder="Find a plugin" aria-label="Find a plugin" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capPlugCat.items}}" as="v" hint-placeholder-count="4">
           <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--bar); border-radius: 12px">
             <span style="width: 34px; height: 34px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span>
             <div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{v.n}} <span style="font-size: 11px; font-weight: 600; color: var(--ink2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; margin-left: 4px">{{v.kind}}</span></div><div style="color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.4">{{v.k}}</div></div>
             <button class="b" onClick="{{v.install}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--accent); color: #FFFFFF; font-weight: 600; font-size: 13px">Install</button>
           </div>
-        </sc-for>
+        </sc-for><sc-if value="{{capPlugCat.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capPlugCat.noneT}}</div></sc-if><sc-if value="{{capPlugCat.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capPlugCat.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capPlugCat.moreT}}</button></sc-if>
         <sc-if value="{{plugCatEmpty}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted)">Every plugin in the catalog is already installed.</div></sc-if>
       </div>
     </div>
@@ -1741,7 +1741,7 @@
     <div style="position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 40; display: grid; place-items: center; animation: dIn .15s ease">
       <div role="dialog" aria-label="Add a service" class="scr" style="width: 600px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Add a service</h2><button class="b hv" aria-label="Close" onClick="{{closeAddSvc}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
-        <sc-for list="{{svcAvail}}" as="v" hint-placeholder-count="5">
+        <sc-if value="{{capSvcAvail.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capSvcAvail.q}}" onInput="{{capSvcAvail.onQ}}" placeholder="Find a service to add" aria-label="Find a service to add" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capSvcAvail.items}}" as="v" hint-placeholder-count="5">
           <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--bar); border-radius: 12px">
             <div style="display: flex; align-items: center; gap: 12px">
               <span style="width: 34px; height: 34px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800">{{v.i}}</span>
@@ -1757,7 +1757,7 @@
               </div>
             </sc-if>
           </div>
-        </sc-for>
+        </sc-for><sc-if value="{{capSvcAvail.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capSvcAvail.noneT}}</div></sc-if><sc-if value="{{capSvcAvail.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capSvcAvail.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capSvcAvail.moreT}}</button></sc-if>
         <sc-if value="{{svcAllAdded}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted)">Every available service is already added.</div></sc-if>
       </div>
     </div>
@@ -2120,13 +2120,13 @@
           <section>
             <h2 style="margin: 0 0 12px; font-size: 21px">Browse by genre</h2>
             <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
-              <sc-for list="{{hGenres}}" as="g" hint-placeholder-count="8">
+              <sc-for list="{{capHGen.items}}" as="g" hint-placeholder-count="8">
                 <button class="b" onClick="{{g.play}}" style="position: relative; height: 92px; border-radius: 10px; padding: 12px; background: {{g.bg}}; color: #FFFFFF; font-size: 17px; font-weight: 800; text-align: left; overflow: hidden; display: flex; align-items: flex-start">
                   <span>{{g.t}}</span>
                   <img x-src="{{g.img}}" alt="" style="position: absolute; right: -12px; bottom: -6px; width: 62px; height: 62px; border-radius: 6px; object-fit: cover; transform: rotate(25deg); box-shadow: 0 6px 16px rgba(0,0,0,.4)">
                 </button>
               </sc-for>
-            </div>
+            </div><sc-if value="{{capHGen.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capHGen.noneT}}</div></sc-if><sc-if value="{{capHGen.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capHGen.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capHGen.moreT}}</button></sc-if>
           </section>
           </sc-if>
           <sc-if value="{{hNoSvc}}" hint-placeholder-val="{{ false }}">
@@ -2341,12 +2341,12 @@
         <sc-if value="{{noQ}}" hint-placeholder-val="{{ true }}">
           <button class="b hv" onClick="{{amOpen}}" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); text-align: left"><span style="width: 34px; height: 34px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; font-size: 18px">+</span><span style="flex: 1"><span style="display: block; font-weight: 700">Can't find something? Add music</span><span style="display: block; color: var(--muted); font-size: 13px">From this device, free music services or a radio station</span></span></button>
           <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
-            <sc-for list="{{genres}}" as="g" hint-placeholder-count="8">
+            <sc-for list="{{capGen.items}}" as="g" hint-placeholder-count="8">
               <button class="b" onClick="{{g.pick}}" style="height: 92px; border-radius: 10px; background: {{g.bg}}; padding: 12px; font-weight: 700; position: relative; overflow: hidden; display: flex; align-items: flex-start">
                 <span style="position: relative">{{g.t}}</span><img x-src="{{g.img}}" alt="" style="position: absolute; right: -12px; bottom: -8px; width: 62px; height: 62px; border-radius: 6px; transform: rotate(22deg)">
               </button>
             </sc-for>
-          </div>
+          </div><sc-if value="{{capGen.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capGen.noneT}}</div></sc-if><sc-if value="{{capGen.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capGen.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capGen.moreT}}</button></sc-if>
         </sc-if>
         <sc-if value="{{sArtistsShow}}" hint-placeholder-val="{{ false }}">
           <sc-for list="{{sArtists}}" as="a" hint-placeholder-count="1">
@@ -2527,7 +2527,7 @@
         </div>
         <sc-if value="{{hasAllShows}}" hint-placeholder-val="{{ false }}">
           <div style="font-weight: 700; font-size: 20px; margin-top: 8px">Suggested</div>
-          <sc-for list="{{allShows}}" as="a" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 12px"><img x-src="{{a.img}}" alt="" style="width: 52px; height: 52px; border-radius: 8px; object-fit: cover"><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{a.t}}</div><div style="color: var(--muted); font-size: 13px">{{a.by}}</div></div><button class="b" onClick="{{a.follow}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 600; font-size: 13px">Follow</button></div></sc-for>
+          <sc-if value="{{capShows.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capShows.q}}" onInput="{{capShows.onQ}}" placeholder="Find a show" aria-label="Find a show" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capShows.items}}" as="a" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 12px"><img x-src="{{a.img}}" alt="" style="width: 52px; height: 52px; border-radius: 8px; object-fit: cover"><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{a.t}}</div><div style="color: var(--muted); font-size: 13px">{{a.by}}</div></div><button class="b" onClick="{{a.follow}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 600; font-size: 13px">Follow</button></div></sc-for><sc-if value="{{capShows.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capShows.noneT}}</div></sc-if><sc-if value="{{capShows.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capShows.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capShows.moreT}}</button></sc-if>
         </sc-if>
         <div style="color: var(--muted); font-size: 12px; line-height: 1.45">Straight from each show's public RSS feed. No account, no tracking.</div>
       </div>
@@ -2677,8 +2677,8 @@
         </sc-if>
 
         <sc-if value="{{sgServices}}" hint-placeholder-val="{{ false }}">
-          <div style="background: var(--card); border-radius: 12px; padding: 0 14px; margin-top: 10px">
-            <sc-for list="{{svcs}}" as="v" hint-placeholder-count="4">
+          <sc-if value="{{capSvcs.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capSvcs.q}}" onInput="{{capSvcs.onQ}}" placeholder="Find a connected service" aria-label="Find a connected service" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><div style="background: var(--card); border-radius: 12px; padding: 0 14px; margin-top: 10px">
+            <sc-for list="{{capSvcs.items}}" as="v" hint-placeholder-count="4">
               <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line)">
                 <span style="width: 30px; height: 30px; border-radius: 7px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; font-size: 13px">{{v.i}}</span>
                 <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 500">{{v.n}}</span><span style="display: block; color: var(--muted); font-size: 12px">{{v.capText}}</span></span>
@@ -2686,13 +2686,13 @@
               </div>
             </sc-for>
             <button class="b" onClick="{{openAddSvc}}" style="height: 46px; color: var(--accent-ink); font-weight: 600; width: 100%">Add a service</button>
-          </div>
+          </div><sc-if value="{{capSvcs.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capSvcs.noneT}}</div></sc-if><sc-if value="{{capSvcs.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capSvcs.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capSvcs.moreT}}</button></sc-if>
         </sc-if>
 
         <sc-if value="{{sgPlugins}}" hint-placeholder-val="{{ false }}">
           <div style="color: var(--muted); font-size: 12px; padding: 6px 4px 0; line-height: 1.45">Each plugin runs in its own sandbox with only the permissions you allow. If one crashes, FluidMusic stops it and your music keeps playing.</div>
-          <div style="background: var(--card); border-radius: 12px; padding: 0 14px; margin-top: 10px">
-            <sc-for list="{{plugRows}}" as="v" hint-placeholder-count="4">
+          <sc-if value="{{capPlug.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capPlug.q}}" onInput="{{capPlug.onQ}}" placeholder="Find an installed plugin" aria-label="Find an installed plugin" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><div style="background: var(--card); border-radius: 12px; padding: 0 14px; margin-top: 10px">
+            <sc-for list="{{capPlug.items}}" as="v" hint-placeholder-count="4">
               <div style="padding: 10px 0; border-bottom: 1px solid var(--line)">
                 <div style="display: flex; align-items: center; gap: 12px">
                   <span style="width: 30px; height: 30px; border-radius: 7px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #FFFFFF; flex: none">{{v.i}}</span>
@@ -2706,7 +2706,7 @@
             </sc-for>
             <button class="b" onClick="{{openPlugCat}}" style="height: 46px; color: var(--accent-ink); font-weight: 600; width: 100%; border-bottom: 1px solid var(--line)">Browse plugins</button>
             <button class="b" onClick="{{openPlugWarn}}" style="height: 46px; color: var(--accent-ink); font-weight: 600; width: 100%">Install from a file…</button>
-          </div>
+          </div><sc-if value="{{capPlug.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capPlug.noneT}}</div></sc-if><sc-if value="{{capPlug.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capPlug.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capPlug.moreT}}</button></sc-if>
           <div style="color: var(--muted); font-size: 12px; padding: 8px 4px 0; line-height: 1.45">Plugins never run in decoy mode and can't get around copy protection. Catalog plugins only download from sites that allow it.</div>
         </sc-if>
 
@@ -3130,13 +3130,13 @@
 
       <sc-if value="{{shAddSvc}}" hint-placeholder-val="{{ false }}">
         <div style="font-weight: 700; font-size: 18px; margin-bottom: 10px">Add a service</div>
-        <sc-for list="{{svcAvail}}" as="v" hint-placeholder-count="5">
+        <sc-if value="{{capSvcAvail.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capSvcAvail.q}}" onInput="{{capSvcAvail.onQ}}" placeholder="Find a service to add" aria-label="Find a service to add" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capSvcAvail.items}}" as="v" hint-placeholder-count="5">
           <div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line)">
             <span style="width: 32px; height: 32px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800">{{v.i}}</span>
             <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">{{v.n}}</span><span style="display: block; color: var(--muted); font-size: 12px">{{v.capText}}</span></span>
             <button class="b" onClick="{{v.add}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--accent); color: #FFFFFF; font-weight: 600; font-size: 13px">Add</button>
           </div>
-        </sc-for>
+        </sc-for><sc-if value="{{capSvcAvail.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capSvcAvail.noneT}}</div></sc-if><sc-if value="{{capSvcAvail.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capSvcAvail.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capSvcAvail.moreT}}</button></sc-if>
       </sc-if>
     </div>
   </sc-if>
@@ -3188,7 +3188,7 @@
       <div style="width: 36px; height: 5px; border-radius: 3px; background: #48484A; align-self: center"></div>
       <div style="display: flex; align-items: center"><div style="flex: 1; font-weight: 700; font-size: 18px">Browse plugins</div><button class="b" onClick="{{closePlugCat}}" style="color: var(--accent-ink); font-weight: 600; height: 36px">Close</button></div>
       <div style="color: var(--muted); font-size: 13px; line-height: 1.45">Every plugin here was reviewed: it only uses the sites it lists, and only downloads free music, store purchases or your own files.</div>
-      <sc-for list="{{plugCatRows}}" as="v" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--ctl); border-radius: 12px"><span style="width: 32px; height: 32px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{v.n}}</div><div style="color: var(--muted); font-size: 12px; line-height: 1.4">{{v.k}}</div></div><button class="b" onClick="{{v.install}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--accent); color: #FFFFFF; font-weight: 600; font-size: 13px">Install</button></div></sc-for>
+      <sc-if value="{{capPlugCat.find}}" hint-placeholder-val="{{ false }}"><input data-pin value="{{capPlugCat.q}}" onInput="{{capPlugCat.onQ}}" placeholder="Find a plugin" aria-label="Find a plugin" style="width: 100%; box-sizing: border-box; height: 38px; border-radius: 19px; border: 1px solid var(--line2); background: var(--bg); padding: 0 16px; font-size: 14px; outline: none; color: var(--ink); margin: 8px 0"></sc-if><sc-for list="{{capPlugCat.items}}" as="v" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--ctl); border-radius: 12px"><span style="width: 32px; height: 32px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{v.n}}</div><div style="color: var(--muted); font-size: 12px; line-height: 1.4">{{v.k}}</div></div><button class="b" onClick="{{v.install}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--accent); color: #FFFFFF; font-weight: 600; font-size: 13px">Install</button></div></sc-for><sc-if value="{{capPlugCat.none}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">{{capPlugCat.noneT}}</div></sc-if><sc-if value="{{capPlugCat.more}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{capPlugCat.toggle}}" style="margin: 10px 0 4px; width: 100%; height: 38px; border-radius: 19px; background: var(--ctl); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">{{capPlugCat.moreT}}</button></sc-if>
       <sc-if value="{{plugCatEmpty}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted)">Every plugin in the catalog is already installed.</div></sc-if>
     </div>
   </sc-if>

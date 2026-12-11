@@ -111,7 +111,7 @@
     }
     build() {
       let vals;
-      try { vals = this.inst.renderVals(); } catch (err) { console.error(err); vals = {}; }
+      try { vals = this.inst.renderVals(); if (window.fmScaleVals) vals = window.fmScaleVals(this.inst, vals); } catch (err) { console.error(err); vals = {}; }
       this.seen = new Set();
       const root = document.createElement('div');
       root.style.display = 'contents';
@@ -318,6 +318,33 @@ const EXT = [
   {id:'x:static',svc:'jamendo',t:'Static Harbor',ar:'Night Relay',g:'Electronic',dur:233,img:B.x_static,lic:'CC BY 4.0',free:true},
   {id:'x:tidal',svc:'bandcamp',t:'Tidal Choir',ar:'Low Orbit Club',g:'Post-rock',dur:402,img:B.x_tidal,price:'$1',free:false}
 ];
+// Any list that can grow (services, plugins, shows, genres) shows a few, with
+// Find and Show all, so it reads the same with 5 items or 500.
+function fmCap(app, key, list, max, text, noun) {
+  const st = app.state; const raw = (st.capQ || {})[key] || ''; const q = raw.trim().toLowerCase(); const all = !!(st.capAll || {})[key];
+  const hit = q ? list.filter((x) => text(x).toLowerCase().includes(q)) : list;
+  const capped = !q && !all && hit.length > max;
+  return { items: capped ? hit.slice(0, max) : hit, find: list.length > max, q: raw,
+    onQ: (e) => app.setState({ capQ: { ...(app.state.capQ || {}), [key]: e.target.value } }),
+    more: capped || (all && !q && hit.length > max), moreT: capped ? 'Show all ' + hit.length + ' ' + noun : 'Show fewer',
+    toggle: () => app.setState({ capAll: { ...(app.state.capAll || {}), [key]: !all } }), none: !!q && hit.length === 0, noneT: 'Nothing matches “' + raw.trim() + '”' };
+}
+const FM_FAKE_GENRES = ['Shoegaze', 'Dream pop', 'Bossa nova', 'Afrobeat', 'Krautrock', 'Drum and bass', 'Trip hop', 'Bluegrass', 'Soul', 'Funk', 'Grime', 'House', 'Techno', 'Dub', 'Reggae', 'Cumbia', 'Fado', 'City pop', 'Math rock', 'Post-punk', 'Chillwave', 'Vaporwave', 'Gospel', 'Blues', 'Country', 'Emo', 'Hardcore', 'Garage', 'Disco', 'Highlife', 'Tango', 'Flamenco', 'K-pop', 'J-rock', 'Drone', 'Minimal', 'Baroque', 'Opera', 'Swing', 'Bebop'];
+window.fmScaleVals = (app, v) => {
+  const many = app.state && app.state.svcScale === 'many';
+  const fake = (list, extra) => (many && list.length ? list.concat(extra(list[0])) : list);
+  const t = (x) => [x.n, x.t, x.k, x.by, x.capText, x.d].filter(Boolean).join(' ');
+  const out = { ...v };
+  if (v.svcs) out.capSvcs = fmCap(app, 'svcs', fake(v.svcs, (a) => FM_FAKE_SVC.filter((x) => x.con).map((x) => ({ ...a, n: x.n, i: x.n[0], k: x.role, capText: x.role, removable: true }))), 6, t, 'connected services');
+  if (v.svcAvail) out.capSvcAvail = fmCap(app, 'svcAvail', fake(v.svcAvail, (a) => FM_FAKE_SVC.filter((x) => !x.con).map((x) => ({ ...a, n: x.n, i: x.n[0], k: x.role, capText: x.role, form: false, add: () => app.say && app.say(x.n + ' connected') }))), 6, t, 'services');
+  if (v.plugRows) out.capPlug = fmCap(app, 'plug', fake(v.plugRows, (a) => FM_FAKE_SVC.slice(0, 40).map((x) => ({ ...a, n: x.n + ' plugin' }))), 6, t, 'plugins');
+  if (v.plugCatRows) out.capPlugCat = fmCap(app, 'plugCat', fake(v.plugCatRows, (a) => FM_FAKE_SVC.map((x) => ({ ...a, n: x.n, d: x.role }))), 6, t, 'plugins');
+  if (v.allShows) out.capShows = fmCap(app, 'shows', fake(v.allShows, (a) => FM_FAKE_SVC.slice(0, 60).map((x) => ({ ...a, t: x.n + ' Weekly', by: x.n.split(' ')[0] + ' Media' }))), 6, t, 'shows');
+  const gen = (list) => fake(list, (a) => FM_FAKE_GENRES.map((g, i) => ({ ...a, t: g, bg: ['#2F6DA8', '#B14A6B', '#3B2A8C', '#4D6B35', '#6B4A2E', '#6C3D74'][i % 6] })));
+  if (v.hGenres) out.capHGen = fmCap(app, 'hGen', gen(v.hGenres), 8, t, 'genres');
+  if (v.genres && Array.isArray(v.genres)) out.capGen = fmCap(app, 'gen', gen(v.genres), 8, t, 'genres');
+  return out;
+};
 // Mockup only: extra services for the "100 services" switch, to show Add music scaling.
 const FM_FAKE_SVC = (() => { const a = ['North', 'Vinyl', 'Echo', 'Paper', 'Night', 'Open', 'Copper', 'Little', 'Wild', 'Blue', 'Field', 'Tape']; const b = ['Archive', 'Records', 'Tapes', 'Sound', 'Library', 'Waves', 'Crate', 'Radio'];
   const out = []; a.forEach((x, i) => b.forEach((y, j) => { if (out.length < 92) out.push({ id: 'fx' + out.length, n: x + ' ' + y, role: ['Free downloads', 'Preview and buy', 'Your other server', 'Import playlists'][(i + j) % 4], con: (i * 7 + j * 3) % 5 === 0, bad: (i + j * 5) % 17 === 0 }); })); return out; })();
