@@ -1,0 +1,176 @@
+// Your Library: every playlist, album, artist and loose song in one list, with
+// filter chips, a search box, a sort and three ways to show it.
+import { useState } from 'preact/hooks';
+import { Icon } from '../components/Icon';
+import { TrackList } from '../components/Lists';
+import { ItemCard, ItemRow, libItems } from '../components/LibItems';
+import { MusicSources } from '../components/MusicSources';
+import { plural } from '../lib/format';
+import { visibleTracks } from '../lib/library';
+import { history } from '../lib/listening';
+import { active, createPlaylist, inDecoy } from '../lib/profiles';
+import { SORT_LABELS, availableFilters, filterItems, sortItems, sortSongs, type LibFilter, type LibSort } from '../lib/shelves';
+import { loadJson, saveJson } from '../lib/storage';
+import { go, libraryLoaded } from '../lib/store';
+import { EmptyDecoy, EmptyLibrary, Loading } from './Library';
+
+type View = 'list' | 'compact' | 'grid';
+
+const FILTER_LABELS: Record<Exclude<LibFilter, 'all'>, string> = {
+  playlists: 'Playlists',
+  albums: 'Albums',
+  artists: 'Artists',
+  songs: 'Songs',
+};
+
+const VIEWS: [View, string][] = [
+  ['list', 'List'],
+  ['compact', 'Compact'],
+  ['grid', 'Grid'],
+];
+
+interface Prefs {
+  sort: LibSort;
+  view: View;
+}
+
+export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
+  const [filter, setFilter] = useState<LibFilter>(initial ?? 'all');
+  const [q, setQ] = useState('');
+  const [prefs, setPrefsState] = useState<Prefs>(() => loadJson<Prefs>('fm.libraryView', { sort: 'recents', view: 'list' }));
+  const [sortOpen, setSortOpen] = useState(false);
+  const setPrefs = (p: Partial<Prefs>) => {
+    const next = { ...prefs, ...p };
+    setPrefsState(next);
+    saveJson('fm.libraryView', next);
+  };
+  if (!libraryLoaded.value) return <Loading />;
+  const songs = visibleTracks.value;
+  const all = libItems.value;
+  if (!songs.length && !all.some((x) => x.kind === 'playlist')) return inDecoy.value ? <EmptyDecoy /> : <EmptyLibrary />;
+
+  const chips = availableFilters(all, songs.length);
+  const f = filter !== 'all' && !chips.includes(filter) ? 'all' : filter;
+  const shown = f === 'songs' ? [] : sortItems(filterItems(all, f, q), prefs.sort);
+  const shownSongs = f === 'songs' ? sortSongs(songs, prefs.sort, history.value, q) : [];
+  const count = f === 'songs' ? shownSongs.length : shown.length;
+
+  return (
+    <div class="page lib">
+      <div class="page-h">
+        <h1>Your Library</h1>
+        {!active.value?.preview && (
+          <button
+            class="b btn sm"
+            onClick={() => {
+              const name = prompt('Name the new playlist', 'New playlist');
+              if (name !== null) go({ name: 'playlist', id: createPlaylist(name) });
+            }}
+          >
+            <Icon name="plus" size={14} stroke={2.4} /> New playlist
+          </button>
+        )}
+      </div>
+      {chips.length > 1 && (
+        <div class="chips lib-chips" role="group" aria-label="Show">
+          {f !== 'all' && (
+            <button class="b chip-b x" aria-label="Show everything" onClick={() => setFilter('all')}>
+              <Icon name="close" size={13} stroke={2.4} />
+            </button>
+          )}
+          {chips
+            .filter((c) => f === 'all' || c === f)
+            .map((c) => (
+              <button class={`b chip-b${f === c ? ' on' : ''}`} aria-pressed={f === c} onClick={() => setFilter(f === c ? 'all' : c)}>
+                {FILTER_LABELS[c]}
+              </button>
+            ))}
+        </div>
+      )}
+      <div class="lib-tools">
+        <label class="lib-find">
+          <Icon name="search" size={14} stroke={2.2} />
+          <input value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="Search in Your Library" aria-label="Search in Your Library" />
+          {q && (
+            <button class="b clear" aria-label="Clear" onClick={() => setQ('')}>
+              <Icon name="close" size={12} stroke={2.4} />
+            </button>
+          )}
+        </label>
+        <span class="lib-count muted">{plural(count, f === 'songs' ? 'song' : 'item')}</span>
+        <div class="lib-sort">
+          <button class="b hv lib-sort-b" aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
+            {SORT_LABELS[prefs.sort]} <Icon name="list" size={15} />
+          </button>
+          {sortOpen && (
+            <>
+              <div class="scrim clear" onClick={() => setSortOpen(false)} />
+              <div class="pop lib-pop" role="menu">
+                <div class="lib-pop-h">Sort by</div>
+                {(Object.keys(SORT_LABELS) as LibSort[]).map((s) => (
+                  <button
+                    role="menuitemradio"
+                    aria-checked={prefs.sort === s}
+                    class={`b hv menu-i${prefs.sort === s ? ' on' : ''}`}
+                    onClick={() => {
+                      setPrefs({ sort: s });
+                      setSortOpen(false);
+                    }}
+                  >
+                    {SORT_LABELS[s]}
+                    {prefs.sort === s && <Icon name="check" size={14} stroke={2.4} />}
+                  </button>
+                ))}
+                {f !== 'songs' && (
+                  <>
+                    <div class="lib-pop-h">View as</div>
+                    {VIEWS.map(([v, label]) => (
+                      <button
+                        role="menuitemradio"
+                        aria-checked={prefs.view === v}
+                        class={`b hv menu-i${prefs.view === v ? ' on' : ''}`}
+                        onClick={() => {
+                          setPrefs({ view: v });
+                          setSortOpen(false);
+                        }}
+                      >
+                        {label}
+                        {prefs.view === v && <Icon name="check" size={14} stroke={2.4} />}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      {count === 0 ? (
+        <p class="empty-s">{q ? `Nothing in Your Library matches “${q.trim()}”.` : 'Nothing here yet.'}</p>
+      ) : f === 'songs' ? (
+        <TrackList list={shownSongs} showAlbum />
+      ) : prefs.view === 'grid' ? (
+        <div class="grid lib-grid">
+          {shown.map((x) => (
+            <ItemCard x={x} key={x.key} />
+          ))}
+        </div>
+      ) : (
+        <div class={`lrows${prefs.view === 'compact' ? ' compact' : ''}`} role="list">
+          {shown.map((x) => (
+            <ItemRow x={x} key={x.key} compact={prefs.view === 'compact'} />
+          ))}
+        </div>
+      )}
+      {/* A small library gets a nudge to add more; decoy mode never lists the real folders. */}
+      {songs.length < 12 && !inDecoy.value && !q && (
+        <section>
+          <div class="sec-h">
+            <h2>Add more music</h2>
+          </div>
+          <MusicSources variant="compact" />
+        </section>
+      )}
+    </div>
+  );
+}

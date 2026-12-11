@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 
 sealed interface Route {
     data object Home : Route
+    data object Library : Route
     data class Search(val q: String = "") : Route
     data object Albums : Route
     data class Album(val id: Long) : Route
