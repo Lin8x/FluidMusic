@@ -2226,6 +2226,82 @@ kbd {
   border-color: var(--ink);
 }
 
+/* Profile photo crop editor */
+.crop-modal {
+  width: min(380px, calc(100% - 32px));
+  align-items: center;
+}
+
+.crop-modal .modal-h,
+.crop-modal .modal-foot {
+  align-self: stretch;
+}
+
+.crop-view {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  flex: none;
+}
+
+.crop-view:active {
+  cursor: grabbing;
+}
+
+.crop-view:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.crop-view img,
+.crop-prev img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* Dims everything outside the circle that becomes the avatar. */
+.crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 280px;
+}
+
+.crop-zoom .slider {
+  flex: 1;
+}
+
+.crop-hint {
+  margin: -4px 0 0;
+  font-size: 12px;
+  text-align: center;
+}
+
+.modal-foot > span.crop-prev {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ctl);
+}
+
 .photo-btns {
   display: flex;
   gap: 8px;

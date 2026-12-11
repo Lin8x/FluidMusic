@@ -1,8 +1,6 @@
 package org.fluidmusic.android.ui
 
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,22 +76,6 @@ fun SetupBackdrop(content: @Composable () -> Unit) {
     }
 }
 
-/** Reads an image and shrinks it to a 256 px square JPEG data URL. */
-fun photoFromUri(ctx: android.content.Context, uri: Uri): String? = runCatching {
-    val src = ImageDecoder.createSource(ctx.contentResolver, uri)
-    val bmp = ImageDecoder.decodeBitmap(src) { d, info, _ ->
-        val s = minOf(info.size.width, info.size.height)
-        d.setTargetSampleSize(maxOf(1, s / 512))
-        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-    }
-    val side = minOf(bmp.width, bmp.height)
-    val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-    val small = Bitmap.createScaledBitmap(sq, 256, 256, true)
-    val out = ByteArrayOutputStream()
-    small.compress(Bitmap.CompressFormat.JPEG, 85, out)
-    "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
-}.getOrNull()
-
 /** Built-in profile pictures for TV: a symbol on a gradient, all drawn here. */
 val TV_PICTURES: List<Triple<String, Int, Int>> = listOf(
     Triple("♪", 0xFF5E5CE6.toInt(), 0xFF2A1F7A.toInt()),
@@ -148,8 +130,12 @@ fun PhotoPicker(has: Boolean, onPhoto: (String?) -> Unit) {
     val app = LocalApp.current
     // On TV there's usually no photo library: pick one of the built-in pictures.
     if (LocalTv.current) return TvPictures(has, onPhoto)
+    var editing by remember { mutableStateOf<Bitmap?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) photoFromUri(ctx, uri)?.let(onPhoto) ?: app.showToast("That image could not be opened")
+        if (uri != null) loadPhoto(ctx, uri)?.let { editing = it } ?: app.showToast("That image could not be opened")
+    }
+    editing?.let { bmp ->
+        PhotoCropDialog(bmp, onDone = { onPhoto(it); editing = null }, onCancel = { editing = null })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Btn(if (has) "Change photo" else "Add a photo") { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
