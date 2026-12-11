@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.7.0",
+          "buildVersion": "7000",
+          "date": "2026-12-11",
+          "localizedDescription": "### Added\n- **android:** Search free music sites and download songs into your library (#10)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.7.0/FluidMusic-iOS.ipa",
+          "size": 10837902,
+          "minOSVersion": "17.0",
+          "sha256": "258fc9debb6926903ffb4428f7b9f0d0b139e544519c55e8136bca9fb9400e8d"
+        },
+        {
           "version": "0.6.0",
           "buildVersion": "6000",
           "date": "2026-12-11",
