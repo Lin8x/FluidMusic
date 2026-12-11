@@ -17,7 +17,7 @@ import { nowPlaying, playTracks, playing, shufflePlay, toggle } from '../lib/pla
 import { subscriptions } from '../lib/podcasts';
 import { favourites, playStation, stationImages } from '../lib/radio';
 import { inDecoy } from '../lib/profiles';
-import { albumShelf, homeTiles, jumpBackIn, libSize, topArtists } from '../lib/shelves';
+import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
 import { go, libraryLoaded, me, serverStatus } from '../lib/store';
 import { EmptyDecoy, EmptyLibrary, Loading, Offline } from './Library';
 
@@ -146,7 +146,6 @@ function OneSong() {
           <p class="muted spot-note">Home fills up as you add music: your albums, artists and mixes show up here on their own.</p>
         </div>
       </div>
-      <YourAlbums />
       {!inDecoy.value && (
         <section>
           <div class="sec-h">
@@ -159,35 +158,29 @@ function OneSong() {
   );
 }
 
-/** Your albums, singles included, so there's always at least one card. */
-function YourAlbums({ max = 14 }: { max?: number }) {
-  const albums = albumShelf(libItems.value, max);
-  if (!albums.length) return null;
-  return (
-    <Shelf title="Your albums" onAll={() => go({ name: 'library' })}>
-      {albums.map((x) => (
-        <ItemCard x={x} key={x.key} />
-      ))}
-    </Shelf>
-  );
-}
-
-/** A few songs: their albums (singles too), every song, then the artists. */
+/** A few songs: list them all, then their albums and artists if there's more than one. */
 function FewShelves() {
   const songs = visibleTracks.value;
   const items = libItems.value;
+  const albums = sortItems(items.filter((x) => x.kind === 'album'), 'added');
   const artists = items.filter((x) => x.kind === 'artist');
   return (
     <>
-      <YourAlbums />
       <section>
         <div class="sec-h">
           <h2>Your songs</h2>
           <span class="sec-s">{plural(songs.length, 'song')}</span>
         </div>
-        <TrackList list={[...songs].sort((a, b) => b.id - a.id)} showAlbum={songs.some((t) => t.album_id != null)} />
+        <TrackList list={[...songs].sort((a, b) => b.id - a.id)} showAlbum={albums.length > 0} />
       </section>
-      {artists.length > 0 && (
+      {albums.length > 1 && (
+        <Shelf title="Your albums" onAll={() => go({ name: 'albums' })}>
+          {albums.map((x) => (
+            <ItemCard x={x} key={x.key} />
+          ))}
+        </Shelf>
+      )}
+      {artists.length > 1 && (
         <Shelf title="Your artists" round onAll={() => go({ name: 'artists' })}>
           {artists.map((x) => (
             <ItemCard x={x} key={x.key} />
@@ -253,7 +246,7 @@ function NewToYou() {
 function ManyShelves() {
   const items = libItems.value;
   const back = jumpBackIn(items, 14);
-  const added = albumShelf(items, 14);
+  const added = sortItems(items.filter((x) => x.kind === 'album' || x.kind === 'song'), 'added').slice(0, 14);
   const artists = topArtists(items, history.value, visibleTracks.value, 14);
   return (
     <>
@@ -267,7 +260,7 @@ function ManyShelves() {
       )}
       <MadeForYou />
       {added.length > 0 && (
-        <Shelf title="Your albums" sub="Newest first, singles included" onAll={() => go({ name: 'library' })}>
+        <Shelf title="Recently added" onAll={() => go({ name: 'library' })}>
           {added.map((x) => (
             <ItemCard x={x} key={x.key} />
           ))}

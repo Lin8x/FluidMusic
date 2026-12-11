@@ -67,7 +67,6 @@ import org.fluidmusic.android.data.homeTiles
 import org.fluidmusic.android.data.libSize
 import org.fluidmusic.android.data.libraryItems
 import org.fluidmusic.android.data.sortItems
-import org.fluidmusic.android.data.albumShelf
 import org.fluidmusic.android.data.sortSongs
 import org.fluidmusic.android.data.topArtists
 import org.fluidmusic.android.playback.Playback
@@ -259,13 +258,13 @@ fun Home() {
                         if (tiles.isNotEmpty()) Tiles(app, tiles)
                     }
                     if (size == LibSize.Few) {
-                        val albums = albumShelf(items)
-                        if (albums.isNotEmpty()) item { Shelf("Your albums", onAll = { Nav.go(Route.Library) }, cards = albums, app = app) }
                         item { Section("Your songs", "${songs.size} songs") {} }
                         val list = songs.sortedByDescending { it.id }
                         itemsIndexed(list) { i, _ -> TrackRow(list, i) }
+                        val albums = sortItems(items.filter { it.kind == ItemKind.Album }, LibSort.Added)
                         val artists = items.filter { it.kind == ItemKind.Artist }
-                        if (artists.isNotEmpty()) item { Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app) }
+                        if (albums.size > 1) item { Shelf("Your albums", onAll = { Nav.go(Route.Albums) }, cards = albums, app = app) }
+                        if (artists.size > 1) item { Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app) }
                         if (!app.inDecoy) item {
                             Section("Add more music", "Home fills up as your library grows") { MusicSources("compact") }
                         }
@@ -273,8 +272,8 @@ fun Home() {
                         val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
                         if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
                         item { DiscoverySections() }
-                        val added = albumShelf(items, 14)
-                        item { Shelf("Your albums", "Newest first, singles included", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
+                        val added = sortItems(items.filter { it.kind == ItemKind.Album || it.kind == ItemKind.Song }, LibSort.Added).take(14)
+                        item { Shelf("Recently added", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
                         val artists = topArtists(items, 14)
                         if (artists.isNotEmpty()) item {
                             Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app, subFor = { "Artist · ${it.count} songs" })
@@ -307,9 +306,6 @@ private fun OneSong(app: AppState, t: Track) {
         Spacer(Modifier.height(10.dp))
         Muted("Home fills up as you add music: your albums, artists and mixes show up here on their own.", 13.sp)
     }
-    // Even one song gets an album card (a single, if it has no album).
-    val albums = albumShelf(rememberItems(app))
-    if (albums.isNotEmpty()) Shelf("Your albums", onAll = { Nav.go(Route.Library) }, cards = albums, app = app)
     if (!app.inDecoy) Section("Add more music") { MusicSources("empty") }
 }
 

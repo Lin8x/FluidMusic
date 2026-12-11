@@ -270,18 +270,18 @@ const VPN_PRESETS = [
   {id:'ovpn',n:'Your own OpenVPN',k:'Server, port, protocol and login, or import a .ovpn file',manual:'ovpn'}
 ];
 const THEMES = [
-  {id:'fluid',n:'Fluid',c:{accent:'#5E5CE6',bg:'#141416',side:'#1B1B1F',card:'#1F1F23',bar:'#1C1C20',ink:'#F5F5F7',muted:'#98989F'}},
-  {id:'midnight',n:'Midnight',c:{accent:'#0A84FF',bg:'#050507',side:'#0D0D11',card:'#15151B',bar:'#0F0F14',ink:'#F5F5F7',muted:'#9A9AA6'}},
-  {id:'aurora',n:'Aurora',c:{accent:'#1FA88F',bg:'#0E1715',side:'#13201D',card:'#182824',bar:'#14211E',ink:'#F1F7F5',muted:'#93A8A2'}},
-  {id:'ember',n:'Ember',c:{accent:'#E0582B',bg:'#17120F',side:'#1F1814',card:'#251D18',bar:'#1E1713',ink:'#F8F3EF',muted:'#A89A90'}},
-  {id:'rose',n:'Rose',c:{accent:'#D6336C',bg:'#170F13',side:'#1F141A',card:'#26181F',bar:'#1E1419',ink:'#F8F1F4',muted:'#AB959F'}},
-  {id:'graphite',n:'Graphite',c:{accent:'#6E6E78',bg:'#121212',side:'#181818',card:'#1E1E1E',bar:'#191919',ink:'#F2F2F2',muted:'#A0A0A0'}}
+  {id:'fluid',n:'Fluid',c:{accent:'#7A5CFF',bg:'#141416',side:'#1B1B1F',card:'#1F1F23',bar:'#1C1C20',ink:'#F5F5F7',muted:'#98989F'}},
+  {id:'midnight',n:'Midnight',c:{accent:'#1F8BFF',bg:'#050507',side:'#0D0D11',card:'#15151B',bar:'#0F0F14',ink:'#F5F5F7',muted:'#9A9AA6'}},
+  {id:'aurora',n:'Aurora',c:{accent:'#14C8A2',bg:'#0E1715',side:'#13201D',card:'#182824',bar:'#14211E',ink:'#F1F7F5',muted:'#93A8A2'}},
+  {id:'ember',n:'Ember',c:{accent:'#FF5722',bg:'#17120F',side:'#1F1814',card:'#251D18',bar:'#1E1713',ink:'#F8F3EF',muted:'#A89A90'}},
+  {id:'rose',n:'Rose',c:{accent:'#FF2D72',bg:'#170F13',side:'#1F141A',card:'#26181F',bar:'#1E1419',ink:'#F8F1F4',muted:'#AB959F'}},
+  {id:'graphite',n:'Graphite',c:{accent:'#A3A3B4',bg:'#121212',side:'#181818',card:'#1E1E1E',bar:'#191919',ink:'#F2F2F2',muted:'#A0A0A0'}}
 ];
 const THEME_PARTS = [['accent','Accent'],['bg','Background'],['side','Sidebar and menus'],['card','Cards'],['bar','Player bar'],['ink','Text'],['muted','Secondary text']];
 const VISUALS = ['Off','Waves','Bars','Pulse','Orbit'];
 function fmMix(hex, to, t){const a=parseInt(hex.slice(1),16),b=parseInt(to.slice(1),16);const r=Math.round(((a>>16)&255)*(1-t)+((b>>16)&255)*t),g=Math.round(((a>>8)&255)*(1-t)+((b>>8)&255)*t),bl=Math.round((a&255)*(1-t)+(b&255)*t);return '#'+((1<<24)+(r<<16)+(g<<8)+bl).toString(16).slice(1);}
 function fmThemeVars(themeId, custom){const t=(THEMES.find((x)=>x.id===themeId)||THEMES[0]).c;const c=Object.assign({},t,custom||{});
-  return '--accent:'+c.accent+';--accent-ink:'+fmMix(c.accent,'#FFFFFF',.45)+';--bg:'+c.bg+';--side:'+c.side+';--panel:'+fmMix(c.bg,c.side,.5)+';--card:'+c.card+';--ctl:'+fmMix(c.card,'#FFFFFF',.05)+';--bar:'+c.bar+';--line:'+fmMix(c.card,'#FFFFFF',.06)+';--line2:'+fmMix(c.card,'#FFFFFF',.13)+';--ink:'+c.ink+';--ink2:'+fmMix(c.ink,c.muted,.45)+';--muted:'+c.muted+';';}
+  return '--accent:'+c.accent+';--accent-ink:'+fmMix(c.accent,'#FFFFFF',.22)+';--bg:'+c.bg+';--side:'+c.side+';--panel:'+fmMix(c.bg,c.side,.5)+';--card:'+c.card+';--ctl:'+fmMix(c.card,'#FFFFFF',.05)+';--bar:'+c.bar+';--line:'+fmMix(c.card,'#FFFFFF',.06)+';--line2:'+fmMix(c.card,'#FFFFFF',.13)+';--ink:'+c.ink+';--ink2:'+fmMix(c.ink,c.muted,.45)+';--muted:'+c.muted+';';}
 function fmThemeColors(themeId, custom){return Object.assign({},(THEMES.find((x)=>x.id===themeId)||THEMES[0]).c,custom||{});}
 function fmVisual(style, bpm, playing, n){
   const beat=60/Math.max(50,Math.min(200,Number(bpm)||100));
@@ -404,6 +404,35 @@ function fmHex2Hsl(hex){let h=String(hex||'#000000').replace('#','');if(h.length
   return [Math.round(H),Math.round(S*100),Math.round(L*100)];}
 function fmHsl2Hex(H,S,L){S/=100;L/=100;const k=(n)=>(n+H/30)%12;const a=S*Math.min(L,1-L);const f=(n)=>L-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
   return '#'+[f(0),f(8),f(4)].map((x)=>Math.round(x*255).toString(16).padStart(2,'0')).join('').toUpperCase();}
+const PLUG_ALL = [
+  {id:'links',n:'Playlist links',by:'FluidMusic',rev:true,kind:'Import',ver:'1.2.0',inst:true,on:true,bg:'#5E5CE6',k:'Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Copies the song list only and matches it to your music.',perms:['Read the playlist pages you paste','No sign-in needed']},
+  {id:'bcp',n:'Bandcamp purchases',by:'Community',rev:true,kind:'Source',ver:'0.9.3',inst:true,on:true,bg:'#30B0C7',k:'Downloads albums you bought on Bandcamp, in FLAC, straight into your library.',perms:['Your Bandcamp sign-in','Network: bandcamp.com only','Add files to your library']},
+  {id:'ia',n:'Internet Archive',by:'Community',rev:true,kind:'Source',ver:'2.1.0',inst:true,on:true,bg:'#8E8E93',k:'Search and download public-domain and live recordings the archive allows.',perms:['Network: archive.org only','Add files to your library']},
+  {id:'lrc',n:'Lyrics Plus',by:'Community',rev:false,kind:'Lyrics',ver:'0.4.1',inst:true,on:false,crash:3,bg:'#FF9F0A',k:'Looks for lyrics on two extra sites.',perms:['Network: 2 sites'],err:'Timed out after 10 seconds'},
+  {id:'nc',n:'Nextcloud music',by:'Community',rev:true,kind:'Source',ver:'1.0.2',inst:false,on:false,bg:'#0A84FF',k:'Plays and downloads music from your own Nextcloud or WebDAV storage.',perms:['Your Nextcloud sign-in','Network: one address you choose','Add files to your library']},
+  {id:'scf',n:'SoundCloud free downloads',by:'Community',rev:true,kind:'Source',ver:'0.7.0',inst:false,on:false,bg:'#BF5AF2',k:'Downloads tracks only when the artist has turned on free downloads.',perms:['Network: soundcloud.com only','Add files to your library']},
+  {id:'jam',n:'Jamendo',by:'Community',rev:true,kind:'Source',ver:'1.1.0',inst:false,on:false,bg:'#34C759',k:'Free Creative Commons music. Downloads songs the artist allows, with the license saved in the tags.',perms:['Network: jamendo.com only','Add files to your library']},
+  {id:'fmaf',n:'Free Music Archive',by:'Community',rev:true,kind:'Source',ver:'0.8.4',inst:false,on:false,bg:'#64D2FF',k:'Free-to-download music, each track with its license.',perms:['Network: freemusicarchive.org only','Add files to your library']},
+  {id:'ccm',n:'ccMixter',by:'Community',rev:true,kind:'Source',ver:'0.3.0',inst:false,on:false,bg:'#AC8E68',k:'Remixes and samples under Creative Commons.',perms:['Network: ccmixter.org only','Add files to your library']},
+  {id:'aud',n:'Audius',by:'Community',rev:true,kind:'Source',ver:'0.6.2',inst:false,on:false,bg:'#BF5AF2',k:'Downloads tracks only when the artist has turned on downloads.',perms:['Network: audius.co only','Add files to your library']},
+  {id:'qbz',n:'Qobuz purchases',by:'Community',rev:true,kind:'Store',ver:'0.5.0',inst:false,on:false,bg:'#5856D6',k:'Downloads hi-res albums you bought in the Qobuz store. Streaming isn\'t downloaded.',perms:['Your Qobuz sign-in','Network: qobuz.com only','Add files to your library']},
+  {id:'hdt',n:'HDtracks purchases',by:'Community',rev:true,kind:'Store',ver:'0.4.1',inst:false,on:false,bg:'#FF9F0A',k:'Downloads hi-res albums you bought.',perms:['Your HDtracks sign-in','Network: hdtracks.com only','Add files to your library']},
+  {id:'7dg',n:'7digital purchases',by:'Community',rev:true,kind:'Store',ver:'0.4.0',inst:false,on:false,bg:'#FF453A',k:'Downloads songs and albums you bought.',perms:['Your 7digital sign-in','Network: 7digital.com only','Add files to your library']},
+  {id:'btp',n:'Beatport purchases',by:'Community',rev:true,kind:'Store',ver:'0.7.3',inst:false,on:false,bg:'#30D158',k:'Downloads tracks you bought, in WAV, AIFF or FLAC.',perms:['Your Beatport sign-in','Network: beatport.com only','Add files to your library']},
+  {id:'amz',n:'Amazon MP3 purchases',by:'Community',rev:true,kind:'Store',ver:'0.3.2',inst:false,on:false,bg:'#FFD60A',k:'Downloads MP3s you bought. Amazon Music streaming isn\'t downloaded.',perms:['Your Amazon sign-in','Network: amazon.com only','Add files to your library']},
+  {id:'nas',n:'Network or NAS folder',by:'FluidMusic',rev:true,kind:'Source',ver:'1.0.0',inst:false,on:false,bg:'#8E8E93',k:'Copies music from a shared folder on your network (SMB or NFS), or plays it in place.',perms:['The folder address and sign-in you enter','Network: that address only']},
+  {id:'acct',n:'Any site with your account',by:'FluidMusic',rev:true,kind:'Source',ver:'0.9.0',inst:false,on:false,bg:'#636366',k:'Sign in to a music site and download what your account is offered as a file, like purchases or artist downloads. It can\'t download streams or protected files.',perms:['The address and sign-in you enter','Network: that site only','Add files to your library']},
+  {id:'spi',n:'Spotify library',by:'FluidMusic',rev:true,kind:'Import',ver:'1.0.0',inst:false,on:false,bg:'#30D158',k:'Imports your playlists, liked songs and saved albums, then matches them to your music. Audio isn\'t downloaded, because Spotify doesn\'t allow it.',perms:['Your Spotify sign-in (read only)','Network: spotify.com only']},
+  {id:'yti',n:'YouTube and YouTube Music',by:'FluidMusic',rev:true,kind:'Import',ver:'1.0.0',inst:false,on:false,bg:'#FF453A',k:'Imports your playlists and likes from a link, your account or a Google Takeout file. Audio isn\'t downloaded, because YouTube doesn\'t allow it.',perms:['Your Google sign-in (read only), or a Takeout file','Network: youtube.com only']},
+  {id:'ami',n:'Apple Music library',by:'FluidMusic',rev:true,kind:'Import',ver:'1.0.0',inst:false,on:false,bg:'#FF375F',k:'Imports playlists and loves from your library file or account. Songs you bought on iTunes can be copied from your computer.',perms:['Your library file, or your Apple sign-in (read only)']},
+  {id:'tdi',n:'Tidal, Deezer and Amazon Music',by:'FluidMusic',rev:true,kind:'Import',ver:'1.0.0',inst:false,on:false,bg:'#0A84FF',k:'Imports playlists and favorites from each service. Their streams aren\'t downloaded.',perms:['Your sign-in for each service (read only)','Network: those services only']},
+  {id:'sci',n:'SoundCloud likes',by:'FluidMusic',rev:true,kind:'Import',ver:'1.0.0',inst:false,on:false,bg:'#FF9F0A',k:'Imports your likes and playlists. Tracks the artist allows can download with the SoundCloud downloads plugin.',perms:['Your SoundCloud sign-in (read only)','Network: soundcloud.com only']},
+  {id:'dsc',n:'Discogs collection',by:'Community',rev:true,kind:'Import',ver:'1.3.0',inst:false,on:false,bg:'#3A3A3F',k:'Imports your record collection and marks what you already have.',perms:['Your Discogs username','Network: discogs.com only']},
+  {id:'lfm',n:'Last.fm history',by:'Community',rev:true,kind:'Import',ver:'0.5.2',inst:false,on:false,bg:'#FF375F',k:'Imports your scrobbles into History and Rewind.',perms:['Your Last.fm username','Network: last.fm only']},
+  {id:'side',n:'my-plugin.fmplugin',by:'Unknown developer',rev:false,kind:'Source',ver:'0.1.0',inst:false,on:false,bg:'#48484A',k:'Installed from a file. Nobody has reviewed it.',perms:['Network: any site','Add files to your library'],side:true}
+];
+const IMPORT_FREE = [{t:'Paper Lanterns',a:'Ilse Moreau',w:'Free on Jamendo · CC BY-SA'},{t:'Tidewater Waltz',a:'The Halvard Set',w:'Free on Internet Archive · public domain'}];
+const IMPORT_MISS = [{t:'Glasshouse',a:'Rue Calder'},{t:'Northern Spur',a:'Okon & Vale'},{t:'Small Hours',a:'Tamsin Reyes'}];
 
 
 /* ---- apps.js ---- */
@@ -414,7 +443,7 @@ class DesktopApp extends DCLogic {
     this.db = fmTracks();
     const svcOn = {}; ['server','jamendo','bandcamp','radio','spotify'].forEach((k) => { svcOn[k] = true; });
     this.state = {
-      route: 'home', arg: null, hist: [], fwdStack: [], q: '', stab: 'playback', sTab: 'all', alFilter: 'all', sort: 'artist', rGenre: 'All',
+      route: 'home', arg: null, hist: [], fwdStack: [], q: '', libSize: 'many', hChip: 'All', lFilter: 'all', lSort: 'Recents', lView: 'List', lq: '', lSortOpen: false, stab: 'playback', sTab: 'all', alFilter: 'all', sort: 'artist', rGenre: 'All',
       queue: ALBUMS[0].ids.slice(), qi: 0, t: 108, playing: false, shuffle: false, repeat: 0, vol: 0.7, radio: null,
       likes: { __seed: { 'salt-0': true, 'salt-2': true, 'paper-0': true, 'neon-2': true, 'quiet-2': true, 'juniper-3': true, 'brandt-1': true } },
       profile: '', people: [], setup: { mode: 'first', step: 'name', name: '', bg: 'var(--accent)', pin: '' }, preview: false, qPre: null, tDisc: true, discLevel: 'Balanced', discFree: false, favSt: { kexp: true, kcsm: true },
@@ -627,15 +656,17 @@ class DesktopApp extends DCLogic {
   avBg(bg, img) { return img ? 'url(' + img + ') center / cover no-repeat, ' + bg : bg; }
   pi(n) { const p = this.people().find((x) => x.n === n); return p && p.img ? '' : (n || '?')[0]; }
   suPhoto(e) { const f = e && e.target && e.target.files && e.target.files[0]; if (!f) return; if (!/^image\//.test(f.type)) { this.say('Pick an image file'); return; }
-    const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const S = 256; const cv = document.createElement('canvas'); cv.width = S; cv.height = S; const k = Math.min(im.width, im.height); cv.getContext('2d').drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, S, S);
-      this.setState({ setup: { ...this.state.setup, img: cv.toDataURL('image/jpeg', 0.85) } }); }; im.onerror = () => this.say('That image could not be opened'); im.src = r.result; }; r.readAsDataURL(f); if (e.target) e.target.value = ''; }
+    const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { this.setState({ crop: { src: r.result, iw: im.width, ih: im.height, z: 1, x: 0, y: 0 } }); }; im.onerror = () => this.say('That image could not be opened'); im.src = r.result; }; r.readAsDataURL(f); if (e.target) e.target.value = ''; }
+  cropDemo() { const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 800; const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 1200, 800); gr.addColorStop(0, '#FF9F0A'); gr.addColorStop(.5, '#FF375F'); gr.addColorStop(1, '#5D5BE5'); g.fillStyle = gr; g.fillRect(0, 0, 1200, 800); g.fillStyle = 'color-mix(in srgb, var(--ink) 85%, transparent)'; g.beginPath(); g.arc(700, 360, 170, 0, 7); g.fill(); g.fillStyle = '#1C1C1E'; g.beginPath(); g.arc(640, 330, 22, 0, 7); g.arc(760, 330, 22, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#1C1C1E'; g.beginPath(); g.arc(700, 400, 70, 0.2, Math.PI - 0.2); g.stroke(); this.setState({ crop: { src: cv.toDataURL('image/jpeg', .9), iw: 1200, ih: 800, z: 1, x: 0, y: 0 } }); }
   pdef(n) { return { sec: { lockKind: 'PIN', pin1: '', tPin: false, tDecoy: false, decoyPin: '', tDecoyStart: false, decoyAl: { juniper: true, quiet: true }, decoyPl: { focus: true }, tBio: false, bioOpens: 'Full library' }, real: { ...FM_SET_DEFAULT }, decoy: null }; }
   suStart(mode) { const s = this.state; const n = this.people().length; this.setState({ setup: mode === 'edit' ? { mode, step: 'name', name: s.profile, bg: (this.people().find((x) => x.n === s.profile) || {}).bg || FM_COLORS[0], img: (this.people().find((x) => x.n === s.profile) || {}).img || '', pin: '', orig: s.profile } : { mode, step: 'name', name: '', bg: FM_COLORS[n % FM_COLORS.length], pin: '' }, whoPick: false, avatar: false, menu: null }); }
   suNext() { const s = this.state; const u = s.setup; if (!u) return; const name = (u.name || '').trim();
     if (u.step === 'name') { if (!name) { this.say('Type a name first'); return; } if (this.people().some((p) => p.n.toLowerCase() === name.toLowerCase() && p.n !== u.orig)) { this.say('Someone on this device already uses that name'); return; }
       if (u.mode === 'edit') { this.renameP(u.orig, name, u.bg, u.img || ''); this.setState({ setup: null }); this.say('Profile saved'); return; }
       this.setState({ setup: { ...u, name, step: 'pin' } }); return; }
-    if (u.pin && this.pshort(u.pin, u.kind)) { this.say(this.pshort(u.pin, u.kind)); return; } this.suFinish(u.pin || ''); }
+    if (u.step === 'music') { this.suFinish(u.pin || ''); return; }
+    if (u.pin && this.pshort(u.pin, u.kind)) { this.say(this.pshort(u.pin, u.kind)); return; }
+    if (u.mode === 'first') { this.setState({ setup: { ...u, step: 'music' }, mfPerm: 'ask', mf: [] }); return; } this.suFinish(u.pin || ''); }
   kindOf(n) { const s = this.state; return ((n && n !== s.profile ? this.pget(n).sec.lockKind : s.lockKind) || 'PIN'); }
   pclean(v, kind) { return kind === 'Password' ? String(v).slice(0, 64) : String(v).replace(/\D/g, '').slice(0, 12); }
   pmax(kind) { return kind === 'Password' ? 64 : 12; }
@@ -793,14 +824,14 @@ class DesktopApp extends DCLogic {
         suStepName: u.step === 'name', suStepPin: u.step === 'pin', suPin: u.pin || '', onSuPin: (e) => this.setState({ setup: { ...this.state.setup, pin: this.pclean(e.target.value, this.state.setup.kind) } }),
         suKinds: ['PIN', 'Password'].map((t) => { const on = (u.kind || 'PIN') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'transparent', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ setup: { ...this.state.setup, kind: t, pin: '' } }) }; }),
         suIsPw: u.kind === 'Password', suIsPinKind: u.kind !== 'Password', suPinMode: u.kind === 'Password' ? 'text' : 'numeric', suPinMax: String(this.pmax(u.kind)), suPinPh: u.kind === 'Password' ? 'At least 8 characters' : 'PIN', suPinWidth: u.kind === 'Password' ? '280px' : '200px', suPwCount: (u.pin || '').length + ' / ' + this.pmax(u.kind), suPwShort: u.kind === 'Password' && (u.pin || '').length > 0 && (u.pin || '').length < 8, suPwColor: u.kind !== 'Password' ? 'var(--muted)' : (u.pin || '').length >= 8 ? '#30D158' : 'var(--muted)', suPwHint: u.kind !== 'Password' ? '' : (u.pin || '').length >= 8 ? 'Long enough' : 'At least 8 characters', suCountW: u.kind === 'Password' ? '280px' : '200px',
-        suTitle: first ? 'Welcome to FluidMusic' : u.mode === 'add' ? 'Add a profile' : 'Edit profile', suSub: u.step === 'pin' ? 'A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.' : first ? 'What should we call you? Each person who uses this ' + dev + ' gets their own profile, with their own likes, settings and PIN.' : u.mode === 'add' ? 'Who else listens on this ' + dev + '?' : 'Change the name or color.',
+        suTitle: u.step === 'music' ? 'Where\'s your music?' : first ? 'Welcome to FluidMusic' : u.mode === 'add' ? 'Add a profile' : 'Edit profile', suSub: u.step === 'pin' ? 'A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.' : first ? 'What should we call you? Each person who uses this ' + dev + ' gets their own profile, with their own likes, settings and PIN.' : u.mode === 'add' ? 'Who else listens on this ' + dev + '?' : 'Change the name or color.',
         suPinTitle: 'Add a PIN or password?', suInitial: u.img ? '' : ((u.name || '').trim()[0] || '?').toUpperCase(), suBg: this.avBg(u.bg || 'var(--accent)', u.img), onSuPhoto: (e) => this.suPhoto(e), suHasPhoto: !!u.img, suPhotoText: u.img ? 'Change photo' : 'Add a photo', suNoPhoto: () => this.setState({ setup: { ...this.state.setup, img: '' } }),
         suPics: ALBUMS.slice(0, 6).map((a) => ({ bg: 'url(' + a.img + ') center / cover no-repeat', label: 'Use the ' + a.t + ' cover', on: u.img === a.img ? 'true' : 'false', ring: u.img === a.img ? '3px solid #FFFFFF' : 'none', pick: () => this.setState({ setup: { ...this.state.setup, img: a.img } }) })),
-        suNextText: u.step === 'pin' ? (u.pin ? 'Finish' : 'Skip for now') : u.mode === 'edit' ? 'Save' : 'Continue', suNext: () => this.suNext(),
-        suCanBack: u.step === 'pin' || !first, suBackText: u.step === 'pin' ? 'Back' : 'Cancel', suBack: () => u.step === 'pin' ? this.setState({ setup: { ...u, step: 'name', pin: '' } }) : this.setState({ setup: null, whoPick: u.mode === 'add' && !s.profile }),
+        suNextText: u.step === 'music' ? 'Finish' : u.step === 'pin' ? (u.pin ? (first ? 'Continue' : 'Finish') : 'Skip for now') : u.mode === 'edit' ? 'Save' : 'Continue', suNext: () => this.suNext(),
+        suCanBack: u.step === 'pin' || u.step === 'music' || !first, suBackText: u.step === 'pin' || u.step === 'music' ? 'Back' : 'Cancel', suBack: () => u.step === 'music' ? this.setState({ setup: { ...u, step: 'pin' } }) : u.step === 'pin' ? this.setState({ setup: { ...u, step: 'name', pin: '' } }) : this.setState({ setup: null, whoPick: u.mode === 'add' && !s.profile }),
         suIsEdit: u.mode === 'edit', suRemove: () => this.removeP(u.orig), suRemoveText: 'Remove ' + (u.orig || '') + ' from this ' + dev, suNameKey: (e) => { if (e.key === 'Enter') this.suNext(); } }; })(),
       previewOn: !!s.preview, previewDecoy: () => this.previewDecoy(), exitPreview: () => this.exitPreview(), canPreview: !decoy,
-      ...this.shufVals(s), ...this.outVals(s), mixes: this.mixList(c.visIds || []).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })), newFinds: this.newToYou().map((x) => ({ ...x, play: () => this.playAny([x.id]) })), hasMixes: !decoy && this.mixList(c.visIds || []).length > 0, hasFinds: !decoy && this.discOn() && this.newToYou().length > 0,
+      ...this.shufVals(s), ...this.outVals(s), ...this.plugVals(s), ...this.mfVals(s), ...this.cropVals(s, this.dev() === 'phone' ? 300 : 320), suStepMusic: (s.setup || {}).step === 'music', mixes: this.mixList(c.visIds || []).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })), newFinds: this.newToYou().map((x) => ({ ...x, play: () => this.playAny([x.id]) })), hasMixes: !decoy && this.mixList(c.visIds || []).length > 0, hasFinds: !decoy && this.discOn() && this.newToYou().length > 0,
       tDisc: this.tg ? this.tg('tDisc', 'Suggest new music') : null, tDiscFree: this.tg ? this.tg('discFree', 'Only free and Creative Commons songs') : null, discLevelOpts: sel(['Familiar', 'Balanced', 'Adventurous'], s.discLevel || 'Balanced'), onDiscLevel: (e) => this.setState({ discLevel: e.target.value }),
       discSeg: ['Familiar', 'Balanced', 'Adventurous'].map((t) => ({ t, on: (s.discLevel || 'Balanced') === t ? 'true' : 'false', bg: (s.discLevel || 'Balanced') === t ? 'var(--accent)' : 'transparent', color: (s.discLevel || 'Balanced') === t ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ discLevel: t }) })),
       lockName: lockN, lockBg: lockP.bg, lockInitial: this.pi(lockN), lockSub: s.pinErr ? 'Wrong ' + this.kw(lockSec.lockKind) + '. Try again.' : 'Enter your ' + this.kw(lockSec.lockKind),
@@ -867,6 +898,78 @@ class DesktopApp extends DCLogic {
   checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: 'avail', updLast: 'just now' }), 900); }
   copyDiag() { const s = this.state; const txt = 'FluidMusic ' + s.ver + ' · ' + this.dev() + '\nServers: ' + s.servers.length + ' (' + s.servers.filter((x) => x.st === 'ok').length + ' online)\nConnection: ' + this.connLabel() + '\nSync: ' + s.syncEvery + '\nBackups: ' + s.bk.dests.length + ' destinations\nNo names, addresses, keys or library contents are included.';
     try { navigator.clipboard.writeText(txt); } catch (e) {} this.say('Diagnostics copied. Names, addresses and keys are left out.'); }
+  plugSt() { return this.state.plugs || {}; }
+  plugGet(p) { const o = this.plugSt()[p.id] || {}; return { inst: o.inst !== undefined ? o.inst : p.inst, on: o.on !== undefined ? o.on : p.on, crash: o.crash !== undefined ? o.crash : (p.crash || 0), open: !!o.open }; }
+  plugSet(id, patch) { const st = this.plugSt(); this.setState({ plugs: { ...st, [id]: { ...(st[id] || {}), ...patch } } }); }
+  plugVals(s) {
+    const TOG = (on) => ({ aria: on ? 'true' : 'false', tbg: on ? 'var(--accent)' : 'var(--line2)', left: on ? '21px' : '3px', pleft: on ? '22px' : '2px' });
+    const row = (p) => { const g = this.plugGet(p); const dead = g.crash >= 3; const live = g.on && !dead;
+      return { ...p, ...TOG(live), i: p.side ? '?' : p.n[0], revText: p.rev ? 'Reviewed' : 'Not reviewed', revColor: p.rev ? '#30D158' : '#FFB340', revBd: p.rev ? 'rgba(48,209,88,.4)' : 'rgba(255,179,64,.45)',
+        st: dead ? 'Stopped after crashing 3 times. Music kept playing.' : live ? 'Running in its sandbox' : 'Off', stColor: dead ? '#FF6961' : live ? '#30D158' : 'var(--muted)', dead, notDead: !dead,
+        errText: dead ? 'Last error: ' + (p.err || 'stopped responding') : '', open: g.open, chev: g.open ? 'rotate(180deg)' : 'none', isImport: p.id === 'links' && live,
+        toggleOpen: () => this.plugSet(p.id, { open: !g.open }),
+        flip: () => { if (dead) { this.plugSet(p.id, { crash: 0, on: true }); this.say(p.n + ' is running again. If it crashes 3 more times it turns off.'); return; } this.plugSet(p.id, { on: !g.on }); this.say(p.n + (g.on ? ' turned off' : ' turned on')); },
+        retry: () => { this.plugSet(p.id, { crash: 0, on: true }); this.say(p.n + ' is running again. If it crashes 3 more times it turns off.'); },
+        remove: () => { this.plugSet(p.id, { inst: false, on: false, open: false }); this.say(p.n + ' removed. Its settings and sign-in were deleted.'); },
+        install: () => this.setState({ plugAsk: p.id, plugCat: false, plugWarn: false }) }; };
+    const all = PLUG_ALL.map(row); const inst = all.filter((p) => this.plugGet(p).inst); const KO = { Import: 0, Source: 1, Store: 2 }; const cat = all.filter((p) => !this.plugGet(p).inst && !p.side).sort((a, b) => (KO[a.kind] ?? 3) - (KO[b.kind] ?? 3));
+    const ask = s.plugAsk ? all.find((p) => p.id === s.plugAsk) : null;
+    const st = s.impStage || 'idle'; const url = s.impUrl || '';
+    const srcOf = (u) => /youtu/i.test(u) ? 'YouTube' : /spotify/i.test(u) ? 'Spotify' : /deezer/i.test(u) ? 'Deezer' : /apple/i.test(u) ? 'Apple Music' : /soundcloud/i.test(u) ? 'SoundCloud' : 'that page';
+    const libRows = ALBUMS.slice(0, 3).flatMap((a) => a.tr.slice(0, 2).map((t) => ({ t, a: a.ar, w: 'In your library', c: '#30D158' })));
+    const freeRows = IMPORT_FREE.map((x) => ({ ...x, c: 'var(--accent-ink)' })); const missRows = IMPORT_MISS.map((x) => ({ ...x, w: 'Not found · goes to Wishlist', c: 'var(--muted)' }));
+    const dlFree = s.impFree !== false;
+    return {
+      plugRows: inst, plugCatRows: cat, plugCatEmpty: cat.length === 0, plugCount: inst.length + ' installed',
+      plugCatOn: !!s.plugCat, openPlugCat: () => this.setState({ plugCat: true }), closePlugCat: () => this.setState({ plugCat: false }),
+      plugWarnOn: !!s.plugWarn, openPlugWarn: () => this.setState({ plugWarn: true, plugCat: false }), closePlugWarn: () => this.setState({ plugWarn: false }),
+      plugPickFile: () => this.setState({ plugWarn: false, plugAsk: 'side' }),
+      plugAskOn: !!ask, plugAsk: ask || { n: '', perms: [], by: '', k: '' }, plugAskSide: !!(ask && ask.side), plugAskRev: !!(ask && ask.rev),
+      closePlugAsk: () => this.setState({ plugAsk: null }),
+      plugAllow: () => { if (!ask) return; this.plugSet(ask.id, { inst: true, on: true, crash: 0 }); this.setState({ plugAsk: null }); this.say(ask.n + ' installed and running in its sandbox'); },
+      impOn: !!s.impOpen, openImport: () => this.setState({ impOpen: true, impStage: 'idle', impUrl: '' }), closeImport: () => this.setState({ impOpen: false }),
+      impUrl: url, onImpUrl: (e) => this.setState({ impUrl: e.target.value }),
+      impIdle: st === 'idle', impLoading: st === 'loading', impDone: st === 'done',
+      impLook: () => { if (!url.trim()) { this.say('Paste a playlist link first'); return; } this.setState({ impStage: 'loading' }); setTimeout(() => this.setState({ impStage: 'done' }), 900); },
+      impDemo: () => this.setState({ impUrl: 'https://www.youtube.com/playlist?list=PL-example-road-trip' }),
+      impSrc: srcOf(url), impName: 'Sunday road trip', impSum: libRows.length + ' in your library · ' + freeRows.length + ' free to download · ' + missRows.length + ' not found',
+      impRows: libRows.concat(freeRows, missRows), impFreeOn: dlFree, impFree: { ...TOG(dlFree), bg: dlFree ? 'var(--accent)' : 'var(--line2)', label: 'Download the free songs', flip: () => this.setState({ impFree: !dlFree }) },
+      impAgain: () => this.setState({ impStage: 'idle', impUrl: '' }),
+      impMake: () => { this.setState({ impOpen: false, impStage: 'idle', impUrl: '' }); this.say('Made "Sunday road trip" with ' + libRows.length + ' songs.' + (dlFree ? ' ' + freeRows.length + ' free songs are downloading.' : '') + ' ' + missRows.length + ' went to your Wishlist.'); }
+    };
+  }
+  cropGeom(c, V) { const base = V / Math.min(c.iw, c.ih); const w = c.iw * base * c.z, h = c.ih * base * c.z; const mx = (w - V) / 2, my = (h - V) / 2; const x = Math.max(-mx, Math.min(mx, c.x)), y = Math.max(-my, Math.min(my, c.y)); return { w, h, x, y, bx: (V - w) / 2 + x, by: (V - h) / 2 + y }; }
+  cropVals(s, V) { const c = s.crop; if (!c) return { cropOn: false, crop: { bg: '', bsize: '', bpos: '', zoom: '1', zoomText: '', pv: '' }, cropTry: () => this.cropDemo() };
+    const g = this.cropGeom(c, V); const ptr = this._cp || (this._cp = {});
+    const setZ = (z) => { z = Math.max(1, Math.min(4, z)); this.setState({ crop: { ...this.state.crop, z } }); };
+    return { cropOn: true, crop: { bg: 'url(' + c.src + ')', bsize: g.w + 'px ' + g.h + 'px', bpos: g.bx + 'px ' + g.by + 'px', zoom: String(c.z), zoomText: Math.round(c.z * 100) + '%', pv: 'url(' + c.src + ') ' + (g.bx / V * 100 * 0 + (g.bx * 64 / V)) + 'px ' + (g.by * 64 / V) + 'px / ' + (g.w * 64 / V) + 'px ' + (g.h * 64 / V) + 'px no-repeat' },
+      cropDown: (e) => { ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {} },
+      cropMove: (e) => { const p = ptr[e.pointerId]; if (!p) return; const ids = Object.keys(ptr); const cc = this.state.crop; if (!cc) return;
+        if (ids.length >= 2) { const [a, b] = ids.map((k) => ptr[k]); const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); if (d0 > 0) setZ(cc.z * d1 / d0); return; }
+        const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; const gg = this.cropGeom(cc, V); this.setState({ crop: { ...cc, x: gg.x + dx, y: gg.y + dy } }); },
+      cropUp: (e) => { delete ptr[e.pointerId]; },
+      cropWheel: (e) => { e.preventDefault && e.preventDefault(); setZ(this.state.crop.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); },
+      onCropZoom: (e) => setZ(parseFloat(e.target.value)), cropIn: () => setZ(c.z + 0.25), cropOut: () => setZ(c.z - 0.25),
+      cropReset: () => this.setState({ crop: { ...c, z: 1, x: 0, y: 0 } }), cropCancel: () => { this._cp = {}; this.setState({ crop: null }); },
+      cropSave: () => { const cc = this.state.crop; const im = new Image(); im.onload = () => { const S = 256, gg = this.cropGeom(cc, V), k = S / V; const cv = document.createElement('canvas'); cv.width = S; cv.height = S; cv.getContext('2d').drawImage(im, gg.bx * k, gg.by * k, gg.w * k, gg.h * k); this._cp = {}; this.setState({ crop: null, setup: { ...this.state.setup, img: cv.toDataURL('image/jpeg', 0.88) } }); this.say('Photo set'); }; im.src = cc.src; },
+      cropTry: () => this.cropDemo() };
+  }
+  mfVals(s) { const ph = this.dev() === 'phone'; const perm = s.mfPerm || 'ok';
+    const DEF = ph ? [{ p: 'Music', st: 'songs', n: 1284 }, { p: 'Download', st: 'empty' }, { p: 'SD card/Music', st: 'noaccess' }] : [{ p: '~/Music', st: 'songs', n: 4212 }, { p: '~/Downloads', st: 'empty' }, { p: '/Volumes/Archive/Lossless', st: 'noaccess' }];
+    const list = s.mf && s.mf.length ? s.mf : (perm === 'ok' && !s.mf ? DEF : (s.mf || []));
+    const ST = { songs: ['#30D158', 'M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'], empty: ['var(--muted)', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'], reading: ['#64D2FF', 'M12 3a9 9 0 1 0 9 9'], noaccess: ['#FF9F0A', 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4'] };
+    const label = (f) => f.st === 'songs' ? f.n.toLocaleString('en-US') + ' songs' : f.st === 'empty' ? 'No music yet' : f.st === 'reading' ? 'Reading… ' + (f.n || 0).toLocaleString('en-US') + ' songs so far' : 'No access';
+    const upd = (p, patch) => this.setState({ mf: (this.state.mf && this.state.mf.length ? this.state.mf : list).map((x) => x.p === p ? { ...x, ...patch } : x) });
+    const read = (p, total) => { upd(p, { st: 'reading', n: 0 }); let n = 0; const t = setInterval(() => { n = Math.min(total, n + Math.ceil(total / 6)); if (n >= total) { clearInterval(t); upd(p, { st: total ? 'songs' : 'empty', n: total }); } else upd(p, { st: 'reading', n }); }, 220); };
+    const rows = list.map((f) => ({ p: f.p, label: label(f), color: ST[f.st][0], icon: ST[f.st][1], spin: f.st === 'reading' ? 'dSpin 1s linear infinite' : 'none', noAccess: f.st === 'noaccess', canRescan: f.st === 'songs' || f.st === 'empty',
+      fix: () => { this.say(ph ? 'Allowed access to ' + f.p : 'Access granted to ' + f.p); read(f.p, ph ? 316 : 8268); }, rescan: () => read(f.p, f.n || 0), remove: () => this.setState({ mf: list.filter((x) => x.p !== f.p) }) }));
+    const total = list.reduce((a, f) => a + (f.st === 'songs' || f.st === 'reading' ? (f.n || 0) : 0), 0);
+    return { mfAsk: perm === 'ask', mfOk: perm === 'ok', mfRows: rows, mfNone: perm === 'ok' && rows.length === 0, mfTotal: total ? total.toLocaleString('en-US') + ' songs found' : 'No songs yet',
+      mfAllow: () => { this.setState({ mfPerm: 'ok', mf: DEF.map((f) => ({ ...f, st: f.st === 'songs' ? 'reading' : f.st, n: 0 })) }); setTimeout(() => read(DEF[0].p, DEF[0].n), 50); },
+      mfAdd: () => { const p = ph ? 'USB drive/Music' : '/Volumes/USB/Music'; if (list.some((x) => x.p === p)) { this.say('That folder is already in your library'); return; } this.setState({ mf: list.concat([{ p, st: 'reading', n: 0 }]) }); setTimeout(() => read(p, ph ? 512 : 1930), 50); this.say('Added ' + p); },
+      mfServer: () => this.say('You can connect a server any time in Settings, Servers and sync'),
+      mfPermTitle: ph ? 'Let FluidMusic see your music' : 'Choose where your music is', mfPermText: ph ? 'FluidMusic needs permission to read music on this phone. It only reads your music folders and never changes your files.' : 'FluidMusic reads your Music folder and any others you add. It never moves or changes your files.', mfAllowText: ph ? 'Allow access' : 'Use my Music folder' };
+  }
 
   alb(id) {
     const s = this.state; const b = ALBUMS.find((a) => a.id === id); const o = s.albumTags[id] || {};
@@ -973,6 +1076,78 @@ class DesktopApp extends DCLogic {
     };
   }
 
+  // Home and Your Library. `libSize` is the mockup's preview switch: the real
+  // app picks the layout from the number of songs (0, 1, 2 to 11, 12 or more).
+  homeLibVals(vis, pls) {
+    const s = this.state; const decoy = s.mode === 'decoy'; const size = s.libSize || 'many';
+    const SONGS = { many: this.visIds(), few: ['salt-0', 'salt-1', 'paper-0', 'juniper-0', 'neon-2'], one: ['salt-0'], none: [] }[size];
+    const albs = vis.filter((a) => a.ids.some((id) => SONGS.includes(id)));
+    const T = (id) => this.trk(id);
+    const fmD = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    const album = (a) => { const e = this.alb(a.id); const ids = a.ids.filter((id) => SONGS.includes(id)); return { key: 'album:' + a.id, kind: 'album', t: e.t, sub: 'Album · ' + e.ar, cr: e.ar, img: e.img, round: '10px', added: new Date(a.added).getTime(), played: size === 'many' ? (fmH(a.id + 'p') % 9) : 0, open: () => this.go('album', a.id), play: () => this.playList(ids, 0) }; };
+    const plsHere = size === 'many' ? pls : size === 'few' ? pls.filter((p) => p.id === 'liked') : [];
+    const playlist = (p, n) => ({ key: 'pl:' + p.id, kind: p.id === 'liked' ? 'liked' : 'playlist', t: p.t, sub: 'Playlist · ' + p.ids.filter((id) => SONGS.includes(id)).length + ' songs', cr: '', img: p.img, round: '10px', added: p.id === 'liked' ? 9e15 : 8e15 + n, played: p.id === 'late' ? 10 : p.id === 'repeat' ? 9.5 : 0, open: () => this.go('playlist', p.id), play: () => this.playList(p.ids, 0) });
+    const arNames = [...new Set(albs.map((a) => a.ar))];
+    const artist = (n) => { const ids = albs.filter((a) => a.ar === n).flatMap((a) => a.ids).filter((id) => SONGS.includes(id)); return { key: 'ar:' + n, kind: 'artist', t: n, sub: 'Artist', cr: n, img: (ARTISTS[n] || {}).img || albs.find((a) => a.ar === n).img, round: '50%', added: 0, played: size === 'many' ? (fmH(n) % 7) : 0, n: ids.length, open: () => this.go('artist', n), play: () => this.playList(ids, 0) }; };
+    const items = plsHere.map(playlist).concat(albs.map(album), arNames.map(artist));
+    const chip = (t, on, pick) => ({ t, on: on ? 'true' : 'false', bg: on ? 'var(--ink)' : 'var(--ctl)', color: on ? 'var(--bg)' : 'var(--ink)', pick });
+    const songRow = (id, i) => { const t = T(id); return { n: i + 1, title: t.title, artist: t.artist, album: t.album, img: t.img, dur: fmD(t.dur), play: () => this.playList(SONGS, i) }; };
+    const cur = this.trk(this.cur());
+    const tileOf = (x) => ({ ...x, color: cur && !s.radio && (x.kind === 'album' && cur.al === x.key.slice(6)) ? 'var(--accent-ink)' : 'var(--ink)' });
+    const tiles = items.filter((x) => x.kind !== 'artist').sort((a, b) => b.played - a.played || b.added - a.added).slice(0, 8).map(tileOf);
+    const hc = s.hChip; const music = hc === 'All' || hc === 'Music';
+    const hasMusic = SONGS.length > 1;
+    // Your Library
+    const kinds = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
+    const chipsHere = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kinds[k].includes(x.kind))).concat(SONGS.length ? ['Songs'] : []);
+    const lf = chipsHere.includes(s.lFilter) ? s.lFilter : 'all';
+    const q = s.lq.trim().toLowerCase();
+    const cmp = (a, b) => a.localeCompare(b);
+    const order = { Recents: (a, b) => b.played - a.played || b.added - a.added, 'Recently added': (a, b) => b.added - a.added, Alphabetical: (a, b) => cmp(a.t, b.t), Creator: (a, b) => cmp(a.cr || '~', b.cr || '~') || cmp(a.t, b.t) }[s.lSort];
+    let lItems = items.filter((x) => (lf === 'all' || (kinds[lf] || []).includes(x.kind)) && (!q || (x.t + ' ' + x.cr).toLowerCase().includes(q)));
+    lItems = lItems.filter((x) => x.kind === 'liked').concat(lItems.filter((x) => x.kind !== 'liked').sort(order));
+    const lSongs = lf === 'Songs' ? SONGS.filter((id) => !q || (T(id).title + ' ' + T(id).artist).toLowerCase().includes(q)).map(songRow) : [];
+    const n = lf === 'Songs' ? lSongs.length : lItems.length;
+    const mark = (on) => ({ on: on ? 'true' : 'false', mark: on ? '✓' : '', color: on ? 'var(--accent-ink)' : 'var(--ink)' });
+    return {
+      sizeChips: [['many', 'Many'], ['few', 'A few'], ['one', 'One'], ['none', 'None']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k, lFilter: 'all' }) })),
+      hNone: size === 'none', hOne: false, hHasTiles: SONGS.length > 0, hMusic: music, hFewMusic: false, hManyMusic: SONGS.length > 0 && music, hSmall: size === 'one' || size === 'few',
+      // Round 6: one layout for every library size; each shelf shows up once it has a card.
+      hShowRewind: size === 'many' && !decoy, hHasJump: size === 'many', hArtistsTitle: size === 'many' ? 'Your top artists' : 'Your artists',
+      hMixes: decoy ? [] : this.mixList(SONGS).slice(0, size === 'one' ? 1 : size === 'few' ? 2 : 9).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })),
+      hHasMixes: !decoy && SONGS.length > 0 && this.mixList(SONGS).length > 0,
+      hFree: EXT.filter((x) => x.free).map((x) => ({ t: x.t, sub: x.ar + ' · ' + x.g, img: x.img, round: '10px', open: () => this.playAny([x.id]), play: () => this.playAny([x.id]) })),
+      hHasFree: !decoy && this.discOn(),
+      hGenres: [['Pop', '#E8115B', 'x_sundial'], ['Electronic', '#7A5CFF', 'x_drift'], ['Folk', '#B06239', 'x_lantern'], ['Jazz', '#1E3264', 'x_ferry'], ['Hip hop', '#BA5D07', 'x_static'], ['Rock', '#E91429', 'x_tidal'], ['Ambient', '#148A08', 'x_tape'], ['Classical', '#8D67AB', 'x_moss']]
+        .map(([t, bg, im]) => ({ t, bg, img: 'images/' + im + '.jpg', play: () => { const ids = EXT.filter((x) => x.free).map((x) => x.id); this.playAny(ids); this.say('Playing free ' + t + ' songs'); } })),
+      hPopRadio: STATIONS.filter((r) => r.id !== 'lib').map((r) => ({ t: r.t, sub: r.s, img: r.img, round: '10px', open: () => this.playStation(r.id), play: () => this.playStation(r.id) })), hRadio: hasMusic && !decoy && (hc === 'All' || hc === 'Radio'),
+      hChips: ['All', 'Music'].concat(decoy ? [] : ['Radio']).map((t) => chip(t, hc === t, () => this.setState({ hChip: t }))),
+      shuffleAll: () => this.playList(SONGS.slice().sort((a, b) => fmH(a + 's') - fmH(b + 's')), 0), shuffleText: 'Shuffle all ' + (size === 'many' ? '12,480 songs' : SONGS.length === 1 ? '1 song' : SONGS.length + ' songs'),
+      tiles, tileCols: tiles.length === 1 ? 1 : tiles.length <= 4 ? 2 : 4,
+      one: SONGS.length === 1 ? { title: T(SONGS[0]).title, sub: T(SONGS[0]).artist + ' · ' + T(SONGS[0]).album, img: T(SONGS[0]).img, play: () => this.playList(SONGS, 0) } : {},
+      fewSongs: size === 'few' ? SONGS.map(songRow) : [], fewAlbums: size === 'few' ? albs.map(album) : [], fewArtists: size === 'few' ? arNames.map(artist) : [],
+      jumpBack: items.filter((x) => x.played > 0 && x.kind !== 'artist').sort((a, b) => b.played - a.played),
+      recentItems: albs.map(album).sort((a, b) => b.added - a.added),
+      topArtists: arNames.map(artist).sort((a, b) => b.played - a.played).map((x) => ({ ...x, sub: 'Artist · ' + x.n + (x.n === 1 ? ' song' : ' songs') })),
+      stationItems: STATIONS.filter((r) => r.id !== 'lib').slice(0, 8).map((r) => ({ t: r.t, sub: r.s, img: r.img, round: '10px', open: () => this.playStation(r.id), play: () => this.playStation(r.id) })),
+      songCountText: SONGS.length === 1 ? '1 song' : (size === 'many' ? '12,480' : SONGS.length) + ' songs', addMoreSub: size === 'none' ? '' : 'Home fills up with shelves as your library grows',
+      addBg: size === 'none' ? 'var(--accent)' : 'var(--ctl)', addColor: size === 'none' ? '#FFFFFF' : 'var(--ink)',
+      addFolder: () => { this.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); this.say('Folder added. New songs show up on their own.'); },
+      addSongs: () => { this.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); this.say('Songs copied into ~/Music, filed by artist and album'); },
+      goLibAlbums: () => { this.go('library', null); this.setState({ lFilter: 'Albums' }); }, goLibArtists: () => { this.go('library', null); this.setState({ lFilter: 'Artists' }); },
+      newPl: () => this.say('New playlist made'),
+      lHasChips: chipsHere.length > 1, lFiltered: lf !== 'all', lClear: () => this.setState({ lFilter: 'all' }),
+      lChips: chipsHere.filter((k) => lf === 'all' || k === lf).map((k) => chip(k, lf === k, () => this.setState({ lFilter: lf === k ? 'all' : k }))),
+      lq: s.lq, onLq: (e) => this.setState({ lq: e.target.value }), lCount: n === 1 ? '1 ' + (lf === 'Songs' ? 'song' : 'item') : n + (lf === 'Songs' ? ' songs' : ' items'),
+      lSortOpen: s.lSortOpen, lSortToggle: () => this.setState({ lSortOpen: !s.lSortOpen }), lSortText: s.lSort,
+      lSorts: ['Recents', 'Recently added', 'Alphabetical', 'Creator'].map((t) => ({ t, ...mark(s.lSort === t), pick: () => this.setState({ lSort: t, lSortOpen: false }) })),
+      lViews: ['List', 'Compact', 'Grid'].map((t) => ({ t, ...mark(s.lView === t), pick: () => this.setState({ lView: t, lSortOpen: false }) })),
+      lItems, lSongs, lSongsOn: lf === 'Songs' && lSongs.length > 0, lList: lf !== 'Songs' && s.lView !== 'Grid' && lItems.length > 0, lGrid: lf !== 'Songs' && s.lView === 'Grid' && lItems.length > 0,
+      lShowArt: s.lView !== 'Compact', lPad: s.lView === 'Compact' ? '6px 56px 6px 8px' : '6px 56px 6px 8px', lDir: s.lView === 'Compact' ? 'row' : 'column', lGap: s.lView === 'Compact' ? '10px' : '0',
+      lEmpty: n === 0, lEmptyText: q ? 'Nothing in Your Library matches “' + s.lq.trim() + '”.' : 'No music yet. Add a folder on Home and your albums, artists and playlists show up here.',
+    };
+  }
+
   renderVals() {
     const s = this.state; const R = s.route; const decoy = s.mode === 'decoy';
     const vis = this.visAlbums(); const visIds = this.visIds();
@@ -984,13 +1159,12 @@ class DesktopApp extends DCLogic {
       ['search','Search','M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'],
       ['radio','Radio','M4 10h16v10H4zM8 10l9-6M8 15h.01M14 15h3'],
       ['podcasts','Podcasts','M12 3a3.5 3.5 0 0 1 3.5 3.5V11a3.5 3.5 0 0 1-7 0V6.5A3.5 3.5 0 0 1 12 3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21'],
-      ['albums','Albums','M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
-      ['songs','Songs','M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      ['library','Your Library','M4 4v16M9 4v16M14 5l5 15'],
       ['downloads','Downloads','M12 3v12M7 10l5 5 5-5M4 20h16'],
       ['settings','Settings','M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4']
     ];
     const dlActive = Object.keys(s.dl).filter((k) => s.dl[k].s !== 'done').length;
-    const nav = navDefs.map(([k, label, d]) => { const on = R === k || (k === 'albums' && R === 'album') || (k === 'podcasts' && R === 'podcast'); return { label, d, go: () => this.go(k, null), bg: on ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink2)', cur: on ? 'page' : 'false', badge: k === 'downloads' && dlActive ? String(dlActive) : '' }; });
+    const nav = navDefs.map(([k, label, d]) => { const on = R === k || (k === 'library' && ['albums', 'album', 'songs', 'artist', 'playlist'].includes(R)) || (k === 'podcasts' && R === 'podcast'); return { label, d, go: () => this.go(k, null), bg: on ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink2)', cur: on ? 'page' : 'false', badge: k === 'downloads' && dlActive ? String(dlActive) : '' }; });
     const sidePl = pls.map((p) => ({ t: p.t, img: p.img, go: () => this.go('playlist', p.id), bg: R === 'playlist' && s.arg === p.id ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent' }));
 
     // rows for current route
@@ -1162,7 +1336,7 @@ class DesktopApp extends DCLogic {
     const extSources = [...new Set(EXT.filter((x) => s.svcOn[x.svc] && s.svcAdded.includes(x.svc)).map((x) => SVC_NAME[x.svc]))].join(', ');
 
     return {
-      nav, sidePl, srvDot: s.tOffline ? 'var(--muted)' : s.conn !== 'direct' ? '#BF5AF2' : '#30D158', srvText: s.tOffline ? 'Offline mode' : (s.servers.find((x) => x.main) || {}).n + (s.conn !== 'direct' ? ' · via ' + this.connLabel() : ' · connected'),
+      ...this.homeLibVals(vis, pls), nav, sidePl, srvDot: s.tOffline ? 'var(--muted)' : s.conn !== 'direct' ? '#BF5AF2' : '#30D158', srvText: s.tOffline ? 'Offline mode' : (s.servers.find((x) => x.main) || {}).n + (s.conn !== 'direct' ? ' · via ' + this.connLabel() : ' · connected'),
       goSync: () => { this.go('settings', null); this.setState({ stab: 'sync' }); },
       back: () => { if (!s.hist.length) return; const h = s.hist[s.hist.length - 1]; this.setState({ route: h.route, arg: h.arg, hist: s.hist.slice(0, -1), fwdStack: s.fwdStack.concat([{ route: s.route, arg: s.arg }]), menu: null }); },
       fwd: () => { if (!s.fwdStack.length) return; const h = s.fwdStack[s.fwdStack.length - 1]; this.setState({ route: h.route, arg: h.arg, fwdStack: s.fwdStack.slice(0, -1), hist: s.hist.concat([{ route: s.route, arg: s.arg }]) }); },
@@ -1172,7 +1346,7 @@ class DesktopApp extends DCLogic {
       avatarOpen: s.avatar, toggleAvatar: () => this.setState({ avatar: !s.avatar }), initial: this.pi(s.profile), avatarBg: this.pbg(s.profile),
       profiles: this.people().map((p) => ({ n: p.n, i: this.pi(p.n), bg: this.pbg(p.n), mark: s.profile === p.n ? 'Current' : '', pick: () => { this.setState({ avatar: false }); if (p.n !== s.profile) this.pickWho(p.n); } })),
       goSettings: () => { this.go('settings', null); }, lockNow: () => this.lockOrPick(),
-      rHome: R === 'home', rPodcasts: R === 'podcasts', rPodcast: R === 'podcast' && !!pod, rAlbums: R === 'albums', rAlbum: R === 'album' && !!al, rPlaylist: R === 'playlist' && !!pl, rSongs: R === 'songs', rArtist: R === 'artist' && !!art, rSearch: R === 'search', rRadio: R === 'radio', rDownloads: R === 'downloads', rSettings: R === 'settings',
+      rHome: R === 'home', rLibrary: R === 'library', rPodcasts: R === 'podcasts', rPodcast: R === 'podcast' && !!pod, rAlbums: R === 'albums', rAlbum: R === 'album' && !!al, rPlaylist: R === 'playlist' && !!pl, rSongs: R === 'songs', rArtist: R === 'artist' && !!art, rSearch: R === 'search', rRadio: R === 'radio', rDownloads: R === 'downloads', rSettings: R === 'settings',
       greeting, quick, showRewind: !decoy, openRewind: () => this.setState({ rewind: true }), recent, goAlbums: () => this.go('albums', null), goRadio: () => this.go('radio', null),
       homeStations: decoy ? STATIONS.slice(1, 3).map((r) => ({ ...r, play: () => this.playStation(r.id) })) : STATIONS.slice(1, 5).map((r) => ({ ...r, play: () => this.playStation(r.id) })),
       alFilters: this.chip(['All', 'This computer', 'Downloaded'], s.alFilter === 'all' ? 'All' : s.alFilter, (t) => this.setState({ alFilter: t === 'All' ? 'all' : t })), allAlbums, noAlbums: !allAlbums.length,
@@ -1188,8 +1362,8 @@ class DesktopApp extends DCLogic {
       netDot: !canNow ? '#FF9F0A' : '#30D158', netTitle, netText, storePct: Math.min(100, usedMB / 1024 / 120 * 100).toFixed(1) + '%', storeText: (usedMB / 1024).toFixed(1) + ' GB used of the 120 GB you set aside for downloads', noDownloads: R === 'downloads' && rows.length === 0,
       showRows, rows, cols: showAlbumCol ? '44px minmax(0, 5fr) minmax(0, 3fr) 96px 28px 36px 48px 36px' : '44px minmax(0, 8fr) 96px 28px 36px 48px 36px', rowH: showArt ? '58px' : '48px', showAlbumCol, showArt,
       eqAnim: eq ? 'dEq .9s ease-in-out infinite' : 'none', eqAnim2: eq ? 'dEq .9s ease-in-out .3s infinite' : 'none',
-      stabs: [['playback','Playback','M7 4v16l13-8z'],['appearance','Appearance','M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z'],['downloads','Downloads','M12 4v11M7 10l5 5 5-5M5 20h14'],['library','Library and folders','M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],['metadata','Metadata sources','M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4'],['services','Services','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7'],['privacy','Privacy and security','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],['connection','Tor, VPN and proxy','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],['sync','Servers and sync','M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01'],['backups','Backups','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5'],['about','About and updates','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5']].map(([k, t, d]) => ({ t, d, on: s.stab === k ? 'true' : 'false', bg: s.stab === k ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'transparent', color: s.stab === k ? 'var(--ink)' : 'var(--ink2)', ic: s.stab === k ? 'var(--accent-ink)' : 'var(--muted)', pick: () => this.setState({ stab: k }) })),
-      sPlayback: s.stab === 'playback', sAppearance: s.stab === 'appearance', sMetadata: s.stab === 'metadata', sConnection: s.stab === 'connection', sDownloads: s.stab === 'downloads', sLibrary: s.stab === 'library', sServices: s.stab === 'services', sPrivacy: s.stab === 'privacy', sSync: s.stab === 'sync', sAbout: s.stab === 'about',
+      stabs: [['playback','Playback','M7 4v16l13-8z'],['appearance','Appearance','M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z'],['downloads','Downloads','M12 4v11M7 10l5 5 5-5M5 20h14'],['library','Library and folders','M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],['metadata','Metadata sources','M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4'],['services','Services','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7'],['plugins','Plugins','M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0zM12 17v4'],['privacy','Privacy and security','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],['connection','Tor, VPN and proxy','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],['sync','Servers and sync','M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01'],['backups','Backups','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5'],['about','About and updates','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5']].map(([k, t, d]) => ({ t, d, on: s.stab === k ? 'true' : 'false', bg: s.stab === k ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'transparent', color: s.stab === k ? 'var(--ink)' : 'var(--ink2)', ic: s.stab === k ? 'var(--accent-ink)' : 'var(--muted)', pick: () => this.setState({ stab: k }) })),
+      sPlayback: s.stab === 'playback', sAppearance: s.stab === 'appearance', sMetadata: s.stab === 'metadata', sConnection: s.stab === 'connection', sDownloads: s.stab === 'downloads', sLibrary: s.stab === 'library', sServices: s.stab === 'services', sPlugins: s.stab === 'plugins', sPrivacy: s.stab === 'privacy', sSync: s.stab === 'sync', sAbout: s.stab === 'about',
       tGapless: this.tg('tGapless', 'Gapless playback'), tCross: this.tg('tCross', 'Crossfade'), tNorm: this.tg('tNorm', 'Even out volume'), tAuto: this.tg('tAuto', 'Download songs as you stream them'), tWifi: this.tg('tWifi', 'Only on Wi-Fi or Ethernet'), tMetered: this.tg('tMetered', 'This connection has a data limit'),
       tMbAuto: this.tg('tMbAuto', 'Find missing tags and covers'), tWrite: this.tg('tWrite', 'Save fixes into the files'), tLyrics: this.tg('tLyrics', 'Find synced lyrics'), tVideos: this.tg('tVideos', 'Match music videos'),
       tPin: this.tg('tPin', 'App PIN'), tDecoy: this.tg('tDecoy', 'Decoy mode'), tDecoyStart: this.tg('tDecoyStart', 'Always open in decoy mode'), tTor: this.tg('tTor', 'Connect through Tor'), tKill: this.tg('tKill', 'Block connections'),
@@ -1254,7 +1428,7 @@ class PhoneApp extends DCLogic {
     this.db = fmTracks();
     const svcOn = {}; ['server','jamendo','bandcamp','radio','spotify'].forEach((k) => { svcOn[k] = true; });
     this.state = {
-      tab: 'home', stack: [], q: '', libTab: 'Playlists', rGenre: 'All',
+      tab: 'home', stack: [], q: '', libTab: 'All', libSize: 'many', lSort: 'Recents', rGenre: 'All',
       queue: ALBUMS[0].ids.slice(), qi: 0, t: 108, playing: false, shuffle: false, repeat: 0, radio: null, outDev: 'this',
       likes: { __seed: { 'salt-0': true, 'salt-2': true, 'paper-0': true, 'neon-2': true, 'quiet-2': true, 'juniper-3': true, 'brandt-1': true } },
       profile: '', people: [], setup: { mode: 'first', step: 'name', name: '', bg: 'var(--accent)', pin: '' }, preview: false, qPre: null, tDisc: true, discLevel: 'Balanced', discFree: false, favSt: { kexp: true, kcsm: true },
@@ -1461,15 +1635,17 @@ class PhoneApp extends DCLogic {
   avBg(bg, img) { return img ? 'url(' + img + ') center / cover no-repeat, ' + bg : bg; }
   pi(n) { const p = this.people().find((x) => x.n === n); return p && p.img ? '' : (n || '?')[0]; }
   suPhoto(e) { const f = e && e.target && e.target.files && e.target.files[0]; if (!f) return; if (!/^image\//.test(f.type)) { this.say('Pick an image file'); return; }
-    const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const S = 256; const cv = document.createElement('canvas'); cv.width = S; cv.height = S; const k = Math.min(im.width, im.height); cv.getContext('2d').drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, S, S);
-      this.setState({ setup: { ...this.state.setup, img: cv.toDataURL('image/jpeg', 0.85) } }); }; im.onerror = () => this.say('That image could not be opened'); im.src = r.result; }; r.readAsDataURL(f); if (e.target) e.target.value = ''; }
+    const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { this.setState({ crop: { src: r.result, iw: im.width, ih: im.height, z: 1, x: 0, y: 0 } }); }; im.onerror = () => this.say('That image could not be opened'); im.src = r.result; }; r.readAsDataURL(f); if (e.target) e.target.value = ''; }
+  cropDemo() { const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 800; const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 1200, 800); gr.addColorStop(0, '#FF9F0A'); gr.addColorStop(.5, '#FF375F'); gr.addColorStop(1, '#5D5BE5'); g.fillStyle = gr; g.fillRect(0, 0, 1200, 800); g.fillStyle = 'color-mix(in srgb, var(--ink) 85%, transparent)'; g.beginPath(); g.arc(700, 360, 170, 0, 7); g.fill(); g.fillStyle = '#1C1C1E'; g.beginPath(); g.arc(640, 330, 22, 0, 7); g.arc(760, 330, 22, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#1C1C1E'; g.beginPath(); g.arc(700, 400, 70, 0.2, Math.PI - 0.2); g.stroke(); this.setState({ crop: { src: cv.toDataURL('image/jpeg', .9), iw: 1200, ih: 800, z: 1, x: 0, y: 0 } }); }
   pdef(n) { return { sec: { lockKind: 'PIN', pin1: '', tPin: false, tDecoy: false, decoyPin: '', tDecoyStart: false, decoyAl: { juniper: true, quiet: true }, decoyPl: { focus: true }, tBio: false, bioOpens: 'Full library' }, real: { ...FM_SET_DEFAULT }, decoy: null }; }
   suStart(mode) { const s = this.state; const n = this.people().length; this.setState({ setup: mode === 'edit' ? { mode, step: 'name', name: s.profile, bg: (this.people().find((x) => x.n === s.profile) || {}).bg || FM_COLORS[0], img: (this.people().find((x) => x.n === s.profile) || {}).img || '', pin: '', orig: s.profile } : { mode, step: 'name', name: '', bg: FM_COLORS[n % FM_COLORS.length], pin: '' }, whoPick: false, avatar: false, menu: null }); }
   suNext() { const s = this.state; const u = s.setup; if (!u) return; const name = (u.name || '').trim();
     if (u.step === 'name') { if (!name) { this.say('Type a name first'); return; } if (this.people().some((p) => p.n.toLowerCase() === name.toLowerCase() && p.n !== u.orig)) { this.say('Someone on this device already uses that name'); return; }
       if (u.mode === 'edit') { this.renameP(u.orig, name, u.bg, u.img || ''); this.setState({ setup: null }); this.say('Profile saved'); return; }
       this.setState({ setup: { ...u, name, step: 'pin' } }); return; }
-    if (u.pin && this.pshort(u.pin, u.kind)) { this.say(this.pshort(u.pin, u.kind)); return; } this.suFinish(u.pin || ''); }
+    if (u.step === 'music') { this.suFinish(u.pin || ''); return; }
+    if (u.pin && this.pshort(u.pin, u.kind)) { this.say(this.pshort(u.pin, u.kind)); return; }
+    if (u.mode === 'first') { this.setState({ setup: { ...u, step: 'music' }, mfPerm: 'ask', mf: [] }); return; } this.suFinish(u.pin || ''); }
   kindOf(n) { const s = this.state; return ((n && n !== s.profile ? this.pget(n).sec.lockKind : s.lockKind) || 'PIN'); }
   pclean(v, kind) { return kind === 'Password' ? String(v).slice(0, 64) : String(v).replace(/\D/g, '').slice(0, 12); }
   pmax(kind) { return kind === 'Password' ? 64 : 12; }
@@ -1627,14 +1803,14 @@ class PhoneApp extends DCLogic {
         suStepName: u.step === 'name', suStepPin: u.step === 'pin', suPin: u.pin || '', onSuPin: (e) => this.setState({ setup: { ...this.state.setup, pin: this.pclean(e.target.value, this.state.setup.kind) } }),
         suKinds: ['PIN', 'Password'].map((t) => { const on = (u.kind || 'PIN') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'transparent', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ setup: { ...this.state.setup, kind: t, pin: '' } }) }; }),
         suIsPw: u.kind === 'Password', suIsPinKind: u.kind !== 'Password', suPinMode: u.kind === 'Password' ? 'text' : 'numeric', suPinMax: String(this.pmax(u.kind)), suPinPh: u.kind === 'Password' ? 'At least 8 characters' : 'PIN', suPinWidth: u.kind === 'Password' ? '280px' : '200px', suPwCount: (u.pin || '').length + ' / ' + this.pmax(u.kind), suPwShort: u.kind === 'Password' && (u.pin || '').length > 0 && (u.pin || '').length < 8, suPwColor: u.kind !== 'Password' ? 'var(--muted)' : (u.pin || '').length >= 8 ? '#30D158' : 'var(--muted)', suPwHint: u.kind !== 'Password' ? '' : (u.pin || '').length >= 8 ? 'Long enough' : 'At least 8 characters', suCountW: u.kind === 'Password' ? '280px' : '200px',
-        suTitle: first ? 'Welcome to FluidMusic' : u.mode === 'add' ? 'Add a profile' : 'Edit profile', suSub: u.step === 'pin' ? 'A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.' : first ? 'What should we call you? Each person who uses this ' + dev + ' gets their own profile, with their own likes, settings and PIN.' : u.mode === 'add' ? 'Who else listens on this ' + dev + '?' : 'Change the name or color.',
+        suTitle: u.step === 'music' ? 'Where\'s your music?' : first ? 'Welcome to FluidMusic' : u.mode === 'add' ? 'Add a profile' : 'Edit profile', suSub: u.step === 'pin' ? 'A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.' : first ? 'What should we call you? Each person who uses this ' + dev + ' gets their own profile, with their own likes, settings and PIN.' : u.mode === 'add' ? 'Who else listens on this ' + dev + '?' : 'Change the name or color.',
         suPinTitle: 'Add a PIN or password?', suInitial: u.img ? '' : ((u.name || '').trim()[0] || '?').toUpperCase(), suBg: this.avBg(u.bg || 'var(--accent)', u.img), onSuPhoto: (e) => this.suPhoto(e), suHasPhoto: !!u.img, suPhotoText: u.img ? 'Change photo' : 'Add a photo', suNoPhoto: () => this.setState({ setup: { ...this.state.setup, img: '' } }),
         suPics: ALBUMS.slice(0, 6).map((a) => ({ bg: 'url(' + a.img + ') center / cover no-repeat', label: 'Use the ' + a.t + ' cover', on: u.img === a.img ? 'true' : 'false', ring: u.img === a.img ? '3px solid #FFFFFF' : 'none', pick: () => this.setState({ setup: { ...this.state.setup, img: a.img } }) })),
-        suNextText: u.step === 'pin' ? (u.pin ? 'Finish' : 'Skip for now') : u.mode === 'edit' ? 'Save' : 'Continue', suNext: () => this.suNext(),
-        suCanBack: u.step === 'pin' || !first, suBackText: u.step === 'pin' ? 'Back' : 'Cancel', suBack: () => u.step === 'pin' ? this.setState({ setup: { ...u, step: 'name', pin: '' } }) : this.setState({ setup: null, whoPick: u.mode === 'add' && !s.profile }),
+        suNextText: u.step === 'music' ? 'Finish' : u.step === 'pin' ? (u.pin ? (first ? 'Continue' : 'Finish') : 'Skip for now') : u.mode === 'edit' ? 'Save' : 'Continue', suNext: () => this.suNext(),
+        suCanBack: u.step === 'pin' || u.step === 'music' || !first, suBackText: u.step === 'pin' || u.step === 'music' ? 'Back' : 'Cancel', suBack: () => u.step === 'music' ? this.setState({ setup: { ...u, step: 'pin' } }) : u.step === 'pin' ? this.setState({ setup: { ...u, step: 'name', pin: '' } }) : this.setState({ setup: null, whoPick: u.mode === 'add' && !s.profile }),
         suIsEdit: u.mode === 'edit', suRemove: () => this.removeP(u.orig), suRemoveText: 'Remove ' + (u.orig || '') + ' from this ' + dev, suNameKey: (e) => { if (e.key === 'Enter') this.suNext(); } }; })(),
       previewOn: !!s.preview, previewDecoy: () => this.previewDecoy(), exitPreview: () => this.exitPreview(), canPreview: !decoy,
-      ...this.shufVals(s), ...this.outVals(s), mixes: this.mixList(c.visIds || []).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })), newFinds: this.newToYou().map((x) => ({ ...x, play: () => this.playAny([x.id]) })), hasMixes: !decoy && this.mixList(c.visIds || []).length > 0, hasFinds: !decoy && this.discOn() && this.newToYou().length > 0,
+      ...this.shufVals(s), ...this.outVals(s), ...this.plugVals(s), ...this.mfVals(s), ...this.cropVals(s, this.dev() === 'phone' ? 300 : 320), suStepMusic: (s.setup || {}).step === 'music', mixes: this.mixList(c.visIds || []).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })), newFinds: this.newToYou().map((x) => ({ ...x, play: () => this.playAny([x.id]) })), hasMixes: !decoy && this.mixList(c.visIds || []).length > 0, hasFinds: !decoy && this.discOn() && this.newToYou().length > 0,
       tDisc: this.tg ? this.tg('tDisc', 'Suggest new music') : null, tDiscFree: this.tg ? this.tg('discFree', 'Only free and Creative Commons songs') : null, discLevelOpts: sel(['Familiar', 'Balanced', 'Adventurous'], s.discLevel || 'Balanced'), onDiscLevel: (e) => this.setState({ discLevel: e.target.value }),
       discSeg: ['Familiar', 'Balanced', 'Adventurous'].map((t) => ({ t, on: (s.discLevel || 'Balanced') === t ? 'true' : 'false', bg: (s.discLevel || 'Balanced') === t ? 'var(--accent)' : 'transparent', color: (s.discLevel || 'Balanced') === t ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ discLevel: t }) })),
       lockName: lockN, lockBg: lockP.bg, lockInitial: this.pi(lockN), lockSub: s.pinErr ? 'Wrong ' + this.kw(lockSec.lockKind) + '. Try again.' : 'Enter your ' + this.kw(lockSec.lockKind),
@@ -1701,6 +1877,78 @@ class PhoneApp extends DCLogic {
   checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: 'avail', updLast: 'just now' }), 900); }
   copyDiag() { const s = this.state; const txt = 'FluidMusic ' + s.ver + ' · ' + this.dev() + '\nServers: ' + s.servers.length + ' (' + s.servers.filter((x) => x.st === 'ok').length + ' online)\nConnection: ' + this.connLabel() + '\nSync: ' + s.syncEvery + '\nBackups: ' + s.bk.dests.length + ' destinations\nNo names, addresses, keys or library contents are included.';
     try { navigator.clipboard.writeText(txt); } catch (e) {} this.say('Diagnostics copied. Names, addresses and keys are left out.'); }
+  plugSt() { return this.state.plugs || {}; }
+  plugGet(p) { const o = this.plugSt()[p.id] || {}; return { inst: o.inst !== undefined ? o.inst : p.inst, on: o.on !== undefined ? o.on : p.on, crash: o.crash !== undefined ? o.crash : (p.crash || 0), open: !!o.open }; }
+  plugSet(id, patch) { const st = this.plugSt(); this.setState({ plugs: { ...st, [id]: { ...(st[id] || {}), ...patch } } }); }
+  plugVals(s) {
+    const TOG = (on) => ({ aria: on ? 'true' : 'false', tbg: on ? 'var(--accent)' : 'var(--line2)', left: on ? '21px' : '3px', pleft: on ? '22px' : '2px' });
+    const row = (p) => { const g = this.plugGet(p); const dead = g.crash >= 3; const live = g.on && !dead;
+      return { ...p, ...TOG(live), i: p.side ? '?' : p.n[0], revText: p.rev ? 'Reviewed' : 'Not reviewed', revColor: p.rev ? '#30D158' : '#FFB340', revBd: p.rev ? 'rgba(48,209,88,.4)' : 'rgba(255,179,64,.45)',
+        st: dead ? 'Stopped after crashing 3 times. Music kept playing.' : live ? 'Running in its sandbox' : 'Off', stColor: dead ? '#FF6961' : live ? '#30D158' : 'var(--muted)', dead, notDead: !dead,
+        errText: dead ? 'Last error: ' + (p.err || 'stopped responding') : '', open: g.open, chev: g.open ? 'rotate(180deg)' : 'none', isImport: p.id === 'links' && live,
+        toggleOpen: () => this.plugSet(p.id, { open: !g.open }),
+        flip: () => { if (dead) { this.plugSet(p.id, { crash: 0, on: true }); this.say(p.n + ' is running again. If it crashes 3 more times it turns off.'); return; } this.plugSet(p.id, { on: !g.on }); this.say(p.n + (g.on ? ' turned off' : ' turned on')); },
+        retry: () => { this.plugSet(p.id, { crash: 0, on: true }); this.say(p.n + ' is running again. If it crashes 3 more times it turns off.'); },
+        remove: () => { this.plugSet(p.id, { inst: false, on: false, open: false }); this.say(p.n + ' removed. Its settings and sign-in were deleted.'); },
+        install: () => this.setState({ plugAsk: p.id, plugCat: false, plugWarn: false }) }; };
+    const all = PLUG_ALL.map(row); const inst = all.filter((p) => this.plugGet(p).inst); const KO = { Import: 0, Source: 1, Store: 2 }; const cat = all.filter((p) => !this.plugGet(p).inst && !p.side).sort((a, b) => (KO[a.kind] ?? 3) - (KO[b.kind] ?? 3));
+    const ask = s.plugAsk ? all.find((p) => p.id === s.plugAsk) : null;
+    const st = s.impStage || 'idle'; const url = s.impUrl || '';
+    const srcOf = (u) => /youtu/i.test(u) ? 'YouTube' : /spotify/i.test(u) ? 'Spotify' : /deezer/i.test(u) ? 'Deezer' : /apple/i.test(u) ? 'Apple Music' : /soundcloud/i.test(u) ? 'SoundCloud' : 'that page';
+    const libRows = ALBUMS.slice(0, 3).flatMap((a) => a.tr.slice(0, 2).map((t) => ({ t, a: a.ar, w: 'In your library', c: '#30D158' })));
+    const freeRows = IMPORT_FREE.map((x) => ({ ...x, c: 'var(--accent-ink)' })); const missRows = IMPORT_MISS.map((x) => ({ ...x, w: 'Not found · goes to Wishlist', c: 'var(--muted)' }));
+    const dlFree = s.impFree !== false;
+    return {
+      plugRows: inst, plugCatRows: cat, plugCatEmpty: cat.length === 0, plugCount: inst.length + ' installed',
+      plugCatOn: !!s.plugCat, openPlugCat: () => this.setState({ plugCat: true }), closePlugCat: () => this.setState({ plugCat: false }),
+      plugWarnOn: !!s.plugWarn, openPlugWarn: () => this.setState({ plugWarn: true, plugCat: false }), closePlugWarn: () => this.setState({ plugWarn: false }),
+      plugPickFile: () => this.setState({ plugWarn: false, plugAsk: 'side' }),
+      plugAskOn: !!ask, plugAsk: ask || { n: '', perms: [], by: '', k: '' }, plugAskSide: !!(ask && ask.side), plugAskRev: !!(ask && ask.rev),
+      closePlugAsk: () => this.setState({ plugAsk: null }),
+      plugAllow: () => { if (!ask) return; this.plugSet(ask.id, { inst: true, on: true, crash: 0 }); this.setState({ plugAsk: null }); this.say(ask.n + ' installed and running in its sandbox'); },
+      impOn: !!s.impOpen, openImport: () => this.setState({ impOpen: true, impStage: 'idle', impUrl: '' }), closeImport: () => this.setState({ impOpen: false }),
+      impUrl: url, onImpUrl: (e) => this.setState({ impUrl: e.target.value }),
+      impIdle: st === 'idle', impLoading: st === 'loading', impDone: st === 'done',
+      impLook: () => { if (!url.trim()) { this.say('Paste a playlist link first'); return; } this.setState({ impStage: 'loading' }); setTimeout(() => this.setState({ impStage: 'done' }), 900); },
+      impDemo: () => this.setState({ impUrl: 'https://www.youtube.com/playlist?list=PL-example-road-trip' }),
+      impSrc: srcOf(url), impName: 'Sunday road trip', impSum: libRows.length + ' in your library · ' + freeRows.length + ' free to download · ' + missRows.length + ' not found',
+      impRows: libRows.concat(freeRows, missRows), impFreeOn: dlFree, impFree: { ...TOG(dlFree), bg: dlFree ? 'var(--accent)' : 'var(--line2)', label: 'Download the free songs', flip: () => this.setState({ impFree: !dlFree }) },
+      impAgain: () => this.setState({ impStage: 'idle', impUrl: '' }),
+      impMake: () => { this.setState({ impOpen: false, impStage: 'idle', impUrl: '' }); this.say('Made "Sunday road trip" with ' + libRows.length + ' songs.' + (dlFree ? ' ' + freeRows.length + ' free songs are downloading.' : '') + ' ' + missRows.length + ' went to your Wishlist.'); }
+    };
+  }
+  cropGeom(c, V) { const base = V / Math.min(c.iw, c.ih); const w = c.iw * base * c.z, h = c.ih * base * c.z; const mx = (w - V) / 2, my = (h - V) / 2; const x = Math.max(-mx, Math.min(mx, c.x)), y = Math.max(-my, Math.min(my, c.y)); return { w, h, x, y, bx: (V - w) / 2 + x, by: (V - h) / 2 + y }; }
+  cropVals(s, V) { const c = s.crop; if (!c) return { cropOn: false, crop: { bg: '', bsize: '', bpos: '', zoom: '1', zoomText: '', pv: '' }, cropTry: () => this.cropDemo() };
+    const g = this.cropGeom(c, V); const ptr = this._cp || (this._cp = {});
+    const setZ = (z) => { z = Math.max(1, Math.min(4, z)); this.setState({ crop: { ...this.state.crop, z } }); };
+    return { cropOn: true, crop: { bg: 'url(' + c.src + ')', bsize: g.w + 'px ' + g.h + 'px', bpos: g.bx + 'px ' + g.by + 'px', zoom: String(c.z), zoomText: Math.round(c.z * 100) + '%', pv: 'url(' + c.src + ') ' + (g.bx / V * 100 * 0 + (g.bx * 64 / V)) + 'px ' + (g.by * 64 / V) + 'px / ' + (g.w * 64 / V) + 'px ' + (g.h * 64 / V) + 'px no-repeat' },
+      cropDown: (e) => { ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {} },
+      cropMove: (e) => { const p = ptr[e.pointerId]; if (!p) return; const ids = Object.keys(ptr); const cc = this.state.crop; if (!cc) return;
+        if (ids.length >= 2) { const [a, b] = ids.map((k) => ptr[k]); const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); if (d0 > 0) setZ(cc.z * d1 / d0); return; }
+        const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; const gg = this.cropGeom(cc, V); this.setState({ crop: { ...cc, x: gg.x + dx, y: gg.y + dy } }); },
+      cropUp: (e) => { delete ptr[e.pointerId]; },
+      cropWheel: (e) => { e.preventDefault && e.preventDefault(); setZ(this.state.crop.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); },
+      onCropZoom: (e) => setZ(parseFloat(e.target.value)), cropIn: () => setZ(c.z + 0.25), cropOut: () => setZ(c.z - 0.25),
+      cropReset: () => this.setState({ crop: { ...c, z: 1, x: 0, y: 0 } }), cropCancel: () => { this._cp = {}; this.setState({ crop: null }); },
+      cropSave: () => { const cc = this.state.crop; const im = new Image(); im.onload = () => { const S = 256, gg = this.cropGeom(cc, V), k = S / V; const cv = document.createElement('canvas'); cv.width = S; cv.height = S; cv.getContext('2d').drawImage(im, gg.bx * k, gg.by * k, gg.w * k, gg.h * k); this._cp = {}; this.setState({ crop: null, setup: { ...this.state.setup, img: cv.toDataURL('image/jpeg', 0.88) } }); this.say('Photo set'); }; im.src = cc.src; },
+      cropTry: () => this.cropDemo() };
+  }
+  mfVals(s) { const ph = this.dev() === 'phone'; const perm = s.mfPerm || 'ok';
+    const DEF = ph ? [{ p: 'Music', st: 'songs', n: 1284 }, { p: 'Download', st: 'empty' }, { p: 'SD card/Music', st: 'noaccess' }] : [{ p: '~/Music', st: 'songs', n: 4212 }, { p: '~/Downloads', st: 'empty' }, { p: '/Volumes/Archive/Lossless', st: 'noaccess' }];
+    const list = s.mf && s.mf.length ? s.mf : (perm === 'ok' && !s.mf ? DEF : (s.mf || []));
+    const ST = { songs: ['#30D158', 'M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'], empty: ['var(--muted)', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'], reading: ['#64D2FF', 'M12 3a9 9 0 1 0 9 9'], noaccess: ['#FF9F0A', 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4'] };
+    const label = (f) => f.st === 'songs' ? f.n.toLocaleString('en-US') + ' songs' : f.st === 'empty' ? 'No music yet' : f.st === 'reading' ? 'Reading… ' + (f.n || 0).toLocaleString('en-US') + ' songs so far' : 'No access';
+    const upd = (p, patch) => this.setState({ mf: (this.state.mf && this.state.mf.length ? this.state.mf : list).map((x) => x.p === p ? { ...x, ...patch } : x) });
+    const read = (p, total) => { upd(p, { st: 'reading', n: 0 }); let n = 0; const t = setInterval(() => { n = Math.min(total, n + Math.ceil(total / 6)); if (n >= total) { clearInterval(t); upd(p, { st: total ? 'songs' : 'empty', n: total }); } else upd(p, { st: 'reading', n }); }, 220); };
+    const rows = list.map((f) => ({ p: f.p, label: label(f), color: ST[f.st][0], icon: ST[f.st][1], spin: f.st === 'reading' ? 'pSpin 1s linear infinite' : 'none', noAccess: f.st === 'noaccess', canRescan: f.st === 'songs' || f.st === 'empty',
+      fix: () => { this.say(ph ? 'Allowed access to ' + f.p : 'Access granted to ' + f.p); read(f.p, ph ? 316 : 8268); }, rescan: () => read(f.p, f.n || 0), remove: () => this.setState({ mf: list.filter((x) => x.p !== f.p) }) }));
+    const total = list.reduce((a, f) => a + (f.st === 'songs' || f.st === 'reading' ? (f.n || 0) : 0), 0);
+    return { mfAsk: perm === 'ask', mfOk: perm === 'ok', mfRows: rows, mfNone: perm === 'ok' && rows.length === 0, mfTotal: total ? total.toLocaleString('en-US') + ' songs found' : 'No songs yet',
+      mfAllow: () => { this.setState({ mfPerm: 'ok', mf: DEF.map((f) => ({ ...f, st: f.st === 'songs' ? 'reading' : f.st, n: 0 })) }); setTimeout(() => read(DEF[0].p, DEF[0].n), 50); },
+      mfAdd: () => { const p = ph ? 'USB drive/Music' : '/Volumes/USB/Music'; if (list.some((x) => x.p === p)) { this.say('That folder is already in your library'); return; } this.setState({ mf: list.concat([{ p, st: 'reading', n: 0 }]) }); setTimeout(() => read(p, ph ? 512 : 1930), 50); this.say('Added ' + p); },
+      mfServer: () => this.say('You can connect a server any time in Settings, Servers and sync'),
+      mfPermTitle: ph ? 'Let FluidMusic see your music' : 'Choose where your music is', mfPermText: ph ? 'FluidMusic needs permission to read music on this phone. It only reads your music folders and never changes your files.' : 'FluidMusic reads your Music folder and any others you add. It never moves or changes your files.', mfAllowText: ph ? 'Allow access' : 'Use my Music folder' };
+  }
 
   alb(id) { const s = this.state; const b = ALBUMS.find((a) => a.id === id); const o = s.albumTags[id] || {}; return { ...b, t: o.t ?? b.t, ar: o.ar ?? b.ar, y: o.y ?? b.y, g: o.g ?? b.g, label: o.label ?? b.label, cat: o.cat ?? b.cat, type: o.type ?? b.type, img: s.covers[id] || b.img }; }
   trk(id) {
@@ -1769,6 +2017,44 @@ class PhoneApp extends DCLogic {
       dlMark: st === 'done', markColor: '#30D158', stTitle: st === 'done' ? 'Downloaded' : '',
       play: () => this.playList(list, i), more: () => this.setState({ sheet: 'act', act: id }) };
   }
+  // Home and Library sizes, like the desktop mockup (see homeLibVals there).
+  phoneHomeLib(vis, pls) {
+    const s = this.state; const size = s.libSize || 'many';
+    const SONGS = { many: this.visIds(), few: ['salt-0', 'salt-1', 'paper-0', 'juniper-0', 'neon-2'], one: ['salt-0'], none: [] }[size];
+    const T = (id) => this.trk(id); const fmD = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    const albs = vis.filter((a) => a.ids.some((id) => SONGS.includes(id)));
+    const album = (a) => { const e = this.alb(a.id); return { t: e.t, cr: e.ar, sub: 'Album · ' + e.ar, img: e.img, round: '8px', added: new Date(a.added).getTime(), played: fmH(a.id + 'p') % 9, open: () => this.push('album', a.id) }; };
+    const pl = (p, n) => ({ t: p.t, cr: '', sub: 'Playlist · ' + p.ids.length + ' songs', img: p.img, round: '8px', liked: p.id === 'liked', added: 8e15 + n, played: p.id === 'late' ? 10 : 0, open: () => this.push('playlist', p.id) });
+    const art = (n) => ({ t: n, cr: n, sub: 'Artist', img: (ARTISTS[n] || {}).img || B.libradio, round: '50%', added: 0, played: fmH(n) % 7, open: () => this.push('artist', n) });
+    const cmp = (a, b) => a.localeCompare(b);
+    const sorts = ['Recents', 'Recently added', 'Alphabetical', 'Creator'];
+    const order = { Recents: (a, b) => b.played - a.played || b.added - a.added, 'Recently added': (a, b) => b.added - a.added, Alphabetical: (a, b) => cmp(a.t, b.t), Creator: (a, b) => cmp(a.cr || '~', b.cr || '~') || cmp(a.t, b.t) }[s.lSort];
+    const mixed = pls.map(pl).concat(vis.map(album), [...new Set(vis.map((a) => this.alb(a.id).ar))].map(art));
+    return {
+      sizeChips: [['many', 'Many'], ['few', 'A few'], ['one', 'One'], ['none', 'None']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
+      pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size === 'one' || size === 'few',
+      // Round 6: the same layout for every size; shelves fill in as the library grows.
+      pQuick: size === 'many' ? (pls.slice(0, 2).concat(pls[3] ? [pls[3]] : [])).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album),
+      pShowRewind: size === 'many' && s.mode !== 'decoy', pHasMixes: s.mode !== 'decoy' && this.mixList(SONGS).length > 0,
+      pMixes: s.mode === 'decoy' ? [] : this.mixList(SONGS).slice(0, size === 'one' ? 1 : size === 'few' ? 2 : 9).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })),
+      pRecent: albs.slice().sort((x, y) => new Date(y.added) - new Date(x.added)).map(album).map((x) => ({ ...x, ar: x.cr })),
+      pArtists: [...new Set(albs.map((a) => this.alb(a.id).ar))].map(art).map((x) => { const n = SONGS.filter((id) => T(id).artist === x.t).length; return { ...x, sub: 'Artist · ' + n + (n === 1 ? ' song' : ' songs') }; }),
+      hHasFree: s.mode !== 'decoy' && this.discOn(),
+      hFree: EXT.filter((x) => x.free).map((x) => ({ t: x.t, sub: x.ar + ' · ' + x.g, img: x.img, round: '10px', open: () => this.playAny([x.id]) })),
+      hGenres: [['Pop', '#E8115B', 'x_sundial'], ['Electronic', '#7A5CFF', 'x_drift'], ['Folk', '#B06239', 'x_lantern'], ['Jazz', '#1E3264', 'x_ferry'], ['Hip hop', '#BA5D07', 'x_static'], ['Rock', '#E91429', 'x_tidal'], ['Ambient', '#148A08', 'x_tape'], ['Classical', '#8D67AB', 'x_moss']]
+        .map(([t, bg, im]) => ({ t, bg, img: 'images/' + im + '.jpg', play: () => { this.playAny(EXT.filter((x) => x.free).map((x) => x.id)); this.say('Playing free ' + t + ' songs'); } })),
+      hPopRadio: STATIONS.filter((r) => r.id !== 'lib').map((r) => ({ t: r.t, sub: r.s, img: r.img, round: '12px', open: () => this.playStation(r.id) })),
+      one: SONGS.length === 1 ? { title: T(SONGS[0]).title, sub: T(SONGS[0]).artist + ' · ' + T(SONGS[0]).album, img: T(SONGS[0]).img, play: () => this.playList(SONGS, 0) } : {},
+      tiles: size === 'few' ? [pls[0]].map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : [],
+      fewSongs: size === 'few' ? SONGS.map((id, i) => ({ title: T(id).title, artist: T(id).artist, img: T(id).img, dur: fmD(T(id).dur), play: () => this.playList(SONGS, i) })) : [],
+      fewAlbums: size === 'few' ? albs.map(album) : [], songCountText: SONGS.length + ' songs',
+      addFolder: () => { this.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); this.say('Folder added'); },
+      addSongs: () => { this.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); this.say('Songs copied into your music folder'); },
+      lAll: s.libTab === 'All', lMixed: mixed.filter((x) => x.liked).concat(mixed.filter((x) => !x.liked).sort(order)),
+      lSortText: s.lSort, lSortNext: () => this.setState({ lSort: sorts[(sorts.indexOf(s.lSort) + 1) % sorts.length] }),
+    };
+  }
+
   renderVals() {
     const s = this.state; const decoy = s.mode === 'decoy'; const vis = this.visAlbums(); const visIds = this.visIds(); const pls = this.playlists();
     const top = s.stack.length ? s.stack[s.stack.length - 1] : { route: s.tab, arg: null }; const R = top.route;
@@ -1884,19 +2170,19 @@ class PhoneApp extends DCLogic {
     const keys = ['1','2','3','4','5','6','7','8','9'].map((d) => ({ d, l: LET[d], label: d, press: () => this.pinKey(d) }));
     const mbs = s.mb, ambs = s.amb; const srcOn = s.metaSrc.filter((m) => m.on && m.id !== 'lrclib' && m.id !== 'caa'); const lookText = srcOn.length ? 'Look up in ' + (srcOn.length > 2 ? srcOn.length + ' sources' : srcOn.map((m) => m.n).join(' and ')) : 'Turn on a source in Settings';
     const isPod = !station && !!(this.db.T[curId] || {}).pod;
-    const SUB = { appearance: 'Appearance', playback: 'Playback', downloads: 'Downloads', library: 'Library and folders', metadata: 'Metadata sources', services: 'Services', privacy: 'Privacy and security', connection: 'Tor, VPN and proxy', sync: 'Servers and sync', backups: 'Backups', about: 'About and updates' };
+    const SUB = { appearance: 'Appearance', playback: 'Playback', downloads: 'Downloads', library: 'Library and folders', metadata: 'Metadata sources', services: 'Services', plugins: 'Plugins', privacy: 'Privacy and security', connection: 'Tor, VPN and proxy', sync: 'Servers and sync', backups: 'Backups', about: 'About and updates' };
     const subPage = R === 'set' ? top.arg : '';
     const prevTop = s.stack.length > 1 ? s.stack[s.stack.length - 2] : null;
     const backLabel = prevTop ? (prevTop.route === 'settings' ? 'Settings' : 'Back') : ({ home: 'Home', search: 'Search', library: 'Library', radio: 'Radio', podcasts: 'Podcasts' })[s.tab];
     return {
-      ...this.extra(s, { curId, ct, station, decoy, np, dur, list, R, pod, filt, filtEmpty, lookText }), ...this.extra2(s, { visIds }), scopeText: '', scopeBg: '', scopeIc: '', ...this.scopeVals({ ...s, stab: subPage }), scopeOn: !!subPage,
+      ...this.phoneHomeLib(vis, pls), ...this.extra(s, { curId, ct, station, decoy, np, dur, list, R, pod, filt, filtEmpty, lookText }), ...this.extra2(s, { visIds }), scopeText: '', scopeBg: '', scopeIc: '', ...this.scopeVals({ ...s, stab: subPage }), scopeOn: !!subPage,
       tCrash: this.tg('tCrash', 'Send crash reports'), bkBackTypes: () => this.setState({ bkType: null }), lightNoteOn: s.appear !== 'Dark', modeTag: decoy ? '' : '',
       rPodcasts: R === 'podcasts', rPodcast: R === 'podcast' && !!pod, rSet: R === 'set', setTitle: SUB[subPage] || '',
-      sgAppearance: subPage === 'appearance', sgPlayback: subPage === 'playback', sgDownloads: subPage === 'downloads', sgLibrary: subPage === 'library', sgMetadata: subPage === 'metadata', sgServices: subPage === 'services', sgPrivacy: subPage === 'privacy', sgConnection: subPage === 'connection', sgSync: subPage === 'sync', sgAbout: subPage === 'about', sgBackups: subPage === 'backups',
+      sgAppearance: subPage === 'appearance', sgPlayback: subPage === 'playback', sgDownloads: subPage === 'downloads', sgLibrary: subPage === 'library', sgMetadata: subPage === 'metadata', sgServices: subPage === 'services', sgPlugins: subPage === 'plugins', sgPrivacy: subPage === 'privacy', sgConnection: subPage === 'connection', sgSync: subPage === 'sync', sgAbout: subPage === 'about', sgBackups: subPage === 'backups',
       setGroups: [[['appearance', 'Appearance', 'var(--accent)', 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z'], ['playback', 'Playback', '#FF2D55', 'M7 4v16l13-8z'], ['downloads', 'Downloads', '#30B0C7', 'M12 4v11M7 10l5 5 5-5M5 20h14']],
-        [['library', 'Library and folders', '#FF9F0A', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'], ['metadata', 'Metadata sources', '#34C759', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4'], ['services', 'Services', '#AF52DE', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7']],
+        [['library', 'Library and folders', '#FF9F0A', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'], ['metadata', 'Metadata sources', '#34C759', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4'], ['services', 'Services', '#AF52DE', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7'], ['plugins', 'Plugins', '#FF9F0A', 'M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0zM12 17v4']],
         [['privacy', 'Privacy and security', '#0A84FF', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'], ['connection', 'Tor, VPN and proxy', '#7D7AFF', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'], ['sync', 'Servers and sync', 'var(--muted)', 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01'], ['backups', 'Backups', '#30D158', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5']], [['about', 'About and updates', '#636366', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5']]]
-        .map((g) => ({ items: g.map(([k, t, bg, d], i) => ({ t, bg, d, bd: i < g.length - 1 ? '1px solid #2C2C31' : '0', val: k === 'connection' ? this.connLabel() : k === 'appearance' ? (THEMES.find((x) => x.id === s.theme) || {}).n : k === 'sync' ? s.servers.length + ' servers' : k === 'backups' ? s.bk.dests.length + ' places' : k === 'about' && s.updSt === 'avail' ? 'Update ready' : k === 'privacy' ? (s.tPrivate ? 'Private session' : s.tOffline ? 'Offline' : '') : '', go: () => this.push('set', k) })) })),
+        .map((g) => ({ items: g.map(([k, t, bg, d], i) => ({ t, bg, d, bd: i < g.length - 1 ? '1px solid #2C2C31' : '0', val: k === 'connection' ? this.connLabel() : k === 'appearance' ? (THEMES.find((x) => x.id === s.theme) || {}).n : k === 'sync' ? s.servers.length + ' servers' : k === 'backups' ? s.bk.dests.length + ' places' : k === 'plugins' ? this.plugVals(s).plugCount : k === 'about' && s.updSt === 'avail' ? 'Update ready' : k === 'privacy' ? (s.tPrivate ? 'Private session' : s.tOffline ? 'Offline' : '') : '', go: () => this.push('set', k) })) })),
       npVisOn: s.npVis, npCover: !s.npVis, toggleNpVis: () => this.setState({ npVis: !s.npVis, lyrics: false }), npVisColor: s.npVis ? '#FFFFFF' : 'color-mix(in srgb, var(--ink) 60%, transparent)', npVisBg: s.npVis ? 'color-mix(in srgb, var(--ink) 18%, transparent)' : 'transparent', npVisPressed: s.npVis ? 'true' : 'false',
       isPod, notPod: !isPod, filtOn: !!fk, filt, filtEmpty, shFilter: s.sheet === 'filter',
       mbList: mbs && mbs.list ? mbs.list.map((c) => ({ ...c, apply: () => { const t = this.trk(s.infoId); const base = { title: t.title, artist: t.artist, album: t.album, albumArtist: t.albumArtist, trackNo: t.trackNo || '', year: t.year || '', genre: t.genre || '', composer: t.composer || '', bpm: t.bpm || '' }; const d2 = {}; Object.keys(c.data).forEach((k) => { if (k in base) d2[k] = String(c.data[k]); }); this.setState({ draft: { ...(s.draft || base), ...d2 }, mb: null }); this.say('Filled in from ' + c.src); } })) : [], mbNone: !!(mbs && mbs.list && !mbs.list.length),
@@ -1912,7 +2198,7 @@ class PhoneApp extends DCLogic {
       q: s.q, hasQ: !!q, noQ: !q, onQ: (e) => this.setState({ q: e.target.value }), clearQ: () => this.setState({ q: '' }), genres,
       sArtists, sArtistsShow: sArtists.length > 0, sAlbums, sAlbumsShow: sAlbums.length > 0, sStations, sStationsShow: sStations.length > 0, sExt, sExtShow: sExt.length > 0,
       noResults: R === 'search' && !!q && !rows.length && !sArtists.length && !sAlbums.length && !sStations.length && !sExt.length,
-      libTabs: this.chip(['Playlists', 'Albums', 'Artists', 'Songs', 'Downloads'], s.libTab, (t) => this.setState({ libTab: t })),
+      libTabs: this.chip(['All', 'Playlists', 'Albums', 'Artists', 'Downloads'], s.libTab, (t) => this.setState({ libTab: t })),
       lPlaylists: s.libTab === 'Playlists', lAlbums: s.libTab === 'Albums', lArtists: s.libTab === 'Artists', lDownloads: s.libTab === 'Downloads',
       plList: pls.map((p) => ({ t: p.t, img: p.img, sub: 'Playlist · ' + p.ids.length + ' songs', open: () => this.push('playlist', p.id) })), albList: vis.map(albCard),
       artList: [...new Set(vis.map((a) => this.alb(a.id).ar))].sort().map((n) => ({ n, img: (ARTISTS[n] || {}).img || B.libradio, go: () => this.push('artist', n) })),
@@ -2162,15 +2448,17 @@ class TVApp extends DCLogic {
   avBg(bg, img) { return img ? 'url(' + img + ') center / cover no-repeat, ' + bg : bg; }
   pi(n) { const p = this.people().find((x) => x.n === n); return p && p.img ? '' : (n || '?')[0]; }
   suPhoto(e) { const f = e && e.target && e.target.files && e.target.files[0]; if (!f) return; if (!/^image\//.test(f.type)) { this.say('Pick an image file'); return; }
-    const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const S = 256; const cv = document.createElement('canvas'); cv.width = S; cv.height = S; const k = Math.min(im.width, im.height); cv.getContext('2d').drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, S, S);
-      this.setState({ setup: { ...this.state.setup, img: cv.toDataURL('image/jpeg', 0.85) } }); }; im.onerror = () => this.say('That image could not be opened'); im.src = r.result; }; r.readAsDataURL(f); if (e.target) e.target.value = ''; }
+    const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { this.setState({ crop: { src: r.result, iw: im.width, ih: im.height, z: 1, x: 0, y: 0 } }); }; im.onerror = () => this.say('That image could not be opened'); im.src = r.result; }; r.readAsDataURL(f); if (e.target) e.target.value = ''; }
+  cropDemo() { const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 800; const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 1200, 800); gr.addColorStop(0, '#FF9F0A'); gr.addColorStop(.5, '#FF375F'); gr.addColorStop(1, '#5D5BE5'); g.fillStyle = gr; g.fillRect(0, 0, 1200, 800); g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(700, 360, 170, 0, 7); g.fill(); g.fillStyle = '#1C1C1E'; g.beginPath(); g.arc(640, 330, 22, 0, 7); g.arc(760, 330, 22, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#1C1C1E'; g.beginPath(); g.arc(700, 400, 70, 0.2, Math.PI - 0.2); g.stroke(); this.setState({ crop: { src: cv.toDataURL('image/jpeg', .9), iw: 1200, ih: 800, z: 1, x: 0, y: 0 } }); }
   pdef(n) { return { sec: { lockKind: 'PIN', pin1: '', tPin: false, tDecoy: false, decoyPin: '', tDecoyStart: false, decoyAl: { juniper: true, quiet: true }, decoyPl: { focus: true }, tBio: false, bioOpens: 'Full library' }, real: { ...FM_SET_DEFAULT }, decoy: null }; }
   suStart(mode) { const s = this.state; const n = this.people().length; this.setState({ setup: mode === 'edit' ? { mode, step: 'name', name: s.profile, bg: (this.people().find((x) => x.n === s.profile) || {}).bg || FM_COLORS[0], img: (this.people().find((x) => x.n === s.profile) || {}).img || '', pin: '', orig: s.profile } : { mode, step: 'name', name: '', bg: FM_COLORS[n % FM_COLORS.length], pin: '' }, whoPick: false, avatar: false, menu: null }); }
   suNext() { const s = this.state; const u = s.setup; if (!u) return; const name = (u.name || '').trim();
     if (u.step === 'name') { if (!name) { this.say('Type a name first'); return; } if (this.people().some((p) => p.n.toLowerCase() === name.toLowerCase() && p.n !== u.orig)) { this.say('Someone on this device already uses that name'); return; }
       if (u.mode === 'edit') { this.renameP(u.orig, name, u.bg, u.img || ''); this.setState({ setup: null }); this.say('Profile saved'); return; }
       this.setState({ setup: { ...u, name, step: 'pin' } }); return; }
-    if (u.pin && this.pshort(u.pin, u.kind)) { this.say(this.pshort(u.pin, u.kind)); return; } this.suFinish(u.pin || ''); }
+    if (u.step === 'music') { this.suFinish(u.pin || ''); return; }
+    if (u.pin && this.pshort(u.pin, u.kind)) { this.say(this.pshort(u.pin, u.kind)); return; }
+    if (u.mode === 'first') { this.setState({ setup: { ...u, step: 'music' }, mfPerm: 'ask', mf: [] }); return; } this.suFinish(u.pin || ''); }
   kindOf(n) { const s = this.state; return ((n && n !== s.profile ? this.pget(n).sec.lockKind : s.lockKind) || 'PIN'); }
   pclean(v, kind) { return kind === 'Password' ? String(v).slice(0, 64) : String(v).replace(/\D/g, '').slice(0, 12); }
   pmax(kind) { return kind === 'Password' ? 64 : 12; }
@@ -2328,14 +2616,14 @@ class TVApp extends DCLogic {
         suStepName: u.step === 'name', suStepPin: u.step === 'pin', suPin: u.pin || '', onSuPin: (e) => this.setState({ setup: { ...this.state.setup, pin: this.pclean(e.target.value, this.state.setup.kind) } }),
         suKinds: ['PIN', 'Password'].map((t) => { const on = (u.kind || 'PIN') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'transparent', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ setup: { ...this.state.setup, kind: t, pin: '' } }) }; }),
         suIsPw: u.kind === 'Password', suIsPinKind: u.kind !== 'Password', suPinMode: u.kind === 'Password' ? 'text' : 'numeric', suPinMax: String(this.pmax(u.kind)), suPinPh: u.kind === 'Password' ? 'At least 8 characters' : 'PIN', suPinWidth: u.kind === 'Password' ? '280px' : '200px', suPwCount: (u.pin || '').length + ' / ' + this.pmax(u.kind), suPwShort: u.kind === 'Password' && (u.pin || '').length > 0 && (u.pin || '').length < 8, suPwColor: u.kind !== 'Password' ? 'var(--muted)' : (u.pin || '').length >= 8 ? '#30D158' : 'var(--muted)', suPwHint: u.kind !== 'Password' ? '' : (u.pin || '').length >= 8 ? 'Long enough' : 'At least 8 characters', suCountW: u.kind === 'Password' ? '280px' : '200px',
-        suTitle: first ? 'Welcome to FluidMusic' : u.mode === 'add' ? 'Add a profile' : 'Edit profile', suSub: u.step === 'pin' ? 'A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.' : first ? 'What should we call you? Each person who uses this ' + dev + ' gets their own profile, with their own likes, settings and PIN.' : u.mode === 'add' ? 'Who else listens on this ' + dev + '?' : 'Change the name or color.',
+        suTitle: u.step === 'music' ? 'Where\'s your music?' : first ? 'Welcome to FluidMusic' : u.mode === 'add' ? 'Add a profile' : 'Edit profile', suSub: u.step === 'pin' ? 'A PIN or password keeps this profile private. A PIN uses numbers only. A password can use letters, numbers and symbols. You can change it later in Settings.' : first ? 'What should we call you? Each person who uses this ' + dev + ' gets their own profile, with their own likes, settings and PIN.' : u.mode === 'add' ? 'Who else listens on this ' + dev + '?' : 'Change the name or color.',
         suPinTitle: 'Add a PIN or password?', suInitial: u.img ? '' : ((u.name || '').trim()[0] || '?').toUpperCase(), suBg: this.avBg(u.bg || 'var(--accent)', u.img), onSuPhoto: (e) => this.suPhoto(e), suHasPhoto: !!u.img, suPhotoText: u.img ? 'Change photo' : 'Add a photo', suNoPhoto: () => this.setState({ setup: { ...this.state.setup, img: '' } }),
         suPics: ALBUMS.slice(0, 6).map((a) => ({ bg: 'url(' + a.img + ') center / cover no-repeat', label: 'Use the ' + a.t + ' cover', on: u.img === a.img ? 'true' : 'false', ring: u.img === a.img ? '3px solid #FFFFFF' : 'none', pick: () => this.setState({ setup: { ...this.state.setup, img: a.img } }) })),
-        suNextText: u.step === 'pin' ? (u.pin ? 'Finish' : 'Skip for now') : u.mode === 'edit' ? 'Save' : 'Continue', suNext: () => this.suNext(),
-        suCanBack: u.step === 'pin' || !first, suBackText: u.step === 'pin' ? 'Back' : 'Cancel', suBack: () => u.step === 'pin' ? this.setState({ setup: { ...u, step: 'name', pin: '' } }) : this.setState({ setup: null, whoPick: u.mode === 'add' && !s.profile }),
+        suNextText: u.step === 'music' ? 'Finish' : u.step === 'pin' ? (u.pin ? (first ? 'Continue' : 'Finish') : 'Skip for now') : u.mode === 'edit' ? 'Save' : 'Continue', suNext: () => this.suNext(),
+        suCanBack: u.step === 'pin' || u.step === 'music' || !first, suBackText: u.step === 'pin' || u.step === 'music' ? 'Back' : 'Cancel', suBack: () => u.step === 'music' ? this.setState({ setup: { ...u, step: 'pin' } }) : u.step === 'pin' ? this.setState({ setup: { ...u, step: 'name', pin: '' } }) : this.setState({ setup: null, whoPick: u.mode === 'add' && !s.profile }),
         suIsEdit: u.mode === 'edit', suRemove: () => this.removeP(u.orig), suRemoveText: 'Remove ' + (u.orig || '') + ' from this ' + dev, suNameKey: (e) => { if (e.key === 'Enter') this.suNext(); } }; })(),
       previewOn: !!s.preview, previewDecoy: () => this.previewDecoy(), exitPreview: () => this.exitPreview(), canPreview: !decoy,
-      ...this.shufVals(s), ...this.outVals(s), mixes: this.mixList(c.visIds || []).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })), newFinds: this.newToYou().map((x) => ({ ...x, play: () => this.playAny([x.id]) })), hasMixes: !decoy && this.mixList(c.visIds || []).length > 0, hasFinds: !decoy && this.discOn() && this.newToYou().length > 0,
+      ...this.shufVals(s), ...this.outVals(s), ...this.plugVals(s), ...this.mfVals(s), ...this.cropVals(s, this.dev() === 'phone' ? 300 : 320), suStepMusic: (s.setup || {}).step === 'music', mixes: this.mixList(c.visIds || []).map((m) => ({ ...m, play: () => this.playAny(m.ids), open: () => this.playAny(m.ids) })), newFinds: this.newToYou().map((x) => ({ ...x, play: () => this.playAny([x.id]) })), hasMixes: !decoy && this.mixList(c.visIds || []).length > 0, hasFinds: !decoy && this.discOn() && this.newToYou().length > 0,
       tDisc: this.tg ? this.tg('tDisc', 'Suggest new music') : null, tDiscFree: this.tg ? this.tg('discFree', 'Only free and Creative Commons songs') : null, discLevelOpts: sel(['Familiar', 'Balanced', 'Adventurous'], s.discLevel || 'Balanced'), onDiscLevel: (e) => this.setState({ discLevel: e.target.value }),
       discSeg: ['Familiar', 'Balanced', 'Adventurous'].map((t) => ({ t, on: (s.discLevel || 'Balanced') === t ? 'true' : 'false', bg: (s.discLevel || 'Balanced') === t ? 'var(--accent)' : 'transparent', color: (s.discLevel || 'Balanced') === t ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ discLevel: t }) })),
       lockName: lockN, lockBg: lockP.bg, lockInitial: this.pi(lockN), lockSub: s.pinErr ? 'Wrong ' + this.kw(lockSec.lockKind) + '. Try again.' : 'Enter your ' + this.kw(lockSec.lockKind),
@@ -2402,6 +2690,78 @@ class TVApp extends DCLogic {
   checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: 'avail', updLast: 'just now' }), 900); }
   copyDiag() { const s = this.state; const txt = 'FluidMusic ' + s.ver + ' · ' + this.dev() + '\nServers: ' + s.servers.length + ' (' + s.servers.filter((x) => x.st === 'ok').length + ' online)\nConnection: ' + this.connLabel() + '\nSync: ' + s.syncEvery + '\nBackups: ' + s.bk.dests.length + ' destinations\nNo names, addresses, keys or library contents are included.';
     try { navigator.clipboard.writeText(txt); } catch (e) {} this.say('Diagnostics copied. Names, addresses and keys are left out.'); }
+  plugSt() { return this.state.plugs || {}; }
+  plugGet(p) { const o = this.plugSt()[p.id] || {}; return { inst: o.inst !== undefined ? o.inst : p.inst, on: o.on !== undefined ? o.on : p.on, crash: o.crash !== undefined ? o.crash : (p.crash || 0), open: !!o.open }; }
+  plugSet(id, patch) { const st = this.plugSt(); this.setState({ plugs: { ...st, [id]: { ...(st[id] || {}), ...patch } } }); }
+  plugVals(s) {
+    const TOG = (on) => ({ aria: on ? 'true' : 'false', tbg: on ? 'var(--accent)' : 'var(--line2)', left: on ? '21px' : '3px', pleft: on ? '22px' : '2px' });
+    const row = (p) => { const g = this.plugGet(p); const dead = g.crash >= 3; const live = g.on && !dead;
+      return { ...p, ...TOG(live), i: p.side ? '?' : p.n[0], revText: p.rev ? 'Reviewed' : 'Not reviewed', revColor: p.rev ? '#30D158' : '#FFB340', revBd: p.rev ? 'rgba(48,209,88,.4)' : 'rgba(255,179,64,.45)',
+        st: dead ? 'Stopped after crashing 3 times. Music kept playing.' : live ? 'Running in its sandbox' : 'Off', stColor: dead ? '#FF6961' : live ? '#30D158' : 'var(--muted)', dead, notDead: !dead,
+        errText: dead ? 'Last error: ' + (p.err || 'stopped responding') : '', open: g.open, chev: g.open ? 'rotate(180deg)' : 'none', isImport: p.id === 'links' && live,
+        toggleOpen: () => this.plugSet(p.id, { open: !g.open }),
+        flip: () => { if (dead) { this.plugSet(p.id, { crash: 0, on: true }); this.say(p.n + ' is running again. If it crashes 3 more times it turns off.'); return; } this.plugSet(p.id, { on: !g.on }); this.say(p.n + (g.on ? ' turned off' : ' turned on')); },
+        retry: () => { this.plugSet(p.id, { crash: 0, on: true }); this.say(p.n + ' is running again. If it crashes 3 more times it turns off.'); },
+        remove: () => { this.plugSet(p.id, { inst: false, on: false, open: false }); this.say(p.n + ' removed. Its settings and sign-in were deleted.'); },
+        install: () => this.setState({ plugAsk: p.id, plugCat: false, plugWarn: false }) }; };
+    const all = PLUG_ALL.map(row); const inst = all.filter((p) => this.plugGet(p).inst); const KO = { Import: 0, Source: 1, Store: 2 }; const cat = all.filter((p) => !this.plugGet(p).inst && !p.side).sort((a, b) => (KO[a.kind] ?? 3) - (KO[b.kind] ?? 3));
+    const ask = s.plugAsk ? all.find((p) => p.id === s.plugAsk) : null;
+    const st = s.impStage || 'idle'; const url = s.impUrl || '';
+    const srcOf = (u) => /youtu/i.test(u) ? 'YouTube' : /spotify/i.test(u) ? 'Spotify' : /deezer/i.test(u) ? 'Deezer' : /apple/i.test(u) ? 'Apple Music' : /soundcloud/i.test(u) ? 'SoundCloud' : 'that page';
+    const libRows = ALBUMS.slice(0, 3).flatMap((a) => a.tr.slice(0, 2).map((t) => ({ t, a: a.ar, w: 'In your library', c: '#30D158' })));
+    const freeRows = IMPORT_FREE.map((x) => ({ ...x, c: 'var(--accent-ink)' })); const missRows = IMPORT_MISS.map((x) => ({ ...x, w: 'Not found · goes to Wishlist', c: 'var(--muted)' }));
+    const dlFree = s.impFree !== false;
+    return {
+      plugRows: inst, plugCatRows: cat, plugCatEmpty: cat.length === 0, plugCount: inst.length + ' installed',
+      plugCatOn: !!s.plugCat, openPlugCat: () => this.setState({ plugCat: true }), closePlugCat: () => this.setState({ plugCat: false }),
+      plugWarnOn: !!s.plugWarn, openPlugWarn: () => this.setState({ plugWarn: true, plugCat: false }), closePlugWarn: () => this.setState({ plugWarn: false }),
+      plugPickFile: () => this.setState({ plugWarn: false, plugAsk: 'side' }),
+      plugAskOn: !!ask, plugAsk: ask || { n: '', perms: [], by: '', k: '' }, plugAskSide: !!(ask && ask.side), plugAskRev: !!(ask && ask.rev),
+      closePlugAsk: () => this.setState({ plugAsk: null }),
+      plugAllow: () => { if (!ask) return; this.plugSet(ask.id, { inst: true, on: true, crash: 0 }); this.setState({ plugAsk: null }); this.say(ask.n + ' installed and running in its sandbox'); },
+      impOn: !!s.impOpen, openImport: () => this.setState({ impOpen: true, impStage: 'idle', impUrl: '' }), closeImport: () => this.setState({ impOpen: false }),
+      impUrl: url, onImpUrl: (e) => this.setState({ impUrl: e.target.value }),
+      impIdle: st === 'idle', impLoading: st === 'loading', impDone: st === 'done',
+      impLook: () => { if (!url.trim()) { this.say('Paste a playlist link first'); return; } this.setState({ impStage: 'loading' }); setTimeout(() => this.setState({ impStage: 'done' }), 900); },
+      impDemo: () => this.setState({ impUrl: 'https://www.youtube.com/playlist?list=PL-example-road-trip' }),
+      impSrc: srcOf(url), impName: 'Sunday road trip', impSum: libRows.length + ' in your library · ' + freeRows.length + ' free to download · ' + missRows.length + ' not found',
+      impRows: libRows.concat(freeRows, missRows), impFreeOn: dlFree, impFree: { ...TOG(dlFree), bg: dlFree ? 'var(--accent)' : 'var(--line2)', label: 'Download the free songs', flip: () => this.setState({ impFree: !dlFree }) },
+      impAgain: () => this.setState({ impStage: 'idle', impUrl: '' }),
+      impMake: () => { this.setState({ impOpen: false, impStage: 'idle', impUrl: '' }); this.say('Made "Sunday road trip" with ' + libRows.length + ' songs.' + (dlFree ? ' ' + freeRows.length + ' free songs are downloading.' : '') + ' ' + missRows.length + ' went to your Wishlist.'); }
+    };
+  }
+  cropGeom(c, V) { const base = V / Math.min(c.iw, c.ih); const w = c.iw * base * c.z, h = c.ih * base * c.z; const mx = (w - V) / 2, my = (h - V) / 2; const x = Math.max(-mx, Math.min(mx, c.x)), y = Math.max(-my, Math.min(my, c.y)); return { w, h, x, y, bx: (V - w) / 2 + x, by: (V - h) / 2 + y }; }
+  cropVals(s, V) { const c = s.crop; if (!c) return { cropOn: false, crop: { bg: '', bsize: '', bpos: '', zoom: '1', zoomText: '', pv: '' }, cropTry: () => this.cropDemo() };
+    const g = this.cropGeom(c, V); const ptr = this._cp || (this._cp = {});
+    const setZ = (z) => { z = Math.max(1, Math.min(4, z)); this.setState({ crop: { ...this.state.crop, z } }); };
+    return { cropOn: true, crop: { bg: 'url(' + c.src + ')', bsize: g.w + 'px ' + g.h + 'px', bpos: g.bx + 'px ' + g.by + 'px', zoom: String(c.z), zoomText: Math.round(c.z * 100) + '%', pv: 'url(' + c.src + ') ' + (g.bx / V * 100 * 0 + (g.bx * 64 / V)) + 'px ' + (g.by * 64 / V) + 'px / ' + (g.w * 64 / V) + 'px ' + (g.h * 64 / V) + 'px no-repeat' },
+      cropDown: (e) => { ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {} },
+      cropMove: (e) => { const p = ptr[e.pointerId]; if (!p) return; const ids = Object.keys(ptr); const cc = this.state.crop; if (!cc) return;
+        if (ids.length >= 2) { const [a, b] = ids.map((k) => ptr[k]); const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); if (d0 > 0) setZ(cc.z * d1 / d0); return; }
+        const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; const gg = this.cropGeom(cc, V); this.setState({ crop: { ...cc, x: gg.x + dx, y: gg.y + dy } }); },
+      cropUp: (e) => { delete ptr[e.pointerId]; },
+      cropWheel: (e) => { e.preventDefault && e.preventDefault(); setZ(this.state.crop.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); },
+      onCropZoom: (e) => setZ(parseFloat(e.target.value)), cropIn: () => setZ(c.z + 0.25), cropOut: () => setZ(c.z - 0.25),
+      cropReset: () => this.setState({ crop: { ...c, z: 1, x: 0, y: 0 } }), cropCancel: () => { this._cp = {}; this.setState({ crop: null }); },
+      cropSave: () => { const cc = this.state.crop; const im = new Image(); im.onload = () => { const S = 256, gg = this.cropGeom(cc, V), k = S / V; const cv = document.createElement('canvas'); cv.width = S; cv.height = S; cv.getContext('2d').drawImage(im, gg.bx * k, gg.by * k, gg.w * k, gg.h * k); this._cp = {}; this.setState({ crop: null, setup: { ...this.state.setup, img: cv.toDataURL('image/jpeg', 0.88) } }); this.say('Photo set'); }; im.src = cc.src; },
+      cropTry: () => this.cropDemo() };
+  }
+  mfVals(s) { const ph = this.dev() === 'phone'; const perm = s.mfPerm || 'ok';
+    const DEF = ph ? [{ p: 'Music', st: 'songs', n: 1284 }, { p: 'Download', st: 'empty' }, { p: 'SD card/Music', st: 'noaccess' }] : [{ p: '~/Music', st: 'songs', n: 4212 }, { p: '~/Downloads', st: 'empty' }, { p: '/Volumes/Archive/Lossless', st: 'noaccess' }];
+    const list = s.mf && s.mf.length ? s.mf : (perm === 'ok' && !s.mf ? DEF : (s.mf || []));
+    const ST = { songs: ['#30D158', 'M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'], empty: ['var(--muted)', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'], reading: ['#64D2FF', 'M12 3a9 9 0 1 0 9 9'], noaccess: ['#FF9F0A', 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4'] };
+    const label = (f) => f.st === 'songs' ? f.n.toLocaleString('en-US') + ' songs' : f.st === 'empty' ? 'No music yet' : f.st === 'reading' ? 'Reading… ' + (f.n || 0).toLocaleString('en-US') + ' songs so far' : 'No access';
+    const upd = (p, patch) => this.setState({ mf: (this.state.mf && this.state.mf.length ? this.state.mf : list).map((x) => x.p === p ? { ...x, ...patch } : x) });
+    const read = (p, total) => { upd(p, { st: 'reading', n: 0 }); let n = 0; const t = setInterval(() => { n = Math.min(total, n + Math.ceil(total / 6)); if (n >= total) { clearInterval(t); upd(p, { st: total ? 'songs' : 'empty', n: total }); } else upd(p, { st: 'reading', n }); }, 220); };
+    const rows = list.map((f) => ({ p: f.p, label: label(f), color: ST[f.st][0], icon: ST[f.st][1], spin: f.st === 'reading' ? 'fmSpin 1s linear infinite' : 'none', noAccess: f.st === 'noaccess', canRescan: f.st === 'songs' || f.st === 'empty',
+      fix: () => { this.say(ph ? 'Allowed access to ' + f.p : 'Access granted to ' + f.p); read(f.p, ph ? 316 : 8268); }, rescan: () => read(f.p, f.n || 0), remove: () => this.setState({ mf: list.filter((x) => x.p !== f.p) }) }));
+    const total = list.reduce((a, f) => a + (f.st === 'songs' || f.st === 'reading' ? (f.n || 0) : 0), 0);
+    return { mfAsk: perm === 'ask', mfOk: perm === 'ok', mfRows: rows, mfNone: perm === 'ok' && rows.length === 0, mfTotal: total ? total.toLocaleString('en-US') + ' songs found' : 'No songs yet',
+      mfAllow: () => { this.setState({ mfPerm: 'ok', mf: DEF.map((f) => ({ ...f, st: f.st === 'songs' ? 'reading' : f.st, n: 0 })) }); setTimeout(() => read(DEF[0].p, DEF[0].n), 50); },
+      mfAdd: () => { const p = ph ? 'USB drive/Music' : '/Volumes/USB/Music'; if (list.some((x) => x.p === p)) { this.say('That folder is already in your library'); return; } this.setState({ mf: list.concat([{ p, st: 'reading', n: 0 }]) }); setTimeout(() => read(p, ph ? 512 : 1930), 50); this.say('Added ' + p); },
+      mfServer: () => this.say('You can connect a server any time in Settings, Servers and sync'),
+      mfPermTitle: ph ? 'Let FluidMusic see your music' : 'Choose where your music is', mfPermText: ph ? 'FluidMusic needs permission to read music on this phone. It only reads your music folders and never changes your files.' : 'FluidMusic reads your Music folder and any others you add. It never moves or changes your files.', mfAllowText: ph ? 'Allow access' : 'Use my Music folder' };
+  }
 
   dev() { return 'TV'; }
   tvPick(n) { const sec = this.pget(n).sec;
@@ -2827,9 +3187,98 @@ class MobileRewind extends DCLogic {
 FM.define('MobileRewind', 'tpl-MobileRewind', MobileRewind);
 
 
+/* ---- onboard.js ---- */
+/* Onboarding tour: a first-launch walkthrough, drawn entirely in code. Every name here is made up. */
+window.FMOnboard = (() => {
+  const G = ['linear-gradient(135deg,#FF9F0A,#FF375F)', 'linear-gradient(135deg,#64D2FF,#5E5CE6)', 'linear-gradient(135deg,#30D158,#0A84FF)', 'linear-gradient(135deg,#BF5AF2,#FF375F)', 'linear-gradient(135deg,#FFD60A,#FF9F0A)', 'linear-gradient(135deg,#5E5CE6,#1C1C3A)', 'linear-gradient(135deg,#FF6961,#7D3C98)', 'linear-gradient(135deg,#66D4CF,#2C6E91)'];
+  const ic = (d, s = 22, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const NOTE = 'M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z';
+  const LOCK = 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4';
+  const S = [
+    { k: 'hero', hue: [250, 200, 320], html: () => `<div class="ob-copy"><div class="ob-logo">${ic(NOTE, 54, 2)}</div><div class="ob-h">Fluid<em>Music</em></div><p class="ob-p">All your music, on every screen you own. Private, fast, and yours, with or without a server.</p><div class="ob-eq">${Array.from({ length: 28 }, (_, i) => `<i style="animation-delay:${(i * 0.07) % 1.1}s;animation-duration:${0.8 + (i % 5) * 0.12}s"></i>`).join('')}</div><div class="ob-ctas"><button class="ob-cta" data-go="next">Take the tour ${ic('M5 12h14M13 6l6 6-6 6', 18, 2.4)}</button><button class="ob-cta ghost" data-go="end">Skip to setup</button></div></div>` },
+    { kick: 'Every format', h: 'Play <em>anything</em> you own.', p: 'FLAC to MP3, hi-res to music videos. FluidMusic reads it all, gapless, at full quality.', tags: ['FLAC · ALAC · WAV', 'Hi-res up to 32-bit / 384 kHz', 'Music videos', 'CUE sheets'], hue: [200, 260, 180],
+      vis: () => `<div class="vinyl"><b></b></div><div class="orbit">${['FLAC', 'ALAC', 'MP3', 'AAC', 'Opus', 'OGG', 'WAV', 'AIFF', 'DSD', 'MP4', 'WMA', 'APE'].map((f, i, a) => { const t = i / a.length * Math.PI * 2, r = 210; return `<span style="transform:translate(calc(-50% + ${Math.cos(t) * r}px),calc(-50% + ${Math.sin(t) * r * 0.62}px))"><i>${f}</i></span>`; }).join('')}</div><div class="ob-stat"><div><b data-count="12480">0</b>songs found</div><div><b>24 / 96</b>playing now</div></div>` },
+    { kick: 'Your library, tidied', h: 'Messy files in. <em>Perfect</em> library out.', p: 'Covers, credits and synced lyrics are filled in for you. Fix tags in bulk, merge duplicates and edit anything.', tags: ['MusicBrainz matching', 'Synced lyrics', 'Bulk tag editing', 'Duplicate finder'], hue: [150, 200, 260],
+      vis: () => `<div class="imp" data-tidy>${[['track03_final(1).mp3', 'Low Tide Letters', 'Harbor Lights · Salt & Static'], ['UNKNOWN - 07.flac', 'Paper Satellites', 'Mira Okafor · Orbit for Two'], ['grid lines MASTER.wav', 'Grid Lines', 'Northbound Static · Neon Cartography'], ['audio_1997.m4a', 'Juniper Road', 'Juniper Vale · Green Hours']].map(([a, b, c], i) => `<div class="it in"><span class="cv" style="background:#2A2A2F" data-cv="${G[i]}"></span><div><span data-from="${a}" data-to="${b}">${a}</span><small data-sub="${c}">No tags</small></div><span class="ok">${ic('M5 12l5 5 9-10', 18, 2.6)}</span></div>`).join('')}</div>` },
+    { kick: 'Sound', h: 'Hear it the way it was <em>mixed</em>.', p: 'Gapless playback, crossfade, a 10-band equalizer, volume leveling and live visualizers that move with the music.', tags: ['Gapless', 'Crossfade', '10-band EQ', 'ReplayGain', 'Visualizers'], hue: [280, 220, 330],
+      vis: () => `<div style="width:100%"><canvas class="wave" data-wave></canvas><div class="eqs">${Array.from({ length: 10 }, () => '<i style="height:40px"></i>').join('')}</div><div class="knobs"><div>Crossfade<b>6 s</b></div><div>Leveling<b>−7.2 dB</b></div><div>Output<b>Bit-perfect</b></div></div></div>` },
+    { kick: 'Play on', h: 'Start on your phone. <em>Finish</em> on the TV.', p: 'Hand a song to any device mid-track, right where it was. Bluetooth, AirPlay and Cast work too.', tags: ['Phone · desktop · web', 'Tablet · Android TV', 'Bluetooth · AirPlay · Cast'], hue: [250, 190, 290],
+      vis: () => { const D = [['Phone', 40, 150, 58, 104, 14], ['Laptop', 140, 40, 150, 96, 8], ['TV', 330, 30, 170, 104, 6], ['Speaker', 420, 200, 70, 110, 22], ['Tablet', 200, 210, 120, 86, 10]]; return `<div class="devs">${D.map(([n, x, y, w, h, r], i) => `<div class="dev" data-dev="${i}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px">${n}</div>`).join('')}<svg class="beam" viewBox="0 0 520 360"><path data-beam d="" stroke="url(#obg)" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="6 8"/><defs><linearGradient id="obg"><stop offset="0" stop-color="#64D2FF"/><stop offset="1" stop-color="#8E8CFF"/></linearGradient></defs><circle data-dot r="7" fill="#FFFFFF"/></svg><div class="ob-now"><i></i><span data-now>Playing on Phone</span></div></div>`; } },
+    { kick: 'No server needed', h: 'Works on its own. <em>Syncs</em> when you want.', p: 'Every app has its own library and works offline. Add your own server later to sync likes, playlists and history between devices.', tags: ['Offline downloads', 'Self-hosted server', 'Docker in one line', 'Works with Subsonic apps'], hue: [170, 230, 200],
+      vis: () => `<div class="sync"><svg viewBox="0 0 460 340" style="position:absolute;inset:0;width:100%;height:100%"><g data-links stroke="#8E8CFF" stroke-width="2" fill="none" opacity="0">${[[70, 70], [390, 70], [70, 270], [390, 270]].map(([x, y]) => `<path d="M230 170 Q ${(x + 230) / 2} ${y < 170 ? y + 40 : y - 40} ${x} ${y}" stroke-dasharray="5 7"><animate attributeName="stroke-dashoffset" from="24" to="0" dur="1s" repeatCount="indefinite"/></path>`).join('')}</g></svg>${[['Phone', 70, 70], ['Laptop', 390, 70], ['TV', 70, 270], ['Web', 390, 270]].map(([n, x, y]) => `<div class="dev lit" style="left:${x - 46}px;top:${y - 30}px;width:92px;height:60px;border-radius:14px">${n}<span style="position:absolute;bottom:-22px;font-size:11px;color:#30D158;white-space:nowrap">Own library</span></div>`).join('')}<div class="dev" data-server style="left:184px;top:132px;width:92px;height:76px;border-radius:16px;opacity:.25">Your server</div></div>` },
+    { kick: 'Private by design', h: 'Locked down. <em>Even from us.</em>', p: 'No account and no tracking. Sync is end-to-end encrypted with post-quantum keys, so even your own server only stores gibberish.', tags: ['End-to-end encrypted', 'Post-quantum keys', 'Tor and VPN support', 'No account, no tracking'], hue: [230, 260, 200],
+      vis: () => `<div class="vault"><div style="font-weight:800;font-size:18px;margin-bottom:6px">Late night drives</div>${['Low Tide Letters', 'Neon Cartography', 'Paper Satellites', 'Orbit for Two', 'Grid Lines'].map((t, i) => `<div class="row"><span class="cv" style="background:${G[i]}"></span><span data-scr="${t}">${t}</span></div>`).join('')}<div class="lockb">${ic(LOCK, 30, 2.2)}</div></div>` },
+    { kick: 'Profiles and decoy mode', h: 'One app. <em>Everyone</em> their own.', p: 'Each person gets their own likes, settings and PIN or password. A second PIN opens a decoy library, and nothing on screen gives it away.', tags: ['Profiles with photos', 'PIN or password', 'Fingerprint and Face ID', 'Decoy mode'], hue: [320, 260, 20],
+      vis: () => `<div class="prof">${[['M', '#5E5CE6', 'Maya'], ['J', '#30B0C7', 'Jonah'], ['R', '#FF375F', 'Rosa'], ['+', '#2A2A2F', 'Add']].map(([a, c, n], i) => `<div style="transition-delay:${0.15 + i * 0.12}s"><i style="background:${c}">${a}</i>${n}</div>`).join('')}</div>` },
+    { kick: 'Discovery', h: 'Mixes made from <em>your</em> taste.', p: 'Fresh mixes from what you actually play, plus new music from free and Creative Commons artists. Your listening never leaves your devices.', tags: ['Daily mixes', 'New to you', 'Discovery shuffle', 'Song radio'], hue: [20, 320, 260],
+      vis: () => `<div class="fan">${[['Calm mix', 'Juniper Vale and more', 4], ['Late night mix', 'Northbound Static and more', 1], ['Deep cuts', 'Songs you rarely play', 6], ['New to you', '12 free finds', 0]].map(([t, s, g], i) => `<div class="card" data-fan="${i}" style="background:${G[g]};transform:rotate(0)">${t}<small>${s}</small></div>`).join('')}</div>` },
+    { kick: 'Rewind', h: 'Your year, <em>beautifully</em> told.', p: 'Top songs, artists, hours and streaks, animated and shareable. Built from your own history, kept on your own devices.', tags: ['Yearly and monthly', 'Top artists', 'Listening streaks', 'Share as an image'], hue: [280, 330, 200],
+      vis: () => `<div style="text-align:center"><div class="big-num" data-count="1284">0</div><div style="color:#98989F;font-weight:600;margin-top:-4px">hours listened this year</div><div style="display:flex;gap:10px;justify-content:center;margin-top:26px">${[['Top artist', 'Harbor Lights'], ['Top song', 'Low Tide Letters'], ['Longest streak', '41 days']].map(([a, b]) => `<div style="padding:12px 14px;border-radius:14px;background:rgba(22,22,28,.9);border:1px solid rgba(255,255,255,.1);font-size:12px;color:#98989F">${a}<b style="display:block;color:#FFF;font-size:15px;margin-top:2px">${b}</b></div>`).join('')}</div></div>` },
+    { kick: 'Radio and podcasts', h: '40,000 stations. <em>Every</em> podcast.', p: 'Internet radio from around the world and any podcast feed, next to your own music, with downloads for offline.', tags: ['Radio Browser', 'Any RSS feed', 'Chapters and speed', 'Sleep timer'], hue: [190, 160, 250],
+      vis: () => `<div class="dial"><div style="text-align:center"><div class="tune" data-tune>88.1</div><div style="color:#98989F;font-weight:600" data-st>Tuning…</div></div></div>` },
+    { kick: 'Bring everything', h: 'Your playlists come <em>with you</em>.', p: 'Import playlists and likes from the services you use, matched to your music. Add plugins for Bandcamp purchases, free music and more.', tags: ['Spotify · YouTube Music', 'Apple Music · Tidal · Deezer', 'Plugins', 'M3U and XSPF'], hue: [140, 200, 260],
+      vis: () => `<div class="imp" data-imp>${[['Road trip', 'From Spotify · 48 songs', 0, '46 matched'], ['Gym', 'From YouTube Music · 31 songs', 3, '31 matched'], ['Sunday', 'From Apple Music · 22 songs', 2, '20 matched'], ['Favorites', 'From Tidal · 140 songs', 1, '128 matched']].map(([t, s, g, m]) => `<div class="it"><span class="cv" style="background:${G[g]}"></span><div>${t}<small>${s}</small></div><span class="ok">${m}</span></div>`).join('')}</div>` },
+    { k: 'hero', end: true, hue: [250, 290, 200], html: () => `<div class="ob-copy"><div class="ob-logo">${ic(NOTE, 54, 2)}</div><div class="ob-h">Let's make it <em>yours</em>.</div><p class="ob-p">Set up your profile, then pick where your music lives. It takes about a minute.</p><div class="ob-ctas"><button class="ob-cta" data-go="setup">Get started ${ic('M5 12h14M13 6l6 6-6 6', 18, 2.4)}</button><button class="ob-cta ghost" data-go="restart">Watch again</button></div></div>` }
+  ];
+  const DUR = 6500;
+  function mount(root) {
+    const narrow = () => root.closest('.onb').classList.contains('phone-size') || (!root.closest('.onb').classList.contains('tv-size') && root.clientWidth < 760);
+    root.innerHTML = `<div class="ob" tabindex="-1"><canvas class="ob-bg"></canvas><div class="ob-grain"></div><div class="ob-slides">${S.map((s, i) => `<section class="ob-s ${s.k || ''}" data-i="${i}" aria-roledescription="slide" aria-label="${i + 1} of ${S.length}" aria-hidden="true">${s.html ? s.html() : `<div class="ob-copy"><div class="ob-kick">${s.kick}</div><div class="ob-h">${s.h}</div><p class="ob-p">${s.p}</p><div class="ob-tags">${s.tags.map((t, j) => `<span style="transition-delay:${0.35 + j * 0.08}s">${t}</span>`).join('')}</div></div><div class="ob-vis">${s.vis()}</div>`}</section>`).join('')}</div>
+      <div class="ob-top"><div class="ob-bars">${S.map((_, i) => `<i data-bar="${i}" title="Go to ${i + 1}"><b></b></i>`).join('')}</div><div class="ob-row"><div class="ob-brand"><span class="mark">${ic(NOTE, 13, 2.4)}</span>FluidMusic</div><button class="ob-btn" data-go="end">Skip</button></div></div>
+      <div class="ob-bot"><button class="ob-pill back" data-go="prev" data-prev>${ic('M15 5l-7 7 7 7', 20, 2.6)}<span>Back</span></button><div class="ob-count" aria-live="polite"></div><button class="ob-pill next" data-go="next" data-next><span data-nlabel>Next</span>${ic('M9 5l7 7-7 7', 20, 2.6)}</button></div></div>`;
+    const ob = root.querySelector('.ob'), cv = ob.querySelector('canvas'), ctx = cv.getContext('2d');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) ob.classList.add('still');
+    let cur = 0, t0 = performance.now(), paused = still, pauseAt = 0, timers = [], hue = S[0].hue.slice(), raf = 0, waveT = 0;
+    const later = (f, ms) => timers.push(setTimeout(f, ms));
+    const every = (f, ms) => timers.push(setInterval(f, ms));
+    const clear = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; };
+    const count = (el, to, ms = 1600) => { const st = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - st) / ms); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString('en-US'); if (k < 1 && el.isConnected) requestAnimationFrame(f); }; f(); };
+    const GL = '█▓▒░#%&@$abcdef0123456789';
+    const scramble = (el, from, to, ms = 900, cb) => { const st = performance.now(); const L = Math.max(from.length, to.length); const f = () => { const k = Math.min(1, (performance.now() - st) / ms); let o = ''; for (let i = 0; i < L; i++) { const c = i / L < k ? to[i] : GL[(Math.random() * GL.length) | 0]; o += c || ''; } el.textContent = o; if (k < 1) requestAnimationFrame(f); else { el.textContent = to; cb && cb(); } }; f(); };
+    const enter = (sec) => {
+      sec.querySelectorAll('[data-count]').forEach((e) => count(e, +e.dataset.count));
+      sec.querySelectorAll('[data-tidy] .it').forEach((it, i) => { const sp = it.querySelector('[data-from]'), sub = it.querySelector('[data-sub]'), c = it.querySelector('.cv'), ok = it.querySelector('.ok'); sp.textContent = sp.dataset.from; sub.textContent = 'No tags'; c.style.background = '#2A2A2F'; ok.style.opacity = 0; later(() => scramble(sp, sp.dataset.from, sp.dataset.to, 800, () => { sub.textContent = sub.dataset.sub; c.style.background = c.dataset.cv; ok.style.opacity = 1; }), 500 + i * 450); });
+      const eq = sec.querySelectorAll('.eqs i'); if (eq.length) { const f = () => eq.forEach((e) => { e.style.height = (24 + Math.random() * 96) + 'px'; }); f(); every(f, 700); }
+      const devs = sec.querySelectorAll('[data-dev]'); if (devs.length) { const path = sec.querySelector('[data-beam]'), dot = sec.querySelector('[data-dot]'), now = sec.querySelector('[data-now]'); let a = 0; const ctr = (d) => [d.offsetLeft + d.offsetWidth / 2, d.offsetTop + d.offsetHeight / 2];
+        const hop = () => { const b = (a + 1 + ((Math.random() * (devs.length - 1)) | 0)) % devs.length; devs.forEach((d) => d.classList.remove('lit')); const [x1, y1] = ctr(devs[a]), [x2, y2] = ctr(devs[b]); const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - 70; path.setAttribute('d', `M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}`); devs[a].classList.add('lit'); const st = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - st) / 900); const L = path.getTotalLength(); const p = path.getPointAtLength(L * k); dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y); if (k < 1) requestAnimationFrame(f); else { devs[b].classList.add('lit'); now.textContent = 'Playing on ' + devs[b].textContent; a = b; } }; f(); };
+        devs[0].classList.add('lit'); later(hop, 400); every(hop, 1900); }
+      const srv = sec.querySelector('[data-server]'); if (srv) { srv.style.opacity = .25; sec.querySelector('[data-links]').style.opacity = 0; later(() => { srv.style.opacity = 1; srv.classList.add('lit'); sec.querySelector('[data-links]').style.opacity = 1; sec.querySelector('[data-links]').style.transition = 'opacity .6s'; }, 2200); }
+      const scr = sec.querySelectorAll('[data-scr]'); if (scr.length) { const lk = sec.querySelector('.lockb'); lk.classList.remove('on'); scr.forEach((e) => { e.textContent = e.dataset.scr; }); later(() => scr.forEach((e, i) => later(() => scramble(e, e.dataset.scr, Array.from({ length: 24 }, () => '0123456789abcdef'[(Math.random() * 16) | 0]).join(''), 700), i * 120)), 900); later(() => lk.classList.add('on'), 1900); }
+      const fan = sec.querySelectorAll('[data-fan]'); if (fan.length) { fan.forEach((c) => { c.style.transform = 'rotate(0) translate(0,0)'; }); later(() => fan.forEach((c, i) => { const r = (i - 1.5) * 14; c.style.transform = `rotate(${r}deg) translate(${(i - 1.5) * 38}px, ${Math.abs(i - 1.5) * 14}px)`; }), 300); }
+      const tune = sec.querySelector('[data-tune]'); if (tune) { const st = sec.querySelector('[data-st]'); const STN = [['Harborwave FM', 'Ambient · Lisbon'], ['Night Owl Radio', 'Jazz · Montréal'], ['Kettle Hill', 'Folk · Dublin'], ['Neon Static', 'Synthwave · Osaka']]; let n = 0; const go = () => { const to = 88 + Math.random() * 19; const from = parseFloat(tune.textContent); const s0 = performance.now(); st.textContent = 'Tuning…'; const f = () => { const k = Math.min(1, (performance.now() - s0) / 700); tune.textContent = (from + (to - from) * k).toFixed(1); if (k < 1) requestAnimationFrame(f); else { st.textContent = STN[n % STN.length].join(' · '); n++; } }; f(); }; go(); every(go, 1800); }
+      const imp = sec.querySelectorAll('[data-imp] .it'); imp.forEach((it, i) => { it.classList.remove('in'); later(() => it.classList.add('in'), 300 + i * 380); });
+    };
+    const go = (i) => { i = Math.max(0, Math.min(S.length - 1, i)); clear(); cur = i; t0 = performance.now(); pauseAt = 0;
+      ob.querySelectorAll('.ob-s').forEach((s, k) => { s.classList.toggle('on', k === i); s.setAttribute('aria-hidden', k === i ? 'false' : 'true'); });
+      ob.querySelectorAll('[data-bar]').forEach((b, k) => { b.classList.toggle('done', k < i); b.querySelector('b').style.transform = k < i ? 'scaleX(1)' : 'scaleX(0)'; });
+      ob.querySelector('.ob-count').textContent = (i + 1) + ' / ' + S.length; ob.querySelector('[data-nlabel]').textContent = i === S.length - 1 ? 'Get started' : i === 0 ? 'Take the tour' : 'Next'; ob.querySelector('[data-prev]').style.visibility = i === 0 ? 'hidden' : 'visible'; enter(ob.querySelectorAll('.ob-s')[i]); };
+    const setPause = (p) => { paused = p; const b = ob.querySelector('[data-pause]'); b.textContent = p ? 'Play' : 'Pause'; b.setAttribute('aria-label', p ? 'Play the tour' : 'Pause the tour'); if (p) pauseAt = performance.now() - t0; else t0 = performance.now() - pauseAt; };
+    ob.addEventListener('click', (e) => { const b = e.target.closest('[data-go],[data-bar],[data-pause]'); if (!b) return;
+      if (b.dataset.bar) return go(+b.dataset.bar); if (b.hasAttribute('data-pause')) return setPause(!paused);
+      const g = b.dataset.go; if (g === 'next') { if (cur === S.length - 1) location.hash = root.closest('.onb').classList.contains('tv-size') ? 'tv' : root.closest('.onb').classList.contains('tab-size') ? 'tablet' : narrow() ? 'phone' : 'desktop'; else go(cur + 1); } else if (g === 'prev') go(cur - 1); else if (g === 'end') go(S.length - 1); else if (g === 'restart') go(0); else if (g === 'setup') location.hash = root.closest('.onb').classList.contains('tv-size') ? 'tv' : root.closest('.onb').classList.contains('tab-size') ? 'tablet' : narrow() ? 'phone' : 'desktop'; });
+    root.closest('.onb').addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { if (cur < S.length - 1) go(cur + 1); e.preventDefault(); } if (e.key === 'ArrowLeft') { go(cur - 1); e.preventDefault(); }  });
+    let sx = null; ob.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; sx = e.clientX; }); ob.addEventListener('pointerup', (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) { const n = cur + (dx < 0 ? 1 : -1); if (n >= 0 && n < S.length) go(n); } });
+    const blobs = Array.from({ length: 5 }, (_, i) => ({ a: Math.random() * 6, b: Math.random() * 6, s: 0.00018 + i * 0.00005, r: 0.45 + Math.random() * 0.25 }));
+    const draw = (t) => { raf = requestAnimationFrame(draw); if (!root.isConnected || !ob.offsetParent) return;
+      const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== (w * dpr | 0) || cv.height !== (h * dpr | 0)) { cv.width = w * dpr; cv.height = h * dpr; }
+      ob.classList.toggle('narrow', narrow());
+      const tgt = S[cur].hue; for (let k = 0; k < 3; k++) hue[k] += (tgt[k] - hue[k]) * 0.03;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#07070A'; ctx.fillRect(0, 0, w, h); ctx.globalCompositeOperation = 'lighter';
+      const tt = still ? 0 : t; blobs.forEach((B, i) => { const x = w * (0.5 + 0.38 * Math.sin(B.a + tt * B.s * 1.3)), y = h * (0.5 + 0.34 * Math.cos(B.b + tt * B.s)); const R = Math.max(w, h) * B.r; const g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `hsla(${hue[i % 3]},85%,58%,.32)`); g.addColorStop(1, 'hsla(0,0%,0%,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); });
+      const wv = ob.querySelector('.ob-s.on [data-wave]'); if (wv) { const c2 = wv.getContext('2d'), W = wv.clientWidth, H = wv.clientHeight; if (wv.width !== W * dpr) { wv.width = W * dpr; wv.height = H * dpr; } c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.clearRect(0, 0, W, H); waveT += still ? 0 : 0.03; for (let L = 0; L < 3; L++) { c2.beginPath(); for (let x = 0; x <= W; x += 3) { const y = H / 2 + Math.sin(x * 0.02 + waveT * (1 + L * 0.4)) * (30 - L * 8) * Math.sin(x / W * Math.PI) + Math.sin(x * 0.051 + waveT * 2) * 12 * Math.sin(x / W * Math.PI); x ? c2.lineTo(x, y) : c2.moveTo(x, y); } c2.strokeStyle = ['#FFFFFF', '#8E8CFF', '#64D2FF'][L]; c2.globalAlpha = 1 - L * 0.3; c2.lineWidth = 3 - L * 0.7; c2.stroke(); } c2.globalAlpha = 1; }
+      { const bar = ob.querySelector(`[data-bar="${cur}"] b`); if (bar) bar.style.transform = 'scaleX(1)'; } };
+    if (still) setPause(true);
+    go(0); raf = requestAnimationFrame(draw);
+    return { go, restart: () => go(0) };
+  }
+  return { mount };
+})();
+
+
 /* ---- main.js ---- */
 {
-  const views = { desktop: null, phone: null, tablet: null, tv: null };
+  const views = { onboard: null, desktop: null, phone: null, tablet: null, tv: null };
   const appFor = { desktop: ['DesktopApp', 'view-desktop'], phone: ['PhoneApp', 'phone-device'], tablet: ['DesktopApp', 'tablet-device', { dev: 'tablet' }], tv: ['TVApp', 'tv-screen'] };
   let current = null;
 
@@ -2848,14 +3297,21 @@ FM.define('MobileRewind', 'tpl-MobileRewind', MobileRewind);
     const tv = document.getElementById('tv-screen');
     const ts = Math.min(W / 1920, H / 1080);
     tv.style.transform = 'translate(' + (W - 1920 * ts) / 2 + 'px,' + (H - 1080 * ts) / 2 + 'px) scale(' + ts + ')';
+    const of = document.getElementById('onb-frame'); const onb = document.getElementById('view-onboard');
+    if (onb.classList.contains('tab-size')) { const s3 = Math.min(1, (W - 40) / 1204, (H - 70) / 844); of.style.transform = 'translate(-50%, -50%) scale(' + s3 + ')'; } else if (onb.classList.contains('tv-size')) { const s2 = Math.min((W - 40) / 1940, (H - 40) / 1100); of.style.transform = 'translate(-50%, -50%) scale(' + s2 + ')'; } else if (onb.classList.contains('phone-size')) { const os = small ? Math.min(W / 410, H / 864) : Math.min(1, (H - 40) / 864, (W - 40) / 410); of.style.transform = 'translate(-50%, -50%) scale(' + os + ')'; } else of.style.transform = '';
   };
+  document.querySelectorAll('.onb-size button').forEach((b) => b.addEventListener('click', () => {
+    const ph = b.dataset.sz === 'phone'; const v = document.getElementById('view-onboard'); v.classList.toggle('phone-size', ph); v.classList.toggle('tv-size', b.dataset.sz === 'tv'); v.classList.toggle('tab-size', b.dataset.sz === 'tablet');
+    document.querySelectorAll('.onb-size button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); fit();
+  }));
 
   const show = (name) => {
-    if (!views.hasOwnProperty(name)) name = window.innerWidth < 700 ? 'phone' : 'desktop';
+    if (!views.hasOwnProperty(name)) name = 'onboard';
     current = name;
     for (const k in views) document.getElementById('view-' + k).classList.toggle('on', k === name);
     document.querySelectorAll('.seg a').forEach((a) => a.setAttribute('aria-current', a.dataset.view === name ? 'page' : 'false'));
-    if (!views[name]) { const [cls, id, props] = appFor[name]; views[name] = FM.mount(cls, document.getElementById(id), props); }
+    if (name === 'onboard') { if (!views.onboard) views.onboard = FMOnboard.mount(document.getElementById('onb-frame')); else views.onboard.restart(); document.querySelector('#view-onboard .ob').focus({ preventScroll: true }); }
+    else if (!views[name]) { const [cls, id, props] = appFor[name]; views[name] = FM.mount(cls, document.getElementById(id), props); }
     fit();
   };
 

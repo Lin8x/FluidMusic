@@ -76,11 +76,7 @@ export function lastPlayed(history: HistoryEntry[], tracks: Track[]) {
 
 const songCount = (n: number) => `${n} ${n === 1 ? 'song' : 'songs'}`;
 
-/**
- * Everything Your Library lists. Songs that are on an album are left out (their
- * album stands for them); a song with no album is a single, which counts as an
- * album of its own, so even one song gives you an album to look at.
- */
+/** Everything Your Library lists. Songs that are on an album are left out (their album stands for them). */
 export function libraryItems(i: LibInput): LibItem[] {
   const lp = lastPlayed(i.history, i.tracks);
   const out: LibItem[] = [];
@@ -165,7 +161,7 @@ export function songItem(t: Track, played = 0): LibItem {
     key: `song:${t.id}`,
     id: t.id,
     title: t.title ?? 'Unknown song',
-    sub: `Single · ${artist}`,
+    sub: `Song · ${artist}`,
     creator: artist,
     coverTrack: t.id,
     added: t.id,
@@ -187,8 +183,7 @@ export const SORT_LABELS: Record<LibSort, string> = {
 
 const KIND_FOR: Record<Exclude<LibFilter, 'all'>, ItemKind[]> = {
   playlists: ['liked', 'playlist'],
-  // Singles (songs without an album) are albums of their own.
-  albums: ['album', 'song'],
+  albums: ['album'],
   artists: ['artist'],
   songs: ['song'],
 };
@@ -271,11 +266,6 @@ export function jumpBackIn(items: LibItem[], max = 12): LibItem[] {
     .filter((x) => x.played > 0 && x.kind !== 'artist')
     .sort((a, b) => b.played - a.played || direct(a) - direct(b))
     .slice(0, max);
-}
-
-/** Your albums, singles included, newest first: there's at least one as soon as there's a song. */
-export function albumShelf(items: LibItem[], max = 14): LibItem[] {
-  return sortItems(items.filter((x) => x.kind === 'album' || x.kind === 'song'), 'added').slice(0, max);
 }
 
 /** Artists you play most (by plays in the history), then the ones with the most songs. */

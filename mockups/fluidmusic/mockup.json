@@ -2,8 +2,8 @@
   "name": "fluidmusic",
   "title": "FluidMusic prototype",
   "artifact": "https://claude.ai/artifact/3V1jFB6ZeGokNMpGzNEdAA",
-  "artifact_version": "1796575049-e7e2",
-  "status": "approved",
+  "artifact_version": "1797008721-7141",
+  "status": "draft",
   "approved_on": "2026-12-06",
   "approved_app_version": "1796575049-e7e2",
   "approved_commit": "73b4982",
@@ -30,7 +30,8 @@
     "Round 5b: PIN is 1 to 12 digits (main and decoy), no auto-submit, Unlock/OK button; each profile can lock with a PIN or a password (switching clears both); profile photos from a file on desktop, tablet and phone, or from sample pictures on TV.",
     "Round 5c: passwords are 8 to 64 characters (NIST SP 800-63B: at least 64 allowed, 8 minimum alongside other factors); no digit-range text on PIN fields; desktop overlays scroll and the window has no minimum height.",
     "Round 5d: PIN counter (n / 12) where a PIN is set; Play on picker on every device: this device, Bluetooth (with pairing), Wi-Fi speakers, and other FluidMusic devices on your server (remote playback), with a Playing on bar in the accent color.",
-    "Approved by Dan on 2026-12-06 as the reference for the real app. source/ holds the template sources and build scripts that produce index.html, styles.css and app.js."
+    "Approved by Dan on 2026-12-06 as the reference for the real app. source/ holds the template sources and build scripts that produce index.html, styles.css and app.js.",
+    "Round 6 (draft, 2026-12-11): Home uses one Spotify-style layout for every library size (tiles, then shelves that fill in as the library grows: Made for you, Recently added, Your artists, New to you, stations; Jump back in and Rewind once there's history). With no songs Home still has things to explore: a Bring your music in card, Free songs to start with, Browse by genre (plays free songs) and Popular radio. Stronger accent colours in every theme (Fluid #7A5CFF). Desktop and phone."
   ],
   "stale_after_days": 90
 }

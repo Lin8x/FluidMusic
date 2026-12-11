@@ -12,6 +12,7 @@
 <header class="bar">
   <div class="brand"><span class="mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M9 18V5l11-2v13" stroke="#FFFFFF" stroke-width="2" fill="none"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg></span>FluidMusic</div>
   <nav class="seg" aria-label="Choose a device">
+    <a href="#onboard" data-view="onboard">Onboarding</a>
     <a href="#desktop" data-view="desktop">Desktop and web</a>
     <a href="#phone" data-view="phone">Phone</a>
     <a href="#tablet" data-view="tablet">Tablet</a>
@@ -20,6 +21,7 @@
   <div class="note" id="note">Prototype with a made-up library</div>
 </header>
 <main class="stage">
+  <section class="view onb" id="view-onboard" aria-label="Onboarding tour"><div class="onb-frame" id="onb-frame"></div><div class="onb-size" role="group" aria-label="Preview size"><button type="button" data-sz="wide" aria-pressed="true">Desktop</button><button type="button" data-sz="phone" aria-pressed="false">Phone</button><button type="button" data-sz="tablet" aria-pressed="false">Tablet</button><button type="button" data-sz="tv" aria-pressed="false">TV</button></div></section>
   <section class="view" id="view-desktop" aria-label="Desktop app"></section>
   <section class="view phone" id="view-phone" aria-label="Phone app"><div class="device" id="phone-device"></div></section>
   <section class="view tablet" id="view-tablet" aria-label="Tablet app"><div class="device" id="tablet-device"></div></section>
@@ -96,20 +98,167 @@
       <div class="scr" style="flex: 1; overflow-y: auto; padding: 24px 32px 40px">
 
         <sc-if value="{{rHome}}" hint-placeholder-val="{{ true }}">
-          <div style="display: flex; flex-direction: column; gap: 30px; animation: dIn .2s ease">
-            <h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em">{{greeting}}</h1>
-            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
-              <sc-for list="{{quick}}" as="c" hint-placeholder-count="6">
-                <div class="card" style="position: relative; display: flex; align-items: center; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 8px; overflow: hidden; height: 60px">
-                  <button class="b hv" onClick="{{c.open}}" style="flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 14px; font-weight: 600">
-                    <img x-src="{{c.img}}" alt="" style="width: 60px; height: 60px; object-fit: cover; flex: none">
-                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.t}}</span>
-                  </button>
-                  <button class="b cp" aria-label="Play {{c.t}}" onClick="{{c.play}}" style="position: absolute; right: 10px; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+          <div style="display: flex; flex-direction: column; gap: 30px; animation: dIn .2s ease; position: relative">
+            <div aria-hidden="true" style="position: absolute; left: -32px; right: -32px; top: -24px; height: 300px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent); pointer-events: none; z-index: 0"></div>
+            <div style="position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1><div role="group" aria-label="Preview a library size (mockup only)" title="Mockup only: see how Home looks with more or less music" style="display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px dashed var(--line2); border-radius: 18px; font-size: 12px">
+                <span style="color: var(--muted); padding: 0 6px 0 8px">Library size</span>
+                <sc-for list="{{sizeChips}}" as="z" hint-placeholder-count="4"><button class="b" onClick="{{z.pick}}" aria-pressed="{{z.on}}" style="height: 26px; padding: 0 10px; border-radius: 13px; background: {{z.bg}}; color: {{z.color}}; font-weight: 600">{{z.t}}</button></sc-for>
+              </div></div>
+            <sc-if value="{{hNone}}" hint-placeholder-val="{{ false }}">
+              <div style="position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; align-items: center; padding: 24px; border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, var(--card)), var(--card) 70%); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent)">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <div style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2)">Your library is empty</div>
+                  <h2 style="margin: 0; font-size: 26px">Bring your music in</h2>
+                  <div style="color: var(--muted); line-height: 1.5">Add the folder you keep music in, or put songs in one of these. Home fills up with your albums, artists and mixes as you do.</div>
                 </div>
-              </sc-for>
-            </div>
-            <sc-if value="{{showRewind}}" hint-placeholder-val="{{ true }}">
+                <div style="display: flex; flex-direction: column; gap: 10px">
+                  <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card)">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: var(--ctl); display: grid; place-items: center; color: var(--accent-ink)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+                    <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">~/Music</span><span style="display: block; color: var(--muted); font-size: 12px; font-family: ui-monospace, Menlo, monospace">/Users/sam/Music</span></span>
+                    <span style="color: #FF9F0A; font-size: 12px; font-weight: 600">No music yet</span>
+                  </div>
+                  <div style="display: flex; gap: 10px"><button class="b hv" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--accent); color: #FFFFFF; font-weight: 700">+ Add folder</button><button class="b hv" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+                </div>
+              </div>
+              <sc-if value="{{hHasFree}}" hint-placeholder-val="{{ true }}">
+              <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Free songs to start with</h2><span style="color: var(--muted); font-size: 13px">Creative Commons music, through your server</span></span></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{hFree}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+              </sc-if>
+              <sc-if value="{{hHasFree}}" hint-placeholder-val="{{ true }}">
+              <section style="display: flex; flex-direction: column; gap: 12px">
+                <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Browse by genre</h2><span style="color: var(--muted); font-size: 13px">Plays free songs in that genre</span></div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px">
+                  <sc-for list="{{hGenres}}" as="g" hint-placeholder-count="8">
+                    <button class="b hv" onClick="{{g.play}}" aria-label="Play free {{g.t}} songs" style="position: relative; height: 96px; border-radius: 10px; padding: 14px 16px; background: {{g.bg}}; color: #FFFFFF; font-size: 19px; font-weight: 800; text-align: left; overflow: hidden; display: flex; align-items: flex-start">
+                      <span>{{g.t}}</span>
+                      <img x-src="{{g.img}}" alt="" style="position: absolute; right: -14px; bottom: -8px; width: 74px; height: 74px; border-radius: 6px; object-fit: cover; transform: rotate(25deg); box-shadow: 0 6px 16px rgba(0,0,0,.4)">
+                    </button>
+                  </sc-for>
+                </div>
+              </section>
+              </sc-if>
+              <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Popular radio</h2><span style="color: var(--muted); font-size: 13px">Live stations from around the world</span></span><button class="b lnk" onClick="{{goRadio}}" style="color: var(--muted); font-weight: 700; font-size: 13px">Show all</button></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{hPopRadio}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+            </sc-if>
+            <sc-if value="{{hOne}}" hint-placeholder-val="{{ false }}">
+              <div style="position: relative; display: flex; gap: 28px; align-items: center; padding: 24px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 6%, transparent); max-width: 820px">
+                <img x-src="{{one.img}}" alt="" style="width: 200px; height: 200px; border-radius: 12px; object-fit: cover; box-shadow: 0 16px 40px rgba(0,0,0,.35)">
+                <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+                  <div style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2)">Your first song</div>
+                  <div style="font-size: 36px; font-weight: 800; letter-spacing: -0.02em">{{one.title}}</div>
+                  <div style="color: var(--ink2); font-weight: 600">{{one.sub}}</div>
+                  <div style="display: flex; gap: 10px; margin-top: 10px"><button class="b" onClick="{{one.play}}" style="height: 40px; padding: 0 20px; border-radius: 20px; background: var(--accent); color: #FFFFFF; font-weight: 700; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg> Play</button></div>
+                  <div style="color: var(--muted); font-size: 13px; margin-top: 8px">Home fills up as you add music: your albums, artists and mixes show up here on their own.</div>
+                </div>
+              </div>
+              <section style="display: flex; flex-direction: column; gap: 12px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Add more music</h2><span style="color: var(--muted); font-size: 13px">{{addMoreSub}}</span></div>
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px">
+                <span style="width: 34px; height: 34px; border-radius: 9px; background: var(--ctl); display: grid; place-items: center; color: var(--accent-ink)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+                <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">~/Music</span><span style="display: block; color: var(--muted); font-size: 12px; font-family: ui-monospace, Menlo, monospace">/Users/sam/Music</span></span>
+                <span style="color: #30D158; font-size: 12px; font-weight: 600">{{songCountText}}</span>
+              </div>
+              <div style="display: flex; gap: 10px"><button class="b hv" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: {{addBg}}; color: {{addColor}}; font-weight: 700">+ Add folder</button><button class="b hv" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+            </section>
+            </sc-if>
+            <sc-if value="{{hHasTiles}}" hint-placeholder-val="{{ true }}">
+              <div style="position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -12px 0 -14px">
+                <div style="display: flex; gap: 8px"><sc-for list="{{hChips}}" as="f" hint-placeholder-count="3"><button class="b hv" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: {{f.bg}}; color: {{f.color}}; font-size: 13px; font-weight: 600">{{f.t}}</button></sc-for></div>
+                <button class="b hv" onClick="{{shuffleAll}}" style="height: 30px; padding: 0 12px; border-radius: 15px; background: var(--ctl); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path></svg>{{shuffleText}}</button>
+              </div>
+              <sc-if value="{{hMusic}}" hint-placeholder-val="{{ true }}">
+              <div style="position: relative; display: grid; grid-template-columns: repeat({{tileCols}}, minmax(0, 1fr)); gap: 8px">
+                <sc-for list="{{tiles}}" as="c" hint-placeholder-count="8">
+                <div class="card" style="position: relative; display: flex; align-items: center; background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 6px; overflow: hidden; height: 58px">
+                  <button class="b hv" onClick="{{c.open}}" style="flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 13px">
+                    <img x-src="{{c.img}}" alt="" style="width: 58px; height: 58px; object-fit: cover; flex: none">
+                    <span style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-right: 50px; text-align: left; color: {{c.color}}">{{c.t}}</span>
+                  </button>
+                  <button class="b cp" aria-label="Play {{c.t}}" onClick="{{c.play}}" style="position: absolute; right: 10px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                </div>
+                </sc-for>
+              </div>
+              </sc-if>
+            </sc-if>
+            <sc-if value="{{hFewMusic}}" hint-placeholder-val="{{ false }}">
+              <section style="display: flex; flex-direction: column; gap: 8px">
+                <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your songs</h2><span style="color: var(--muted); font-size: 13px">{{songCountText}}</span></div>
+                <sc-for list="{{fewSongs}}" as="r" hint-placeholder-count="5">
+                  <button class="b hv" onClick="{{r.play}}" style="display: grid; grid-template-columns: 28px 44px minmax(0, 3fr) minmax(0, 2fr) 60px; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 8px; text-align: left">
+                    <span style="color: var(--muted); text-align: center">{{r.n}}</span><img x-src="{{r.img}}" alt="" style="width: 44px; height: 44px; border-radius: 4px; object-fit: cover">
+                    <span style="min-width: 0"><span style="display: block; font-weight: 600">{{r.title}}</span><span style="display: block; color: var(--muted); font-size: 13px">{{r.artist}}</span></span>
+                    <span style="color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.album}}</span><span style="color: var(--muted); font-size: 13px; text-align: right">{{r.dur}}</span>
+                  </button>
+                </sc-for>
+              </section>
+              <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your albums</h2></span><button class="b lnk" onClick="{{goLibAlbums}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{fewAlbums}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+              <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your artists</h2></span><button class="b lnk" onClick="{{goLibArtists}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{fewArtists}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+              <section style="display: flex; flex-direction: column; gap: 12px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Add more music</h2><span style="color: var(--muted); font-size: 13px">{{addMoreSub}}</span></div>
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px">
+                <span style="width: 34px; height: 34px; border-radius: 9px; background: var(--ctl); display: grid; place-items: center; color: var(--accent-ink)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+                <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">~/Music</span><span style="display: block; color: var(--muted); font-size: 12px; font-family: ui-monospace, Menlo, monospace">/Users/sam/Music</span></span>
+                <span style="color: #30D158; font-size: 12px; font-weight: 600">{{songCountText}}</span>
+              </div>
+              <div style="display: flex; gap: 10px"><button class="b hv" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: {{addBg}}; color: {{addColor}}; font-weight: 700">+ Add folder</button><button class="b hv" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+            </section>
+            </sc-if>
+            <sc-if value="{{hManyMusic}}" hint-placeholder-val="{{ true }}">
+            <sc-if value="{{hShowRewind}}" hint-placeholder-val="{{ true }}">
               <div style="border-radius: 18px; padding: 24px 28px; display: flex; gap: 24px; align-items: center; background: #231C4A; color: #FFFFFF; position: relative; overflow: hidden">
                 <img x-src="images/libradio.jpg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5">
                 <div style="position: relative; font-size: 56px; font-weight: 800; letter-spacing: -0.04em; line-height: 1">2026</div>
@@ -120,11 +269,28 @@
                 <button class="b" onClick="{{openRewind}}" style="position: relative; background: #FFFFFF; color: #1A1440; border-radius: 20px; padding: 11px 20px; font-weight: 700">Play my Rewind</button>
               </div>
             </sc-if>
-            <sc-if value="{{hasMixes}}" hint-placeholder-val="{{ true }}">
+            <sc-if value="{{hHasJump}}" hint-placeholder-val="{{ true }}">
+            <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Jump back in</h2><span style="color: var(--muted); font-size: 13px">What you played lately</span></span></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{jumpBack}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+            </sc-if>
+            <sc-if value="{{hHasMixes}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 14px">
               <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Made for you</h2><span style="color: var(--muted); font-size: 13px">Mixes from what you play, with a few songs you don't have yet</span></div>
-              <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px">
-                <sc-for list="{{mixes}}" as="m" hint-placeholder-count="4">
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 300px; gap: 16px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px">
+                <sc-for list="{{hMixes}}" as="m" hint-placeholder-count="4">
                   <button class="b card" onClick="{{m.play}}" aria-label="Play {{m.t}}" style="position: relative; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 10; text-align: left; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
                     <img x-src="{{m.img}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15); filter: saturate(1.25)">
                     <span style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.78))"></span>
@@ -134,6 +300,36 @@
               </div>
             </section>
             </sc-if>
+            <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Recently added</h2></span><button class="b lnk" onClick="{{goLibAlbums}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{recentItems}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+            <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">{{hArtistsTitle}}</h2></span><button class="b lnk" onClick="{{goLibArtists}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{topArtists}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
             <sc-if value="{{hasFinds}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 14px">
               <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">New to you</h2><span style="color: var(--muted); font-size: 13px">From the services you connected. Free songs play in full, store songs play a preview.</span></div>
@@ -148,32 +344,97 @@
               </div>
             </section>
             </sc-if>
-            <section style="display: flex; flex-direction: column; gap: 14px">
-              <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Recently added</h2><button class="b lnk" onClick="{{goAlbums}}" style="color: var(--accent-ink); font-weight: 600; font-size: 13px">See all</button></div>
-              <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px">
-                <sc-for list="{{recent}}" as="a" hint-placeholder-count="6">
-                  <div class="card" style="display: flex; flex-direction: column; gap: 7px; position: relative">
-                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 7px">
-                      <img x-src="{{a.img}}" alt="{{a.t}} cover" style="width: 100%; aspect-ratio: 1; border-radius: 10px; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
-                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{a.t}}</span>
+            </sc-if>
+            <sc-if value="{{hSmall}}" hint-placeholder-val="{{ false }}">
+              <section style="display: flex; flex-direction: column; gap: 12px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Add more music</h2><span style="color: var(--muted); font-size: 13px">{{addMoreSub}}</span></div>
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px">
+                <span style="width: 34px; height: 34px; border-radius: 9px; background: var(--ctl); display: grid; place-items: center; color: var(--accent-ink)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+                <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">~/Music</span><span style="display: block; color: var(--muted); font-size: 12px; font-family: ui-monospace, Menlo, monospace">/Users/sam/Music</span></span>
+                <span style="color: #30D158; font-size: 12px; font-weight: 600">{{songCountText}}</span>
+              </div>
+              <div style="display: flex; gap: 10px"><button class="b hv" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: {{addBg}}; color: {{addColor}}; font-weight: 700">+ Add folder</button><button class="b hv" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+            </section>
+            </sc-if>
+            <sc-if value="{{hRadio}}" hint-placeholder-val="{{ true }}">
+            <section style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><span style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 21px">Your stations</h2></span><button class="b lnk" onClick="{{goRadio}}" style="color: var(--muted); font-weight: 600; font-size: 13px">Show all</button></div>
+              <div style="display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 4px 10px 8px">
+                <sc-for list="{{stationItems}}" as="a" hint-placeholder-count="6">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
                     </button>
-                    <button class="b lnk" onClick="{{a.artistGo}}" style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.ar}}</button>
-                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
                   </div>
                 </sc-for>
               </div>
             </section>
-            <section style="display: flex; flex-direction: column; gap: 14px">
-              <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px">Radio</h2><button class="b lnk" onClick="{{goRadio}}" style="color: var(--accent-ink); font-weight: 600; font-size: 13px">All stations</button></div>
-              <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
-                <sc-for list="{{homeStations}}" as="r" hint-placeholder-count="4">
-                  <button class="b hv" onClick="{{r.play}}" style="display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 12px; padding: 10px">
-                    <img x-src="{{r.img}}" alt="" style="width: 54px; height: 54px; border-radius: 8px; object-fit: cover">
-                    <span style="min-width: 0"><span style="display: block; font-weight: 600">{{r.t}}</span><span style="display: block; color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.s}}</span></span>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{rLibrary}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 14px; animation: dIn .2s ease">
+            <div style="display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: 30px; letter-spacing: -0.02em; flex: 1">Your Library</h1><button class="b hv" onClick="{{newPl}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700; font-size: 13px">+ New playlist</button></div>
+            <sc-if value="{{lHasChips}}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; gap: 8px; align-items: center">
+                <sc-if value="{{lFiltered}}" hint-placeholder-val="{{ false }}"><button class="b hv" aria-label="Show everything" onClick="{{lClear}}" style="width: 32px; height: 32px; border-radius: 16px; background: var(--ctl); display: grid; place-items: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+                <sc-for list="{{lChips}}" as="f" hint-placeholder-count="4"><button class="b hv" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: {{f.bg}}; color: {{f.color}}; font-size: 13px; font-weight: 600">{{f.t}}</button></sc-for>
+              </div>
+            </sc-if>
+            <div style="display: flex; align-items: center; gap: 12px; position: relative">
+              <label style="flex: 0 1 280px; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--ctl)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input value="{{lq}}" onChange="{{onLq}}" placeholder="Search in Your Library" aria-label="Search in Your Library" style="flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 13px"></label>
+              <span style="color: var(--muted); font-size: 13px; margin-right: auto">{{lCount}}</span>
+              <button class="b hv" onClick="{{lSortToggle}}" aria-expanded="{{lSortOpen}}" style="height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink2); display: flex; align-items: center; gap: 8px">{{lSortText}}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button>
+              <sc-if value="{{lSortOpen}}" hint-placeholder-val="{{ false }}">
+                <div role="menu" style="position: absolute; right: 0; top: 40px; width: 210px; background: var(--ctl); border: 1px solid var(--line2); border-radius: 12px; padding: 6px; box-shadow: 0 18px 40px rgba(0,0,0,.5); z-index: 30; animation: dIn .15s ease">
+                  <div style="padding: 8px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase">Sort by</div>
+                  <sc-for list="{{lSorts}}" as="o" hint-placeholder-count="4"><button class="b hv" role="menuitemradio" aria-checked="{{o.on}}" onClick="{{o.pick}}" style="width: 100%; display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 8px; color: {{o.color}}">{{o.t}}<span>{{o.mark}}</span></button></sc-for>
+                  <div style="padding: 8px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase">View as</div>
+                  <sc-for list="{{lViews}}" as="o" hint-placeholder-count="3"><button class="b hv" role="menuitemradio" aria-checked="{{o.on}}" onClick="{{o.pick}}" style="width: 100%; display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 8px; color: {{o.color}}">{{o.t}}<span>{{o.mark}}</span></button></sc-for>
+                </div>
+              </sc-if>
+            </div>
+            <sc-if value="{{lEmpty}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); padding: 18px 0">{{lEmptyText}}</div></sc-if>
+            <sc-if value="{{lList}}" hint-placeholder-val="{{ true }}">
+              <div role="list" style="display: flex; flex-direction: column">
+                <sc-for list="{{lItems}}" as="x" hint-placeholder-count="8">
+                <div class="card" style="position: relative; display: flex; align-items: center">
+                  <button class="b hv" onClick="{{x.open}}" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: {{lPad}}; border-radius: 8px; text-align: left">
+                    <sc-if value="{{lShowArt}}" hint-placeholder-val="{{ true }}"><img x-src="{{x.img}}" alt="" style="width: 48px; height: 48px; border-radius: {{x.round}}; object-fit: cover; flex: none"></sc-if>
+                    <span style="min-width: 0; display: flex; flex-direction: {{lDir}}; gap: {{lGap}}; align-items: baseline"><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{x.t}}</span><span style="color: var(--muted); font-size: 13px; white-space: nowrap">{{x.sub}}</span></span>
                   </button>
+                  <button class="b cp" aria-label="Play {{x.t}}" onClick="{{x.play}}" style="position: absolute; right: 10px; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transition: opacity .15s"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                </div>
                 </sc-for>
               </div>
-            </section>
+            </sc-if>
+            <sc-if value="{{lGrid}}" hint-placeholder-val="{{ false }}">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px">
+                <sc-for list="{{lItems}}" as="a" hint-placeholder-count="8">
+                  <div class="card" style="position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px">
+                    <button class="b" onClick="{{a.open}}" style="display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0">
+                      <img x-src="{{a.img}}" alt="" style="width: 100%; aspect-ratio: 1; border-radius: {{a.round}}; object-fit: cover; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.45)">
+                      <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.t}}</span>
+                      <span style="color: var(--muted); font-size: 13px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.sub}}</span>
+                    </button>
+                    <button class="b cp" aria-label="Play {{a.t}}" onClick="{{a.play}}" style="position: absolute; right: 18px; top: 112px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: all .15s; box-shadow: 0 6px 14px rgba(0,0,0,.4)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{lSongsOn}}" hint-placeholder-val="{{ false }}">
+              <sc-for list="{{lSongs}}" as="r" hint-placeholder-count="8">
+                <button class="b hv" onClick="{{r.play}}" style="display: grid; grid-template-columns: 28px 44px minmax(0, 3fr) minmax(0, 2fr) 60px; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 8px; text-align: left">
+                  <span style="color: var(--muted); text-align: center">{{r.n}}</span><img x-src="{{r.img}}" alt="" style="width: 44px; height: 44px; border-radius: 4px; object-fit: cover">
+                  <span style="min-width: 0"><span style="display: block; font-weight: 600">{{r.title}}</span><span style="display: block; color: var(--muted); font-size: 13px">{{r.artist}}</span></span>
+                  <span style="color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.album}}</span><span style="color: var(--muted); font-size: 13px; text-align: right">{{r.dur}}</span>
+                </button>
+              </sc-for>
+            </sc-if>
           </div>
         </sc-if>
 
@@ -772,18 +1033,22 @@
                   <sc-for list="{{treeRows}}" as="t" hint-placeholder-count="8"><div style="padding-left: {{t.pad}}; display: flex; align-items: center; gap: 7px; white-space: nowrap; color: {{t.color}}; font-weight: {{t.weight}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{t.icon}}"></path></svg>{{t.t}}</div></sc-for>
                 </div>
                 <div style="color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.5">Covers are saved as cover.jpg and synced lyrics as .lrc next to each song. Playlists are plain .m3u8 files, so any player can open them. Songs downloaded from your server land here too.</div>
-                <div style="font-weight: 700; font-size: 15px; margin: 24px 0 8px">Other folders to watch</div>
+                <div style="font-weight: 700; font-size: 15px; margin: 24px 0 8px">Music folders</div>
+                <sc-if value="{{mfAsk}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: rgba(255,159,10,.12); color: #FFB340; font-size: 13px"><span style="flex: 1">FluidMusic can't see any music folders yet.</span><button class="b" onClick="{{mfAllow}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--accent); color: #FFFFFF; font-weight: 600">{{mfAllowText}}</button></div></sc-if>
                 <div style="display: flex; flex-direction: column; gap: 6px">
-                <sc-for list="{{watchRows}}" as="f" hint-placeholder-count="2">
-                  <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card); border-radius: 10px">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
-                    <span style="flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 13px">{{f.p}}</span><span style="color: var(--muted); font-size: 13px">{{f.n}}</span>
-                    <button class="b hv" onClick="{{f.rescan}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--ctl); font-size: 13px; font-weight: 600">Rescan</button><button class="b hv" onClick="{{f.remove}}" aria-label="Stop watching {{f.p}}" style="height: 30px; padding: 0 10px; border-radius: 8px; color: #FF6961; font-size: 13px; font-weight: 600">Remove</button>
-                  </div>
-                </sc-for>
+                <sc-for list="{{mfRows}}" as="f" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card); border-radius: 10px; text-align: left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{f.color}}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none; animation: {{f.spin}}"><path d="{{f.icon}}"></path></svg>
+              <div style="flex: 1; min-width: 0"><div style="font-family: ui-monospace, Menlo, monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.p}}</div><div style="font-size: 12px; color: {{f.color}}; margin-top: 2px">{{f.label}}</div></div>
+              <sc-if value="{{f.noAccess}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{f.fix}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 600">Allow access</button></sc-if>
+              <sc-if value="{{f.canRescan}}" hint-placeholder-val="{{ true }}"><button class="b hv" onClick="{{f.rescan}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--ctl); font-size: 13px; font-weight: 600">Rescan</button></sc-if>
+              <button class="b hv" onClick="{{f.remove}}" aria-label="Remove {{f.p}}" style="height: 30px; padding: 0 10px; border-radius: 8px; color: #FF6961; font-size: 13px; font-weight: 600">Remove</button>
+            </div>
+          </sc-for>
                 </div>
-                <button class="b hv" onClick="{{pickWatch}}" style="align-self: flex-start; height: 34px; padding: 0 14px; border-radius: 8px; background: var(--ctl); font-weight: 600; margin-top: 8px">Add folder…</button>
-                <div style="color: var(--muted); font-size: 12px; margin-top: 8px">Watched folders are read in place. FluidMusic doesn't move or rename them.</div>
+                <sc-if value="{{mfNone}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted); font-size: 13px; padding: 10px 0">No folders yet. Add the folders where you keep music.</div></sc-if>
+                <div style="display: flex; align-items: center; gap: 12px; margin-top: 8px"><button class="b hv" onClick="{{mfAdd}}" style="height: 34px; padding: 0 14px; border-radius: 8px; background: var(--ctl); font-weight: 600">Add folder…</button><span style="color: var(--muted); font-size: 13px">{{mfTotal}}</span></div>
+                <div style="color: var(--muted); font-size: 12px; margin-top: 8px">Folders are read in place. FluidMusic doesn't move or rename them.</div>
               </div>
             </sc-if>
 
@@ -800,6 +1065,39 @@
                     <button class="b" role="switch" aria-checked="{{v.aria}}" aria-label="Use {{v.n}}" onClick="{{v.flip}}" style="width: 44px; height: 26px; border-radius: 13px; background: {{v.tbg}}; position: relative; flex: none; transition: background .2s"><span style="position: absolute; top: 3px; left: {{v.left}}; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; transition: left .2s"></span></button>
                   </div>
                 </sc-for>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{sPlugins}}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><div style="flex: 1; min-width: 260px; color: var(--muted); line-height: 1.45">Plugins add import tools and download sources. Each one runs in its own sandbox with only the permissions you allow. If a plugin crashes or hangs, FluidMusic stops it and your music keeps playing.</div>
+                  <button class="b hv" onClick="{{openPlugWarn}}" style="height: 36px; padding: 0 14px; border-radius: 18px; background: var(--ctl); font-weight: 600">Install from a file…</button>
+                  <button class="b" onClick="{{openPlugCat}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); color: #FFFFFF; font-weight: 600">Browse plugins</button></div>
+                <sc-for list="{{plugRows}}" as="v" hint-placeholder-count="4">
+                  <div style="background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+                    <div style="display: flex; align-items: center; gap: 14px">
+                      <span style="width: 38px; height: 38px; border-radius: 9px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span>
+                      <div style="flex: 1; min-width: 0">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="font-weight: 600">{{v.n}}</span><span style="font-size: 11px; font-weight: 600; color: var(--ink2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px">{{v.kind}}</span><span style="font-size: 11px; font-weight: 600; color: {{v.revColor}}; border: 1px solid {{v.revBd}}; border-radius: 5px; padding: 1px 6px">{{v.revText}}</span></div>
+                        <div style="font-size: 13px; margin-top: 3px; color: {{v.stColor}}">{{v.st}}</div>
+                      </div>
+                      <button class="b hv" onClick="{{v.toggleOpen}}" aria-label="Details for {{v.n}}" aria-expanded="{{v.open}}" style="width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" style="transform: {{v.chev}}; transition: transform .2s"><path d="M6 9l6 6 6-6"></path></svg></button>
+                      <button class="b" role="switch" aria-checked="{{v.aria}}" aria-label="Run {{v.n}}" onClick="{{v.flip}}" style="width: 44px; height: 26px; border-radius: 13px; background: {{v.tbg}}; position: relative; flex: none; transition: background .2s"><span style="position: absolute; top: 3px; left: {{v.left}}; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; transition: left .2s"></span></button>
+                    </div>
+                    <sc-if value="{{v.dead}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255,105,97,.1)"><div style="flex: 1; color: #FF9F99; font-size: 13px; line-height: 1.4">{{v.errText}}. It was turned off so it can't slow anything down.</div><button class="b hv" onClick="{{v.retry}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--ctl); font-size: 13px; font-weight: 600">Try again</button></div></sc-if>
+                    <sc-if value="{{v.isImport}}" hint-placeholder-val="{{ false }}"><div><button class="b hv" onClick="{{openImport}}" style="height: 32px; padding: 0 14px; border-radius: 8px; background: var(--ctl); font-size: 13px; font-weight: 600">Import a playlist…</button></div></sc-if>
+                    <sc-if value="{{v.open}}" hint-placeholder-val="{{ false }}">
+                      <div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px">
+                        <div style="color: var(--ink2); font-size: 13px; line-height: 1.45">{{v.k}}</div>
+                        <div style="color: var(--muted); font-size: 12px">By {{v.by}} · version {{v.ver}}</div>
+                        <div style="font-weight: 600; font-size: 13px; margin-top: 2px">It can</div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{v.perms}}" as="c" hint-placeholder-count="2"><span style="font-size: 12px; color: var(--ink2); background: var(--ctl); border-radius: 6px; padding: 4px 8px">{{c}}</span></sc-for></div>
+                        <div><button class="b hv" onClick="{{v.remove}}" style="height: 30px; padding: 0 12px; border-radius: 8px; color: #FF6961; font-size: 13px; font-weight: 600">Remove</button></div>
+                      </div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+                <div style="color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 4px">Plugins never run in decoy mode. They can't get around copy protection, and plugins in the catalog only download from sites that allow it, like your own purchases or free and public-domain music.</div>
               </div>
             </sc-if>
 
@@ -1158,6 +1456,91 @@
     </div>
   </sc-if>
 
+  <sc-if value="{{cropOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,.7); z-index: 90; display: grid; place-items: safe center; overflow-y: auto; animation: dIn .15s ease">
+      <div role="dialog" aria-label="Crop your photo" style="width: 420px; max-width: calc(100% - 40px); background: var(--ctl); border: 1px solid var(--line2); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 20px 0">
+        <div style="align-self: stretch; display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Crop your photo</h2><button class="b hv" onClick="{{cropReset}}" style="height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--accent-ink)">Reset</button></div>
+        <div onPointerDown="{{cropDown}}" onPointerMove="{{cropMove}}" onPointerUp="{{cropUp}}" onPointerCancel="{{cropUp}}" onWheel="{{cropWheel}}" role="img" aria-label="Drag to move the photo. Scroll or pinch to zoom." style="width: 320px; height: 320px; border-radius: 14px; overflow: hidden; position: relative; cursor: grab; touch-action: none; background-color: #111114; background-image: {{crop.bg}}; background-size: {{crop.bsize}}; background-position: {{crop.bpos}}; background-repeat: no-repeat">
+          <div style="position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 400px rgba(0,0,0,.55); border: 2px solid color-mix(in srgb, var(--ink) 85%, transparent); pointer-events: none"></div>
+        </div>
+        <div style="align-self: stretch; display: flex; align-items: center; gap: 10px">
+          <button class="b hv" onClick="{{cropOut}}" aria-label="Zoom out" style="width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <input type="range" min="1" max="4" step="0.01" value="{{crop.zoom}}" onInput="{{onCropZoom}}" aria-label="Zoom" style="flex: 1; accent-color: var(--accent)">
+          <button class="b hv" onClick="{{cropIn}}" aria-label="Zoom in" style="width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+          <span style="width: 44px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums">{{crop.zoomText}}</span>
+        </div>
+        <div style="align-self: stretch; display: flex; align-items: center; gap: 12px"><span style="width: 64px; height: 64px; border-radius: 50%; background: {{crop.pv}}; flex: none; box-shadow: 0 0 0 2px var(--line2)"></span><span style="color: var(--muted); font-size: 13px; line-height: 1.4">Drag to move. Scroll, pinch or use the slider to zoom.</span></div>
+        <div style="align-self: stretch; display: flex; gap: 8px; justify-content: flex-end"><button class="b hv" onClick="{{cropCancel}}" style="height: 38px; padding: 0 16px; border-radius: 10px; background: var(--ctl); font-weight: 600">Cancel</button><button class="b" onClick="{{cropSave}}" style="height: 38px; padding: 0 18px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-weight: 700">Use photo</button></div>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{plugCatOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 41; display: grid; place-items: safe center; overflow-y: auto; animation: dIn .15s ease">
+      <div role="dialog" aria-label="Browse plugins" class="scr" style="width: 600px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; margin: 20px 0">
+        <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Browse plugins</h2><button class="b hv" aria-label="Close" onClick="{{closePlugCat}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+        <div style="color: var(--muted); font-size: 13px; line-height: 1.45">Every plugin here was reviewed: it only uses the sites it lists, and only downloads music those sites allow, such as free and Creative Commons music, store purchases, or your own folders.</div>
+        <sc-for list="{{plugCatRows}}" as="v" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--bar); border-radius: 12px">
+            <span style="width: 34px; height: 34px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span>
+            <div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{v.n}} <span style="font-size: 11px; font-weight: 600; color: var(--ink2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; margin-left: 4px">{{v.kind}}</span></div><div style="color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.4">{{v.k}}</div></div>
+            <button class="b" onClick="{{v.install}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--accent); color: #FFFFFF; font-weight: 600; font-size: 13px">Install</button>
+          </div>
+        </sc-for>
+        <sc-if value="{{plugCatEmpty}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted)">Every plugin in the catalog is already installed.</div></sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{plugWarnOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 41; display: grid; place-items: safe center; overflow-y: auto; animation: dIn .15s ease">
+      <div role="dialog" aria-label="Install a plugin from a file" class="scr" style="width: 520px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; margin: 20px 0">
+        <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Install a plugin from a file</h2><button class="b hv" aria-label="Close" onClick="{{closePlugWarn}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+        <div style="padding: 12px 14px; border-radius: 10px; background: rgba(255,159,10,.12); color: #FFB340; font-size: 13px; line-height: 1.5">Plugins from a file haven't been reviewed. They still run in a sandbox and only get the permissions you allow, but they could break a site's terms or copyright law. You're responsible for how you use them.</div>
+        <div style="color: var(--muted); font-size: 13px; line-height: 1.5">FluidMusic doesn't include or support plugins that rip streams from YouTube, Spotify or other streaming services, or that get around copy protection.</div>
+        <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px"><button class="b hv" onClick="{{closePlugWarn}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--ctl); font-weight: 600">Cancel</button><button class="b" onClick="{{plugPickFile}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); color: #FFFFFF; font-weight: 600">Choose a file…</button></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{plugAskOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 42; display: grid; place-items: safe center; overflow-y: auto; animation: dIn .15s ease">
+      <div role="dialog" aria-label="Install this plugin?" class="scr" style="width: 480px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; margin: 20px 0">
+        <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Install this plugin?</h2><button class="b hv" aria-label="Close" onClick="{{closePlugAsk}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+        <div style="display: flex; align-items: center; gap: 12px"><span style="width: 38px; height: 38px; border-radius: 9px; background: {{plugAsk.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF">{{plugAsk.i}}</span><div><div style="font-weight: 600">{{plugAsk.n}}</div><div style="color: var(--muted); font-size: 13px">By {{plugAsk.by}} · {{plugAsk.revText}}</div></div></div>
+        <div style="color: var(--ink2); font-size: 13px; line-height: 1.45">{{plugAsk.k}}</div>
+        <div style="font-weight: 600; font-size: 13px">It will be allowed to</div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><sc-for list="{{plugAsk.perms}}" as="c" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B8B7FF" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>{{c}}</div></sc-for></div>
+        <sc-if value="{{plugAskSide}}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 12px; border-radius: 10px; background: rgba(255,159,10,.12); color: #FFB340; font-size: 13px">"Any site" is a wide permission. Only allow it if you trust where this file came from.</div></sc-if>
+        <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px"><button class="b hv" onClick="{{closePlugAsk}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--ctl); font-weight: 600">Cancel</button><button class="b" onClick="{{plugAllow}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); color: #FFFFFF; font-weight: 600">Allow and install</button></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{impOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 41; display: grid; place-items: safe center; overflow-y: auto; animation: dIn .15s ease">
+      <div role="dialog" aria-label="Import a playlist" class="scr" style="width: 620px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; margin: 20px 0">
+        <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 18px; flex: 1">Import a playlist</h2><button class="b hv" aria-label="Close" onClick="{{closeImport}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+        <sc-if value="{{impIdle}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <div style="color: var(--muted); font-size: 13px; line-height: 1.45">Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Only the song list is copied. FluidMusic never downloads audio from streaming services.</div>
+            <div style="display: flex; gap: 8px"><input value="{{impUrl}}" onChange="{{onImpUrl}}" placeholder="https://…" aria-label="Playlist link" style="flex: 1; min-width: 0; background: var(--ctl); border: 1px solid var(--line2); border-radius: 8px; height: 36px; padding: 0 10px; outline: none"><button class="b" onClick="{{impLook}}" style="height: 36px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: #FFFFFF; font-weight: 600">Look up</button></div>
+            <button class="b" onClick="{{impDemo}}" style="align-self: flex-start; color: var(--accent-ink); font-size: 13px; font-weight: 600">Use an example link</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{impLoading}}" hint-placeholder-val="{{ false }}"><div style="padding: 30px 0; text-align: center; color: var(--muted)">Reading the song list from {{impSrc}}…</div></sc-if>
+        <sc-if value="{{impDone}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <div><div style="font-weight: 700; font-size: 16px">{{impName}}</div><div style="color: var(--muted); font-size: 13px; margin-top: 2px">From {{impSrc}} · {{impSum}}</div></div>
+            <div class="scr" style="max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; background: var(--bar); border-radius: 10px">
+              <sc-for list="{{impRows}}" as="r" hint-placeholder-count="6"><div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--ctl)"><div style="flex: 1; min-width: 0"><div style="font-weight: 600; font-size: 14px">{{r.t}}</div><div style="color: var(--muted); font-size: 12px">{{r.a}}</div></div><span style="font-size: 12px; color: {{r.c}}; text-align: right">{{r.w}}</span></div></sc-for>
+            </div>
+            <div style="display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line)"><div style="flex: 1; min-width: 0"><div style="font-weight: 600">Download the free songs</div><div style="color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.4">Only from sites that allow it. Songs that aren't found go to your Wishlist with links to buy them.</div></div><button class="b" role="switch" aria-checked="{{impFree.aria}}" aria-label="{{impFree.label}}" onClick="{{impFree.flip}}" style="width: 44px; height: 26px; border-radius: 13px; background: {{impFree.bg}}; position: relative; flex: none; transition: background .2s"><span style="position: absolute; top: 3px; left: {{impFree.left}}; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; transition: left .2s; box-shadow: 0 1px 3px rgba(0,0,0,.4)"></span></button></div>
+            <div style="display: flex; gap: 8px; justify-content: flex-end"><button class="b hv" onClick="{{impAgain}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--ctl); font-weight: 600">Another link</button><button class="b" onClick="{{impMake}}" style="height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); color: #FFFFFF; font-weight: 600">Make the playlist</button></div>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
   <sc-if value="{{addSvcOn}}" hint-placeholder-val="{{ false }}">
     <div style="position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 40; display: grid; place-items: center; animation: dIn .15s ease">
       <div role="dialog" aria-label="Add a service" class="scr" style="width: 600px; max-width: calc(100% - 40px); max-height: calc(100% - 60px); overflow-y: auto; background: var(--ctl); border: 1px solid var(--line2); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
@@ -1455,6 +1838,7 @@
           <input value="{{suName}}" onChange="{{onSuName}}" onKeyDown="{{suNameKey}}" placeholder="Your name" aria-label="Name" maxlength="20" autocomplete="off" style="width: 100%; height: 50px; box-sizing: border-box; background: var(--line); border: 1px solid var(--line2); border-radius: 12px; padding: 0 16px; outline: none; font-size: 18px; text-align: center">
           <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center"><sc-for list="{{suColors}}" as="c" hint-placeholder-count="8"><button class="b" onClick="{{c.pick}}" aria-label="{{c.label}}" aria-pressed="{{c.on}}" style="width: 32px; height: 32px; border-radius: 50%; background: {{c.c}}; outline: {{c.ring}}; outline-offset: 3px"></button></sc-for></div>
           <div style="display: flex; gap: 10px; align-items: center; justify-content: center"><label class="b hv" style="position: relative; overflow: hidden; height: 36px; padding: 0 16px; border-radius: 10px; background: rgba(254,254,254,.1); font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v12H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>{{suPhotoText}}<input type="file" accept="image/*" onChange="{{onSuPhoto}}" aria-label="{{suPhotoText}}" style="position: absolute; inset: 0; opacity: 0; cursor: pointer"></label><sc-if value="{{suHasPhoto}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{suNoPhoto}}" style="height: 36px; padding: 0 14px; border-radius: 10px; color: #FF6961; font-weight: 600; font-size: 14px">Remove photo</button></sc-if></div>
+          <button class="b" onClick="{{cropTry}}" style="color: var(--accent-ink); font-weight: 600; font-size: 13px; height: 28px">No photo handy? Try a sample</button>
         </sc-if>
         <sc-if value="{{suStepPin}}" hint-placeholder-val="{{ false }}">
           <div style="font-size: 18px; font-weight: 700">{{suPinTitle}}</div>
@@ -1462,6 +1846,28 @@
           <div style="display: flex; background: var(--ctl); border-radius: 9px; padding: 3px"><sc-for list="{{suKinds}}" as="o" hint-placeholder-count="2"><button class="b" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="height: 32px; padding: 0 14px; border-radius: 7px; background: {{o.bg}}; color: {{o.color}}; font-size: 13px; font-weight: 600">{{o.t}}</button></sc-for></div>
           <input type="password" inputmode="{{suPinMode}}" maxlength="{{suPinMax}}" value="{{suPin}}" onChange="{{onSuPin}}" onKeyDown="{{suNameKey}}" placeholder="{{suPinPh}}" aria-label="PIN or password" autocomplete="off" style="width: {{suPinWidth}}; height: 50px; box-sizing: border-box; background: var(--line); border: 1px solid var(--line2); border-radius: 12px; padding: 0 16px; outline: none; font-size: 22px; letter-spacing: .2em; text-align: center">
           <div style="display: flex; justify-content: space-between; width: {{suCountW}}; font-size: 12px; color: {{suPwColor}}; margin-top: -4px"><span>{{suPwHint}}</span><span style="color: var(--muted)">{{suPwCount}}</span></div>
+        </sc-if>
+        <sc-if value="{{suStepMusic}}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{mfAsk}}" hint-placeholder-val="{{ true }}">
+            <div style="color: var(--muted); font-size: 14px; line-height: 1.5">{{mfPermText}}</div>
+            <button class="b" onClick="{{mfAllow}}" style="height: 44px; padding: 0 22px; border-radius: 12px; background: var(--accent); color: #FFFFFF; font-weight: 700; text-align: center">{{mfAllowText}}</button>
+            <button class="b" onClick="{{mfServer}}" style="color: var(--accent-ink); font-weight: 600; font-size: 13px; height: 30px">My music is on a server</button>
+          </sc-if>
+          <sc-if value="{{mfOk}}" hint-placeholder-val="{{ false }}">
+            <div style="color: var(--muted); font-size: 14px; line-height: 1.5">These folders make up your library. Add more any time in Settings.</div>
+            <div style="width: 100%; display: flex; flex-direction: column; gap: 6px">
+          <sc-for list="{{mfRows}}" as="f" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card); border-radius: 10px; text-align: left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{f.color}}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none; animation: {{f.spin}}"><path d="{{f.icon}}"></path></svg>
+              <div style="flex: 1; min-width: 0"><div style="font-family: ui-monospace, Menlo, monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.p}}</div><div style="font-size: 12px; color: {{f.color}}; margin-top: 2px">{{f.label}}</div></div>
+              <sc-if value="{{f.noAccess}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{f.fix}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 600">Allow access</button></sc-if>
+              <sc-if value="{{f.canRescan}}" hint-placeholder-val="{{ true }}"><button class="b hv" onClick="{{f.rescan}}" style="height: 30px; padding: 0 12px; border-radius: 8px; background: var(--ctl); font-size: 13px; font-weight: 600">Rescan</button></sc-if>
+              <button class="b hv" onClick="{{f.remove}}" aria-label="Remove {{f.p}}" style="height: 30px; padding: 0 10px; border-radius: 8px; color: #FF6961; font-size: 13px; font-weight: 600">Remove</button>
+            </div>
+          </sc-for>
+            </div>
+            <div style="width: 100%; display: flex; align-items: center; justify-content: space-between"><button class="b hv" onClick="{{mfAdd}}" style="height: 34px; padding: 0 14px; border-radius: 8px; background: var(--ctl); font-weight: 600">Add folder…</button><span style="color: var(--muted); font-size: 13px">{{mfTotal}}</span></div>
+          </sc-if>
         </sc-if>
         <div style="display: flex; gap: 10px; margin-top: 6px"><sc-if value="{{suCanBack}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{suBack}}" style="height: 40px; padding: 0 18px; border-radius: 10px; background: var(--ctl); font-weight: 600">{{suBackText}}</button></sc-if><button class="b" onClick="{{suNext}}" style="height: 40px; padding: 0 22px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-weight: 600">{{suNextText}}</button></div>
         <sc-if value="{{suIsEdit}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{suRemove}}" style="color: #FF6961; font-weight: 600; font-size: 13px; height: 32px">{{suRemoveText}}</button></sc-if>
@@ -1485,25 +1891,107 @@
       <div style="display: flex; flex-direction: column; gap: 24px; animation: pIn .2s ease">
         <div style="display: flex; align-items: center"><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1>
           <button class="b" aria-label="Settings and profile" onClick="{{goSettings}}" style="width: 36px; height: 36px; border-radius: 50%; background: {{avatarBg}}; display: grid; place-items: center; font-weight: 700; color: #FFFFFF">{{initial}}</button></div>
+        <div role="group" aria-label="Preview a library size (mockup only)" style="display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px dashed var(--line2); border-radius: 16px; font-size: 12px; margin-top: -12px; align-self: flex-start">
+          <span style="color: var(--muted); padding: 0 6px">Library size</span>
+          <sc-for list="{{sizeChips}}" as="z" hint-placeholder-count="4"><button class="b" onClick="{{z.pick}}" aria-pressed="{{z.on}}" style="height: 24px; padding: 0 9px; border-radius: 12px; background: {{z.bg}}; color: {{z.color}}; font-weight: 600">{{z.t}}</button></sc-for>
+        </div>
+        <sc-if value="{{pNone}}" hint-placeholder-val="{{ false }}">
+          <div style="background: var(--card); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+            <div style="font-size: 22px; font-weight: 800">Let's find your music</div>
+            <div style="color: var(--muted); font-size: 14px; line-height: 1.45">FluidMusic plays the songs in these folders. Add the folder you keep music in, or copy songs into one of them. New songs show up on their own.</div>
+            <div style="display: flex; gap: 8px; margin-top: 4px"><button class="b" onClick="{{addFolder}}" style="height: 42px; padding: 0 18px; border-radius: 21px; background: var(--accent); color: #FFFFFF; font-weight: 700">Add folder</button><button class="b" onClick="{{addSongs}}" style="height: 42px; padding: 0 18px; border-radius: 21px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+          </div>
+          <sc-if value="{{hHasFree}}" hint-placeholder-val="{{ true }}">
+          <section>
+          <h2 style="margin: 0 0 4px; font-size: 21px">Free songs to start with</h2><div style="color: var(--muted); font-size: 13px; margin-bottom: 12px">Creative Commons music, through your server</div>
+          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+            <sc-for list="{{hFree}}" as="a" hint-placeholder-count="4">
+              <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: {{a.round}}; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.sub}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+          <section>
+            <h2 style="margin: 0 0 12px; font-size: 21px">Browse by genre</h2>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+              <sc-for list="{{hGenres}}" as="g" hint-placeholder-count="8">
+                <button class="b" onClick="{{g.play}}" style="position: relative; height: 92px; border-radius: 10px; padding: 12px; background: {{g.bg}}; color: #FFFFFF; font-size: 17px; font-weight: 800; text-align: left; overflow: hidden; display: flex; align-items: flex-start">
+                  <span>{{g.t}}</span>
+                  <img x-src="{{g.img}}" alt="" style="position: absolute; right: -12px; bottom: -6px; width: 62px; height: 62px; border-radius: 6px; object-fit: cover; transform: rotate(25deg); box-shadow: 0 6px 16px rgba(0,0,0,.4)">
+                </button>
+              </sc-for>
+            </div>
+          </section>
+          </sc-if>
+          <section>
+          <h2 style="margin: 0 0 12px; font-size: 21px">Popular radio</h2>
+          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+            <sc-for list="{{hPopRadio}}" as="a" hint-placeholder-count="4">
+              <button class="b" onClick="{{a.open}}" style="flex: none; width: 120px; display: flex; flex-direction: column; gap: 6px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 120px; height: 120px; border-radius: {{a.round}}; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.sub}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+        </sc-if>
+        <sc-if value="{{pOneOld}}" hint-placeholder-val="{{ false }}">
+          <div style="background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 6px">
+            <img x-src="{{one.img}}" alt="" style="width: 200px; height: 200px; border-radius: 12px; object-fit: cover; margin-bottom: 8px">
+            <div style="font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted)">YOUR FIRST SONG</div>
+            <div style="font-size: 26px; font-weight: 800">{{one.title}}</div>
+            <div style="color: var(--muted)">{{one.sub}}</div>
+            <button class="b" onClick="{{one.play}}" style="align-self: flex-start; margin-top: 8px; height: 42px; padding: 0 22px; border-radius: 21px; background: var(--accent); color: #FFFFFF; font-weight: 700">Play</button>
+            <div style="color: var(--muted); font-size: 13px; margin-top: 6px">Home fills up as you add music: your albums, artists and mixes show up here on their own.</div>
+          </div>
+          <div style="display: flex; gap: 8px"><button class="b" onClick="{{addFolder}}" style="height: 40px; padding: 0 16px; border-radius: 20px; background: var(--ctl); font-weight: 700">Add folder</button><button class="b" onClick="{{addSongs}}" style="height: 40px; padding: 0 16px; border-radius: 20px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+        </sc-if>
+        <sc-if value="{{pFewOld}}" hint-placeholder-val="{{ false }}">
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{tiles}}" as="c" hint-placeholder-count="4">
+              <button class="b pr" onClick="{{c.open}}" style="display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 8px; overflow: hidden; height: 54px; font-weight: 600; font-size: 13px">
+                <img x-src="{{c.img}}" alt="" style="width: 54px; height: 54px; object-fit: cover; flex: none"><span style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-right: 6px; text-align: left">{{c.t}}</span>
+              </button>
+            </sc-for>
+          </div>
+          <section>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px"><h2 style="margin: 0; font-size: 21px">Your songs</h2><span style="color: var(--muted); font-size: 13px">{{songCountText}}</span></div>
+            <sc-for list="{{fewSongs}}" as="r" hint-placeholder-count="5">
+              <button class="b pr" onClick="{{r.play}}" style="display: flex; align-items: center; gap: 12px; padding: 6px 0; width: 100%; text-align: left"><img x-src="{{r.img}}" alt="" style="width: 46px; height: 46px; border-radius: 4px; object-fit: cover"><span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">{{r.title}}</span><span style="display: block; color: var(--muted); font-size: 13px">{{r.artist}}</span></span><span style="color: var(--muted); font-size: 13px">{{r.dur}}</span></button>
+            </sc-for>
+          </section>
+          <section>
+            <h2 style="margin: 0 0 12px; font-size: 21px">Your albums</h2>
+            <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+              <sc-for list="{{fewAlbums}}" as="a" hint-placeholder-count="4">
+                <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px; text-align: left"><img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: 10px; object-fit: cover"><span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px">{{a.cr}}</span></button>
+              </sc-for>
+            </div>
+          </section>
+          <div style="border: 1px dashed var(--line2); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px"><div style="font-weight: 700">Add more music</div><div style="color: var(--muted); font-size: 13px">Home fills up with shelves as your library grows.</div><div style="display: flex; gap: 8px"><button class="b" onClick="{{addFolder}}" style="height: 38px; padding: 0 14px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add folder</button><button class="b" onClick="{{addSongs}}" style="height: 38px; padding: 0 14px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div></div>
+        </sc-if>
+        <sc-if value="{{pMany}}" hint-placeholder-val="{{ true }}">
         <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
-          <sc-for list="{{quick}}" as="c" hint-placeholder-count="6">
+          <sc-for list="{{pQuick}}" as="c" hint-placeholder-count="6">
             <button class="b pr" onClick="{{c.open}}" style="display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 8px; overflow: hidden; height: 54px; font-weight: 600; font-size: 13px">
               <img x-src="{{c.img}}" alt="" style="width: 54px; height: 54px; object-fit: cover; flex: none"><span style="overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-right: 6px">{{c.t}}</span>
             </button>
           </sc-for>
         </div>
-        <sc-if value="{{showRewind}}" hint-placeholder-val="{{ true }}">
+        <sc-if value="{{pShowRewind}}" hint-placeholder-val="{{ true }}">
           <button class="b" onClick="{{openRewind}}" style="border-radius: 18px; padding: 18px; background: #231C4A; position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px">
             <img x-src="images/libradio.jpg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5">
             <span style="position: relative; color: #FFFFFF; font-size: 40px; font-weight: 800; letter-spacing: -0.04em">2026</span>
             <span style="position: relative; flex: 1; color: #FFFFFF"><span style="display: block; font-weight: 700">Your Rewind is ready</span><span style="display: block; color: #E5E1FF; font-size: 13px; margin-top: 3px">Tap to play the story</span></span>
           </button>
         </sc-if>
-        <sc-if value="{{hasMixes}}" hint-placeholder-val="{{ true }}">
+        <sc-if value="{{pHasMixes}}" hint-placeholder-val="{{ true }}">
         <section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Made for you</h2>
           <div class="ns" style="display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
-            <sc-for list="{{mixes}}" as="m" hint-placeholder-count="4">
+            <sc-for list="{{pMixes}}" as="m" hint-placeholder-count="4">
               <button class="b" onClick="{{m.play}}" aria-label="Play {{m.t}}" style="flex: none; width: 168px; height: 112px; position: relative; border-radius: 12px; overflow: hidden; text-align: left">
                 <img x-src="{{m.img}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15); filter: saturate(1.25)">
                 <span style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.78))"></span>
@@ -1531,7 +2019,7 @@
         <section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Recently added</h2>
           <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
-            <sc-for list="{{recent}}" as="a" hint-placeholder-count="4">
+            <sc-for list="{{pRecent}}" as="a" hint-placeholder-count="4">
               <button class="b" onClick="{{a.open}}" style="flex: none; width: 140px; display: flex; flex-direction: column; gap: 6px">
                 <img x-src="{{a.img}}" alt="" style="width: 140px; height: 140px; border-radius: 10px; object-fit: cover">
                 <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 140px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px">{{a.ar}}</span>
@@ -1539,6 +2027,24 @@
             </sc-for>
           </div>
         </section>
+        <section>
+          <h2 style="margin: 0 0 12px; font-size: 21px">Your artists</h2>
+          <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
+            <sc-for list="{{pArtists}}" as="a" hint-placeholder-count="4">
+              <button class="b" onClick="{{a.open}}" style="flex: none; width: 120px; display: flex; flex-direction: column; gap: 6px; text-align: left">
+                <img x-src="{{a.img}}" alt="" style="width: 120px; height: 120px; border-radius: {{a.round}}; object-fit: cover">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.t}}</span><span style="color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 120px">{{a.sub}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+        <sc-if value="{{pSmall}}" hint-placeholder-val="{{ false }}">
+        <section style="background: var(--card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <div style="font-size: 17px; font-weight: 800">Add more music</div>
+          <div style="color: var(--muted); font-size: 13px">Home fills up with more shelves as your library grows.</div>
+          <div style="display: flex; gap: 8px"><button class="b" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">+ Add folder</button><button class="b" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
+        </section>
+        </sc-if>
         <section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Radio</h2>
           <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
@@ -1550,6 +2056,7 @@
             </sc-for>
           </div>
         </section>
+        </sc-if>
       </div>
     </sc-if>
 
@@ -1614,7 +2121,13 @@
             <button class="b" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: {{f.bg}}; color: {{f.color}}; font-weight: 600; font-size: 14px">{{f.t}}</button>
           </sc-for>
         </div>
-        <sc-if value="{{lPlaylists}}" hint-placeholder-val="{{ true }}">
+        <button class="b" onClick="{{lSortNext}}" style="align-self: flex-start; display: flex; align-items: center; gap: 6px; color: var(--ink2); font-size: 13px; font-weight: 600; height: 28px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"></path></svg>{{lSortText}}</button>
+        <sc-if value="{{lAll}}" hint-placeholder-val="{{ true }}">
+          <sc-for list="{{lMixed}}" as="x" hint-placeholder-count="6">
+            <button class="b pr" onClick="{{x.open}}" style="display: flex; align-items: center; gap: 12px; text-align: left"><img x-src="{{x.img}}" alt="" style="width: 60px; height: 60px; border-radius: {{x.round}}; object-fit: cover"><span style="min-width: 0"><span style="display: block; font-weight: 600">{{x.t}}</span><span style="display: block; color: var(--muted); font-size: 13px">{{x.sub}}</span></span></button>
+          </sc-for>
+        </sc-if>
+        <sc-if value="{{lPlaylists}}" hint-placeholder-val="{{ false }}">
           <sc-for list="{{plList}}" as="p" hint-placeholder-count="4">
             <button class="b pr" onClick="{{p.open}}" style="display: flex; align-items: center; gap: 12px"><img x-src="{{p.img}}" alt="" style="width: 60px; height: 60px; border-radius: 8px; object-fit: cover"><span><span style="display: block; font-weight: 600">{{p.t}}</span><span style="display: block; color: var(--muted); font-size: 13px">{{p.sub}}</span></span></button>
           </sc-for>
@@ -1837,6 +2350,20 @@
             <sc-for list="{{treeRows}}" as="t" hint-placeholder-count="8"><div style="padding-left: {{t.pad}}; white-space: nowrap; color: {{t.color}}; font-weight: {{t.weight}}">{{t.t}}</div></sc-for>
           </div>
           <div style="color: var(--muted); font-size: 12px; padding: 6px 4px 0; line-height: 1.45">Covers are saved as cover.jpg, lyrics as .lrc and playlists as .m3u8, so any player can read them.</div>
+          <div style="color: var(--muted); font-size: 13px; padding: 16px 4px 6px; text-transform: uppercase; letter-spacing: .04em">Music folders</div>
+          <sc-if value="{{mfAsk}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,159,10,.12); color: #FFB340; font-size: 13px; margin-bottom: 8px"><span style="flex: 1">FluidMusic can't see your music yet.</span><button class="b" onClick="{{mfAllow}}" style="height: 30px; padding: 0 12px; border-radius: 15px; background: var(--accent); color: #FFFFFF; font-weight: 600">Allow</button></div></sc-if>
+          <div style="background: var(--card); border-radius: 12px; padding: 0 12px">
+            <sc-for list="{{mfRows}}" as="f" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); text-align: left">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{f.color}}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none; animation: {{f.spin}}"><path d="{{f.icon}}"></path></svg>
+                <div style="flex: 1; min-width: 0"><div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.p}}</div><div style="font-size: 12px; color: {{f.color}}">{{f.label}}</div></div>
+                <sc-if value="{{f.noAccess}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{f.fix}}" style="height: 30px; padding: 0 12px; border-radius: 15px; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 600">Allow</button></sc-if>
+                <button class="b" onClick="{{f.remove}}" aria-label="Remove {{f.p}}" style="width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+              </div>
+            </sc-for>
+            <button class="b" onClick="{{mfAdd}}" style="height: 44px; color: var(--accent-ink); font-weight: 600; width: 100%">Add folder</button>
+          </div>
+          <div style="color: var(--muted); font-size: 12px; padding: 6px 4px 0">{{mfTotal}}. Folders are read in place and never changed.</div>
         </sc-if>
 
         <sc-if value="{{sgMetadata}}" hint-placeholder-val="{{ false }}">
@@ -1878,6 +2405,27 @@
             </sc-for>
             <button class="b" onClick="{{openAddSvc}}" style="height: 46px; color: var(--accent-ink); font-weight: 600; width: 100%">Add a service</button>
           </div>
+        </sc-if>
+
+        <sc-if value="{{sgPlugins}}" hint-placeholder-val="{{ false }}">
+          <div style="color: var(--muted); font-size: 12px; padding: 6px 4px 0; line-height: 1.45">Each plugin runs in its own sandbox with only the permissions you allow. If one crashes, FluidMusic stops it and your music keeps playing.</div>
+          <div style="background: var(--card); border-radius: 12px; padding: 0 14px; margin-top: 10px">
+            <sc-for list="{{plugRows}}" as="v" hint-placeholder-count="4">
+              <div style="padding: 10px 0; border-bottom: 1px solid var(--line)">
+                <div style="display: flex; align-items: center; gap: 12px">
+                  <span style="width: 30px; height: 30px; border-radius: 7px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #FFFFFF; flex: none">{{v.i}}</span>
+                  <button class="b" onClick="{{v.toggleOpen}}" aria-expanded="{{v.open}}" style="flex: 1; min-width: 0; text-align: left"><span style="display: block; font-weight: 500">{{v.n}}</span><span style="display: block; font-size: 12px; color: {{v.stColor}}">{{v.kind}} · {{v.st}}</span></button>
+                  <button class="b" role="switch" aria-checked="{{v.aria}}" aria-label="Run {{v.n}}" onClick="{{v.flip}}" style="width: 51px; height: 31px; border-radius: 16px; background: {{v.tbg}}; position: relative; flex: none"><span style="position: absolute; top: 2px; left: {{v.pleft}}; width: 27px; height: 27px; border-radius: 50%; background: #FFFFFF; transition: left .2s"></span></button>
+                </div>
+                <sc-if value="{{v.dead}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,105,97,.1)"><span style="flex: 1; color: #FF9F99; font-size: 12px; line-height: 1.4">{{v.errText}}</span><button class="b" onClick="{{v.retry}}" style="color: var(--accent-ink); font-weight: 600; font-size: 13px">Try again</button></div></sc-if>
+                <sc-if value="{{v.isImport}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{openImport}}" style="margin-top: 6px; color: var(--accent-ink); font-weight: 600; font-size: 14px; height: 32px">Import a playlist…</button></sc-if>
+                <sc-if value="{{v.open}}" hint-placeholder-val="{{ false }}"><div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px"><div style="color: var(--ink2); font-size: 13px; line-height: 1.45">{{v.k}}</div><div style="color: var(--muted); font-size: 12px">By {{v.by}} · {{v.revText}} · version {{v.ver}}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{v.perms}}" as="c" hint-placeholder-count="2"><span style="font-size: 12px; color: var(--ink2); background: var(--ctl); border-radius: 6px; padding: 4px 8px">{{c}}</span></sc-for></div><button class="b" onClick="{{v.remove}}" style="align-self: flex-start; color: #FF6961; font-weight: 600; font-size: 14px; height: 32px">Remove</button></div></sc-if>
+              </div>
+            </sc-for>
+            <button class="b" onClick="{{openPlugCat}}" style="height: 46px; color: var(--accent-ink); font-weight: 600; width: 100%; border-bottom: 1px solid var(--line)">Browse plugins</button>
+            <button class="b" onClick="{{openPlugWarn}}" style="height: 46px; color: var(--accent-ink); font-weight: 600; width: 100%">Install from a file…</button>
+          </div>
+          <div style="color: var(--muted); font-size: 12px; padding: 8px 4px 0; line-height: 1.45">Plugins never run in decoy mode and can't get around copy protection. Catalog plugins only download from sites that allow it.</div>
         </sc-if>
 
         <sc-if value="{{sgPrivacy}}" hint-placeholder-val="{{ false }}">
@@ -2271,6 +2819,68 @@
   </sc-if>
 
 
+  <sc-if value="{{cropOn}}" hint-placeholder-val="{{ false }}">
+    <div role="dialog" aria-label="Crop your photo" style="position: absolute; inset: 0; z-index: 95; background: #000000; display: flex; flex-direction: column; animation: pIn .15s ease">
+      <div style="display: flex; align-items: center; padding: 56px 16px 0; height: 44px"><button class="b" onClick="{{cropCancel}}" style="color: #FFFFFF; font-size: 17px; height: 44px">Cancel</button><div style="flex: 1; text-align: center; font-weight: 600; font-size: 17px">Move and scale</div><button class="b" onClick="{{cropSave}}" style="color: var(--accent-ink); font-weight: 700; font-size: 17px; height: 44px">Choose</button></div>
+      <div style="flex: 1; display: grid; place-items: center">
+        <div onPointerDown="{{cropDown}}" onPointerMove="{{cropMove}}" onPointerUp="{{cropUp}}" onPointerCancel="{{cropUp}}" onWheel="{{cropWheel}}" role="img" aria-label="Drag to move the photo. Pinch to zoom." style="width: 300px; height: 300px; position: relative; touch-action: none; background-color: #111114; background-image: {{crop.bg}}; background-size: {{crop.bsize}}; background-position: {{crop.bpos}}; background-repeat: no-repeat; overflow: visible">
+          <div style="position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 600px rgba(0,0,0,.6); border: 2px solid color-mix(in srgb, var(--ink) 90%, transparent); pointer-events: none"></div>
+        </div>
+      </div>
+      <div style="padding: 0 28px 44px; display: flex; flex-direction: column; gap: 12px; align-items: center">
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2.2" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg><input type="range" min="1" max="4" step="0.01" value="{{crop.zoom}}" onInput="{{onCropZoom}}" aria-label="Zoom" style="flex: 1; accent-color: var(--accent)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2.2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect></svg></div>
+        <div style="color: var(--muted); font-size: 13px">Drag to move. Pinch or slide to zoom.</div>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{plugCatOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 46; background: rgba(0,0,0,.5)" onClick="{{closePlugCat}}"></div>
+    <div role="dialog" aria-label="Browse plugins" class="ns" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow-y: auto; z-index: 46; background: #1E1E22; border-radius: 16px 16px 0 0; padding: 10px 18px 34px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; animation: pUp .25s ease">
+      <div style="width: 36px; height: 5px; border-radius: 3px; background: #48484A; align-self: center"></div>
+      <div style="display: flex; align-items: center"><div style="flex: 1; font-weight: 700; font-size: 18px">Browse plugins</div><button class="b" onClick="{{closePlugCat}}" style="color: var(--accent-ink); font-weight: 600; height: 36px">Close</button></div>
+      <div style="color: var(--muted); font-size: 13px; line-height: 1.45">Every plugin here was reviewed: it only uses the sites it lists, and only downloads free music, store purchases or your own files.</div>
+      <sc-for list="{{plugCatRows}}" as="v" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--ctl); border-radius: 12px"><span style="width: 32px; height: 32px; border-radius: 8px; background: {{v.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF; flex: none">{{v.i}}</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{v.n}}</div><div style="color: var(--muted); font-size: 12px; line-height: 1.4">{{v.k}}</div></div><button class="b" onClick="{{v.install}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--accent); color: #FFFFFF; font-weight: 600; font-size: 13px">Install</button></div></sc-for>
+      <sc-if value="{{plugCatEmpty}}" hint-placeholder-val="{{ false }}"><div style="color: var(--muted)">Every plugin in the catalog is already installed.</div></sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{plugWarnOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 46; background: rgba(0,0,0,.5)" onClick="{{closePlugWarn}}"></div>
+    <div role="dialog" aria-label="Install from a file" class="ns" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow-y: auto; z-index: 46; background: #1E1E22; border-radius: 16px 16px 0 0; padding: 10px 18px 34px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; animation: pUp .25s ease">
+      <div style="width: 36px; height: 5px; border-radius: 3px; background: #48484A; align-self: center"></div>
+      <div style="display: flex; align-items: center"><div style="flex: 1; font-weight: 700; font-size: 18px">Install from a file</div><button class="b" onClick="{{closePlugWarn}}" style="color: var(--accent-ink); font-weight: 600; height: 36px">Close</button></div>
+      <div style="padding: 12px; border-radius: 10px; background: rgba(255,159,10,.12); color: #FFB340; font-size: 13px; line-height: 1.5">Plugins from a file haven't been reviewed. They still run in a sandbox with only the permissions you allow, but they could break a site's terms or copyright law. You're responsible for how you use them.</div>
+      <div style="color: var(--muted); font-size: 13px; line-height: 1.5">FluidMusic doesn't include or support plugins that rip streams from YouTube, Spotify or other streaming services, or that get around copy protection.</div>
+      <div style="display: flex; gap: 8px"><button class="b" onClick="{{closePlugWarn}}" style="height: 46px; border-radius: 12px; font-weight: 600; text-align: center; flex: 1; background: var(--ctl)">Cancel</button><button class="b" onClick="{{plugPickFile}}" style="height: 46px; border-radius: 12px; font-weight: 600; text-align: center; flex: 1; background: var(--accent); color: #FFFFFF">Choose a file…</button></div>
+    </div>
+  </sc-if>
+  <sc-if value="{{plugAskOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 47; background: rgba(0,0,0,.5)" onClick="{{closePlugAsk}}"></div>
+    <div role="dialog" aria-label="Install this plugin?" class="ns" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow-y: auto; z-index: 47; background: #1E1E22; border-radius: 16px 16px 0 0; padding: 10px 18px 34px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; animation: pUp .25s ease">
+      <div style="width: 36px; height: 5px; border-radius: 3px; background: #48484A; align-self: center"></div>
+      <div style="display: flex; align-items: center"><div style="flex: 1; font-weight: 700; font-size: 18px">Install this plugin?</div><button class="b" onClick="{{closePlugAsk}}" style="color: var(--accent-ink); font-weight: 600; height: 36px">Close</button></div>
+      <div style="display: flex; align-items: center; gap: 12px"><span style="width: 38px; height: 38px; border-radius: 9px; background: {{plugAsk.bg}}; display: grid; place-items: center; font-weight: 800; color: #FFFFFF">{{plugAsk.i}}</span><div><div style="font-weight: 600">{{plugAsk.n}}</div><div style="color: var(--muted); font-size: 13px">By {{plugAsk.by}} · {{plugAsk.revText}}</div></div></div>
+      <div style="color: var(--ink2); font-size: 14px; line-height: 1.45">{{plugAsk.k}}</div>
+      <div style="font-weight: 600; font-size: 14px">It will be allowed to</div>
+      <sc-for list="{{plugAsk.perms}}" as="c" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink2)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B8B7FF" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>{{c}}</div></sc-for>
+      <sc-if value="{{plugAskSide}}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 12px; border-radius: 10px; background: rgba(255,159,10,.12); color: #FFB340; font-size: 13px">"Any site" is a wide permission. Only allow it if you trust where this file came from.</div></sc-if>
+      <div style="display: flex; gap: 8px"><button class="b" onClick="{{closePlugAsk}}" style="height: 46px; border-radius: 12px; font-weight: 600; text-align: center; flex: 1; background: var(--ctl)">Cancel</button><button class="b" onClick="{{plugAllow}}" style="height: 46px; border-radius: 12px; font-weight: 600; text-align: center; flex: 1; background: var(--accent); color: #FFFFFF">Allow and install</button></div>
+    </div>
+  </sc-if>
+  <sc-if value="{{impOn}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 46; background: rgba(0,0,0,.5)" onClick="{{closeImport}}"></div>
+    <div role="dialog" aria-label="Import a playlist" class="ns" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow-y: auto; z-index: 46; background: #1E1E22; border-radius: 16px 16px 0 0; padding: 10px 18px 34px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; animation: pUp .25s ease">
+      <div style="width: 36px; height: 5px; border-radius: 3px; background: #48484A; align-self: center"></div>
+      <div style="display: flex; align-items: center"><div style="flex: 1; font-weight: 700; font-size: 18px">Import a playlist</div><button class="b" onClick="{{closeImport}}" style="color: var(--accent-ink); font-weight: 600; height: 36px">Close</button></div>
+      <sc-if value="{{impIdle}}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><div style="color: var(--muted); font-size: 13px; line-height: 1.45">Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Only the song list is copied. FluidMusic never downloads audio from streaming services.</div><input value="{{impUrl}}" onChange="{{onImpUrl}}" placeholder="https://…" aria-label="Playlist link" spellcheck="false" style="background: var(--ctl); border: 0; border-radius: 10px; height: 44px; padding: 0 12px; outline: none; font-size: 15px; width: 100%; box-sizing: border-box"><button class="b" onClick="{{impLook}}" style="height: 46px; border-radius: 12px; background: var(--accent); color: #FFFFFF; font-weight: 600; text-align: center">Look up</button><button class="b" onClick="{{impDemo}}" style="color: var(--accent-ink); font-size: 14px; font-weight: 600; height: 32px">Use an example link</button></div></sc-if>
+      <sc-if value="{{impLoading}}" hint-placeholder-val="{{ false }}"><div style="padding: 30px 0; text-align: center; color: var(--muted)">Reading the song list from {{impSrc}}…</div></sc-if>
+      <sc-if value="{{impDone}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 10px">
+        <div><div style="font-weight: 700; font-size: 17px">{{impName}}</div><div style="color: var(--muted); font-size: 13px; margin-top: 2px">From {{impSrc}} · {{impSum}}</div></div>
+        <div style="background: var(--ctl); border-radius: 12px; padding: 0 12px"><sc-for list="{{impRows}}" as="r" hint-placeholder-count="6"><div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #38383D"><div style="flex: 1; min-width: 0"><div style="font-weight: 500; font-size: 14px">{{r.t}}</div><div style="color: var(--muted); font-size: 12px">{{r.a}}</div></div><span style="font-size: 11px; color: {{r.c}}; text-align: right; max-width: 45%">{{r.w}}</span></div></sc-for></div>
+        <div style="display: flex; align-items: center; gap: 12px"><div style="flex: 1"><div style="font-weight: 500">Download the free songs</div><div style="color: var(--muted); font-size: 12px">Only from sites that allow it. The rest go to your Wishlist.</div></div><button class="b" role="switch" aria-checked="{{impFree.aria}}" aria-label="Download the free songs" onClick="{{impFree.flip}}" style="width: 51px; height: 31px; border-radius: 16px; background: {{impFree.tbg}}; position: relative; flex: none"><span style="position: absolute; top: 2px; left: {{impFree.pleft}}; width: 27px; height: 27px; border-radius: 50%; background: #FFFFFF; transition: left .2s"></span></button></div>
+        <div style="display: flex; gap: 8px"><button class="b" onClick="{{impAgain}}" style="height: 46px; border-radius: 12px; font-weight: 600; text-align: center; flex: 1; background: var(--ctl)">Another link</button><button class="b" onClick="{{impMake}}" style="height: 46px; border-radius: 12px; font-weight: 600; text-align: center; flex: 1; background: var(--accent); color: #FFFFFF">Make the playlist</button></div>
+      </div></sc-if>
+    </div>
+  </sc-if>
   <sc-if value="{{srvAllOn}}" hint-placeholder-val="{{ false }}">
     <div role="dialog" aria-label="All servers" style="position: absolute; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; padding-top: 50px; box-sizing: border-box; animation: pIn .15s ease">
       <div style="display: flex; align-items: center; padding: 0 16px"><button class="b" aria-label="Back" onClick="{{closeSrvAll}}" style="height: 44px; display: flex; align-items: center; gap: 2px; color: var(--accent-ink); font-size: 17px; margin-left: -6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Servers and sync</button><span style="flex: 1"></span><button class="b" onClick="{{openSrvForm}}" style="color: var(--accent-ink); font-weight: 600; font-size: 14px; height: 44px">Add</button></div>
@@ -2411,6 +3021,7 @@
         <input value="{{suName}}" onChange="{{onSuName}}" onKeyDown="{{suNameKey}}" placeholder="Your name" aria-label="Name" maxlength="20" autocomplete="off" style="width: 100%; height: 50px; box-sizing: border-box; background: var(--card); border: 0; border-radius: 12px; padding: 0 16px; outline: none; font-size: 18px; text-align: center">
         <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center"><sc-for list="{{suColors}}" as="c" hint-placeholder-count="8"><button class="b" onClick="{{c.pick}}" aria-label="{{c.label}}" aria-pressed="{{c.on}}" style="width: 32px; height: 32px; border-radius: 50%; background: {{c.c}}; outline: {{c.ring}}; outline-offset: 3px"></button></sc-for></div>
         <div style="display: flex; gap: 10px; align-items: center; justify-content: center"><label class="b hv" style="position: relative; overflow: hidden; height: 38px; padding: 0 16px; border-radius: 10px; background: rgba(254,254,254,.1); font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v12H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>{{suPhotoText}}<input type="file" accept="image/*" onChange="{{onSuPhoto}}" aria-label="{{suPhotoText}}" style="position: absolute; inset: 0; opacity: 0; cursor: pointer"></label><sc-if value="{{suHasPhoto}}" hint-placeholder-val="{{ false }}"><button class="b hv" onClick="{{suNoPhoto}}" style="height: 38px; padding: 0 14px; border-radius: 10px; color: #FF6961; font-weight: 600; font-size: 15px">Remove photo</button></sc-if></div>
+        <button class="b" onClick="{{cropTry}}" style="color: var(--accent-ink); font-weight: 600; font-size: 13px; height: 28px">No photo handy? Try a sample</button>
       </sc-if>
       <sc-if value="{{suStepPin}}" hint-placeholder-val="{{ false }}">
         <div style="font-size: 18px; font-weight: 700">{{suPinTitle}}</div>
@@ -2420,6 +3031,28 @@
         <div style="display: flex; justify-content: space-between; width: {{suCountW}}; font-size: 12px; color: {{suPwColor}}; margin-top: -4px"><span>{{suPwHint}}</span><span style="color: var(--muted)">{{suPwCount}}</span></div>
       </sc-if>
       <button class="b" onClick="{{suNext}}" style="margin-top: 10px; width: 100%; height: 50px; border-radius: 12px; background: var(--accent); color: #FFFFFF; font-weight: 700; font-size: 16px; text-align: center">{{suNextText}}</button>
+      <sc-if value="{{suStepMusic}}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{mfAsk}}" hint-placeholder-val="{{ true }}">
+          <div style="color: var(--muted); font-size: 15px; line-height: 1.5">{{mfPermText}}</div>
+          <button class="b" onClick="{{mfAllow}}" style="width: 100%; height: 50px; border-radius: 14px; background: var(--accent); color: #FFFFFF; font-weight: 700; font-size: 16px; text-align: center">{{mfAllowText}}</button>
+          <button class="b" onClick="{{mfServer}}" style="color: var(--accent-ink); font-weight: 600; font-size: 14px; height: 34px">My music is on a server</button>
+        </sc-if>
+        <sc-if value="{{mfOk}}" hint-placeholder-val="{{ false }}">
+          <div style="color: var(--muted); font-size: 14px; line-height: 1.5">These folders make up your library.</div>
+          <div style="width: 100%; background: var(--card); border-radius: 12px; padding: 0 12px; box-sizing: border-box">
+            <sc-for list="{{mfRows}}" as="f" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); text-align: left">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{f.color}}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none; animation: {{f.spin}}"><path d="{{f.icon}}"></path></svg>
+                <div style="flex: 1; min-width: 0"><div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.p}}</div><div style="font-size: 12px; color: {{f.color}}">{{f.label}}</div></div>
+                <sc-if value="{{f.noAccess}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{f.fix}}" style="height: 30px; padding: 0 12px; border-radius: 15px; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 600">Allow</button></sc-if>
+                <button class="b" onClick="{{f.remove}}" aria-label="Remove {{f.p}}" style="width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+              </div>
+            </sc-for>
+            <button class="b" onClick="{{mfAdd}}" style="height: 44px; color: var(--accent-ink); font-weight: 600; width: 100%">Add folder</button>
+          </div>
+          <div style="color: var(--muted); font-size: 13px">{{mfTotal}}</div>
+        </sc-if>
+      </sc-if>
       <sc-if value="{{suCanBack}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{suBack}}" style="height: 40px; color: var(--accent-ink); font-weight: 600">{{suBackText}}</button></sc-if>
       <sc-if value="{{suIsEdit}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{suRemove}}" style="height: 40px; color: #FF6961; font-weight: 600; font-size: 14px">{{suRemoveText}}</button></sc-if>
       <div style="margin-top: auto; color: var(--muted); font-size: 12px; line-height: 1.45">Your name stays on this phone and your own servers. FluidMusic has no accounts with us.</div>
