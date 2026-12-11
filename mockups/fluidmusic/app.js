@@ -1145,7 +1145,7 @@ class DesktopApp extends DCLogic {
     const songRow = (id, i) => { const t = T(id); return { n: i + 1, title: t.title, artist: t.artist, album: t.album, img: t.img, dur: fmD(t.dur), play: () => this.playList(SONGS, i) }; };
     const cur = this.trk(this.cur());
     const tileOf = (x) => ({ ...x, color: cur && !s.radio && (x.kind === 'album' && cur.al === x.key.slice(6)) ? 'var(--accent-ink)' : 'var(--ink)' });
-    const tiles = items.filter((x) => x.kind !== 'artist').sort((a, b) => b.played - a.played || b.added - a.added).slice(0, 8).map(tileOf);
+    const tiles = items.filter((x) => x.kind !== 'artist').sort((a, b) => (b.kind === 'liked') - (a.kind === 'liked') || b.played - a.played || b.added - a.added).slice(0, 8).map(tileOf);
     const hc = s.hChip; const music = hc === 'All' || hc === 'Music';
     const hasMusic = SONGS.length > 1;
     // Your Library
@@ -1164,6 +1164,16 @@ class DesktopApp extends DCLogic {
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
       pbIdle, pbBusy: !pbIdle,
+      ...(() => { const sf = s.sideF || 'all'; const kindsOf = { Playlists: ['liked', 'playlist'], Albums: ['album'], Artists: ['artist'] };
+        const avail = ['Playlists', 'Albums', 'Artists'].filter((k) => items.some((x) => kindsOf[k].includes(x.kind) && (x.kind !== 'liked' || SONGS.length)));
+        const liked = items.filter((x) => x.kind === 'liked'); const rest = items.filter((x) => x.kind !== 'liked').sort((a, b) => b.played - a.played || b.added - a.added);
+        const list = (SONGS.length ? liked : []).concat(rest).filter((x) => sf === 'all' || (kindsOf[sf] || []).includes(x.kind));
+        return {
+          sideLib: list.map((x) => ({ t: x.t, img: x.img, round: x.kind === 'artist' ? '50%' : '6px', open: x.open, pinned: x.kind === 'liked', bg: 'transparent', color: x.kind === 'liked' ? 'var(--ink)' : 'var(--ink)',
+            sub: x.kind === 'liked' ? 'Playlist · ' + SONGS.filter((id) => (pls.find((p) => p.id === 'liked') || { ids: [] }).ids.includes(id)).length + ' songs' : x.kind === 'playlist' ? 'Playlist · ' + (s.profile || 'You') : x.kind === 'album' ? 'Album · ' + x.cr : 'Artist' })),
+          sideChips: avail.map((t) => ({ t, on: sf === t ? 'true' : 'false', bg: sf === t ? 'var(--ink)' : 'var(--ctl)', color: sf === t ? 'var(--bg)' : 'var(--ink)', pick: () => this.setState({ sideF: sf === t ? 'all' : t }) })),
+          sideHasChips: avail.length > 1, sideEmpty: SONGS.length === 0 && !decoy, goLibrary: () => this.go('library', null),
+          hMadeFor: 'Made for ' + (s.profile || 'you') }; })(),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k, lFilter: 'all' }) })),
       hNone: size === 'none', hOne: false, hHasTiles: SONGS.length > 0, hMusic: music, hFewMusic: false, hManyMusic: SONGS.length > 0 && music, hSmall: size === 'one' || size === 'few',
       // Round 6: one layout for every library size; each shelf shows up once it has a card.
@@ -1223,7 +1233,7 @@ class DesktopApp extends DCLogic {
       ['settings','Settings','M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4']
     ];
     const dlActive = Object.keys(s.dl).filter((k) => s.dl[k].s !== 'done').length;
-    const nav = navDefs.map(([k, label, d]) => { const on = R === k || (k === 'library' && ['albums', 'album', 'songs', 'artist', 'playlist'].includes(R)) || (k === 'podcasts' && R === 'podcast'); return { label, d, go: () => this.go(k, null), bg: on ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink2)', cur: on ? 'page' : 'false', badge: k === 'downloads' && dlActive ? String(dlActive) : '' }; });
+    const nav = navDefs.filter(([k]) => k !== 'library').map(([k, label, d]) => { const on = R === k || (k === 'library' && ['albums', 'album', 'songs', 'artist', 'playlist'].includes(R)) || (k === 'podcasts' && R === 'podcast'); return { label, d, go: () => this.go(k, null), bg: on ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink2)', cur: on ? 'page' : 'false', badge: k === 'downloads' && dlActive ? String(dlActive) : '' }; });
     const sidePl = pls.filter((p) => (s.libSize || 'many') === 'many' || p.id === 'liked').map((p) => ({ t: p.t, img: p.img, go: () => this.go('playlist', p.id), bg: R === 'playlist' && s.arg === p.id ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent' }));
 
     // rows for current route
@@ -2093,11 +2103,12 @@ class PhoneApp extends DCLogic {
     const curNow = String(this.cur ? this.cur() : '');
     const pbIdle = size === 'none' && !s.radio && !curNow.startsWith('x:');
     return {
-      pbIdle, pbBusy: !pbIdle,
+      pbIdle, pbBusy: !pbIdle, hMadeFor: 'Made for ' + (s.profile || 'you'),
+      pChips: ['All', 'Music'].concat(s.mode !== 'decoy' && ['radio', 'all'].includes(s.svcMode || 'all') && !s.tOffline && !['offline', 'server', 'radio'].includes(s.netMode) ? ['Radio'] : []).concat(['Podcasts']).map((t) => { const on = (s.pChip || 'All') === t; return { t, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => this.setState({ pChip: on ? 'All' : t }) }; }),
       sizeChips: [['none', '0 songs'], ['one', '1 song'], ['few', '5 songs'], ['many', 'Full library']].map(([k, t]) => ({ t, on: size === k ? 'true' : 'false', bg: size === k ? 'var(--accent)' : 'transparent', color: size === k ? '#FFFFFF' : 'var(--ink2)', pick: () => this.setState({ libSize: k }) })),
       pNone: size === 'none', pOneOld: false, pFewOld: false, pMany: size !== 'none', pSmall: size === 'one' || size === 'few',
       // Round 6: the same layout for every size; shelves fill in as the library grows.
-      pQuick: size === 'many' ? (pls.slice(0, 2).concat(pls[3] ? [pls[3]] : [])).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album),
+      pQuick: (SONGS.length > 1 && s.mode !== 'decoy' ? [pls.find((p) => p.id === 'liked')].filter(Boolean).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })) : []).concat(size === 'many' ? (pls.filter((p) => p.id !== 'liked').slice(0, 3)).map((p) => ({ t: p.t, img: p.img, open: () => this.push('playlist', p.id) })).concat(albs.slice(0, 3).map(album)) : albs.slice(0, 4).map(album)).slice(0, 8),
       ...(() => { const c = fmHomeCtx(this, SONGS, size); return {
         pShowRewind: size === 'many' && c.hist && s.mode !== 'decoy', pHasMixes: c.mixes.length > 0, pMixes: c.mixes,
         pFinds: c.finds, pHasFinds: c.finds.length > 0, pRadioOk: c.radio && SONGS.length > 0, hHasFree: c.disc, hPopOk: c.radio, hRadioErr: c.radioErr, radioRetry: c.radioRetry, rdState: c.radioState, rdBlocked: ((s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio') && c.radioState !== 'ok', rRadioOk: (s.stack.length ? s.stack[s.stack.length - 1].route : s.tab) === 'radio' && c.radioState === 'ok', rdT: c.radioMsg[0], rdText: c.radioMsg[1], rdBtn: c.radioMsg[2], rdAct: () => { if (c.radioState === 'off') { this.setState({ tab: 'settings', stack: [] }); } else if (c.radioState === 'offline') { window.__fmSetNet('online'); } else c.radioRetry(); }, hNet: !!c.netText, hNetText: c.netText, hNetBtn: c.netBtn, hNetAct: c.netAct,
