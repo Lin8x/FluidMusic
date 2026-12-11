@@ -41,11 +41,12 @@ struct Swatches: View {
     }
 }
 
-/// Picks a photo and shrinks it to a 256 px square JPEG data URL.
+/// Picks a photo, then opens the crop editor; the result is a 256 px square JPEG data URL.
 struct PhotoButton: View {
     @Environment(AppModel.self) private var app
     @Binding var photo: String?
     @State private var item: PhotosPickerItem?
+    @State private var editing: EditablePhoto?
 
     var body: some View {
         HStack {
@@ -57,18 +58,34 @@ struct PhotoButton: View {
         }
         .onChange(of: item) { _, it in
             guard let it else { return }
+            item = nil
             Task {
                 guard let data = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: data) else {
                     app.showToast("That image could not be opened")
                     return
                 }
-                let side = min(img.size.width, img.size.height)
-                let crop = CGRect(x: (img.size.width - side) / 2, y: (img.size.height - side) / 2, width: side, height: side)
-                let r = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256))
-                let small = r.image { _ in img.draw(in: CGRect(x: -crop.minX * 256 / side, y: -crop.minY * 256 / side, width: img.size.width * 256 / side, height: img.size.height * 256 / side)) }
-                if let jpg = small.jpegData(compressionQuality: 0.85) { photo = "data:image/jpeg;base64," + jpg.base64EncodedString() }
+                editing = EditablePhoto(image: img.uprightForCrop())
             }
         }
+        .fullScreenCover(item: $editing) { e in
+            PhotoCropView(image: e.image, onDone: { photo = $0; editing = nil }, onCancel: { editing = nil })
+        }
+    }
+}
+
+struct EditablePhoto: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+extension UIImage {
+    /// Upright (EXIF rotation applied) and at most 2048 px on the long side, so dragging stays smooth.
+    func uprightForCrop() -> UIImage {
+        let k = min(1, 2048 / max(size.width, size.height))
+        let target = CGSize(width: (size.width * k).rounded(), height: (size.height * k).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in draw(in: CGRect(origin: .zero, size: target)) }
     }
 }
 
