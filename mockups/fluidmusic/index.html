@@ -21,6 +21,7 @@
   <div class="mk-ctl" aria-label="Mockup only: try the app in different situations">
     <div class="libsize" role="group" data-key="libSize" aria-label="Songs in the library"><span>Library</span><button type="button" data-v="none">0 songs</button><button type="button" data-v="one">1 song</button><button type="button" data-v="few">5 songs</button><button type="button" data-v="many">Full</button></div>
     <div class="libsize" role="group" data-key="svcMode" aria-label="Connected services"><span>Services</span><button type="button" data-v="none">None</button><button type="button" data-v="free">Free music</button><button type="button" data-v="radio">Radio</button><button type="button" data-v="all">All</button></div>
+    <div class="libsize" role="group" data-key="netMode" aria-label="Network"><span>Network</span><button type="button" data-v="online">Online</button><button type="button" data-v="offline">Offline mode</button><button type="button" data-v="server">Server down</button><button type="button" data-v="radio">Radio down</button></div>
     <div class="libsize" role="group" data-key="histMode" aria-label="Listening history"><span>History</span><button type="button" data-v="none">New</button><button type="button" data-v="some">Listened</button></div>
   </div>
   <div class="note" id="note">Prototype with a made-up library</div>
@@ -106,6 +107,12 @@
           <div style="display: flex; flex-direction: column; gap: 30px; animation: dIn .2s ease; position: relative">
             <div aria-hidden="true" style="position: absolute; left: -32px; right: -32px; top: -24px; height: 300px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent); pointer-events: none; z-index: 0"></div>
             <div style="position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1></div>
+            <sc-if value="{{hNet}}" hint-placeholder-val="{{ false }}">
+              <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, #FF9F0A 16%, var(--card)); border: 1px solid color-mix(in srgb, #FF9F0A 45%, transparent)">
+                <span style="flex: 1; line-height: 1.45">{{hNetText}}</span>
+                <button class="b hv" onClick="{{hNetAct}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700">{{hNetBtn}}</button>
+              </div>
+            </sc-if>
             <sc-if value="{{hNone}}" hint-placeholder-val="{{ false }}">
               <div style="position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; align-items: center; padding: 24px; border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, var(--card)), var(--card) 70%); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent)">
                 <div style="display: flex; flex-direction: column; gap: 8px">
@@ -157,6 +164,12 @@
                 <span style="width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800">+</span>
                 <span style="flex: 1; color: var(--ink2); line-height: 1.45">{{hNoSvcText}}</span>
                 <button class="b hv" onClick="{{goServices}}" style="height: 34px; padding: 0 14px; border-radius: 17px; background: var(--ctl); font-weight: 700">Services</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{hRadioErr}}" hint-placeholder-val="{{ false }}">
+              <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line)">
+                <span style="flex: 1; color: var(--ink2); line-height: 1.45"><b style="color: var(--ink)">Radio isn't answering right now.</b> Radio Browser, where the stations come from, didn't reply. Your music still plays.</span>
+                <button class="b hv" onClick="{{radioRetry}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700">Try again</button>
               </div>
             </sc-if>
             <sc-if value="{{hPopOk}}" hint-placeholder-val="{{ true }}"><section style="display: flex; flex-direction: column; gap: 6px">
@@ -371,6 +384,12 @@
               </div>
               <div style="display: flex; gap: 10px"><button class="b hv" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: {{addBg}}; color: {{addColor}}; font-weight: 700">+ Add folder</button><button class="b hv" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
             </section>
+            </sc-if>
+            <sc-if value="{{hRadioErr}}" hint-placeholder-val="{{ false }}">
+              <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line)">
+                <span style="flex: 1; color: var(--ink2); line-height: 1.45"><b style="color: var(--ink)">Radio isn't answering right now.</b> Radio Browser, where the stations come from, didn't reply. Your music still plays.</span>
+                <button class="b hv" onClick="{{radioRetry}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700">Try again</button>
+              </div>
             </sc-if>
             <sc-if value="{{hRadioOk}}" hint-placeholder-val="{{ true }}">
             <section style="display: flex; flex-direction: column; gap: 6px">
@@ -724,7 +743,18 @@
           </div>
         </sc-if>
 
-        <sc-if value="{{rRadio}}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{rdBlocked}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 22px; animation: dIn .2s ease">
+            <h1 style="margin: 0; font-size: 30px; letter-spacing: -0.02em">Radio</h1>
+            <div role="status" style="max-width: 560px; margin: 6vh auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px">
+              <span style="width: 64px; height: 64px; border-radius: 18px; background: var(--ctl); color: var(--accent-ink); display: grid; place-items: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-5"/><circle cx="8" cy="14" r="2"/><path d="M14 13h4M14 16h4"/></svg></span>
+              <h2 style="margin: 0; font-size: 22px">{{rdT}}</h2>
+              <div style="color: var(--muted); line-height: 1.5">{{rdText}}</div>
+              <button class="b hv" onClick="{{rdAct}}" style="margin-top: 6px; height: 38px; padding: 0 18px; border-radius: 19px; background: var(--accent); color: #FFFFFF; font-weight: 700">{{rdBtn}}</button>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{rRadioOk}}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 22px; animation: dIn .2s ease">
             <h1 style="margin: 0; font-size: 30px; letter-spacing: -0.02em">Radio</h1>
             <div style="display: flex; gap: 16px; flex-wrap: wrap">
@@ -1914,7 +1944,13 @@
         <div style="display: flex; align-items: center"><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1>
           <button class="b" aria-label="Settings and profile" onClick="{{goSettings}}" style="width: 36px; height: 36px; border-radius: 50%; background: {{avatarBg}}; display: grid; place-items: center; font-weight: 700; color: #FFFFFF">{{initial}}</button></div>
         
-        <sc-if value="{{pNone}}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{hNet}}" hint-placeholder-val="{{ false }}">
+              <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, #FF9F0A 16%, var(--card)); border: 1px solid color-mix(in srgb, #FF9F0A 45%, transparent)">
+                <span style="flex: 1; line-height: 1.4; font-size: 14px">{{hNetText}}</span>
+                <button class="b hv" onClick="{{hNetAct}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700">{{hNetBtn}}</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{pNone}}" hint-placeholder-val="{{ false }}">
           <div style="background: var(--card); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
             <div style="font-size: 22px; font-weight: 800">Let's find your music</div>
             <div style="color: var(--muted); font-size: 14px; line-height: 1.45">FluidMusic plays the songs in these folders. Add the folder you keep music in, or copy songs into one of them. New songs show up on their own.</div>
@@ -1950,7 +1986,13 @@
             <button class="b" onClick="{{goServices}}" style="height: 34px; padding: 0 14px; border-radius: 17px; background: var(--ctl); font-weight: 700; flex: none">Services</button>
           </div>
         </sc-if>
-        <sc-if value="{{hPopOk}}" hint-placeholder-val="{{ true }}"><section>
+        <sc-if value="{{hRadioErr}}" hint-placeholder-val="{{ false }}">
+              <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line)">
+                <span style="flex: 1; color: var(--ink2); line-height: 1.45"><b style="color: var(--ink)">Radio isn't answering right now.</b> Radio Browser, where the stations come from, didn't reply. Your music still plays.</span>
+                <button class="b hv" onClick="{{radioRetry}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700">Try again</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{hPopOk}}" hint-placeholder-val="{{ true }}"><section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Popular radio</h2>
           <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
             <sc-for list="{{hPopRadio}}" as="a" hint-placeholder-count="4">
@@ -2076,7 +2118,13 @@
           <div style="display: flex; gap: 8px"><button class="b" onClick="{{addFolder}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">+ Add folder</button><button class="b" onClick="{{addSongs}}" style="height: 38px; padding: 0 16px; border-radius: 19px; background: var(--ctl); font-weight: 700">Add songs</button></div>
         </section>
         </sc-if>
-        <sc-if value="{{pRadioOk}}" hint-placeholder-val="{{ true }}"><section>
+        <sc-if value="{{hRadioErr}}" hint-placeholder-val="{{ false }}">
+              <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line)">
+                <span style="flex: 1; color: var(--ink2); line-height: 1.45"><b style="color: var(--ink)">Radio isn't answering right now.</b> Radio Browser, where the stations come from, didn't reply. Your music still plays.</span>
+                <button class="b hv" onClick="{{radioRetry}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ctl); font-weight: 700">Try again</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{pRadioOk}}" hint-placeholder-val="{{ true }}"><section>
           <h2 style="margin: 0 0 12px; font-size: 21px">Radio</h2>
           <div class="ns" style="display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px">
             <sc-for list="{{homeStations}}" as="r" hint-placeholder-count="4">
@@ -2184,7 +2232,18 @@
       </div>
     </sc-if>
 
-    <sc-if value="{{rRadio}}" hint-placeholder-val="{{ false }}">
+    <sc-if value="{{rdBlocked}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 22px; animation: pIn .2s ease">
+            <h1 style="margin: 0; font-size: 30px; letter-spacing: -0.02em">Radio</h1>
+            <div role="status" style="max-width: 560px; margin: 4vh 8px 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px">
+              <span style="width: 64px; height: 64px; border-radius: 18px; background: var(--ctl); color: var(--accent-ink); display: grid; place-items: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-5"/><circle cx="8" cy="14" r="2"/><path d="M14 13h4M14 16h4"/></svg></span>
+              <h2 style="margin: 0; font-size: 22px">{{rdT}}</h2>
+              <div style="color: var(--muted); line-height: 1.5">{{rdText}}</div>
+              <button class="b hv" onClick="{{rdAct}}" style="margin-top: 6px; height: 38px; padding: 0 18px; border-radius: 19px; background: var(--accent); color: #FFFFFF; font-weight: 700">{{rdBtn}}</button>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{rRadioOk}}" hint-placeholder-val="{{ false }}">
       <div style="display: flex; flex-direction: column; gap: 16px; animation: pIn .2s ease">
         <h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em">Radio</h1>
         <button class="b" onClick="{{libRadio}}" style="border-radius: 16px; overflow: hidden; position: relative; height: 150px; display: flex; align-items: flex-end; background: #2B220E">
