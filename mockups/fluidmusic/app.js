@@ -441,9 +441,10 @@ class DesktopApp extends DCLogic {
   constructor(p) {
     super(p);
     this.db = fmTracks();
+    (window.__fmApps = window.__fmApps || []).push(this); if (window.__fmLibSize) this.state && (this.state.libSize = window.__fmLibSize);
     const svcOn = {}; ['server','jamendo','bandcamp','radio','spotify'].forEach((k) => { svcOn[k] = true; });
     this.state = {
-      route: 'home', arg: null, hist: [], fwdStack: [], q: '', libSize: 'many', hChip: 'All', lFilter: 'all', lSort: 'Recents', lView: 'List', lq: '', lSortOpen: false, stab: 'playback', sTab: 'all', alFilter: 'all', sort: 'artist', rGenre: 'All',
+      route: 'home', arg: null, hist: [], fwdStack: [], q: '', libSize: window.__fmLibSize || 'many', hChip: 'All', lFilter: 'all', lSort: 'Recents', lView: 'List', lq: '', lSortOpen: false, stab: 'playback', sTab: 'all', alFilter: 'all', sort: 'artist', rGenre: 'All',
       queue: ALBUMS[0].ids.slice(), qi: 0, t: 108, playing: false, shuffle: false, repeat: 0, vol: 0.7, radio: null,
       likes: { __seed: { 'salt-0': true, 'salt-2': true, 'paper-0': true, 'neon-2': true, 'quiet-2': true, 'juniper-3': true, 'brandt-1': true } },
       profile: '', people: [], setup: { mode: 'first', step: 'name', name: '', bg: 'var(--accent)', pin: '' }, preview: false, qPre: null, tDisc: true, discLevel: 'Balanced', discFree: false, favSt: { kexp: true, kcsm: true },
@@ -1426,9 +1427,10 @@ class PhoneApp extends DCLogic {
   constructor(p) {
     super(p);
     this.db = fmTracks();
+    (window.__fmApps = window.__fmApps || []).push(this); if (window.__fmLibSize) this.state && (this.state.libSize = window.__fmLibSize);
     const svcOn = {}; ['server','jamendo','bandcamp','radio','spotify'].forEach((k) => { svcOn[k] = true; });
     this.state = {
-      tab: 'home', stack: [], q: '', libTab: 'All', libSize: 'many', lSort: 'Recents', rGenre: 'All',
+      tab: 'home', stack: [], q: '', libTab: 'All', libSize: window.__fmLibSize || 'many', lSort: 'Recents', rGenre: 'All',
       queue: ALBUMS[0].ids.slice(), qi: 0, t: 108, playing: false, shuffle: false, repeat: 0, radio: null, outDev: 'this',
       likes: { __seed: { 'salt-0': true, 'salt-2': true, 'paper-0': true, 'neon-2': true, 'quiet-2': true, 'juniper-3': true, 'brandt-1': true } },
       profile: '', people: [], setup: { mode: 'first', step: 'name', name: '', bg: 'var(--accent)', pin: '' }, preview: false, qPre: null, tDisc: true, discLevel: 'Balanced', discFree: false, favSt: { kexp: true, kcsm: true },
@@ -3354,4 +3356,16 @@ window.FMOnboard = (() => {
     if (el && document.activeElement !== el) el.focus({ preventScroll: true });
   };
   new MutationObserver(() => requestAnimationFrame(focusPin)).observe(document.querySelector('.stage'), { childList: true, subtree: true });
+}
+
+/* Mockup only, for reviewing: how much music the made-up library has. Not part of the app. */
+{
+  const bar = document.getElementById('libsize');
+  const set = (k) => {
+    window.__fmLibSize = k;
+    (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: k, lFilter: 'all' }); } catch (e) {} });
+    bar.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.size === k ? 'true' : 'false'));
+  };
+  bar.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => set(b.dataset.size)));
+  set('many');
 }

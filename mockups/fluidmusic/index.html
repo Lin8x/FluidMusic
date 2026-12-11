@@ -18,6 +18,7 @@
     <a href="#tablet" data-view="tablet">Tablet</a>
     <a href="#tv" data-view="tv">Android TV</a>
   </nav>
+  <div class="libsize" id="libsize" role="group" aria-label="Mockup only: how much music the library has"><span>Library</span><button type="button" data-size="none">0 songs</button><button type="button" data-size="one">1 song</button><button type="button" data-size="few">5 songs</button><button type="button" data-size="many">Full</button></div>
   <div class="note" id="note">Prototype with a made-up library</div>
 </header>
 <main class="stage">
@@ -100,10 +101,7 @@
         <sc-if value="{{rHome}}" hint-placeholder-val="{{ true }}">
           <div style="display: flex; flex-direction: column; gap: 30px; animation: dIn .2s ease; position: relative">
             <div aria-hidden="true" style="position: absolute; left: -32px; right: -32px; top: -24px; height: 300px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent); pointer-events: none; z-index: 0"></div>
-            <div style="position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1><div role="group" aria-label="Preview a library size (mockup only)" title="Mockup only: see how Home looks with more or less music" style="display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-radius: 18px; font-size: 12px">
-                <span style="color: var(--muted); padding: 0 6px 0 8px; font-weight: 700">Try Home with</span>
-                <sc-for list="{{sizeChips}}" as="z" hint-placeholder-count="4"><button class="b" onClick="{{z.pick}}" aria-pressed="{{z.on}}" style="height: 26px; padding: 0 10px; border-radius: 13px; background: {{z.bg}}; color: {{z.color}}; font-weight: 600">{{z.t}}</button></sc-for>
-              </div></div>
+            <div style="position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1></div>
             <sc-if value="{{hNone}}" hint-placeholder-val="{{ false }}">
               <div style="position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; align-items: center; padding: 24px; border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, var(--card)), var(--card) 70%); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent)">
                 <div style="display: flex; flex-direction: column; gap: 8px">
@@ -1891,10 +1889,7 @@
       <div style="display: flex; flex-direction: column; gap: 24px; animation: pIn .2s ease">
         <div style="display: flex; align-items: center"><h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; flex: 1">{{greeting}}</h1>
           <button class="b" aria-label="Settings and profile" onClick="{{goSettings}}" style="width: 36px; height: 36px; border-radius: 50%; background: {{avatarBg}}; display: grid; place-items: center; font-weight: 700; color: #FFFFFF">{{initial}}</button></div>
-        <div role="group" aria-label="Preview a library size (mockup only)" style="display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-radius: 16px; font-size: 12px; margin-top: -12px; align-self: flex-start">
-          <span style="color: var(--muted); padding: 0 6px; font-weight: 700">Try with</span>
-          <sc-for list="{{sizeChips}}" as="z" hint-placeholder-count="4"><button class="b" onClick="{{z.pick}}" aria-pressed="{{z.on}}" style="height: 24px; padding: 0 9px; border-radius: 12px; background: {{z.bg}}; color: {{z.color}}; font-weight: 600">{{z.t}}</button></sc-for>
-        </div>
+        
         <sc-if value="{{pNone}}" hint-placeholder-val="{{ false }}">
           <div style="background: var(--card); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
             <div style="font-size: 22px; font-weight: 800">Let's find your music</div>
