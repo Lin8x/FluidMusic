@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.5.2",
+          "buildVersion": "5002",
+          "date": "2026-12-11",
+          "localizedDescription": "### Added\n- **profiles:** Crop and zoom a profile photo before using it (#8)\n- Ask for music access during setup and always show where your music comes from (#7)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.5.2/FluidMusic-iOS.ipa",
+          "size": 10655405,
+          "minOSVersion": "17.0",
+          "sha256": "ab77b43e74f53efb60778bdaf184cb85cf2ad42a0e7241bbd32a9397f8657a20"
+        },
+        {
           "version": "0.3.0",
           "buildVersion": "3000",
           "date": "2026-12-08",
