@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.9.0",
+          "buildVersion": "9000",
+          "date": "2026-12-11",
+          "localizedDescription": "### Added\n- Find every song in your folders, edit song details with an online lookup, and hide files (#12)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.9.0/FluidMusic-iOS.ipa",
+          "size": 10991926,
+          "minOSVersion": "17.0",
+          "sha256": "936711e11bb96245b81d82487d3d3f7ca675f65e809fbe40d85bffffa9d083c4"
+        },
+        {
           "version": "0.7.0",
           "buildVersion": "7000",
           "date": "2026-12-11",
