@@ -101,6 +101,10 @@ data class Suggestion(
     )
 }
 
+/** A song saved from a free music site into your music folder. */
+@Serializable
+data class SavedSong(val track: Track? = null, val path: String = "", val duplicate: Boolean = false)
+
 @Serializable
 data class Lookup(val at: Long, val to: String, val what: String)
 
@@ -201,12 +205,17 @@ data class Settings(
     val podcastSpeed: Double = 1.0,
     /** Look for lyrics on LRCLIB (through your server) when a song has none. */
     val lyricsOnline: Boolean = true,
-    /** Animated visual on Now playing: Off, Waves, Bars, Pulse or Orbit. */
-    val visual: String = "Waves",
+    /** Animated visual on Now playing: Auto (one that fits each song), Waves, Bars, Pulse, Orbit or Off. A song can choose its own. */
+    val visual: String = "Auto",
+    /** The visual was picked in Settings (before Auto, everyone had Waves without picking it). */
+    val visualPicked: Boolean = false,
     val calm: Boolean = false,
     /** Suggest songs you don't have yet (sends only genre and artist names). */
     val discover: Boolean = true,
-)
+) {
+    /** The visual setting in effect: Waves that was never picked becomes Auto. */
+    val visualSetting: String get() = if (!visualPicked && visual == "Waves") "Auto" else visual
+}
 
 @Serializable
 data class Playlist(val id: String, val name: String, val tracks: List<String> = emptyList())

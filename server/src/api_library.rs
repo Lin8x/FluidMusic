@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::Admin;
+use crate::api::{Admin, Auth};
 use crate::error::{ApiError, ApiResult};
 use crate::library::{self, TagEdit};
 use crate::media::lookup;
@@ -23,6 +23,8 @@ pub fn router() -> Router<AppState> {
         .route("/tracks/{id}/musicbrainz", get(musicbrainz))
         .route("/tracks/{id}/lookup", get(crate::metadata::lookup_route))
         .route("/hidden", get(hidden_list).post(hide).delete(unhide))
+        .route("/tracks/{id}/visual", put(set_visual))
+        .route("/visuals", get(visuals))
         .route("/albums/{id}/cover", put(set_cover))
         .route("/library-file", get(library_file).put(set_library_file))
         .route(
@@ -346,6 +348,46 @@ async fn unhide(
     Ok(Json(json!({ "unhidden": true })))
 }
 
+/// The background visual chosen for each song, by id (from the library file).
+async fn visuals(_: Auth, State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(
+        json!({ "visuals": crate::libfile::visuals(&s).await? }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct VisualBody {
+    /// One of `fluidmusic_core::portable::VISUALS`, or null for the app's setting.
+    visual: Option<String>,
+}
+
+/// Chooses a song's background visual; kept in the library file with the song.
+async fn set_visual(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<VisualBody>,
+) -> ApiResult<Json<Value>> {
+    let visual = match b.visual.as_deref() {
+        None => None,
+        Some(v) => Some(
+            fluidmusic_core::portable::visual_name(v)
+                .ok_or_else(|| ApiError::bad_request("unknown visual"))?
+                .to_owned(),
+        ),
+    };
+    s.with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    if !crate::libfile::record_visual(&s, id, visual.clone()).await? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "the library file doesn't know this song yet; try again after the scan",
+        ));
+    }
+    Ok(Json(json!({ "id": id, "visual": visual })))
+}
+
 async fn musicbrainz(
     _: Admin,
     State(s): State<AppState>,
@@ -620,10 +662,32 @@ async fn add_song(
         return Err(e);
     }
 
+    file_added(&s, &folder, &incoming, &name, None).await
+}
+
+/// Files a song saved at `incoming` into `folder`, filling in tags it lacks
+/// from `meta`, and adds it to the library.
+async fn file_added(
+    s: &AppState,
+    folder: &std::path::Path,
+    incoming: &std::path::Path,
+    name: &str,
+    meta: Option<crate::discover::SongMeta>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let (folder, incoming, name) = (
+        folder.to_path_buf(),
+        incoming.to_path_buf(),
+        name.to_owned(),
+    );
     let _scan = s.inner.scan_lock.lock().await;
     let added = tokio::task::spawn_blocking({
         let (folder, incoming, name) = (folder.clone(), incoming.clone(), name.clone());
-        move || crate::libfile::file_song(&folder, &incoming, &name)
+        move || {
+            if let Some(m) = &meta {
+                fill_tags(&incoming, m);
+            }
+            crate::libfile::file_song(&folder, &incoming, &name)
+        }
     })
     .await?;
     let added = match added {
@@ -635,7 +699,7 @@ async fn add_song(
     };
     let path = added.path.clone();
     s.with_library(move |l| l.refresh_file(&path)).await?;
-    crate::libfile::sync(&s).await?;
+    crate::libfile::sync(s).await?;
     let path = added.path.clone();
     let track = s.with_library(move |l| l.track_by_path(&path)).await?;
     let shown = added
@@ -656,4 +720,183 @@ async fn add_song(
             "duplicate": added.duplicate,
         })),
     ))
+}
+
+/// Writes the title, artist, album and genre a downloaded song is missing.
+fn fill_tags(path: &std::path::Path, m: &crate::discover::SongMeta) {
+    let Ok(mut t) = fluidmusic_core::tags::read_track(path) else {
+        return;
+    };
+    let before = t.clone();
+    let blank = |v: &Option<String>| v.as_deref().is_none_or(|x| x.trim().is_empty());
+    if blank(&t.title) {
+        t.title = Some(m.title.clone());
+    }
+    if blank(&t.artist) {
+        t.artist = Some(m.artist.clone());
+    }
+    if blank(&t.album) {
+        // A single: its own title as the album, like the stores do.
+        t.album = Some(t.title.clone().unwrap_or_else(|| m.title.clone()));
+    }
+    if blank(&t.genre) {
+        t.genre = m.genre.clone();
+    }
+    if t != before {
+        t.path = path.to_path_buf();
+        if let Err(e) = fluidmusic_core::tags::write_track(&t) {
+            tracing::warn!(error = %e, "couldn't tag a downloaded song");
+        }
+    }
+}
+
+/// The file type of a downloaded song, from its content type or its URL.
+fn song_ext(content_type: Option<&str>, url: &str) -> &'static str {
+    let ct = content_type.unwrap_or("").to_ascii_lowercase();
+    let by_type = [
+        ("audio/mpeg", "mp3"),
+        ("audio/mp3", "mp3"),
+        ("audio/ogg", "ogg"),
+        ("application/ogg", "ogg"),
+        ("audio/opus", "opus"),
+        ("audio/flac", "flac"),
+        ("audio/x-flac", "flac"),
+        ("audio/wav", "wav"),
+        ("audio/x-wav", "wav"),
+        ("audio/wave", "wav"),
+        ("audio/mp4", "m4a"),
+        ("audio/aac", "m4a"),
+    ];
+    if let Some((_, e)) = by_type.iter().find(|(t, _)| ct.starts_with(t)) {
+        return e;
+    }
+    let path = reqwest::Url::parse(url)
+        .map(|u| u.path().to_ascii_lowercase())
+        .unwrap_or_default();
+    for e in ["mp3", "ogg", "oga", "opus", "flac", "wav", "m4a"] {
+        if path.ends_with(&format!(".{e}")) {
+            return if e == "oga" { "ogg" } else { e };
+        }
+    }
+    "mp3"
+}
+
+/// Downloads a song found by search or suggested by discovery into your
+/// music folder, tagged with what the catalogue knows about it. Only URLs
+/// this server handed out, from allowlisted hosts, can be saved.
+pub(crate) async fn save_found(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    use tokio::io::AsyncWriteExt as _;
+
+    let (url, meta) = s
+        .inner
+        .catalog
+        .song(&id)
+        .ok_or_else(|| ApiError::not_found("song (search again)"))?;
+    let parsed = reqwest::Url::parse(&url).map_err(|_| ApiError::not_found("song"))?;
+    if parsed.scheme() != "https" || !parsed.host_str().is_some_and(crate::discover::host_allowed) {
+        return Err(ApiError::not_found("song"));
+    }
+    let folder = crate::libfile::add_folder(&s).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "add a music folder FluidMusic can save to first",
+        )
+    })?;
+    let mut up = s
+        .inner
+        .http
+        .get(parsed)
+        .timeout(std::time::Duration::from_secs(600))
+        .send()
+        .await
+        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "the music site didn't answer"))?;
+    if !up.status().is_success() {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "the music site wouldn't hand over the song",
+        ));
+    }
+    let ct = up
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    if ct.as_deref().is_some_and(|c| c.starts_with("text/")) {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "the music site sent a page, not a song",
+        ));
+    }
+    let ext = song_ext(ct.as_deref(), &url);
+    let title = meta.as_ref().map(|m| m.title.as_str()).unwrap_or("Song");
+    let name = format!("{}.{ext}", crate::libfile::safe_name(title, "Song"));
+
+    let incoming_dir = folder.join(fluidmusic_core::portable::DIR).join("incoming");
+    tokio::fs::create_dir_all(&incoming_dir).await?;
+    let incoming = incoming_dir.join(format!("{}.{ext}", crate::sync::random_hex()));
+    let written: ApiResult<()> = async {
+        let mut f = tokio::fs::File::create(&incoming).await?;
+        let mut total = 0usize;
+        while let Some(chunk) = up
+            .chunk()
+            .await
+            .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "the download was cut off"))?
+        {
+            total += chunk.len();
+            if total > MAX_SONG_BYTES {
+                return Err(ApiError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "that song is too big",
+                ));
+            }
+            f.write_all(&chunk).await?;
+        }
+        f.flush().await?;
+        if total == 0 {
+            return Err(ApiError::new(StatusCode::BAD_GATEWAY, "the song was empty"));
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(e) = written {
+        let _ = tokio::fs::remove_file(&incoming).await;
+        return Err(e);
+    }
+    if let Some(m) = &meta {
+        tracing::info!(source = %m.source, license = %m.license, "saved a free song");
+    }
+    file_added(&s, &folder, &incoming, &name, meta).await
+}
+
+#[cfg(test)]
+mod found_tests {
+    use super::song_ext;
+
+    #[test]
+    fn downloaded_songs_get_the_right_type() {
+        assert_eq!(song_ext(Some("audio/mpeg"), "https://x.org/a"), "mp3");
+        assert_eq!(
+            song_ext(Some("audio/ogg; codecs=vorbis"), "https://x.org/a"),
+            "ogg"
+        );
+        assert_eq!(
+            song_ext(Some("application/octet-stream"), "https://x.org/a/b.FLAC"),
+            "flac"
+        );
+        assert_eq!(
+            song_ext(None, "https://upload.wikimedia.org/a/b.oga"),
+            "ogg"
+        );
+        assert_eq!(
+            song_ext(
+                None,
+                "https://prod-1.storage.jamendo.com/?trackid=1&format=mp32"
+            ),
+            "mp3"
+        );
+    }
 }

@@ -115,6 +115,9 @@ fun normaliseUrl(input: String): String {
 fun validToken(t: String) = Regex("^fm_[0-9a-f]{64}$").matches(t.trim())
 
 /** Client for the fluidmusic-server HTTP API. */
+@Serializable
+data class VisualsResult(val visuals: Map<Long, String> = emptyMap())
+
 class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) {
     companion object {
         val defaultClient: OkHttpClient = OkHttpClient.Builder()
@@ -169,6 +172,14 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun discover(genres: List<String>, artists: List<String>, limit: Int = 12): DiscoveryResult =
         get("/api/discover?genres=${enc(genres.joinToString(","))}&artists=${enc(artists.joinToString(","))}&limit=$limit")
 
+    /** Songs you can download for free (Jamendo, ccMixter, Wikimedia Commons, Internet Archive). */
+    suspend fun searchFree(q: String, limit: Int = 24): DiscoveryResult =
+        get("/api/discover/search?q=${enc(q)}&limit=$limit")
+
+    /** Downloads a found song into your music folder; returns the library song. */
+    suspend fun saveFound(id: String): SavedSong =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/discover/save/${enc(id)}").second.decodeToString())
+
     fun externalStreamUrl(e: ExternalSong) = "${conn.url}/api/discover/stream/${e.id}?token=${enc(conn.token)}"
 
     fun externalCoverUrl(e: ExternalSong) = if (e.has_cover) "${conn.url}/api/discover/cover/${e.id}?token=${enc(conn.token)}" else null
@@ -209,6 +220,14 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     // ---------- lyrics, radio and podcasts (outside lookups through the server) ----------
 
     /** Lyrics from the file, or from LRCLIB through the server when `online`. */
+    /** The background visual chosen for each song that has one (kept in the library file). */
+    suspend fun visuals(): Map<Long, String> = get<VisualsResult>("/api/visuals").visuals
+
+    /** Chooses a song's background visual; null goes back to the app's setting. */
+    suspend fun setVisual(id: Long, visual: String?) {
+        call("PUT", "/api/tracks/$id/visual", buildJsonObject { put("visual", visual) }.toString().toRequestBody(JSON))
+    }
+
     suspend fun lyrics(id: Long, online: Boolean): LyricsResult = get("/api/tracks/$id/lyrics?online=${if (online) 1 else 0}")
 
     suspend fun radioSearch(q: String? = null, tag: String? = null, limit: Int = 48): StationList {

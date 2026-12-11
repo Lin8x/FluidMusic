@@ -246,3 +246,56 @@ async fn play_on_another_device() {
     let (_, list) = call(&s, "GET", "/api/players", &tok, None).await;
     assert_eq!(list.as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn search_finds_free_songs_and_only_admins_save_them() {
+    let (_d, s, tok) = state(fake_openverse().await);
+    let (st, v) = call(
+        &s,
+        "GET",
+        "/api/discover/search?q=Low%20%3Cb%3ETide",
+        &tok,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let found = v["suggestions"].as_array().unwrap();
+    assert!(found.iter().any(|x| x["title"] == "Low bTide Song"), "{v}");
+    assert!(!found.iter().any(|x| x["title"] == "Sneaky"), "{v}");
+    assert_eq!(v["lookups"][0]["what"], "search: Low bTide");
+    let id = found[0]["id"].as_str().unwrap().to_owned();
+
+    // Nothing to search for.
+    let (st, _) = call(&s, "GET", "/api/discover/search?q=%3C%3E", &tok, None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Saving adds files to the music folder: admins only.
+    let (st, _) = call(&s, "POST", &format!("/api/discover/save/{id}"), &tok, None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (_, admin) = s
+        .inner
+        .tokens
+        .lock()
+        .unwrap()
+        .create("owner", Role::Admin)
+        .unwrap();
+    let (st, _) = call(
+        &s,
+        "POST",
+        "/api/discover/save/0123456789abcdef0123456789abcdef",
+        &admin,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    // A known song with no music folder to save into.
+    let (st, v) = call(
+        &s,
+        "POST",
+        &format!("/api/discover/save/{id}"),
+        &admin,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{v}");
+}

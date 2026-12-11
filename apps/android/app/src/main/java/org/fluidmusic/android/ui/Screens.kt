@@ -24,6 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,6 +63,7 @@ import org.fluidmusic.android.data.AlbumDetail
 import org.fluidmusic.android.data.ArtistDetail
 import org.fluidmusic.android.data.SearchResults
 import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.SongVisuals
 import org.fluidmusic.android.data.Track
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -348,8 +351,13 @@ fun Songs() {
 @Composable
 fun Search(initial: String) {
     val app = LocalApp.current
+    val disc = Playback.discovery
     var q by remember { mutableStateOf(initial) }
     var res by remember { mutableStateOf<SearchResults?>(null) }
+    // Songs found on free music sites: null until searched.
+    var found by remember { mutableStateOf<List<Track>?>(null) }
+    var finding by remember { mutableStateOf(false) }
+    var findError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(q, app.inDecoy) {
         if (q.isBlank()) {
             res = null
@@ -358,6 +366,21 @@ fun Search(initial: String) {
         delay(200)
         res = runCatching { app.filter(app.api!!.search(q.trim())) }.getOrDefault(SearchResults())
     }
+    LaunchedEffect(q, app.inDecoy, disc?.allowed) {
+        found = null
+        findError = null
+        if (q.trim().length < 2 || disc == null || !disc.allowed) return@LaunchedEffect
+        delay(700)
+        finding = true
+        try {
+            found = disc.searchFree(q)?.map { it.toTrack() }
+        } catch (e: Exception) {
+            findError = if (e is org.fluidmusic.android.data.ApiException && e.status == 501) "Searching free music sites is turned off on your server."
+            else "Couldn't reach the free music sites. Check your connection and try again."
+        } finally {
+            finding = false
+        }
+    }
     Page {
         item {
             T("Search", 28.sp, FontWeight.ExtraBold)
@@ -365,8 +388,9 @@ fun Search(initial: String) {
             if (LocalTv.current) TvTextField(q, { q = it }, "Songs, artists, albums") else Field(q, { q = it }, "Songs, artists, albums")
         }
         val r = res
-        if (q.isNotBlank() && r != null && r.tracks.isEmpty() && r.albums.isEmpty() && r.artists.isEmpty()) {
-            item { Spacer(Modifier.height(16.dp)); Muted("No songs, albums or artists match. Check the spelling or try fewer words.") }
+        val nothingHere = r != null && r.tracks.isEmpty() && r.albums.isEmpty() && r.artists.isEmpty()
+        if (q.isNotBlank() && nothingHere) {
+            item { Spacer(Modifier.height(16.dp)); Muted("Nothing in your library matches. Check the spelling or try fewer words.") }
         }
         if (r != null && r.tracks.isNotEmpty()) {
             item { Section("Songs") {} }
@@ -376,6 +400,60 @@ fun Search(initial: String) {
         if (r != null && r.artists.isNotEmpty()) item {
             Section("Artists") {
                 Column { r.artists.forEach { a -> Box(Modifier.fillMaxWidth().tappable { Nav.go(Route.Artist(a.id)) }.padding(10.dp)) { T(a.name, 16.sp) } } }
+            }
+        }
+        if (q.trim().length >= 2 && disc != null && !app.inDecoy) {
+            item {
+                Section("Free to download", "Jamendo, ccMixter, Internet Archive") {
+                    when {
+                        !disc.allowed -> Column {
+                            Muted("Turn on Find new music in Settings › Privacy to search free music sites too. Only the words you type are sent.")
+                            Spacer(Modifier.height(8.dp))
+                            Btn("Open Privacy") { Nav.go(Route.Settings("Privacy")) }
+                        }
+                        finding -> Muted("Searching free music sites…")
+                        findError != null -> Muted(findError!!)
+                        found?.isEmpty() == true -> Muted("No free songs match. Try the artist's name or fewer words.")
+                        found != null -> Muted(
+                            if (disc.canSave) "Free and Creative Commons songs. Play one first, or download it straight into your music folder with its title and artist filled in."
+                            else "Free and Creative Commons songs you can play. Only whoever manages this library can download them into it.",
+                        )
+                    }
+                }
+            }
+            val list = found.orEmpty()
+            itemsIndexed(list) { i, _ -> FoundRow(list, i) }
+        }
+    }
+}
+
+/** A song from a free music site: tap to play, download it into your music folder. */
+@Composable
+private fun FoundRow(list: List<Track>, i: Int) {
+    val t = list[i]
+    val e = t.external ?: return
+    val d = Playback.discovery
+    val cur = Playback.current?.id == t.id
+    Row(
+        Modifier.fillMaxWidth().tappable { Playback.playTracks(list, i) }.padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrackCover(t, 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
+            Muted("${t.displayArtist} · ${e.source} · ${e.license}", maxLines = 1)
+        }
+        if (t.duration_ms > 0) Muted(formatTime(t.duration_ms / 1000))
+        if (d != null && d.canSave) {
+            val busy = e.id in d.saving
+            val done = e.id in d.saved
+            IconButton(onClick = { d.save(t) }, enabled = !busy && !done) {
+                when {
+                    busy -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = P.pal.accentInk.color())
+                    done -> Icon(Icons.Filled.CheckCircle, "Saved to your library", tint = P.pal.accentInk.color())
+                    else -> Icon(Icons.Filled.Download, "Download ${t.displayTitle}", tint = P.pal.ink.color())
+                }
             }
         }
     }
@@ -579,8 +657,14 @@ fun NowPlaying() {
     if (playOn) PlayOnDialog { playOn = false }
     val store = lyricsStore()
     var showVisual by rememberSaveable { mutableStateOf(false) }
-    val style = app.settings.visual
-    val visualOn = style != "Off" && motionAllowed()
+    var pickVisual by remember { mutableStateOf(false) }
+    val api = app.api
+    LaunchedEffect(api) { api?.let { SongVisuals.load(it) } }
+    val songChoice = SongVisuals.of(t)
+    val style = visualFor(t, songChoice, app.settings.visualSetting)
+    val motion = motionAllowed()
+    val visualOn = style != "Off" && motion
+    if (pickVisual) VisualPicker(t, songChoice) { pickVisual = false }
     val live = Playback.isLive
     val (pos, dur) = rememberPosition()
     Box(Modifier.fillMaxSize()) {
@@ -633,6 +717,7 @@ fun NowPlaying() {
                             showVisual = !showVisual
                             if (showVisual) store.open = false
                         }
+                        if (motion) NpChip(stringResource(R.string.visual_change), false) { pickVisual = true }
                         if (Playback.isPodcast) NpChip(speedLabel(app.settings.podcastSpeed), false) {
                             app.updateSettings { it.copy(podcastSpeed = nextSpeed(it.podcastSpeed)) }
                         }
@@ -662,15 +747,6 @@ fun NowPlaying() {
             ) { art(); info() }
         }
     }
-}
-
-@Composable
-fun visualName(style: String) = when (style) {
-    "Waves" -> stringResource(R.string.visual_waves)
-    "Bars" -> stringResource(R.string.visual_bars)
-    "Pulse" -> stringResource(R.string.visual_pulse)
-    "Orbit" -> stringResource(R.string.visual_orbit)
-    else -> stringResource(R.string.visual_off)
 }
 
 /** Keeps these songs on this device for listening offline, or removes them. */

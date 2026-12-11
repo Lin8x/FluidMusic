@@ -177,13 +177,13 @@ fun PrivacySection() {
     val log = app.viewData.log ?: emptyList()
     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            T("Suggest new music", 15.sp, FontWeight.SemiBold)
+            T("Find new music", 15.sp, FontWeight.SemiBold)
             Muted(
                 if (app.inDecoy) "Off in this mode."
-                else "New to you, the extra songs in your mixes and song mixes. Your server asks Openverse (free and Creative Commons songs, no account) using only genre and artist names, never what you play or who you are.",
+                else "New to you, the extra songs in your mixes, and free songs in Search that you can download. Your library asks Openverse and the Internet Archive (free and Creative Commons songs, no account) using only genre and artist names, or the words you type in Search. Never what you play or who you are.",
             )
         }
-        Toggle(app.settings.discover && !app.inDecoy, "Suggest new music") {
+        Toggle(app.settings.discover && !app.inDecoy, "Find new music") {
             if (!app.inDecoy) app.updateSettings { it.copy(discover = !it.discover) }
         }
     }

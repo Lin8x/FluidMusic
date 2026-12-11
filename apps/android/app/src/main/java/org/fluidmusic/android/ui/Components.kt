@@ -312,11 +312,14 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color()) }
             DropdownMenu(menu, { menu = false }) {
+                val d = Playback.discovery
+                if (t.external != null && d != null && d.canSave) {
+                    DropdownMenuItem({ Text(if (t.external.id in d.saved) "Saved to your library" else "Download to your library") }, { menu = false; d.save(t) })
+                }
                 DropdownMenuItem({ Text("Play next") }, { menu = false; Playback.playNext(t) })
                 DropdownMenuItem({ Text("Add to queue") }, { menu = false; Playback.addToQueue(t) })
                 DropdownMenuItem({ Text("Mix from this song") }, {
                     menu = false
-                    val d = Playback.discovery
                     if (d != null) app.scope.launch { Playback.playTracks(d.songMix(t)); app.showToast("Playing a mix from ${t.displayTitle}") }
                 })
                 if (app.active?.preview != true && t.external == null) {

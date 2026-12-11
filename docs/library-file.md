@@ -24,6 +24,7 @@ One JSON file, `fluidmusic-library.json`. For every song:
 | `edits` | Tag edits made in FluidMusic, by field (`null` removes a field). |
 | `added_at`, `seen_at` | When the song was first and last seen (Unix seconds). |
 | `missing_since` | Set while the file can't be found. The song stays in the file. |
+| `visual` | The background visual chosen for the song in Now playing (`Auto`, `Off`, `Waves`, `Bars`, `Pulse` or `Orbit`). Left out when the song follows the app's setting. |
 
 The file also holds `hidden`, the files you hid from the library (each with
 its `folder`, `path`, `title`, `artist` and `hidden_at`), so they stay hidden
@@ -36,6 +37,11 @@ Likes, playlists and listening history are **not** in it: they stay
 encrypted in the profiles (see [encryption.md](encryption.md)), and come back
 with a profile backup or sync. The library file is what lets them find their
 songs again.
+
+A song's visual is chosen in Now playing (**Change visual**). On a server:
+`GET /api/visuals` lists every song's choice by id, and
+`PUT /api/tracks/{id}/visual` with `{"visual": "Pulse"}` (or `null`) sets
+one (admins only).
 
 ## Where it is
 

@@ -12,7 +12,6 @@ import kotlin.math.sin
 
 val CROSSFADES = listOf(0, 3, 6, 12)
 val PODCAST_SPEEDS = listOf(1.0, 1.25, 1.5, 2.0)
-val VISUALS = listOf("Off", "Waves", "Bars", "Pulse", "Orbit")
 
 /**
  * Volume factor for "Even out volume": the track's ReplayGain (in hundredths
