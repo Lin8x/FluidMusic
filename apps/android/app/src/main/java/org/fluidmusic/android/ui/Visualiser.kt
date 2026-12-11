@@ -18,6 +18,9 @@ import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.SongVisuals
 import org.fluidmusic.android.data.VISUAL_CHOICES
+import org.fluidmusic.android.data.Envelope
+import org.fluidmusic.android.data.reactGain
+import org.fluidmusic.android.data.shapeReact
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,20 +116,29 @@ private class VisState {
     var phase = 0f
     var spin = 0f
     var nextFakeBeat = 0f
+    /** How strongly to follow the music (see Reactivity.kt); 0 keeps a steady beat. */
+    var gain = 1.2f
+    private val levelEnv = Envelope()
+    private val bassEnv = Envelope()
+    private val bandEnv = Array(BARS) { Envelope(.12f) }
 
     /** Whether it has settled after a pause. */
     val still get() = level < .01f && bass < .01f && bands.all { it < .02f } && rings.isEmpty()
 
     fun step(dt: Float, playing: Boolean, bpm: Float) {
         t += dt
-        val heard = if (playing) AudioTap.read() else null
+        val heard = if (playing && gain > 0f) AudioTap.read() else null
         // Fast up, slower down, like a level meter.
         fun follow(cur: Float, to: Float) = if (to > cur) cur + (to - cur) * min(1f, dt * 30) else cur + (to - cur) * min(1f, dt * 7)
         when {
             heard != null -> {
-                for (i in 0 until BARS) bands[i] = follow(bands[i], heard.bands.getOrElse(i) { 0f })
-                level = follow(level, heard.level)
-                bass = follow(bass, heard.bass)
+                // Measured against the song's own recent range, so loud masters still move.
+                for (i in 0 until BARS) {
+                    val v = heard.bands.getOrElse(i) { 0f }
+                    bands[i] = follow(bands[i], shapeReact(.5f * v + .5f * bandEnv[i].next(v, dt), gain))
+                }
+                level = follow(level, shapeReact(levelEnv.next(heard.level, dt), gain))
+                bass = follow(bass, shapeReact(bassEnv.next(heard.bass, dt), gain))
                 if (heard.beats > 0) beat()
             }
             playing -> {
@@ -181,6 +193,7 @@ private class VisState {
 fun Visualiser(style: String, playing: Boolean, color: Color, modifier: Modifier = Modifier, bpm: Float = 100f) {
     if (style == "Off" || style == "Auto" || !motionAllowed()) return
     val st = remember { VisState() }
+    st.gain = reactGain(LocalApp.current.settings.visualReact)
     var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(playing, style) {
         var last = 0L

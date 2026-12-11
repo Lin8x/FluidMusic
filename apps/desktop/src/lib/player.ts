@@ -828,7 +828,7 @@ export function audioAnalyser(): AnalyserNode | null {
     const ctx = new AC();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.78;
+    analyser.smoothingTimeConstant = 0.55;
     analyser.connect(ctx.destination);
     for (const d of allDecks()) ctx.createMediaElementSource(d.el).connect(analyser);
     if (outputId.value !== 'default') void (ctx as AudioContext & Sinkable).setSinkId?.(outputId.value).catch(() => undefined);

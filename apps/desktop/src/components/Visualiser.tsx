@@ -4,6 +4,7 @@
 // animation). Calm motion and the system's reduce-motion setting turn them off.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audioAnalyser } from '../lib/player';
+import { Envelope, reactGain, shape } from '../lib/reactivity';
 import { settings, type Settings } from '../lib/store';
 
 const reduceQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -66,21 +67,34 @@ export function Visualiser({ style, playing, bpm = 100 }: { style: Settings['vis
   const root = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState(false);
   const on = style !== 'Off' && motion;
+  const gain = reactGain(settings.value.visualReact);
 
   useEffect(() => {
-    if (!on || !playing) return;
-    const an = audioAnalyser();
-    if (!an) {
+    if (!on || !playing || gain === 0) {
       setLive(false);
       return;
     }
-    const data = new Uint8Array(an.frequencyBinCount);
-    const ranges = barBins(data.length, BARS);
+    let an: AnalyserNode | null = null;
+    let data = new Uint8Array(0);
+    let ranges: [number, number][] = [];
+    const lvEnv = new Envelope();
+    const bassEnv = new Envelope();
+    const barEnv = Array.from({ length: BARS }, () => new Envelope(0.12));
     let raf = 0;
     let silent = 0;
     let isLive = false;
-    const tick = () => {
+    let last = 0;
+    const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+      last = now;
+      // The browser only lets audio be measured after a click; keep asking until it does.
+      if (!an) {
+        an = audioAnalyser();
+        if (!an) return;
+        data = new Uint8Array(an.frequencyBinCount);
+        ranges = barBins(data.length, BARS);
+      }
       an.getByteFrequencyData(data);
       let sum = 0;
       for (let i = 1; i < data.length; i++) sum += data[i];
@@ -102,9 +116,9 @@ export function Visualiser({ style, playing, bpm = 100 }: { style: Settings['vis
       let bass = 0;
       for (let i = 1; i <= 6; i++) bass += data[i];
       bass /= 6 * 255;
-      const level = Math.min(1, sum / ((data.length - 1) * 255) / 0.45);
-      el.style.setProperty('--lv', level.toFixed(3));
-      el.style.setProperty('--bass', (bass * bass).toFixed(3));
+      const level = sum / ((data.length - 1) * 255);
+      el.style.setProperty('--lv', shape(lvEnv.next(level, dt), gain).toFixed(3));
+      el.style.setProperty('--bass', shape(bassEnv.next(bass, dt), gain).toFixed(3));
       if (style === 'Bars') {
         const bars = el.querySelectorAll<HTMLElement>('.vis-bar');
         bars.forEach((b, i) => {
@@ -113,7 +127,9 @@ export function Visualiser({ style, playing, bpm = 100 }: { style: Settings['vis
           for (let k = x; k < y; k++) v += data[k];
           // Low bins are always loud: tilt so the bars use the whole width.
           v = (v / ((y - x) * 255)) * (0.7 + (0.6 * i) / BARS);
-          b.style.transform = `scaleY(${(0.06 + 0.94 * Math.pow(Math.min(1, v), 1.4)).toFixed(3)})`;
+          // Half how loud this part is, half how it moves against its own recent range.
+          const n = 0.5 * Math.min(1, v) + 0.5 * barEnv[i].next(v, dt);
+          b.style.transform = `scaleY(${(0.06 + 0.94 * shape(n, gain)).toFixed(3)})`;
         });
       }
     };
@@ -122,7 +138,7 @@ export function Visualiser({ style, playing, bpm = 100 }: { style: Settings['vis
       cancelAnimationFrame(raf);
       root.current?.querySelectorAll<HTMLElement>('.vis-bar').forEach((b) => (b.style.transform = ''));
     };
-  }, [on, playing, style]);
+  }, [on, playing, style, gain]);
 
   const beat = 60 / Math.max(50, Math.min(200, bpm));
   const vars = useMemo(

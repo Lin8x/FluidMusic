@@ -209,6 +209,8 @@ data class Settings(
     val visual: String = "Auto",
     /** The visual was picked in Settings (before Auto, everyone had Waves without picking it). */
     val visualPicked: Boolean = false,
+    /** How strongly the visual follows the music: Steady, A little, A lot or Max. */
+    val visualReact: String = DEFAULT_REACT,
     val calm: Boolean = false,
     /** Suggest songs you don't have yet (sends only genre and artist names). */
     val discover: Boolean = true,

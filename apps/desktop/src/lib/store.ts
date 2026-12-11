@@ -1,3 +1,4 @@
+import { DEFAULT_REACT, type VisualReact } from './reactivity';
 import { browserFetch } from './browserlib/storage';
 import { computed, effect, signal } from '@preact/signals';
 import { Api, type Album, type Artist, type Health, type Me, type ServerConn, type StreamQuality, type Track } from './api';
@@ -25,6 +26,8 @@ export interface Settings {
   lyricsOnline: boolean;
   /** Animated visual on Now playing. */
   visual: 'Off' | 'Waves' | 'Bars' | 'Pulse' | 'Orbit';
+  /** How strongly the visual follows the music ('Steady' ignores it and keeps a steady beat). */
+  visualReact: VisualReact;
   /** Reduce motion regardless of OS setting. */
   calm: boolean;
   /** Suggest songs you don't have yet (sends only genre and artist names). */
@@ -55,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   podcastSpeed: 1,
   lyricsOnline: true,
   visual: 'Waves',
+  visualReact: DEFAULT_REACT,
   calm: false,
   discover: true,
   discoverLevel: 'Balanced',

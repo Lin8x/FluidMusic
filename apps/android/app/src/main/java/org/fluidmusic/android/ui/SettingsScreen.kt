@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.R
+import org.fluidmusic.android.data.VISUAL_REACTS
 import org.fluidmusic.android.data.Api
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.Backups
@@ -725,6 +726,15 @@ private fun AppearanceSection() {
                 if (preview != "Off") Box(Modifier.padding(top = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.ctl.color(), RoundedCornerShape(10.dp))) {
                     Visualiser(preview, true, P.pal.accent.color(), Modifier.matchParentSize())
                 }
+            }
+        },
+    )
+    if (s.visualSetting != "Off") SetRow(
+        stringResource(R.string.visual_react_title),
+        stringResource(R.string.visual_react_sub),
+        below = {
+            VisualChoices(VISUAL_REACTS, s.visualReact, label = { it }) { v ->
+                if (!readOnly) app.updateSettings { it.copy(visualReact = v) }
             }
         },
     )

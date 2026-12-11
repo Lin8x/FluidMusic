@@ -1,6 +1,7 @@
 import { plural } from '../lib/format';
 import { downloaded, removeAllDownloads } from '../lib/downloads';
 import { useEffect, useState } from 'preact/hooks';
+import { VISUAL_REACTS, type VisualReact } from '../lib/reactivity';
 import { Icon, type IconName } from '../components/Icon';
 import { Group, Row, Seg, Toggle } from '../components/SettingsUi';
 import { AboutUpdates } from './AboutUpdates';
@@ -86,7 +87,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         sub: 'Streaming quality, gapless playback, crossfade and the visualiser.',
         icon: 'play',
         tile: '#FF375F',
-        words: 'quality gapless crossfade volume normalize podcast speed visual calm motion downloads offline',
+        words: 'quality gapless crossfade volume normalize podcast speed visual react reactive intensity calm motion downloads offline',
       },
       {
         id: 'appearance',
@@ -345,6 +346,11 @@ function Playback() {
             onPick={(v) => updateSettings({ visual: v })}
           />
         </Row>
+        {s.visual !== 'Off' && (
+          <Row title="Reacts to music" sub="How much the visual moves with the song. Steady keeps a calm beat instead.">
+            <Seg<VisualReact> label="Reacts to music" value={s.visualReact} options={[...VISUAL_REACTS]} onPick={(v) => updateSettings({ visualReact: v })} />
+          </Row>
+        )}
         <Row title="Calm motion" sub="Fewer animations everywhere.">
           <Toggle label="Calm motion" on={s.calm} onFlip={() => updateSettings({ calm: !s.calm })} />
         </Row>
