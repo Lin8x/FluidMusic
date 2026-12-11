@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.10.0",
+          "buildVersion": "10000",
+          "date": "2026-12-11",
+          "localizedDescription": "### Added\n- Home and Your Library grow with your music (#13)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.10.0/FluidMusic-iOS.ipa",
+          "size": 10992357,
+          "minOSVersion": "17.0",
+          "sha256": "bddc29ab9ab3b6633595252726b4caa3ddb7647191fb0f275a37e6821d5ee3a0"
+        },
+        {
           "version": "0.9.0",
           "buildVersion": "9000",
           "date": "2026-12-11",
