@@ -294,9 +294,13 @@ struct HomeView: View {
                     Text(greeting(Calendar.current.component(.hour, from: Date())) + (app.activeProfile.map { ", \($0.name)" } ?? ""))
                         .font(.largeTitle.bold())
                     if recent.isEmpty {
-                        Text(app.inDecoy ? "Nothing here yet" : "Your library is empty").font(.title2.bold())
-                        Text(app.inDecoy ? "Add some music to get started." : "Add music folders to the server and scan. Songs show up here as soon as the scan finishes.")
-                            .foregroundStyle(pal.muted)
+                        Text(app.inDecoy ? "Nothing here yet" : "No music yet").font(.title2.bold())
+                        if app.inDecoy {
+                            Text("Add some music to get started.").foregroundStyle(pal.muted)
+                        } else {
+                            Text("FluidMusic shows the songs in the folders below.").foregroundStyle(pal.muted)
+                            MusicSourcesView(variant: .empty)
+                        }
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                             ForEach(recent.prefix(6)) { a in
@@ -317,6 +321,11 @@ struct HomeView: View {
                         HStack {
                             FMButton(title: "Shuffle everything", primary: true) { player.shufflePlay(app.visibleTracks) }
                             NavigationLink(value: Dest.songs) { Text("All songs").font(.subheadline.bold()) }
+                        }
+                        // Decoy mode shows only its chosen albums, so it never lists the real folders.
+                        if !app.inDecoy {
+                            Text("Where your music comes from").font(.title2.bold()).padding(.top, 8)
+                            MusicSourcesView(variant: .compact)
                         }
                     }
                 }

@@ -289,7 +289,7 @@ struct ConnectView: View {
                     busy = false
                 }
             }
-            Text("No server needed. Add music in the Files app, in On My iPhone › FluidMusic. Add a server later to sync between devices.")
+            Text("No server needed and nothing to allow: FluidMusic reads its own folder in the Files app, On My iPhone › FluidMusic. Copy music there and it shows up on its own. Add a server later to sync between devices.")
                 .font(.footnote).multilineTextAlignment(.center).foregroundStyle(pal.muted)
             Text("Or connect to your FluidMusic server").font(.title3.bold()).multilineTextAlignment(.center)
             lanList
