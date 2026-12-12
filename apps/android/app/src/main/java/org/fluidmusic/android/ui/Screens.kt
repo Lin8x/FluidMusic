@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -600,7 +602,13 @@ fun NowPlaying() {
     Box(Modifier.fillMaxSize()) {
         // The visual moves softly behind Now playing.
         if (visualOn && !showVisual) Visualiser(style, Playback.playing, P.pal.accent.color().copy(alpha = .35f), Modifier.fillMaxSize())
-        BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp)) {
+        // Now playing covers the whole screen on phones, so it has its own way back.
+        if (!LocalTv.current) Box(
+            Modifier.align(Alignment.TopStart).padding(8.dp).size(44.dp)
+                .tappable(androidx.compose.foundation.shape.CircleShape) { if (!Nav.back()) Nav.tab(Route.Home) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.KeyboardArrowDown, "Close Now playing", tint = P.pal.ink.color(), modifier = Modifier.size(30.dp)) }
+        BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(24.dp)) {
             val wide = maxWidth > maxHeight
             val artSize = if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp)
             val art = @Composable {

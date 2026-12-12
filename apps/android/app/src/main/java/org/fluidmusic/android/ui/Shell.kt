@@ -234,8 +234,9 @@ fun Shell(sync: Sync, backups: Backups) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Box(Modifier.weight(1f)) {
                         Body(sync, backups)
-                        // Phones open Settings from your profile picture, top right (as in the mockup).
-                        if (Nav.current !is Route.Settings) {
+                        // Phones open Settings from your profile picture, top right (as in the mockup),
+                        // only on the main tabs: not over Now playing, an album or a playlist.
+                        if (Nav.current.let { it is Route.Home || it is Route.Library || it is Route.Search || it is Route.Radio || it is Route.Podcasts }) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp)
                                     .tappable(androidx.compose.foundation.shape.CircleShape) { Nav.tab(Route.Settings()) }
@@ -243,8 +244,11 @@ fun Shell(sync: Sync, backups: Backups) {
                             ) { Avatar(app.activeProfile, 36.dp) }
                         }
                     }
-                    MiniPlayer(compact = true)
-                    BottomBar()
+                    // Now playing fills the screen, like the mockup: no mini player or tabs under it.
+                    if (Nav.current !is Route.NowPlaying) {
+                        MiniPlayer(compact = true)
+                        BottomBar()
+                    }
                 }
             }
         }
