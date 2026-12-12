@@ -5,6 +5,7 @@ import { Sidebar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
 import { UpdateNotice } from './components/UpdateNotice';
 import { BrowserAccess } from './components/BrowserLibrary';
+import { AddMusic } from './views/AddMusic';
 import { AlbumPage, Albums, ArtistPage, Artists, QueuePage, Search, Songs } from './views/Library';
 import { Home } from './views/Home';
 import { YourLibrary } from './views/YourLibrary';
@@ -167,6 +168,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       {ov === 'profile' && <ProfileMenu />}
       {ov === 'nowplaying' && <NowPlaying />}
       {ov === 'rewind' && <RewindOverlay />}
+      {ov === 'addmusic' && <AddMusic />}
       {infoTrack.value && <InfoPanel />}
       <VideoPlayer />
       <Toast />

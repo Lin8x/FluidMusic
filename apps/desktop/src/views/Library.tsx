@@ -3,12 +3,12 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover } from '../components/Cover';
 import { AlbumGrid, ArtistGrid, TrackList } from '../components/Lists';
-import type { AlbumDetail, ArtistDetail, SearchResults } from '../lib/api';
+import type { AlbumDetail, ArtistDetail } from '../lib/api';
 import { fmtFormat, fmtLength, plural } from '../lib/format';
 import { jumpTo, nowPlaying, playTracks, queue, removeFromQueue, shufflePlay } from '../lib/player';
 import { upNext } from '../lib/queue';
 import { api, go, libraryLoaded, serverStatus } from '../lib/store';
-import { albumVisible, filterAlbums, filterSearch, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
+import { albumVisible, filterAlbums, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
 import { MusicSources } from '../components/MusicSources';
@@ -77,78 +77,7 @@ export function Offline() {
   );
 }
 
-export function Search({ q }: { q?: string }) {
-  const [res, setRes] = useState<SearchResults | null>(null);
-  const query = (q ?? '').trim();
-  useEffect(() => {
-    if (!query) {
-      setRes(null);
-      return;
-    }
-    let live = true;
-    const t = setTimeout(async () => {
-      try {
-        const r = await api.value?.search(query, 30);
-        if (live && r) setRes(filterSearch(r));
-      } catch {
-        if (live) setRes({ tracks: [], albums: [], artists: [] });
-      }
-    }, 150);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [query]);
-  const coverFor = useCoverForArtist();
-  if (!query) {
-    return (
-      <div class="page">
-        <h1>Search</h1>
-        <p class="muted">Find songs, albums and artists on your server. Press / to search from anywhere.</p>
-        <div class="sec-h">
-          <h2>Browse</h2>
-        </div>
-        <div class="row-btns">
-          <button class="b btn" onClick={() => go({ name: 'albums' })}>Albums</button>
-          <button class="b btn" onClick={() => go({ name: 'artists' })}>Artists</button>
-          <button class="b btn" onClick={() => go({ name: 'songs' })}>Songs</button>
-        </div>
-      </div>
-    );
-  }
-  if (!res) return <div class="page muted">Searching…</div>;
-  const none = !res.tracks.length && !res.albums.length && !res.artists.length;
-  return (
-    <div class="page">
-      <h1>Results for “{query}”</h1>
-      {none && <p class="muted">No songs, albums or artists match. Check the spelling or try fewer words.</p>}
-      {res.tracks.length > 0 && (
-        <section>
-          <div class="sec-h">
-            <h2>Songs</h2>
-          </div>
-          <TrackList list={res.tracks.slice(0, 10)} showAlbum />
-        </section>
-      )}
-      {res.albums.length > 0 && (
-        <section>
-          <div class="sec-h">
-            <h2>Albums</h2>
-          </div>
-          <AlbumGrid list={res.albums} />
-        </section>
-      )}
-      {res.artists.length > 0 && (
-        <section>
-          <div class="sec-h">
-            <h2>Artists</h2>
-          </div>
-          <ArtistGrid list={res.artists} coverFor={coverFor} />
-        </section>
-      )}
-    </div>
-  );
-}
+export { Search } from './Search';
 
 type Sort = 'Recently added' | 'Title' | 'Artist' | 'Year';
 

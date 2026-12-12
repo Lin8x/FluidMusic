@@ -185,6 +185,11 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           </button>
         )}
       </label>
+      {!inDecoy.value && (
+        <button class="b add-music-btn" onClick={() => (overlay.value = 'addmusic')}>
+          <span aria-hidden="true">+</span> Add music
+        </button>
+      )}
       <div class="top-right">
         {privateSession.value && !inDecoy.value && (
           <button

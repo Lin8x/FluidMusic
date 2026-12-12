@@ -247,7 +247,7 @@ export function forward(): void {
 
 // ---------- overlays and toasts ----------
 
-export type Overlay = null | 'palette' | 'playon' | 'profile' | 'nowplaying' | 'rewind';
+export type Overlay = null | 'palette' | 'playon' | 'profile' | 'nowplaying' | 'rewind' | 'addmusic';
 export const overlay = signal<Overlay>(null);
 
 export const toast = signal<{ text: string; id: number } | null>(null);

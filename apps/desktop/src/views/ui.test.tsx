@@ -125,3 +125,14 @@ describe('Home and Your Library', () => {
     expect([...root.querySelectorAll('.lrow .tn')].map((x) => x.textContent)).toEqual(['Album 1']);
   });
 });
+
+describe('Add music', () => {
+  it('lists every way to add music, with the reason when one cannot work', async () => {
+    const { AddMusic } = await import('./AddMusic');
+    const root = mount(<AddMusic />);
+    expect(root.textContent).toContain('From services');
+    expect(root.querySelectorAll('.am-tile').length).toBe(4);
+    // Without a server connection radio isn't offered, and it says why.
+    expect(root.textContent).toContain("Your server doesn't offer radio");
+  });
+});

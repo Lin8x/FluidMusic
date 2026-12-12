@@ -20,7 +20,8 @@ import { subscriptions } from '../lib/podcasts';
 import { favourites, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
 import { inDecoy } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
-import { go, libraryLoaded, me, serverStatus } from '../lib/store';
+import { go, libraryLoaded, me, overlay, refreshLibrary, serverStatus } from '../lib/store';
+import { NET_TEXT, netState } from '../lib/net';
 import { EmptyDecoy, Loading, Offline } from './Library';
 
 type Chip = 'all' | 'music' | 'podcasts' | 'radio';
@@ -55,6 +56,7 @@ export function Home() {
     <div class="page home">
       <div class="home-glow" aria-hidden="true" />
       <Hello />
+      <NetBanner />
       <div class="home-bar">
         <div class="chips" role="group" aria-label="Show on Home">
           {chips.map(([c, label]) => (
@@ -113,8 +115,25 @@ export function Home() {
             {size !== 'many' && <span class="sec-s">Home fills up with more shelves as your library grows</span>}
           </div>
           <MusicSources variant="compact" />
+          <button class="b btn" onClick={() => (overlay.value = 'addmusic')}>
+            <span aria-hidden="true">+</span> More ways to add music
+          </button>
         </section>
       )}
+    </div>
+  );
+}
+
+/** No internet, or the server out of reach: says what still works, and that it comes back on its own. */
+export function NetBanner() {
+  const st = netState.value;
+  if (st === 'ok') return null;
+  return (
+    <div class={`net-banner ${st}`} role="status">
+      <span>{NET_TEXT[st]}</span>
+      <button class="b btn sm" onClick={() => void refreshLibrary()}>
+        Try again
+      </button>
     </div>
   );
 }
