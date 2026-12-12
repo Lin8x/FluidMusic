@@ -21,11 +21,11 @@ DESKTOP = ROOT / "apps/desktop"
 ANDROID_RES = ROOT / "apps/android/app/src/main/res"
 IOS_ICON = ROOT / "apps/apple/FluidMusic/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
 
-DROP = "M512 176 C 548 226 772 446 772 610 A 260 260 0 1 1 252 610 C 252 446 476 226 512 176 Z"
+# An eighth note, drawn in white on the gradient.
 NOTE = """
-        <ellipse cx="478" cy="700" rx="86" ry="65" transform="rotate(-22 478 700)"/>
-        <rect x="522" y="446" width="34" height="240" rx="17"/>
-        <path d="M539 446 C 600 452 650 480 662 534 C 670 570 656 604 632 630 C 636 596 626 572 598 560 C 584 554 570 552 556 553 L 556 470 Z"/>"""
+        <ellipse cx="438" cy="712" rx="128" ry="98" transform="rotate(-22 438 712)"/>
+        <rect x="510" y="236" width="56" height="490" rx="28"/>
+        <path d="M538 236 C 620 246 700 296 728 370 C 748 424 738 484 700 532 C 708 476 690 436 650 414 C 620 398 590 392 566 394 L 566 300 Z"/>"""
 
 DEFS = f"""
     <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="300" y1="0" x2="724" y2="1024">
@@ -37,16 +37,15 @@ DEFS = f"""
       <stop offset="0" stop-color="#fff" stop-opacity="0.28"/>
       <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="drop" gradientUnits="userSpaceOnUse" x1="0" y1="180" x2="0" y2="860">
+    <linearGradient id="glyph" gradientUnits="userSpaceOnUse" x1="0" y1="200" x2="0" y2="830">
       <stop offset="0" stop-color="#FFFFFF"/>
       <stop offset="1" stop-color="#ECEBFF"/>
     </linearGradient>
     <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="18" stdDeviation="28" flood-color="#2A1FA8" flood-opacity="0.35"/>
+      <feDropShadow dx="0" dy="18" stdDeviation="26" flood-color="#2A1FA8" flood-opacity="0.38"/>
     </filter>
     <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
-      <path fill="#fff" d="{DROP}"/>
-      <g fill="#000">{NOTE}
+      <g fill="#fff">{NOTE}
       </g>
     </mask>"""
 
@@ -55,9 +54,9 @@ BACKGROUND = """
     <rect width="1024" height="1024" fill="url(#bg)"/>
     <rect width="1024" height="1024" fill="url(#light)"/>"""
 
-# A white drop (the "fluid") with a note cut out of it.
+# A white eighth note with a soft shadow.
 GLYPH = """
-    <g filter="url(#sh)"><rect width="1024" height="1024" fill="url(#drop)" mask="url(#cut)"/></g>"""
+    <g filter="url(#sh)"><rect width="1024" height="1024" fill="url(#glyph)" mask="url(#cut)"/></g>"""
 
 # Android 13+ themed icons: the same shape in one color, no shadow.
 MONO = """
