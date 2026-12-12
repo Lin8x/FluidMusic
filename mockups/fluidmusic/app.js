@@ -350,14 +350,147 @@ function fmUpdVals(app) {
     updStatus: { idle: 'Last checked ' + s.updLast, checking: 'Checking GitHub…', avail: 'FluidMusic ' + next + ' is available', getting: 'Downloading ' + next + '…', ready: next + ' installs when you restart', none: 'You have the latest version · checked ' + s.updLast }[s.updSt] || '',
     updOpen: () => app.setState({ updDlg: s.updSt === 'ready' ? 'ready' : 'avail' }), updCanOpen: ['avail', 'ready'].includes(s.updSt) && !d };
 }
+// ---------- One search across everything, with filters for every factor ----------
+// Search looks in your library, radio, and every service and plugin that can
+// search. Each result says what it is and where it comes from, and the filters
+// (kind, source, can-I-keep-it, quality, length, year, genre, license, leave out)
+// only list values that are in the results, so they stay short with 100 sources.
+const FM_SEARCH_PLUG = {
+  yts: [
+    { id: 'y:1', t: 'Low Tide Letters (official video)', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Video', dur: 262, year: 2026, img: B.salt },
+    { id: 'y:2', t: 'Static Bloom, live session', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Video', dur: 241, year: 2026, img: B.alt_salt1, live: true },
+    { id: 'y:3', t: 'Harbor lofi mix, 1 hour', ar: 'Night Relay', g: 'Lo-fi', kind: 'Video', dur: 3600, year: 2025, img: B.r_lofi },
+    { id: 'y:4', t: 'Harbor Lights (acoustic cover)', ar: 'Tamsin Reyes', g: 'Folk', kind: 'Video', dur: 214, year: 2024, img: B.juniper, cover: true },
+  ],
+  sps: [
+    { id: 's:1', t: 'Northern Pier', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Song', dur: 301, year: 2026, img: B.salt },
+    { id: 's:2', t: 'Harbor Static', ar: 'Rue Calder', g: 'Alt rock', kind: 'Album', n: 11, year: 2023, img: B.neon, explicit: true },
+    { id: 's:3', t: 'Glasshouse', ar: 'Rue Calder', g: 'Alt rock', kind: 'Song', dur: 233, year: 2023, img: B.neon, explicit: true },
+  ],
+  scs: [
+    { id: 'c:1', t: 'Harbor Nights (free download)', ar: 'Lumen Fields', g: 'Electronic', kind: 'Song', dur: 288, year: 2025, img: B.x_static, free: true, lic: 'CC BY' },
+    { id: 'c:2', t: 'Static Bloom (Harbor remix)', ar: 'mixwell', g: 'Remix', kind: 'Song', dur: 305, year: 2026, img: B.x_drift, remix: true },
+    { id: 'c:3', t: 'harbor demo 3', ar: 'Okon & Vale', g: 'Electronic', kind: 'Song', dur: 176, year: 2026, img: B.x_tidal },
+  ],
+};
+// What each service and plugin needs, and what you can change about it.
+const FM_CFG = {
+  yts: { n: 'YouTube search', what: 'Finds songs, live sessions and covers on YouTube. They play as videos inside FluidMusic. YouTube doesn\'t allow saving the audio, so you can add them to playlists, not download them.',
+    key: { label: 'YouTube API key', need: false, help: 'Optional. Without one, searches go through your server\'s shared key. Your own key is free from Google Cloud and gives you about 100 searches a day.' }, quota: [37, 100, 'searches today'] },
+  sps: { n: 'Spotify search', what: 'Finds songs, albums and artists on Spotify. Spotify doesn\'t allow playing or saving its audio outside its app, so FluidMusic looks for a free copy on your other services, or opens Spotify.',
+    key: { label: 'Spotify Client ID', need: true, help: 'Make one free at developer.spotify.com. Since February 2026 Spotify only gives them to Premium accounts.' }, signIn: 'Spotify account (read only)' },
+  scs: { n: 'SoundCloud search', what: 'Finds tracks on SoundCloud and plays the ones the artist allows. Tracks with free downloads turned on can be saved to your library.',
+    key: { label: 'SoundCloud client ID and secret', need: true, help: 'SoundCloud gives API keys to Artist Pro members. Someone in your household can share theirs, or your server can hold one for everyone.' } },
+  jamendo: { n: 'Jamendo', what: 'Free Creative Commons music you can stream and download, with the license saved in the tags.', key: { label: 'Jamendo client ID', need: false, help: 'Optional. FluidMusic comes with one, so it works without signing up.' } },
+  bandcamp: { n: 'Bandcamp', what: 'Search, 30-second previews, and buying. Purchases download into your library in FLAC.', signIn: 'Bandcamp account, for purchases' },
+  archive: { n: 'Internet Archive', what: 'Public-domain music and live recordings, free to stream and download.' },
+  radio: { n: 'Radio Browser', what: 'Over 40,000 internet radio stations. Free, nothing to set up.' },
+};
+function fmCfgVals(app) {
+  const s = app.state; const id = s.cfgFor; const c = id && (FM_CFG[id] || { n: (PLUG_ALL.find((p) => p.id === id) || SERVICES_ALL.find((p) => p.id === id) || { n: id }).n, what: (PLUG_ALL.find((p) => p.id === id) || SERVICES_ALL.find((p) => p.id === id) || {}).k || '' });
+  if (!c) return { cfgOn: false };
+  const st = (s.cfg || {})[id] || {}; const keyOk = !c.key || !c.key.need || !!st.key;
+  const set = (o) => app.setState({ cfg: { ...(app.state.cfg || {}), [id]: { ...((app.state.cfg || {})[id] || {}), ...o } } });
+  const tog = (k, label, sub, def) => { const on = st[k] !== undefined ? st[k] : def; return { label, sub, aria: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--line2)', left: on ? '21px' : '3px', flip: () => set({ [k]: !on }) }; };
+  const routes = ['Straight to the service', 'Through your server', 'Through Tor'];
+  return { cfgOn: true, cfgTitle: c.n, cfgWhat: c.what, cfgStatus: keyOk ? 'Ready · searching' : 'Needs ' + (c.key ? c.key.label : 'setting up') + ' before it can search', cfgStColor: keyOk ? '#30D158' : '#FFB340',
+    cfgHasKey: !!c.key, cfgKeyLabel: c.key ? c.key.label + (c.key.need ? '' : ' (optional)') : '', cfgKeyHelp: c.key ? c.key.help : '', cfgKey: st.key || '', onCfgKey: (e) => set({ key: e.target.value }),
+    cfgHasSign: !!c.signIn, cfgSign: c.signIn || '', cfgSignT: st.signed ? 'Signed in · Sign out' : 'Sign in', cfgSignGo: () => set({ signed: !st.signed }),
+    cfgTogs: [tog('search', 'Use in search', 'Include it when you search', true), tog('home', 'Suggestions on Home', 'Let it fill shelves like New releases', true), tog('explicit', 'Show explicit results', '', true)],
+    cfgHasQuota: !!c.quota, cfgQuota: c.quota ? c.quota[0] + ' of ' + c.quota[1] + ' ' + c.quota[2] : '', cfgQuotaW: c.quota ? Math.round(100 * c.quota[0] / c.quota[1]) + '%' : '0%',
+    cfgRoutes: routes.map((r) => ({ o: r, sel: (st.route || routes[1]) === r })), onCfgRoute: (e) => set({ route: e.target.value }),
+    cfgClose: () => app.setState({ cfgFor: null }), cfgDone: () => { app.setState({ cfgFor: null }); app.say && app.say(c.n + (keyOk ? ' saved' : ' saved. It starts searching once it has its key.')); } };
+}
+function fmSearchVals(app, v) {
+  const s = app.state; const q = (s.q || '').trim().toLowerCase(); if (!q || !('sExt' in v)) return {};
+  const m = (x) => String(x || '').toLowerCase().includes(q); const sf = s.sf || {};
+  const hash = (str) => [...str].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const plugOn = (id) => { const p = PLUG_ALL.find((x) => x.id === id); if (!p || !app.plugGet) return false; const g = app.plugGet(p); return g.inst && g.on; };
+  const cfgOk = (id) => { const c = FM_CFG[id]; const st = (s.cfg || {})[id] || {}; return (!c || !c.key || !c.key.need || !!st.key) && st.search !== false; };
+  const items = [];
+  // Your library
+  (v.rows || []).forEach((r) => { const t = app.trk && app.trk(r.id); if (!t) return; const a = t.a || {}; const dur = a.d ? a.d[t.i] : 0;
+    items.push({ type: 'row', ref: r, src: 'Your library', kind: 'Song', avail: 'In your library', qual: /FLAC|ALAC|WAV/.test(a.codec || '') ? 'Lossless' : 'High (320 kbps)', dur, year: +t.year || 0, gen: t.genre, lic: '', live: /live/i.test(t.title), remix: /remix/i.test(t.title) }); });
+  (v.sAlbums || []).forEach((r) => { const a = ALBUMS.find((x) => x.t === r.t) || {}; items.push({ type: 'alb', ref: r, src: 'Your library', kind: 'Album', avail: 'In your library', qual: /FLAC|ALAC/.test(a.codec || '') ? 'Lossless' : 'High (320 kbps)', year: a.y || 0, gen: a.g, live: /live/i.test(r.t) }); });
+  (v.sArtists || []).forEach((r) => items.push({ type: 'art', ref: r, src: 'Your library', kind: 'Artist' }));
+  (v.sStations || []).forEach((r) => items.push({ type: 'st', ref: r, src: 'Radio', kind: 'Station', avail: 'Stream only', gen: r.g }));
+  // Services
+  const svcOn = (id) => (s.svcAdded || []).includes(id) && !(s.svcOn && s.svcOn[id] === false) && cfgOk(id);
+  EXT.filter((x) => svcOn(x.svc) && (m(x.t) || m(x.ar) || m(x.g))).forEach((x) => items.push({ type: 'ext', x, src: SVC_NAME[x.svc], kind: (typeof FM_TYPES !== 'undefined' && FM_TYPES[x.id]) || 'Song', avail: x.free ? 'Free download' : 'Buy (with preview)',
+    qual: x.free ? 'High (320 kbps)' : 'Lossless', dur: x.dur, year: 2015 + (hash(x.id) % 12), gen: x.g, lic: x.free ? x.lic : 'All rights reserved', remix: /remix/i.test(x.t) }));
+  // Search plugins
+  const PN = { yts: 'YouTube', sps: 'Spotify', scs: 'SoundCloud' };
+  Object.keys(FM_SEARCH_PLUG).filter((id) => plugOn(id) && cfgOk(id)).forEach((id) => FM_SEARCH_PLUG[id].filter((x) => m(x.t) || m(x.ar) || m(x.g)).forEach((x) => items.push({ type: 'plug', pid: id, x, src: PN[id], kind: x.kind,
+    avail: id === 'yts' ? 'Watch only' : id === 'sps' ? 'Find a copy elsewhere' : x.free ? 'Free download' : 'Stream only', qual: id === 'yts' ? 'Video' : id === 'sps' ? '' : x.free ? 'High (320 kbps)' : 'Standard',
+    dur: x.dur, year: x.year, gen: x.g, lic: x.lic || 'All rights reserved', live: !!x.live, remix: !!x.remix, cover: !!x.cover, explicit: !!x.explicit })));
+  // Filters
+  const LEN = { 'Under 3 min': (d) => d && d < 180, '3 to 6 min': (d) => d >= 180 && d <= 360, 'Over 6 min': (d) => d > 360 };
+  const dec = (y) => (y ? Math.floor(y / 10) * 10 + 's' : '');
+  const multi = { src: (i) => i.src, avail: (i) => i.avail, qual: (i) => i.qual, dec: (i) => dec(i.year), gen: (i) => i.gen, lic: (i) => i.lic };
+  const pass = (i, skip) => {
+    for (const k of Object.keys(multi)) { if (k === skip) continue; const sel = Object.keys(sf[k] || {}).filter((x) => sf[k][x]); if (sel.length && !sel.includes(multi[k](i))) return false; }
+    if (skip !== 'len' && sf.len && sf.len !== 'Any length' && !(LEN[sf.len] && LEN[sf.len](i.dur))) return false;
+    const hide = sf.hide || {}; if (skip !== 'hide' && ((hide.Explicit && i.explicit) || (hide['Live versions'] && i.live) || (hide.Remixes && i.remix) || (hide.Covers && i.cover))) return false;
+    if (skip !== 'kind' && s.sKind && s.sKind !== 'All' && i.kind !== s.sKind) return false;
+    return true; };
+  const shown = items.filter((i) => pass(i));
+  // Kind chips (only kinds there are)
+  const KO = ['Song', 'Album', 'Artist', 'Video', 'Episode', 'Station'], KP = { Song: 'Songs', Album: 'Albums', Artist: 'Artists', Video: 'Videos', Episode: 'Episodes', Station: 'Stations' };
+  const kindBase = items.filter((i) => pass(i, 'kind')); const kinds = KO.filter((k) => kindBase.some((i) => i.kind === k));
+  const kSel = kinds.includes(s.sKind) ? s.sKind : 'All';
+  const sTabs = ['All'].concat(kinds).map((k) => { const on = k === kSel; const n = k === 'All' ? kindBase.length : kindBase.filter((i) => i.kind === k).length; return { t: (k === 'All' ? 'All' : KP[k]) + ' ' + n, on: on ? 'true' : 'false', bg: on ? 'var(--ink)' : 'var(--ctl)', color: on ? 'var(--bg)' : 'var(--ink)', pick: () => app.setState({ sKind: k }) }; });
+  // Filter sections: values present in the results, with counts
+  const setSF = (k, val) => app.setState({ sf: { ...(app.state.sf || {}), [k]: val } });
+  const sec = (k, title, getter, order) => {
+    const base = items.filter((i) => pass(i, k)); const vals = [...new Set(base.map(getter).filter(Boolean))];
+    if (order) vals.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)); else vals.sort();
+    const cur = sf[k] || {};
+    const its = vals.map((val) => { const on = !!cur[val]; return { t: val, n: base.filter((i) => getter(i) === val).length, on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '✓' : '', pick: () => setSF(k, { ...cur, [val]: !on }) }; });
+    // services and plugins not set up yet show up too, so they can be fixed from here
+    if (k === 'src') Object.keys(FM_SEARCH_PLUG).filter((id) => plugOn(id) && !cfgOk(id)).forEach((id) => its.push({ t: PN[id], n: 'Set up', on: 'false', box: 'transparent', bd: '#FFB340', tick: '!', pick: () => app.setState({ cfgFor: id }) }));
+    const cap = fmCap(app, 'sf_' + k, its, 6, (x) => x.t, 'options');
+    return { k, title, items: cap.items, find: cap.find, q: cap.q, onQ: cap.onQ, more: cap.more, moreT: cap.moreT, toggle: cap.toggle, has: its.length > 0, cfg: k === 'src', cfgT: 'Set up sources', cfgGo: () => app.setState({ cfgFor: 'yts' }) };
+  };
+  const single = (k, title, opts, def) => ({ k, title, items: opts.map((o) => { const on = (sf[k] || def) === o; return { t: o, n: '', on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '●' : '', pick: () => setSF(k, o) }; }), find: false, q: '', onQ: () => {}, more: false, moreT: '', toggle: () => {}, has: true, cfg: false });
+  const hideSec = { k: 'hide', title: 'Leave out', items: ['Explicit', 'Live versions', 'Remixes', 'Covers'].map((o) => { const on = !!(sf.hide || {})[o]; return { t: o, n: '', on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '✓' : '', pick: () => setSF('hide', { ...(sf.hide || {}), [o]: !on }) }; }), find: false, q: '', onQ: () => {}, more: false, moreT: '', toggle: () => {}, has: true, cfg: false };
+  const sfSecs = [sec('src', 'Where it comes from', (i) => i.src, ['Your library', 'Radio']), sec('avail', 'Can I keep it', (i) => i.avail, ['In your library', 'Free download', 'Buy (with preview)', 'Stream only', 'Watch only', 'Find a copy elsewhere']),
+    sec('qual', 'Quality', (i) => i.qual, ['Lossless', 'High (320 kbps)', 'Standard', 'Video']), single('len', 'Length', ['Any length', 'Under 3 min', '3 to 6 min', 'Over 6 min'], 'Any length'),
+    sec('dec', 'Year', (i) => dec(i.year)), sec('gen', 'Genre', (i) => i.gen), sec('lic', 'License', (i) => i.lic, ['Public domain', 'CC BY', 'CC BY-SA', 'All rights reserved']), hideSec].filter((x) => x.has);
+  // Active filters as removable chips
+  const active = [];
+  Object.keys(multi).forEach((k) => Object.keys(sf[k] || {}).filter((x) => sf[k][x]).forEach((x) => active.push({ t: x, x: () => setSF(k, { ...sf[k], [x]: false }) })));
+  if (sf.len && sf.len !== 'Any length') active.push({ t: sf.len, x: () => setSF('len', 'Any length') });
+  Object.keys(sf.hide || {}).filter((x) => sf.hide[x]).forEach((x) => active.push({ t: 'No ' + x.toLowerCase(), x: () => setSF('hide', { ...sf.hide, [x]: false }) }));
+  // Rebuild what the page shows from the filtered items
+  const fmtD = (d) => (d >= 3600 ? Math.floor(d / 3600) + ' h' : d ? Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0') : '');
+  const sExt = shown.filter((i) => i.type === 'ext' || i.type === 'plug').map((i) => { const x = i.x; const id = x.id; const done = (s.saved || {})[id] || (s.wish || {})[id];
+    const kindT = i.kind === 'Album' ? 'Album · ' + (x.n || 9) + ' songs' : i.kind + (i.dur ? ' · ' + fmtD(i.dur) : '');
+    const yt = i.pid === 'yts', sp = i.pid === 'sps';
+    return { t: x.t, ar: x.ar, g: kindT + (i.explicit ? ' · Explicit' : '') + ' · ' + (x.g || ''), img: x.img, svc: i.src, lic: i.avail, color: 'var(--ink)',
+      playText: yt ? 'Watch' : sp ? 'Find a copy' : i.avail.startsWith('Buy') ? 'Preview' : 'Play',
+      play: () => { if (i.type === 'ext' && app.playList) app.playList([id], 0); app.say && app.say(yt ? 'Playing the video from YouTube' : sp ? 'Looking on your other services… Found “' + x.t + '” free on Jamendo? Not this time, so it\'s on your Wishlist and Spotify can open it.' : 'Playing ' + x.t + ' from ' + i.src); },
+      actText: done ? (yt ? 'In a playlist' : 'Saved') : yt ? 'Add to playlist' : sp ? 'Wishlist' : i.avail === 'Free download' ? 'Save to library' : i.avail.startsWith('Buy') ? 'Buy' : 'Like',
+      actBg: done ? 'var(--ctl)' : 'var(--accent)', actColor: done ? '#30D158' : '#FFFFFF',
+      act: () => { app.setState({ saved: { ...(app.state.saved || {}), [id]: true } }); app.say && app.say(yt ? 'Added the video to a playlist. It plays from YouTube.' : sp ? 'On your Wishlist. FluidMusic tells you when a copy turns up.' : 'Saved ' + x.t); } }; });
+  const keep = (type) => shown.filter((i) => i.type === type).map((i) => i.ref);
+  const srcN = new Set(items.map((i) => i.src)).size;
+  return { sTabs, sExt, sExtShow: sExt.length > 0, rows: keep('row'), sSongsShow: keep('row').length > 0, sAlbums: keep('alb'), sAlbumsShow: keep('alb').length > 0, sArtists: keep('art'), sArtistsShow: keep('art').length > 0, sStations: keep('st'), sStationsShow: keep('st').length > 0,
+    extSources: 'Searched ' + srcN + ' sources', noResults: shown.length === 0,
+    sfBtnT: active.length ? 'Filters · ' + active.length : 'Filters', sfBtnBg: active.length ? 'var(--accent)' : 'var(--ctl)', sfBtnColor: active.length ? '#FFFFFF' : 'var(--ink)',
+    sfOpen: !!s.sfOpen, sfToggle: () => app.setState({ sfOpen: !s.sfOpen }), sfSecs, sfActive: active, sfHasActive: active.length > 0, sfClear: () => app.setState({ sf: {}, sKind: 'All' }),
+    sfSum: shown.length + (shown.length === 1 ? ' result' : ' results') + ' from ' + srcN + ' sources' };
+}
 window.fmScaleVals = (app, v) => {
+  if (app.state && 'sExt' in v) { v = { ...v, ...fmSearchVals(app, v), ...fmCfgVals(app) }; } else if (app.state) v = { ...v, ...fmCfgVals(app) };
   if (app.state && 'updDlg' in app.state) v = { ...v, ...fmUpdVals(app) };
   const many = app.state && app.state.svcScale === 'many';
   const fake = (list, extra) => (many && list.length ? list.concat(extra(list[0])) : list);
   const t = (x) => [x.n, x.t, x.k, x.by, x.capText, x.d].filter(Boolean).join(' ');
   const out = { ...v };
+  if (v.svcs) { v = { ...v, svcs: v.svcs.map((x) => ({ ...x, cfg: () => app.setState({ cfgFor: (SERVICES_ALL.find((y) => y.n === x.n) || {}).id || x.n }) })) }; out.svcs = v.svcs; }
   if (v.svcs) out.capSvcs = fmCap(app, 'svcs', fake(v.svcs, (a) => FM_FAKE_SVC.filter((x) => x.con).map((x) => ({ ...a, n: x.n, i: x.n[0], k: x.role, capText: x.role, removable: true }))), 6, t, 'connected services');
   if (v.svcAvail) out.capSvcAvail = fmCap(app, 'svcAvail', fake(v.svcAvail, (a) => FM_FAKE_SVC.filter((x) => !x.con).map((x) => ({ ...a, n: x.n, i: x.n[0], k: x.role, capText: x.role, form: false, add: () => app.say && app.say(x.n + ' connected') }))), 6, t, 'services');
+  if (v.plugRows) { v = { ...v, plugRows: v.plugRows.map((x) => ({ ...x, cfg: () => app.setState({ cfgFor: (PLUG_ALL.find((y) => y.n === x.n) || {}).id || x.n }) })) }; out.plugRows = v.plugRows; }
   if (v.plugRows) out.capPlug = fmCap(app, 'plug', fake(v.plugRows, (a) => FM_FAKE_SVC.slice(0, 40).map((x) => ({ ...a, n: x.n + ' plugin' }))), 6, t, 'plugins');
   if (v.plugCatRows) out.capPlugCat = fmCap(app, 'plugCat', fake(v.plugCatRows, (a) => FM_FAKE_SVC.map((x) => ({ ...a, n: x.n, d: x.role }))), 6, t, 'plugins');
   if (v.allShows) out.capShows = fmCap(app, 'shows', fake(v.allShows, (a) => FM_FAKE_SVC.slice(0, 60).map((x) => ({ ...a, t: x.n + ' Weekly', by: x.n.split(' ')[0] + ' Media' }))), 6, t, 'shows');
@@ -456,6 +589,9 @@ function fmHex2Hsl(hex){let h=String(hex||'#000000').replace('#','');if(h.length
 function fmHsl2Hex(H,S,L){S/=100;L/=100;const k=(n)=>(n+H/30)%12;const a=S*Math.min(L,1-L);const f=(n)=>L-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
   return '#'+[f(0),f(8),f(4)].map((x)=>Math.round(x*255).toString(16).padStart(2,'0')).join('').toUpperCase();}
 const PLUG_ALL = [
+  {id:'yts',n:'YouTube search',by:'FluidMusic',rev:true,kind:'Search',ver:'1.0.0',inst:true,on:true,bg:'#FF453A',k:'Search YouTube from FluidMusic. Results play as videos; the audio isn\'t saved, because YouTube doesn\'t allow it. Works without a key; your own free key gives you more searches.',perms:['Network: youtube.com and googleapis.com only','Your API key, if you add one']},
+  {id:'sps',n:'Spotify search',by:'FluidMusic',rev:true,kind:'Search',ver:'1.0.0',inst:true,on:true,bg:'#1DB954',k:'Search Spotify\'s catalog to find songs and albums, then play a free copy from your other services or open Spotify. Needs your own Spotify Client ID.',perms:['Network: spotify.com only','Your Spotify Client ID']},
+  {id:'scs',n:'SoundCloud search',by:'Community',rev:true,kind:'Search',ver:'0.8.0',inst:true,on:true,bg:'#FF7700',k:'Search SoundCloud and play the tracks artists allow. Free downloads save to your library. Needs a SoundCloud API key.',perms:['Network: soundcloud.com only','Your SoundCloud API key']},
   {id:'links',n:'Playlist links',by:'FluidMusic',rev:true,kind:'Import',ver:'1.2.0',inst:true,on:true,bg:'#5E5CE6',k:'Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Copies the song list only and matches it to your music.',perms:['Read the playlist pages you paste','No sign-in needed']},
   {id:'bcp',n:'Bandcamp purchases',by:'Community',rev:true,kind:'Source',ver:'0.9.3',inst:true,on:true,bg:'#30B0C7',k:'Downloads albums you bought on Bandcamp, in FLAC, straight into your library.',perms:['Your Bandcamp sign-in','Network: bandcamp.com only','Add files to your library']},
   {id:'ia',n:'Internet Archive',by:'Community',rev:true,kind:'Source',ver:'2.1.0',inst:true,on:true,bg:'#8E8E93',k:'Search and download public-domain and live recordings the archive allows.',perms:['Network: archive.org only','Add files to your library']},
