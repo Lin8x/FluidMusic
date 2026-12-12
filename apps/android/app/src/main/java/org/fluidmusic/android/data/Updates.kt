@@ -96,17 +96,22 @@ fun installSourceOf(installer: String?): InstallSource = when (installer) {
     else -> InstallSource(SourceKind.Direct, installer)
 }
 
-// ---------- settings ----------
+// ---------- when to check ----------
 
-enum class AutoCheck(val key: String, val days: Long) { Daily("daily", 1), Weekly("weekly", 7), Manual("manual", 0) }
+/** How long between automatic checks: once a day, while the app is open. */
+const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
 
-enum class UpdateMode(val key: String) { Notify("notify"), Download("download") }
+/**
+ * Whether opening the app should check GitHub now. A check the person asks for
+ * always runs; an automatic one runs when it's on and the last try was a day or
+ * more ago (or the clock went backwards).
+ */
+fun checkDue(now: Long, lastAttempt: Long, auto: Boolean, manual: Boolean): Boolean =
+    manual || (auto && (lastAttempt <= 0 || lastAttempt > now || now - lastAttempt >= CHECK_INTERVAL_MS))
 
-enum class Channel(val key: String) { Stable("stable"), Beta("beta") }
-
-fun autoCheckOf(key: String?) = AutoCheck.entries.firstOrNull { it.key == key } ?: AutoCheck.Daily
-fun updateModeOf(key: String?) = UpdateMode.entries.firstOrNull { it.key == key } ?: UpdateMode.Notify
-fun channelOf(key: String?) = Channel.entries.firstOrNull { it.key == key } ?: Channel.Stable
+/** Whether to pop up "Update available" for [tag]: a check the person asked for, or a release not offered before. */
+fun shouldPrompt(tag: String, lastPrompted: String?, auto: Boolean, manual: Boolean): Boolean =
+    manual || (auto && tag != lastPrompted)
 
 // ---------- diagnostics ----------
 
@@ -116,9 +121,7 @@ data class DiagInfo(
     val sdk: Int,
     val device: String,
     val installer: String?,
-    val auto: AutoCheck,
-    val mode: UpdateMode,
-    val channel: Channel,
+    val autoCheck: Boolean,
     val canVerifyUpdates: Boolean,
     val serverConnected: Boolean,
 )
@@ -128,7 +131,7 @@ fun diagnosticsText(d: DiagInfo): String = listOf(
     "Android SDK: ${d.sdk}",
     "Device: ${d.device}",
     "Installed by: ${d.installer ?: "unknown (APK or adb)"}",
-    "Updates: ${d.auto.key}, ${d.mode.key}, ${d.channel.key}",
+    "Check for updates automatically: ${if (d.autoCheck) "yes" else "no"}",
     "Update signatures checked: ${if (d.canVerifyUpdates) "yes" else "no"}",
     "Server connected: ${if (d.serverConnected) "yes" else "no"}",
 ).joinToString("\n")

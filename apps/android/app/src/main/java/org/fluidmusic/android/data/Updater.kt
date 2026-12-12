@@ -1,9 +1,5 @@
 package org.fluidmusic.android.data
 
-import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -20,20 +16,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.core.net.toUri
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkerParameters
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.fluidmusic.android.BuildConfig
 import org.fluidmusic.android.FluidApp
-import org.fluidmusic.android.MainActivity
 import org.fluidmusic.android.R
 import org.fluidmusic.vault.releaseCheckFile
 import org.fluidmusic.vault.releaseHasKey
@@ -41,16 +33,19 @@ import org.fluidmusic.vault.releaseIsNewer
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 /** Something went wrong; [message] is ready to show. */
 class UpdateException(message: String) : Exception(message)
 
 /**
- * In-app updates: checks GitHub's releases, and for a sideloaded APK
- * downloads the new one, checks its signature and signing certificate, backs
- * up the app's data and hands it to Android's package installer. Builds from
- * F-Droid, Obtainium or Google Play only say where the update comes from.
+ * In-app updates, the way FluidMessages does them: while the app is open it
+ * checks GitHub about once a day (one switch turns that off). When a new
+ * release is out it asks once, "Update available", with Download update or
+ * Later. Download update fetches the APK, checks its signature and signing
+ * certificate, backs up the app's data and hands it straight to Android's
+ * package installer, which asks you to confirm. Nothing runs in the background
+ * and nothing installs without that confirmation. Builds from F-Droid,
+ * Obtainium or Google Play only say where their updates come from.
  */
 class Updater(private val ctx: Context) {
     sealed interface State {
@@ -65,22 +60,31 @@ class Updater(private val ctx: Context) {
 
     private val prefs = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val dir get() = File(ctx.cacheDir, "update")
+    private val scope: CoroutineScope = MainScope()
 
     var state by mutableStateOf<State>(State.Idle)
     var lastChecked by mutableLongStateOf(prefs.getLong("last_checked", 0))
         private set
-    var auto by mutableStateOf(autoCheckOf(prefs.getString("auto", null)))
+
+    /** "Check automatically": once a day while the app is open. On by default. */
+    var auto by mutableStateOf(prefs.getBoolean("auto_check", prefs.getString("auto", null) != "manual"))
         private set
-    var mode by mutableStateOf(updateModeOf(prefs.getString("mode", null)))
-        private set
-    var channel by mutableStateOf(channelOf(prefs.getString("channel", null)))
+
+    /** The release to ask about in the "Update available" popup, or null. */
+    var prompt by mutableStateOf<Release?>(null)
         private set
 
     /** Set when installing needs "Install unknown apps" for FluidMusic. */
     var needsInstallPermission by mutableStateOf(false)
 
+    /** A verified download waiting for "Install unknown apps" to be allowed. */
+    private var pendingInstall: Release? = null
+
     val installer: String? by lazy { installerPackage(ctx) }
     val source: InstallSource by lazy { installSourceOf(installer) }
+
+    /** Updates come from F-Droid, Obtainium or Google Play, so the app never checks or downloads them itself. */
+    val managedByStore get() = source.kind != SourceKind.Direct
 
     /** Whether this build has the official updater key (otherwise nothing gets installed). */
     val canVerify: Boolean by lazy { runCatching { releaseHasKey() }.getOrDefault(false) }
@@ -89,24 +93,27 @@ class Updater(private val ctx: Context) {
     val ownCert: String? by lazy { signers(ownPackageInfo()).lastOrNull() }
 
     init {
-        // A download verified earlier (by the background check) is ready again.
+        // Older versions checked in the background with WorkManager and posted notifications. Stop that job.
+        runCatching { WorkManager.getInstance(ctx).cancelUniqueWork(OLD_WORK) }
+        // A download verified earlier is ready again.
         readyRelease()?.let { state = State.Ready(it) }
     }
 
-    fun pickAuto(v: AutoCheck) {
-        auto = v
-        prefs.edit { putString("auto", v.key) }
-        schedule(ctx, v, replace = true)
+    fun pickAuto(on: Boolean) {
+        auto = on
+        prefs.edit { putBoolean("auto_check", on) }
     }
 
-    fun pickMode(v: UpdateMode) {
-        mode = v
-        prefs.edit { putString("mode", v.key) }
+    /** The popup's Later (or dismissing it): it doesn't come back for this release unless you check yourself. */
+    fun later() {
+        prompt = null
     }
 
-    fun pickChannel(v: Channel) {
-        channel = v
-        prefs.edit { putString("channel", v.key) }
+    /** The popup's Download update. */
+    fun accept() {
+        val r = prompt ?: return
+        prompt = null
+        scope.launch { update(r) }
     }
 
     // ---------- checking ----------
@@ -122,31 +129,60 @@ class Updater(private val ctx: Context) {
         return Request.Builder().url(url).header("User-Agent", "FluidMusic-Android").build()
     }
 
-    /** Asks GitHub for the newest release this channel should get. Only the app name goes with it. */
+    /** Asks GitHub for the newest stable release. Only the app name goes with it. */
     suspend fun fetch(): Release? = withContext(Dispatchers.IO) {
         val body = http.newCall(get(RELEASES_URL).newBuilder().header("Accept", "application/vnd.github+json").build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("GitHub said ${r.code}")
             r.body?.string() ?: throw IOException("Empty answer")
         }
-        val found = pickRelease(body, BuildConfig.VERSION_NAME, channel == Channel.Beta, ::releaseIsNewer)
+        val found = pickRelease(body, BuildConfig.VERSION_NAME, beta = false, ::releaseIsNewer)
         lastChecked = System.currentTimeMillis()
         prefs.edit { putLong("last_checked", lastChecked) }
         found
     }
 
-    /** The Check button. */
-    suspend fun check() {
-        state = State.Checking
-        state = try {
-            val r = fetch()
-            val ready = readyRelease()
-            when {
-                r == null -> State.None
-                ready != null && ready.tag == r.tag -> State.Ready(ready)
-                else -> State.Available(r)
-            }
+    /**
+     * Opening the app (and coming back to it): finishes an install that was
+     * waiting for permission, then checks GitHub if a day has passed.
+     */
+    fun onAppOpen() {
+        if (pendingInstall != null && ctx.packageManager.canRequestPackageInstalls()) {
+            val r = pendingInstall!!
+            pendingInstall = null
+            scope.launch { install(r) }
+            return
+        }
+        if (state == State.Checking || state == State.Getting) return
+        scope.launch { check(manual = false) }
+    }
+
+    /**
+     * Checks GitHub. [manual] is the "Check for updates" button: it always asks
+     * and always shows the popup when there's an update. The automatic check
+     * runs once a day while the app is open, and asks about each release once.
+     */
+    suspend fun check(manual: Boolean = true) {
+        if (managedByStore) return
+        val now = System.currentTimeMillis()
+        if (!checkDue(now, prefs.getLong("last_attempt", 0), auto, manual)) return
+        prefs.edit { putLong("last_attempt", now) }
+        val before = state
+        if (manual) state = State.Checking
+        val found = try {
+            fetch()
         } catch (e: Exception) {
-            State.Failed(ctx.getString(R.string.update_check_failed))
+            state = if (manual) State.Failed(ctx.getString(R.string.update_check_failed)) else before
+            return
+        }
+        val ready = readyRelease()
+        state = when {
+            found == null -> if (manual || before is State.Idle) State.None else before
+            ready != null && ready.tag == found.tag -> State.Ready(ready)
+            else -> State.Available(found)
+        }
+        if (found != null && shouldPrompt(found.tag, prefs.getString("prompted", null), auto, manual)) {
+            prefs.edit { putString("prompted", found.tag) }
+            prompt = found
         }
     }
 
@@ -228,18 +264,26 @@ class Updater(private val ctx: Context) {
 
     private fun releaseIsNewerSafe(tag: String) = runCatching { releaseIsNewer(BuildConfig.VERSION_NAME, tag) }.getOrDefault(false)
 
-    /** "Update now": back up, then download. */
-    suspend fun getUpdate(r: Release) {
-        state = State.Getting
-        state = try {
-            withContext(Dispatchers.IO) { backUp() }
-            fetchUpdate(r)
-            State.Ready(r)
-        } catch (e: UpdateException) {
-            State.Failed(e.message ?: "", r)
-        } catch (e: Exception) {
-            State.Failed(ctx.getString(R.string.update_download_failed), r)
+    /**
+     * Download update (from the popup, or the button in About and updates):
+     * downloads and checks the release, then asks Android to install it.
+     */
+    suspend fun update(r: Release) {
+        if (state == State.Getting) return
+        if (!downloaded(r)) {
+            state = State.Getting
+            try {
+                fetchUpdate(r)
+            } catch (e: UpdateException) {
+                state = State.Failed(e.message ?: "", r)
+                return
+            } catch (e: Exception) {
+                state = State.Failed(ctx.getString(R.string.update_download_failed), r)
+                return
+            }
         }
+        state = State.Ready(r)
+        install(r)
     }
 
     // ---------- installing ----------
@@ -250,7 +294,10 @@ class Updater(private val ctx: Context) {
     /** "Install": checks the download again, backs up, and asks Android to install it. */
     suspend fun install(r: Release) {
         if (!ctx.packageManager.canRequestPackageInstalls()) {
+            // Android asks once. Coming back to the app (onAppOpen) carries on with the install.
             needsInstallPermission = true
+            pendingInstall = r
+            runCatching { ctx.startActivity(installPermissionIntent()) }
             return
         }
         needsInstallPermission = false
@@ -333,29 +380,11 @@ class Updater(private val ctx: Context) {
             sdk = Build.VERSION.SDK_INT,
             device = if (tv) "TV" else if (ctx.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
             installer = installer,
-            auto = auto,
-            mode = mode,
-            channel = channel,
+            autoCheck = auto,
             canVerifyUpdates = canVerify,
             serverConnected = serverConnected,
         ),
     )
-
-    // ---------- background checks ----------
-
-    /** Run by [UpdateWorker]: checks, maybe downloads, and posts a notification once per release. */
-    suspend fun checkInBackground() {
-        val r = fetch() ?: return
-        if (prefs.getString("notified", null) == r.tag) return
-        val ready = if (mode == UpdateMode.Download && source.kind == SourceKind.Direct && canVerify && r.downloadable) {
-            runCatching { fetchUpdate(r) }.isSuccess
-        } else false
-        withContext(Dispatchers.Main) {
-            if (ready) state = State.Ready(r) else if (state is State.Idle || state is State.None) state = State.Available(r)
-        }
-        notify(ctx, ctx.getString(if (ready) R.string.notif_ready else R.string.notif_available, r.version))
-        prefs.edit { putString("notified", r.tag) }
-    }
 
     /** The installer said it failed (or was cancelled). */
     fun installFailed(message: String?) {
@@ -364,66 +393,13 @@ class Updater(private val ctx: Context) {
     }
 
     companion object {
-        const val WORK = "update-check"
-        const val CHANNEL = "updates"
-        const val EXTRA_OPEN = "org.fluidmusic.android.OPEN"
+        /** The background check older versions scheduled; cancelled at start. */
+        private const val OLD_WORK = "update-check"
 
         fun installerPackage(ctx: Context): String? = runCatching {
             if (Build.VERSION.SDK_INT >= 30) ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName
             else @Suppress("DEPRECATION") ctx.packageManager.getInstallerPackageName(ctx.packageName)
         }.getOrNull()
-
-        /** Schedules (or cancels) the automatic check. [replace] starts a fresh random delay. */
-        fun schedule(ctx: Context, auto: AutoCheck, replace: Boolean) {
-            val wm = WorkManager.getInstance(ctx)
-            if (auto == AutoCheck.Manual) {
-                wm.cancelUniqueWork(WORK)
-                return
-            }
-            val hours = auto.days * 24
-            val req = PeriodicWorkRequestBuilder<UpdateWorker>(auto.days, TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setInitialDelay(Random.nextLong(hours * 60), TimeUnit.MINUTES)
-                .build()
-            wm.enqueueUniquePeriodicWork(WORK, if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, req)
-        }
-
-        fun notificationsAllowed(ctx: Context): Boolean =
-            Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-        fun notify(ctx: Context, title: String) {
-            if (!notificationsAllowed(ctx)) return
-            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, ctx.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = ctx.getString(R.string.notif_channel_desc)
-                },
-            )
-            val open = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, "about")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            val pi = PendingIntent.getActivity(ctx, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_update)
-                .setContentTitle(title)
-                .setContentText(ctx.getString(R.string.notif_text))
-                .setContentIntent(pi)
-                .setAutoCancel(true)
-                .build()
-            nm.notify(1, n)
-        }
-    }
-}
-
-/** The automatic update check (WorkManager, needs a network). */
-class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result {
-        val app = applicationContext as? FluidApp ?: return Result.failure()
-        return try {
-            app.updater.checkInBackground()
-            Result.success()
-        } catch (e: Exception) {
-            Result.retry()
-        }
     }
 }
 

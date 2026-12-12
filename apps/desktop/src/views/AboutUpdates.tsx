@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Intro } from './Intro';
-import { Row } from '../components/SettingsUi';
+import { Row, Toggle } from '../components/SettingsUi';
 import { t } from '../lib/i18n';
 import { formatAgo } from '../lib/format';
 import { conn, me, showToast } from '../lib/store';
@@ -23,19 +23,6 @@ import {
   verification,
   VERSION,
 } from '../lib/updates/updater';
-import type { CheckInterval } from '../lib/updates/schedule';
-
-function Choice<T extends string>({ value, options, onPick, label }: { value: T; options: [T, string][]; onPick: (v: T) => void; label: string }) {
-  return (
-    <div class="seg" role="group" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button class={`b seg-i${value === v ? ' on' : ''}`} aria-pressed={value === v} onClick={() => onPick(v)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 async function copy(text: string) {
   try {
@@ -87,6 +74,11 @@ export function AboutUpdates() {
       {info && <p class="set-s">{t('about.version', { version: VERSION, label: info.label })}</p>}
 
       <h3 class="set-h">{t('updates.header')}</h3>
+      {method !== 'none' && (
+        <Row title={t('updates.auto')} sub={t('updates.autoSub')}>
+          <Toggle on={p.auto} label={t('updates.auto')} onFlip={() => setUpdatePrefs({ auto: !p.auto })} />
+        </Row>
+      )}
       <Row
         title={statusText + (st === 'downloading' && pct !== null ? ` · ${pct}%` : '')}
         sub={p.lastCheck ? t('updates.lastChecked', { when: formatAgo(p.lastCheck) }) : t('updates.never')}
@@ -98,7 +90,7 @@ export function AboutUpdates() {
         )}
         {(st === 'available' || st === 'ready') && canUpdate && (
           <button class="b btn primary" onClick={() => void updateNow()}>
-            {method === 'reload' ? t('updates.reload') : st === 'ready' ? t('updates.install') : t('updates.updateNow')}
+            {method === 'reload' ? t('updates.reload') : t('updates.updateNow')}
           </button>
         )}
         {st === 'done' && (
@@ -121,40 +113,6 @@ export function AboutUpdates() {
       )}
       {output.value.length > 0 && <pre class="update-log mono">{output.value.join('\n')}</pre>}
 
-      <Row title={t('updates.auto')} sub={t('updates.autoSub')}>
-        <Choice<CheckInterval>
-          label={t('updates.auto')}
-          value={p.auto ? p.interval : 'manual'}
-          options={[
-            ['daily', t('updates.interval.daily')],
-            ['weekly', t('updates.interval.weekly')],
-            ['manual', t('updates.interval.manual')],
-          ]}
-          onPick={(interval) => setUpdatePrefs({ interval, auto: interval !== 'manual' })}
-        />
-      </Row>
-      <Row title={t('updates.mode')}>
-        <Choice
-          label={t('updates.mode')}
-          value={p.mode}
-          options={[
-            ['notify', t('updates.mode.notify')],
-            ['download', t('updates.mode.download')],
-          ]}
-          onPick={(mode) => setUpdatePrefs({ mode })}
-        />
-      </Row>
-      <Row title={t('updates.channel')} sub={t('updates.channelSub')}>
-        <Choice
-          label={t('updates.channel')}
-          value={p.channel}
-          options={[
-            ['stable', t('updates.channel.stable')],
-            ['beta', t('updates.channel.beta')],
-          ]}
-          onPick={(channel) => setUpdatePrefs({ channel })}
-        />
-      </Row>
       <p class="set-s">{t('updates.how')}</p>
 
       {su && c && (

@@ -3,7 +3,7 @@ import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
-import { UpdateNotice } from './components/UpdateNotice';
+import { UpdatePrompt } from './components/UpdatePrompt';
 import { BrowserAccess } from './components/BrowserLibrary';
 import { AlbumPage, Albums, ArtistPage, Artists, QueuePage, Search, Songs } from './views/Library';
 import { Home } from './views/Home';
@@ -160,7 +160,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
         </main>
       </div>
       <PlayerBar />
-      <UpdateNotice />
+      <UpdatePrompt />
       <BrowserAccess />
       {ov === 'playon' && <PlayOn />}
       {ov === 'palette' && <CommandPalette />}

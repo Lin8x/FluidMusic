@@ -54,7 +54,6 @@ class FluidApp : Application() {
         Snapshot.recover(filesDir, File(applicationInfo.dataDir, "shared_prefs"), BuildConfig.VERSION_NAME) { dataLoads(filesDir, SecureBox::open) }
         state = AppState(this)
         updater = Updater(this)
-        Updater.schedule(this, updater.auto, replace = false)
         sync = Sync(state)
         backups = Backups(state)
         discovery = Discovery(state)

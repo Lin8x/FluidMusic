@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDue, compareVersions, DAY, nextCheckIn } from './schedule';
+import { checkDue, compareVersions, DAY, migratePrefs, nextCheckIn, shouldPrompt } from './schedule';
 import { restoreSnapshot, runStartupMigrations, takeSnapshot } from './snapshot';
 import { t } from '../i18n';
 
@@ -27,22 +27,29 @@ class MemStore implements Storage {
 
 describe('update schedule', () => {
   const now = 1_800_000_000_000;
-  it('is due when never checked, after the interval, or when the clock went back', () => {
-    expect(checkDue(now, null, 'daily', true)).toBe(true);
-    expect(checkDue(now, now - DAY + 1000, 'daily', true)).toBe(false);
-    expect(checkDue(now, now - DAY, 'daily', true)).toBe(true);
-    expect(checkDue(now, now - 3 * DAY, 'weekly', true)).toBe(false);
-    expect(checkDue(now, now + 1000, 'daily', true)).toBe(true);
-    expect(checkDue(now, null, 'manual', true)).toBe(false);
-    expect(checkDue(now, null, 'daily', false)).toBe(false);
+  it('checks once a day while the app is open, or never when switched off', () => {
+    expect(checkDue(now, null, true)).toBe(true);
+    expect(checkDue(now, now - DAY + 1000, true)).toBe(false);
+    expect(checkDue(now, now - DAY, true)).toBe(true);
+    expect(checkDue(now, now + 1000, true)).toBe(true);
+    expect(checkDue(now, null, false)).toBe(false);
   });
-  it('adds jitter and never checks right at start', () => {
-    expect(nextCheckIn(now, null, 'daily', true, () => 0)).toBe(5000);
-    expect(nextCheckIn(now, null, 'daily', true, () => 0.999)).toBeLessThan(120_001);
-    const later = nextCheckIn(now, now - 1000, 'daily', true, () => 0.5)!;
-    expect(later).toBeGreaterThan(DAY - 1000);
-    expect(later).toBeLessThan(DAY + 60 * 60 * 1000);
-    expect(nextCheckIn(now, null, 'manual', true)).toBeNull();
+  it('waits a few seconds after start, then a day', () => {
+    expect(nextCheckIn(now, null, true)).toBe(5000);
+    expect(nextCheckIn(now, now - 1000, true)).toBe(DAY - 1000);
+    expect(nextCheckIn(now, null, false)).toBeNull();
+  });
+  it('asks about each version once, and always after Check for updates', () => {
+    expect(shouldPrompt('0.2.0', null, false)).toBe(true);
+    expect(shouldPrompt('0.2.0', '0.2.0', false)).toBe(false);
+    expect(shouldPrompt('0.3.0', '0.2.0', false)).toBe(true);
+    expect(shouldPrompt('0.2.0', '0.2.0', true)).toBe(true);
+  });
+  it('turns older update settings into the one switch', () => {
+    expect(migratePrefs({ auto: true, interval: 'weekly', lastCheck: 5 } as never)).toEqual({ auto: true, lastCheck: 5, prompted: null });
+    expect(migratePrefs({ auto: true, interval: 'manual' } as never).auto).toBe(false);
+    expect(migratePrefs({ auto: false } as never).auto).toBe(false);
+    expect(migratePrefs({}).auto).toBe(true);
   });
   it('compares versions like semver', () => {
     expect(compareVersions('1.0.0', '0.9.9')).toBeGreaterThan(0);
@@ -106,7 +113,7 @@ describe('snapshots and migrations', () => {
 
 describe('i18n', () => {
   it('fills placeholders and falls back to English', () => {
-    expect(t('updates.available', { version: '1.2.0' })).toBe('FluidMusic 1.2.0 is ready');
+    expect(t('updates.available', { version: '1.2.0' })).toBe('FluidMusic 1.2.0 is available');
     expect(t('updates.lastChecked')).toBe('Last checked {when}');
   });
 });

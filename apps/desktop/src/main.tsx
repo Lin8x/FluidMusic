@@ -5,7 +5,7 @@ import { startThisComputer } from './lib/local';
 import { initVault } from './lib/vault';
 import { deviceSecret } from './lib/profiles';
 import { startRemoteTarget } from './lib/remote';
-import { available, startUpdates, updateStatus, VERSION } from './lib/updates/updater';
+import { available, offerUpdate, startUpdates, updateStatus, VERSION } from './lib/updates/updater';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -45,7 +45,8 @@ async function start(): Promise<void> {
 
 /**
  * The web app works offline and updates in the background. When a new
- * version has downloaded, it waits for "Reload" (never mid-song on its own).
+ * version has downloaded, "Update available" asks once; it waits for Reload
+ * (never mid-song on its own).
  */
 function registerServiceWorker(): void {
   if (!import.meta.env.PROD || '__TAURI_INTERNALS__' in window || !('serviceWorker' in navigator)) return;
@@ -58,6 +59,7 @@ function registerServiceWorker(): void {
           .then((v) => {
             available.value = { version: v.version, current: VERSION, notes: '', date: null, tag: `v${v.version}` };
             updateStatus.value = 'ready';
+            offerUpdate(available.value, false);
           })
           .catch(() => undefined);
       }

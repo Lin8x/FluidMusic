@@ -1,15 +1,11 @@
 package org.fluidmusic.android
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import org.fluidmusic.android.data.Updater
-import org.fluidmusic.android.ui.Nav
 import org.fluidmusic.android.ui.Root
-import org.fluidmusic.android.ui.Route
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,17 +19,12 @@ class MainActivity : ComponentActivity() {
         val app = (application as FluidApp)
         val tv = app.tv
         setContent { Root(app.state, tv, app.sync, app.backups) }
-        if (savedInstanceState == null) openFrom(intent)
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        openFrom(intent)
-    }
-
-    /** The update notification opens About and updates. */
-    private fun openFrom(intent: Intent?) {
-        if (intent?.getStringExtra(Updater.EXTRA_OPEN) == "about") Nav.go(Route.Settings("about"))
+    /** Opening FluidMusic checks for an update about once a day, like FluidMessages (Updater.onAppOpen). */
+    override fun onResume() {
+        super.onResume()
+        (application as FluidApp).updater.onAppOpen()
     }
 
     override fun onStop() {

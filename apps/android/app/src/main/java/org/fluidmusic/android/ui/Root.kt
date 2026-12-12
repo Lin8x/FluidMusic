@@ -73,6 +73,9 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
         app.active == null -> if (app.profiles.size == 1) Box(Modifier) else Picker { adding = true }
         FolderStep.pending -> FolderSetup()
         app.conn == null -> Connect()
-        else -> Shell(sync, backups)
+        else -> {
+            Shell(sync, backups)
+            UpdatePrompt()
+        }
     }
 }
