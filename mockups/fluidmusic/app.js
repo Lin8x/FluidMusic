@@ -570,10 +570,24 @@ function fmHomeCtx(app, SONGS, size) {
     const e = typeof r === 'string' ? EXT.find((y) => y.id === r) : r; if (!e || seen.has(e.id)) return;
     if (q && !(e.t + ' ' + e.ar + ' ' + (e.g || '')).toLowerCase().includes(q)) return; seen.add(e.id);
     const tag = e.owned ? 'Your purchase' : e.free ? 'Free download' : 'Preview · ' + (e.price || 'buy to own');
-    amRes.push({ t: e.t, sub: e.ar + ' · ' + x.n, img: e.img, tag, tagColor: e.free || e.owned ? '#30D158' : 'var(--accent-ink)',
-      act: e.free || e.owned ? 'Add' : 'Buy', play: () => app.say((e.free || e.owned ? 'Playing ' : 'Playing a preview of ') + e.t + ' from ' + x.n),
+    const type = e.type || FM_TYPES[e.id] || (/album/i.test(e.price || '') ? 'Album' : 'Song');
+    // What it is, with the detail that matters for that kind: songs in an album, length of a song, video or episode.
+    const TRK = { Album: e.n || 9, EP: e.n || 4 }; const len = e.mins ? (e.mins >= 60 ? Math.floor(e.mins / 60) + ' h ' + (e.mins % 60) + ' min' : e.mins + ' min') : e.dur ? Math.floor(e.dur / 60) + ':' + String(e.dur % 60).padStart(2, '0') : '';
+    const kindT = TRK[type] ? type + ' · ' + TRK[type] + ' songs' : len ? type + ' · ' + len : type;
+    const noun = { Album: ' album', EP: ' EP', Video: ' video', Episode: ' episode' }[type] || '';
+    amRes.push({ t: e.t, type, kindT, sub: e.ar + ' · ' + x.n, img: e.img, tag, tagColor: e.free || e.owned ? '#30D158' : 'var(--accent-ink)',
+      w: type === 'Video' ? '76px' : '52px', round: type === 'Video' ? '4px' : '8px', vid: type === 'Video',
+      act: (e.free || e.owned ? 'Add' : 'Buy') + noun, play: () => app.say((e.free || e.owned ? 'Playing ' : 'Playing a preview of ') + e.t + ' from ' + x.n),
       add: () => { app.say(e.free || e.owned ? e.t + ' is downloading into your library from ' + x.n : 'Opening ' + x.n + ' to buy ' + e.t + '. It downloads into your library after.'); if ((e.free || e.owned) && size !== 'many') app.setState({ libSize: size === 'none' ? 'one' : size === 'one' ? 'few' : 'many' }); } });
   }));
+  const amResAll = amRes.splice(0, amRes.length);
+  const typeOrder = ['Song', 'Album', 'EP', 'Single', 'Video', 'Episode', 'Live station'];
+  const typeList = typeOrder.filter((t) => amResAll.some((r) => r.type === t));
+  const tf = typeList.includes(s.amType) ? s.amType : 'All';
+  amResAll.filter((r) => tf === 'All' || r.type === tf).forEach((r) => amRes.push(r));
+  const plural = { Song: 'Songs', Album: 'Albums', EP: 'EPs', Single: 'Singles', Video: 'Videos', Episode: 'Episodes', 'Live station': 'Stations' };
+  const amTypes = ['All'].concat(typeList).map((t) => { const on = t === tf; const n = t === 'All' ? amResAll.length : amResAll.filter((r) => r.type === t).length;
+    return { t: (t === 'All' ? 'All' : plural[t]) + ' · ' + n, on: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--ctl)', color: on ? '#FFFFFF' : 'var(--ink)', pick: () => app.setState({ amType: t }) }; });
   const failing = srcRows.filter((x) => x.on !== 'true' && x.dot === '#FF6961');
   // Scales to any number of sources: a one-line summary, the first few that are on, and a searchable chooser for the rest.
   const onRows = srcRows.filter((x) => x.on === 'true');
@@ -583,7 +597,7 @@ function fmHomeCtx(app, SONGS, size) {
   const srcList = srcRows.filter((x) => !sq || x.n.toLowerCase().includes(sq)).sort((a, b) => (a.dot === '#FF6961') - (b.dot === '#FF6961'));
   const srcPick = !!s.amSrcPick && !fewSrc;
   const amSearchVals = { amSearch: s.amView === 'search', amMain: s.amView !== 'search', amBack: () => app.setState({ amView: null }), amQ: s.amQ || '', onAmQ: (e) => app.setState({ amQ: e.target.value }),
-    amSrc: srcChips, amRes,
+    amSrc: srcChips, amRes, amTypes, amTypesOn: typeList.length > 1,
     amSrcSum: srcRows.length === 0 ? 'No sources yet' : onRows.length === srcRows.length ? 'All ' + srcRows.length + ' sources' : onRows.length + ' of ' + srcRows.length + ' sources' + (failing.length ? ' · ' + failing.length + ' not answering' : ''),
     amSrcMany: !fewSrc, amSrcMore: !fewSrc && !srcPick, amSrcMoreT: srcRows.length - srcChips.length > 0 ? 'Choose from all ' + srcRows.length : 'Choose sources',
     amSrcPickOn: srcPick, amSrcChipsOn: !srcPick, amSrcToggle: () => app.setState({ amSrcPick: !s.amSrcPick, amSrcQ: '' }), amSrcToggleT: srcPick ? 'Done' : 'Choose',
@@ -696,8 +710,9 @@ function fmKindVals(app) {
 
 /* Search for music: every connected service and installed source plugin that can search.
    Mockup results per source; the real app asks each one in its sandbox and shows who answered. */
+const FM_TYPES = { 'x:drift': 'Album', 'p:bcp1': 'Album', 'x:tidal': 'EP', 'x:moss': 'Single' };
 const FM_SRC_RESULTS = {
-  jamendo: ['x:ferry', 'x:lantern', 'x:static'], bandcamp: ['x:sundial', 'x:drift', 'x:tidal'], archive: ['x:tape'], fma: ['x:moss'],
+  jamendo: ['x:ferry', 'x:lantern', 'x:static'], bandcamp: ['x:sundial', 'x:drift', 'x:tidal'], archive: ['x:tape', { id: 'p:iav1', t: 'Harbor Lights, live at the pier', ar: 'Harbor Lights', g: 'Concert film', img: B.a_harbor, free: true, type: 'Video', mins: 48 }, { id: 'p:iep1', t: 'Episode 12: Harbor Sessions', ar: 'Open Liner', g: 'Podcast', img: B.p_liner, free: true, type: 'Episode', mins: 41 }], fma: ['x:moss'],
   jam: ['x:ferry', 'x:lantern', 'x:static'], ia: ['x:tape'], fmaf: ['x:moss'],
   scf: [{ id: 'p:scf1', t: 'Harbor Nights (free download)', ar: 'Lumen Fields', g: 'Electronic', img: B.x_static, free: true }],
   aud: [{ id: 'p:aud1', t: 'Low Orbit Lullaby', ar: 'Night Relay', g: 'Ambient', img: B.x_tape, free: true }],
