@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.12.1",
+          "buildVersion": "12001",
+          "date": "2026-12-12",
+          "localizedDescription": "### Fixed\n- **android:** The profile picture shows only on the main tabs, and Now playing fills the screen with its own close button\n\n### Documentation\n- **mockup:** No sideways scrolling anywhere: shelves are grids that fill one row (desktop) or two (phone), chips wrap\n- **mockup:** Add music scales to 100 services: a sources summary with a searchable chooser, and services capped with find and show all\n- **mockup:** Every list that can grow shows a few, with Find and Show all, and a Scale switch to try 100s of everything\n- **mockup:** Search results say what they are (song and length, album or EP and its songs, video, episode), with Add album / Buy EP\n- **mockup:** Updates work like FluidMessages: one Check automatically switch, a dialog that asks once per version, and Update downloads, checks and installs in one tap\n- **mockup:** One search across library, radio, services and plugins, with filters for kind, source, keeping, quality, length, year, genre, license and leave-out; YouTube, Spotify and SoundCloud search plugins; a settings page for every service and plugin\n- **mockup:** No internet is noticed on its own and kept apart from Offline mode: library still plays when the server is on the same Wi-Fi, online parts step aside and come back by themselves\n- **mockup:** Drop the YouTube and Spotify search plugins\n- **mockup:** YouTube, Spotify and SoundCloud search are back and work like Playlist links: public pages, no keys or accounts; Spotify results play your own or a free copy",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.12.1/FluidMusic-iOS.ipa",
+          "size": 10995921,
+          "minOSVersion": "17.0",
+          "sha256": "4d1ce04af88b375355baced40fca819b189a24300471de70c611cd7856d304cf"
+        },
+        {
           "version": "0.12.0",
           "buildVersion": "12000",
           "date": "2026-12-12",
