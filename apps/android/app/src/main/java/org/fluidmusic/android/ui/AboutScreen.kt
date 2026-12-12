@@ -40,7 +40,6 @@ import org.fluidmusic.android.data.AutoCheck
 import org.fluidmusic.android.data.Channel
 import org.fluidmusic.android.data.Release
 import org.fluidmusic.android.data.SourceKind
-import org.fluidmusic.android.data.UpdateMode
 import org.fluidmusic.android.data.Updater
 import org.fluidmusic.android.data.sameFingerprint
 
@@ -55,19 +54,6 @@ private fun Header(text: String) = T(text, 13.sp, FontWeight.Bold, P.pal.muted.c
 private fun Value(text: String, color: Color = P.pal.ink.color()) = T(text, 14.sp, FontWeight.SemiBold, color)
 
 /** A row whose choices sit below the title, so long choices fit on phones and TV alike. */
-@Composable
-private fun <E> ChoiceRow(title: String, sub: String?, options: List<Pair<E, String>>, value: E, onPick: (E) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        T(title, 15.sp, FontWeight.SemiBold)
-        if (sub != null) Muted(sub)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            Seg(options.map { it.second }, options.first { it.first == value }.second) { label -> onPick(options.first { it.second == label }.first) }
-        }
-    }
-    HorizontalDivider(color = P.pal.line.color())
-}
-
 /** About and updates: version, in-app updates, verification, privacy and diagnostics. */
 @Composable
 fun AboutSection() {
@@ -169,41 +155,21 @@ fun AboutSection() {
         }
         HorizontalDivider(color = P.pal.line.color())
     }
-    ChoiceRow(
-        stringResource(R.string.auto_title),
-        stringResource(
-            when (u.auto) {
-                AutoCheck.Daily -> R.string.auto_sub_daily
-                AutoCheck.Weekly -> R.string.auto_sub_weekly
-                AutoCheck.Manual -> R.string.auto_sub_manual
-            },
-        ),
-        listOf(
-            AutoCheck.Daily to stringResource(R.string.auto_daily),
-            AutoCheck.Weekly to stringResource(R.string.auto_weekly),
-            AutoCheck.Manual to stringResource(R.string.auto_manual),
-        ),
-        u.auto,
-    ) {
-        if (it != AutoCheck.Manual) wantNotifications()
-        u.pickAuto(it)
+    // Like FluidMessages: one switch to check, one for beta. When a version is out, a dialog asks once.
+    SetRow("Check automatically", "Once a day. When a new version is out, FluidMusic asks you once.") {
+        Toggle(u.auto != AutoCheck.Manual, "Check automatically") {
+            val on = u.auto == AutoCheck.Manual
+            if (on) wantNotifications()
+            u.pickAuto(if (on) AutoCheck.Daily else AutoCheck.Manual)
+        }
     }
-    if (direct) ChoiceRow(
-        stringResource(R.string.mode_title),
-        null,
-        listOf(UpdateMode.Notify to stringResource(R.string.mode_notify), UpdateMode.Download to stringResource(R.string.mode_download)),
-        u.mode,
-        u::pickMode,
-    )
     val betaToast = stringResource(R.string.channel_beta_toast)
-    ChoiceRow(
-        stringResource(R.string.channel_title),
-        stringResource(R.string.channel_sub),
-        listOf(Channel.Stable to stringResource(R.string.channel_stable), Channel.Beta to stringResource(R.string.channel_beta)),
-        u.channel,
-    ) {
-        u.pickChannel(it)
-        if (it == Channel.Beta) app.showToast(betaToast)
+    SetRow("Beta versions", "Get new features first. They can have bugs.") {
+        Toggle(u.channel == Channel.Beta, "Beta versions") {
+            val beta = u.channel != Channel.Beta
+            u.pickChannel(if (beta) Channel.Beta else Channel.Stable)
+            if (beta) app.showToast(betaToast)
+        }
     }
     if (direct) Muted(stringResource(R.string.update_how), modifier = Modifier.padding(vertical = 10.dp))
 

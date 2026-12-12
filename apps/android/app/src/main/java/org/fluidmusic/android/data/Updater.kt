@@ -76,6 +76,15 @@ class Updater(private val ctx: Context) {
     var channel by mutableStateOf(channelOf(prefs.getString("channel", null)))
         private set
 
+    /** The version the update dialog last asked about, so it asks once per version. */
+    var asked by mutableStateOf(prefs.getString("asked", null))
+        private set
+
+    fun markAsked(version: String) {
+        asked = version
+        prefs.edit { putString("asked", version) }
+    }
+
     /** Set when installing needs "Install unknown apps" for FluidMusic. */
     var needsInstallPermission by mutableStateOf(false)
 
