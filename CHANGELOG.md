@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.13.0] - 2026-12-12
+
+### Added
+- **icon:** A white eighth note on the gradient replaces the droplet, on web, desktop, iOS, Android and Android TV
 ## [0.12.1] - 2026-12-12
 
 ### Fixed
