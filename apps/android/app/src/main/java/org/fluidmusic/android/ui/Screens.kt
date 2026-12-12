@@ -1,5 +1,19 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.Filters
+import org.fluidmusic.android.data.Facet
+import org.fluidmusic.android.data.Hit
+import org.fluidmusic.android.data.Kind
+import org.fluidmusic.android.data.LENGTHS
+import org.fluidmusic.android.data.active
+import org.fluidmusic.android.data.filtered
+import org.fluidmusic.android.data.kindCounts
+import org.fluidmusic.android.data.options
+import org.fluidmusic.android.data.qualityOf
+import org.fluidmusic.android.data.toggle
+import org.fluidmusic.android.data.Station
+import org.fluidmusic.android.data.Album
+import org.fluidmusic.android.data.Artist
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -313,25 +327,78 @@ fun Search(initial: String) {
             finding = false
         }
     }
+    // Live radio too, when the server offers it.
+    val radio = radio()
+    var stations by remember { mutableStateOf<List<Station>>(emptyList()) }
+    LaunchedEffect(q, radio.allowed) {
+        stations = emptyList()
+        if (q.trim().length < 2 || !radio.allowed) return@LaunchedEffect
+        delay(500)
+        stations = runCatching { radio.search(q.trim(), null).take(12) }.getOrDefault(emptyList())
+    }
+    var f by remember(q) { mutableStateOf(Filters()) }
+    var panel by remember { mutableStateOf(false) }
+    val r = res
+    val hits = buildList<Hit<Any>> {
+        r?.tracks?.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre)) }
+        r?.albums?.forEach { add(Hit(it, Kind.Album, "Your library", "In your library", year = it.year)) }
+        r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library")) }
+        stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull())) }
+        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license)) }
+    }
+    val shown = hits.filtered(f)
+    val songs = shown.filter { it.kind == Kind.Song && it.src == "Your library" }.map { it.ref as Track }
+    val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
+    val artists = shown.filter { it.kind == Kind.Artist }.map { it.ref as Artist }
+    val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
+    val freeShown = shown.filter { it.kind == Kind.Song && it.src != "Your library" }.map { it.ref as Track }
+    val scope = rememberCoroutineScope()
     Page {
         item {
             T("Search", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
-            if (LocalTv.current) TvTextField(q, { q = it }, "Songs, artists, albums") else Field(q, { q = it }, "Songs, artists, albums")
+            if (LocalTv.current) TvTextField(q, { q = it }, "Songs, artists, albums, radio") else Field(q, { q = it }, "Songs, artists, albums, radio")
         }
-        val r = res
-        val nothingHere = r != null && r.tracks.isEmpty() && r.albums.isEmpty() && r.artists.isEmpty()
-        if (q.isNotBlank() && nothingHere) {
-            item { Spacer(Modifier.height(16.dp)); Muted("Nothing in your library matches. Check the spelling or try fewer words.") }
+        if (q.isNotBlank() && hits.isNotEmpty()) item {
+            Spacer(Modifier.height(10.dp))
+            val act = f.active()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChipB(if (act.isEmpty()) "Filters" else "Filters · ${act.size}", act.isNotEmpty()) { panel = !panel }
+                val kinds = hits.kindCounts(f)
+                if (kinds.size > 1) {
+                    FilterChipB("All", f.kind == null) { f = f.copy(kind = null) }
+                    kinds.forEach { (k, n) -> FilterChipB("${k.plural} $n", f.kind == k) { f = f.copy(kind = k) } }
+                }
+                act.forEach { (label, clear) -> FilterChipB("$label  ×", true) { f = clear(f) } }
+                if (act.isNotEmpty()) Box(Modifier.tappable { f = Filters(kind = f.kind) }.padding(8.dp)) { Muted("Clear all", 13.sp) }
+            }
+            if (panel) FilterPanel(hits, f, { f = it }) { panel = false }
         }
-        if (r != null && r.tracks.isNotEmpty()) {
-            item { Section("Songs") {} }
-            itemsIndexed(r.tracks.take(10)) { i, _ -> TrackRow(r.tracks, i) }
+        if (q.isNotBlank() && r != null && shown.isEmpty()) {
+            item { Spacer(Modifier.height(16.dp)); Muted("Nothing matches. Check the spelling, try fewer words, or clear a filter.") }
         }
-        if (r != null && r.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(r.albums) } }
-        if (r != null && r.artists.isNotEmpty()) item {
+        if (songs.isNotEmpty()) {
+            item { Section("Songs", "Your library") {} }
+            itemsIndexed(songs.take(10)) { i, _ -> TrackRow(songs, i) }
+        }
+        if (albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(albums) } }
+        if (artists.isNotEmpty()) item {
             Section("Artists") {
-                Column { r.artists.forEach { a -> Box(Modifier.fillMaxWidth().tappable { Nav.go(Route.Artist(a.id)) }.padding(10.dp)) { T(a.name, 16.sp) } } }
+                Column { artists.forEach { a -> Box(Modifier.fillMaxWidth().tappable { Nav.go(Route.Artist(a.id)) }.padding(10.dp)) { T(a.name, 16.sp) } } }
+            }
+        }
+        if (sts.isNotEmpty()) item {
+            Section("Radio", "Live stations from Radio Browser") {
+                Column {
+                    sts.forEach { st ->
+                        Row(Modifier.fillMaxWidth().tappable { scope.launch { radio.play(st.uuid, st.name) } }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                T(st.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
+                                Muted("Station · ${st.tags.take(2).joinToString(", ").ifEmpty { st.country ?: "Live" }}", 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
         if (q.trim().length >= 2 && disc != null && !app.inDecoy) {
@@ -346,6 +413,7 @@ fun Search(initial: String) {
                         finding -> Muted("Searching free music sites…")
                         findError != null -> Muted(findError!!)
                         found?.isEmpty() == true -> Muted("No free songs match. Try the artist's name or fewer words.")
+                        found != null && freeShown.isEmpty() -> Muted("None of the free songs match your filters.")
                         found != null -> Muted(
                             if (disc.canSave) "Free and Creative Commons songs. Play one first, or download it straight into your music folder with its title and artist filled in."
                             else "Free and Creative Commons songs you can play. Only whoever manages this library can download them into it.",
@@ -353,8 +421,47 @@ fun Search(initial: String) {
                     }
                 }
             }
-            val list = found.orEmpty()
-            itemsIndexed(list) { i, _ -> FoundRow(list, i) }
+            itemsIndexed(freeShown) { i, _ -> FoundRow(freeShown, i) }
+        }
+    }
+}
+
+@Composable
+private fun FilterChipB(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.tappable(RoundedCornerShape(16.dp)) { onClick() }
+            .background(if (on) P.pal.accent.color() else P.pal.ctl.color(), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    ) { T(label, 13.sp, FontWeight.SemiBold, if (on) Color.White else P.pal.ink.color()) }
+}
+
+/** Every filter the results allow; long lists show a few with Show all. */
+@Composable
+private fun FilterPanel(hits: List<Hit<Any>>, f: Filters, set: (Filters) -> Unit, done: () -> Unit) {
+    var all by remember { mutableStateOf(setOf<Facet>()) }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).background(P.pal.card.color(), RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Facet.entries.forEach { k ->
+            val opts = hits.options(f, k)
+            if (opts.isEmpty()) return@forEach
+            Column {
+                T(k.title, 13.sp, FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (if (k in all) opts else opts.take(6)).forEach { o -> FilterChipB("${o.value} ${o.count}", o.on) { set(f.toggle(k, o.value)) } }
+                }
+                if (opts.size > 6) Box(Modifier.tappable { all = if (k in all) all - k else all + k }.padding(vertical = 6.dp)) { Muted(if (k in all) "Show fewer" else "Show all ${opts.size}", 12.sp) }
+            }
+        }
+        Column {
+            T("Length", 13.sp, FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LENGTHS.forEach { l -> FilterChipB(l, f.length == l) { set(f.copy(length = l)) } }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Muted("${hits.filtered(f).size} results", 13.sp, Modifier.weight(1f))
+            Btn("Done") { done() }
         }
     }
 }

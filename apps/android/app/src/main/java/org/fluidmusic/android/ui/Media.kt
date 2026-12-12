@@ -1,7 +1,6 @@
 package org.fluidmusic.android.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -192,7 +190,7 @@ fun RadioScreen() {
             if (LocalTv.current) TvTextField(q, { q = it }, hint) else Field(q, { q = it }, hint)
             if (!searching) {
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(stringResource(R.string.radio_genre_all), genre == null) { genre = null }
                     Chip(stringResource(R.string.radio_genre_favourites), genre == "fav") { genre = "fav" }
                     GENRES.forEach { (label, tag) -> Chip(label, genre == tag) { genre = tag } }
