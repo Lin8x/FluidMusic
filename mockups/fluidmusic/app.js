@@ -356,6 +356,17 @@ function fmUpdVals(app) {
 // (kind, source, can-I-keep-it, quality, length, year, genre, license, leave out)
 // only list values that are in the results, so they stay short with 100 sources.
 const FM_SEARCH_PLUG = {
+  yts: [
+    { id: 'y:1', t: 'Low Tide Letters (official video)', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Video', dur: 262, year: 2026, img: B.salt },
+    { id: 'y:2', t: 'Static Bloom, live session', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Video', dur: 241, year: 2026, img: B.alt_salt1, live: true },
+    { id: 'y:3', t: 'Harbor lofi mix, 1 hour', ar: 'Night Relay', g: 'Lo-fi', kind: 'Video', dur: 3600, year: 2025, img: B.r_lofi },
+    { id: 'y:4', t: 'Harbor Lights (acoustic cover)', ar: 'Tamsin Reyes', g: 'Folk', kind: 'Video', dur: 214, year: 2024, img: B.juniper, cover: true },
+  ],
+  sps: [
+    { id: 's:1', t: 'Northern Pier', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Song', dur: 301, year: 2026, img: B.salt },
+    { id: 's:2', t: 'Harbor Static', ar: 'Rue Calder', g: 'Alt rock', kind: 'Album', n: 11, year: 2023, img: B.neon, explicit: true },
+    { id: 's:3', t: 'Glasshouse', ar: 'Rue Calder', g: 'Alt rock', kind: 'Song', dur: 233, year: 2023, img: B.neon, explicit: true },
+  ],
   scs: [
     { id: 'c:1', t: 'Harbor Nights (free download)', ar: 'Lumen Fields', g: 'Electronic', kind: 'Song', dur: 288, year: 2025, img: B.x_static, free: true, lic: 'CC BY' },
     { id: 'c:2', t: 'Static Bloom (Harbor remix)', ar: 'mixwell', g: 'Remix', kind: 'Song', dur: 305, year: 2026, img: B.x_drift, remix: true },
@@ -364,8 +375,9 @@ const FM_SEARCH_PLUG = {
 };
 // What each service and plugin needs, and what you can change about it.
 const FM_CFG = {
-  scs: { n: 'SoundCloud search', what: 'Finds tracks on SoundCloud and plays the ones the artist allows. Tracks with free downloads turned on can be saved to your library.',
-    key: { label: 'SoundCloud client ID and secret', need: true, help: 'SoundCloud gives API keys to Artist Pro members. Someone in your household can share theirs, or your server can hold one for everyone.' } },
+  yts: { n: 'YouTube search', how: 'Works like Playlist links: it reads YouTube\'s public search results, so there\'s no key or account to set up.', what: 'Finds songs, live sessions and covers on YouTube. They play as videos inside FluidMusic, and if a song is also free on one of your services, you can save that copy instead.' },
+  sps: { n: 'Spotify search', how: 'Works like Playlist links: it reads Spotify\'s public pages for song, album and artist names, so there\'s no key, Premium or account needed.', what: 'Finds songs, albums and artists on Spotify, then plays a copy from your library or your free services. If there isn\'t one, it goes on your Wishlist.' },
+  scs: { n: 'SoundCloud search', how: 'Works like Playlist links: it reads SoundCloud\'s public search, so there\'s no API key or Artist Pro needed.', what: 'Finds tracks on SoundCloud and plays the ones artists share publicly. Tracks with free downloads turned on save to your library.' },
   jamendo: { n: 'Jamendo', what: 'Free Creative Commons music you can stream and download, with the license saved in the tags.', key: { label: 'Jamendo client ID', need: false, help: 'Optional. FluidMusic comes with one, so it works without signing up.' } },
   bandcamp: { n: 'Bandcamp', what: 'Search, 30-second previews, and buying. Purchases download into your library in FLAC.', signIn: 'Bandcamp account, for purchases' },
   archive: { n: 'Internet Archive', what: 'Public-domain music and live recordings, free to stream and download.' },
@@ -378,7 +390,7 @@ function fmCfgVals(app) {
   const set = (o) => app.setState({ cfg: { ...(app.state.cfg || {}), [id]: { ...((app.state.cfg || {})[id] || {}), ...o } } });
   const tog = (k, label, sub, def) => { const on = st[k] !== undefined ? st[k] : def; return { label, sub, aria: on ? 'true' : 'false', bg: on ? 'var(--accent)' : 'var(--line2)', left: on ? '21px' : '3px', flip: () => set({ [k]: !on }) }; };
   const routes = ['Straight to the service', 'Through your server', 'Through Tor'];
-  return { cfgOn: true, cfgTitle: c.n, cfgWhat: c.what, cfgStatus: keyOk ? 'Ready · searching' : 'Needs ' + (c.key ? c.key.label : 'setting up') + ' before it can search', cfgStColor: keyOk ? '#30D158' : '#FFB340',
+  return { cfgOn: true, cfgTitle: c.n, cfgWhat: c.what + (c.how ? ' ' + c.how : ''), cfgStatus: keyOk ? 'Ready · searching' : 'Needs ' + (c.key ? c.key.label : 'setting up') + ' before it can search', cfgStColor: keyOk ? '#30D158' : '#FFB340',
     cfgHasKey: !!c.key, cfgKeyLabel: c.key ? c.key.label + (c.key.need ? '' : ' (optional)') : '', cfgKeyHelp: c.key ? c.key.help : '', cfgKey: st.key || '', onCfgKey: (e) => set({ key: e.target.value }),
     cfgHasSign: !!c.signIn, cfgSign: c.signIn || '', cfgSignT: st.signed ? 'Signed in · Sign out' : 'Sign in', cfgSignGo: () => set({ signed: !st.signed }),
     cfgTogs: [tog('search', 'Use in search', 'Include it when you search', true), tog('home', 'Suggestions on Home', 'Let it fill shelves like New releases', true), tog('explicit', 'Show explicit results', '', true)],
@@ -406,7 +418,7 @@ function fmSearchVals(app, v) {
   // Search plugins
   const PN = { yts: 'YouTube', sps: 'Spotify', scs: 'SoundCloud' };
   Object.keys(FM_SEARCH_PLUG).filter((id) => plugOn(id) && cfgOk(id)).forEach((id) => FM_SEARCH_PLUG[id].filter((x) => m(x.t) || m(x.ar) || m(x.g)).forEach((x) => items.push({ type: 'plug', pid: id, x, src: PN[id], kind: x.kind,
-    avail: id === 'yts' ? 'Watch only' : id === 'sps' ? 'Find a copy elsewhere' : x.free ? 'Free download' : 'Stream only', qual: id === 'yts' ? 'Video' : id === 'sps' ? '' : x.free ? 'High (320 kbps)' : 'Standard',
+    avail: id === 'yts' ? 'Watch only' : id === 'sps' ? (ALBUMS.some((al) => al.tr.includes(x.t)) ? 'In your library' : 'Find a copy elsewhere') : x.free ? 'Free download' : 'Stream only', qual: id === 'yts' ? 'Video' : id === 'sps' ? '' : x.free ? 'High (320 kbps)' : 'Standard',
     dur: x.dur, year: x.year, gen: x.g, lic: x.lic || 'All rights reserved', live: !!x.live, remix: !!x.remix, cover: !!x.cover, explicit: !!x.explicit })));
   // Filters
   const LEN = { 'Under 3 min': (d) => d && d < 180, '3 to 6 min': (d) => d >= 180 && d <= 360, 'Over 6 min': (d) => d > 360 };
@@ -434,7 +446,7 @@ function fmSearchVals(app, v) {
     // services and plugins not set up yet show up too, so they can be fixed from here
     if (k === 'src') Object.keys(FM_SEARCH_PLUG).filter((id) => plugOn(id) && !cfgOk(id)).forEach((id) => its.push({ t: PN[id], n: 'Set up', on: 'false', box: 'transparent', bd: '#FFB340', tick: '!', pick: () => app.setState({ cfgFor: id }) }));
     const cap = fmCap(app, 'sf_' + k, its, 6, (x) => x.t, 'options');
-    return { k, title, items: cap.items, find: cap.find, q: cap.q, onQ: cap.onQ, more: cap.more, moreT: cap.moreT, toggle: cap.toggle, has: its.length > 0, cfg: k === 'src', cfgT: 'Set up sources', cfgGo: () => app.setState({ cfgFor: 'scs' }) };
+    return { k, title, items: cap.items, find: cap.find, q: cap.q, onQ: cap.onQ, more: cap.more, moreT: cap.moreT, toggle: cap.toggle, has: its.length > 0, cfg: k === 'src', cfgT: 'Set up sources', cfgGo: () => app.setState({ cfgFor: 'yts' }) };
   };
   const single = (k, title, opts, def) => ({ k, title, items: opts.map((o) => { const on = (sf[k] || def) === o; return { t: o, n: '', on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '●' : '', pick: () => setSF(k, o) }; }), find: false, q: '', onQ: () => {}, more: false, moreT: '', toggle: () => {}, has: true, cfg: false });
   const hideSec = { k: 'hide', title: 'Leave out', items: ['Explicit', 'Live versions', 'Remixes', 'Covers'].map((o) => { const on = !!(sf.hide || {})[o]; return { t: o, n: '', on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '✓' : '', pick: () => setSF('hide', { ...(sf.hide || {}), [o]: !on }) }; }), find: false, q: '', onQ: () => {}, more: false, moreT: '', toggle: () => {}, has: true, cfg: false };
@@ -452,9 +464,9 @@ function fmSearchVals(app, v) {
     const kindT = i.kind === 'Album' ? 'Album · ' + (x.n || 9) + ' songs' : i.kind + (i.dur ? ' · ' + fmtD(i.dur) : '');
     const yt = i.pid === 'yts', sp = i.pid === 'sps';
     return { t: x.t, ar: x.ar, g: kindT + (i.explicit ? ' · Explicit' : '') + ' · ' + (x.g || ''), img: x.img, svc: i.src, lic: i.avail, color: 'var(--ink)',
-      playText: yt ? 'Watch' : sp ? 'Find a copy' : i.avail.startsWith('Buy') ? 'Preview' : 'Play',
-      play: () => { if (i.type === 'ext' && app.playList) app.playList([id], 0); app.say && app.say(yt ? 'Playing the video from YouTube' : sp ? 'Looking on your other services… Found “' + x.t + '” free on Jamendo? Not this time, so it\'s on your Wishlist and Spotify can open it.' : 'Playing ' + x.t + ' from ' + i.src); },
-      actText: done ? (yt ? 'In a playlist' : 'Saved') : yt ? 'Add to playlist' : sp ? 'Wishlist' : i.avail === 'Free download' ? 'Save to library' : i.avail.startsWith('Buy') ? 'Buy' : 'Like',
+      playText: yt ? 'Watch' : sp ? (i.avail === 'In your library' ? 'Play yours' : 'Find a copy') : i.avail.startsWith('Buy') ? 'Preview' : 'Play',
+      play: () => { if (i.type === 'ext' && app.playList) app.playList([id], 0); app.say && app.say(yt ? 'Playing the video from YouTube' : sp ? 'No free copy of “' + x.t + '” on your services yet, so it\'s on your Wishlist. FluidMusic tells you when one turns up.' : 'Playing ' + x.t + ' from ' + i.src); },
+      actText: done ? (yt ? 'In a playlist' : 'Saved') : yt ? 'Add to playlist' : sp ? (i.avail === 'In your library' ? 'Like' : 'Wishlist') : i.avail === 'Free download' ? 'Save to library' : i.avail.startsWith('Buy') ? 'Buy' : 'Like',
       actBg: done ? 'var(--ctl)' : 'var(--accent)', actColor: done ? '#30D158' : '#FFFFFF',
       act: () => { app.setState({ saved: { ...(app.state.saved || {}), [id]: true } }); app.say && app.say(yt ? 'Added the video to a playlist. It plays from YouTube.' : sp ? 'On your Wishlist. FluidMusic tells you when a copy turns up.' : 'Saved ' + x.t); } }; });
   const keep = (type) => shown.filter((i) => i.type === type).map((i) => i.ref);
@@ -574,7 +586,9 @@ function fmHex2Hsl(hex){let h=String(hex||'#000000').replace('#','');if(h.length
 function fmHsl2Hex(H,S,L){S/=100;L/=100;const k=(n)=>(n+H/30)%12;const a=S*Math.min(L,1-L);const f=(n)=>L-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
   return '#'+[f(0),f(8),f(4)].map((x)=>Math.round(x*255).toString(16).padStart(2,'0')).join('').toUpperCase();}
 const PLUG_ALL = [
-  {id:'scs',n:'SoundCloud search',by:'Community',rev:true,kind:'Search',ver:'0.8.0',inst:true,on:true,bg:'#FF7700',k:'Search SoundCloud and play the tracks artists allow. Free downloads save to your library. Needs a SoundCloud API key.',perms:['Network: soundcloud.com only','Your SoundCloud API key']},
+  {id:'yts',n:'YouTube search',by:'FluidMusic',rev:true,kind:'Search',ver:'1.0.0',inst:true,on:true,bg:'#FF453A',k:'Search YouTube from FluidMusic, the same way Playlist links reads a link: from the public page, no key or account. Results play as videos; audio isn\'t saved.',perms:['Network: youtube.com only','No sign-in needed']},
+  {id:'sps',n:'Spotify search',by:'FluidMusic',rev:true,kind:'Search',ver:'1.0.0',inst:true,on:true,bg:'#1DB954',k:'Search Spotify\'s catalog from its public pages, no key or Premium, then play a copy from your library or free services.',perms:['Network: open.spotify.com only','No sign-in needed']},
+  {id:'scs',n:'SoundCloud search',by:'Community',rev:true,kind:'Search',ver:'0.8.0',inst:true,on:true,bg:'#FF7700',k:'Search SoundCloud from its public pages, no API key. Plays what artists share publicly; free downloads save to your library.',perms:['Network: soundcloud.com only','No sign-in needed']},
   {id:'links',n:'Playlist links',by:'FluidMusic',rev:true,kind:'Import',ver:'1.2.0',inst:true,on:true,bg:'#5E5CE6',k:'Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Copies the song list only and matches it to your music.',perms:['Read the playlist pages you paste','No sign-in needed']},
   {id:'bcp',n:'Bandcamp purchases',by:'Community',rev:true,kind:'Source',ver:'0.9.3',inst:true,on:true,bg:'#30B0C7',k:'Downloads albums you bought on Bandcamp, in FLAC, straight into your library.',perms:['Your Bandcamp sign-in','Network: bandcamp.com only','Add files to your library']},
   {id:'ia',n:'Internet Archive',by:'Community',rev:true,kind:'Source',ver:'2.1.0',inst:true,on:true,bg:'#8E8E93',k:'Search and download public-domain and live recordings the archive allows.',perms:['Network: archive.org only','Add files to your library']},
