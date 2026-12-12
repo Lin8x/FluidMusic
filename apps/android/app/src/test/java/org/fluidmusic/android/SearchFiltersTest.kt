@@ -34,3 +34,13 @@ class SearchFiltersTest {
         assertEquals(listOf("b", "d"), hits.filtered(f.active()[1].second(f)).map { it.ref })
     }
 }
+
+class NetStateTest {
+    @Test
+    fun tellsNoInternetApartFromServerDown() {
+        assertEquals(org.fluidmusic.android.data.NetState.Ok, org.fluidmusic.android.data.netStateOf(true, false))
+        assertEquals(org.fluidmusic.android.data.NetState.NoInternetServer, org.fluidmusic.android.data.netStateOf(false, false))
+        assertEquals(org.fluidmusic.android.data.NetState.NoConnection, org.fluidmusic.android.data.netStateOf(false, true))
+        assertEquals(org.fluidmusic.android.data.NetState.ServerDown, org.fluidmusic.android.data.netStateOf(true, true))
+    }
+}

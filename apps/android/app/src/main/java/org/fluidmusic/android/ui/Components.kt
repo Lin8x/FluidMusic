@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.FILE_KINDS
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -315,6 +316,15 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
                 val d = Playback.discovery
                 if (t.external != null && d != null && d.canSave) {
                     DropdownMenuItem({ Text(if (t.external.id in d.saved) "Saved to your library" else "Download to your library") }, { menu = false; d.save(t) })
+                }
+                if (app.active?.preview != true && t.isLibrary) {
+                    FILE_KINDS.forEach { (k, label) ->
+                        DropdownMenuItem({ Text((if (app.kindOf(t) == k) "✓ " else "") + if (k == "song") "What is this? Song" else label) }, {
+                            menu = false
+                            app.setKind(t, k)
+                            app.showToast(if (k == "song") "${t.displayTitle} is a song again" else "${t.displayTitle} is now a ${label.lowercase()}, so it's left out of your music")
+                        })
+                    }
                 }
                 DropdownMenuItem({ Text("Play next") }, { menu = false; Playback.playNext(t) })
                 DropdownMenuItem({ Text("Add to queue") }, { menu = false; Playback.addToQueue(t) })

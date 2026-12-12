@@ -21,6 +21,7 @@ sealed interface Route {
     data object Podcasts : Route
     data class Podcast(val feed: String) : Route
     data object NowPlaying : Route
+    data object AddMusic : Route
     data class Settings(val section: String? = null) : Route
 }
 

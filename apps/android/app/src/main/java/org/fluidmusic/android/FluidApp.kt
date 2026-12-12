@@ -1,5 +1,6 @@
 package org.fluidmusic.android
 
+import org.fluidmusic.android.data.Net
 import android.app.ActivityManager
 import android.app.Application
 import org.fluidmusic.vault.setLightKeys
@@ -53,6 +54,7 @@ class FluidApp : Application() {
         // After an update: keep the data if it loads, or put back the copy made before installing.
         Snapshot.recover(filesDir, File(applicationInfo.dataDir, "shared_prefs"), BuildConfig.VERSION_NAME) { dataLoads(filesDir, SecureBox::open) }
         state = AppState(this)
+        Net.watch(this)
         updater = Updater(this)
         Updater.schedule(this, updater.auto, replace = false)
         sync = Sync(state)

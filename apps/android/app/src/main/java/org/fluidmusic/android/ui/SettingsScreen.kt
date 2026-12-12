@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.FILE_KINDS
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
@@ -233,6 +234,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                                 Muted("The folders FluidMusic reads your music from. Files are read where they are and never moved or changed.", modifier = Modifier.padding(bottom = 8.dp))
                                 MusicSources("settings")
                                 HiddenFiles()
+                                NotMusic()
                             }
                             "Server" -> ServerSection()
                             "About" -> AboutSection()
@@ -833,4 +835,24 @@ private fun ServerSection() {
         Err(err)
     }
     SetRow("Sign out", "Forget this server on this device. Your music stays on the server.") { Btn("Sign out", danger = true) { app.disconnect() } }
+}
+
+/** Files you marked as not a song: kept out of your music, listed here to change back. */
+@Composable
+private fun NotMusic() {
+    val app = LocalApp.current
+    val list = app.allVisibleTracks.filter { app.trackKey(it) in app.notMusic }
+    if (list.isEmpty()) return
+    Spacer(Modifier.height(16.dp))
+    T("Not music", 16.sp, FontWeight.Bold)
+    Muted("Files you marked as podcasts, audiobooks, voice memos or sounds. They stay out of Home, mixes and your music. Tap one to make it a song again.", modifier = Modifier.padding(bottom = 6.dp))
+    list.forEach { t ->
+        Row(Modifier.fillMaxWidth().tappable { app.setKind(t, "song") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(t.displayTitle, 15.sp, maxLines = 1)
+                Muted(FILE_KINDS.firstOrNull { it.first == app.kindOf(t) }?.second ?: "", 12.sp)
+            }
+            Muted("Make it a song", 12.sp)
+        }
+    }
 }

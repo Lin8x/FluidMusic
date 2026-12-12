@@ -516,7 +516,19 @@ class AppState(private val ctx: Context) {
     fun albumVisible(id: Long?) = visibleIds?.let { id != null && id in it } ?: true
 
     val visibleAlbums by derivedStateOf { visibleIds?.let { ids -> albums.filter { it.id in ids } } ?: albums }
-    val visibleTracks by derivedStateOf { visibleIds?.let { ids -> tracks.filter { it.album_id != null && it.album_id in ids } } ?: tracks }
+    /** Track keys you marked as not a song (see FILE_KINDS); they stay out of your music. */
+    val notMusic by derivedStateOf { viewData.kinds.orEmpty().filterValues { it != "song" }.keys }
+    /** Everything this mode may see, including files marked as not music. */
+    val allVisibleTracks by derivedStateOf { visibleIds?.let { ids -> tracks.filter { it.album_id != null && it.album_id in ids } } ?: tracks }
+    val visibleTracks by derivedStateOf { val off = notMusic; if (off.isEmpty()) allVisibleTracks else allVisibleTracks.filter { trackKey(it) !in off } }
+
+    fun kindOf(t: Track): String = viewData.kinds?.get(trackKey(t)) ?: "song"
+
+    fun setKind(t: Track, kind: String) = update { d ->
+        val k = d.kinds.orEmpty().toMutableMap()
+        if (kind == "song") k.remove(trackKey(t)) else k[trackKey(t)] = kind
+        d.copy(kinds = k)
+    }
     val visibleArtists by derivedStateOf {
         if (visibleIds == null) artists else {
             val ids = visibleTracks.mapNotNull { it.artist_id }.toSet() + visibleAlbums.mapNotNull { it.album_artist_id }

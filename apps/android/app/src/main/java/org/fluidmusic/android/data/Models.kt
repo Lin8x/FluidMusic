@@ -367,6 +367,8 @@ data class ProfileData(
     val backups: BackupConf? = null,
     /** How often each song was played (track key → count). */
     val plays: Map<String, Int>? = null,
+    /** What a file is when it isn't a song (podcast, audiobook, memo, sound), by track key. Those stay out of your music. */
+    val kinds: Map<String, String>? = null,
     /** Every request that left this device or your server for this profile. */
     val log: List<LogEntry>? = null,
 )
@@ -408,3 +410,6 @@ fun greeting(hour: Int) = when {
     hour < 18 -> "Good afternoon"
     else -> "Good evening"
 }
+
+/** "What is this?": a file can be a song or something else; only songs are music. */
+val FILE_KINDS = listOf("song" to "Song", "podcast" to "Podcast episode", "audiobook" to "Audiobook", "memo" to "Voice memo", "sound" to "Sound or other")

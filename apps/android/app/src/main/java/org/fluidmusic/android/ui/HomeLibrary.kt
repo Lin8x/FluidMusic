@@ -4,6 +4,13 @@ package org.fluidmusic.android.ui
 // what you play, sideways shelves of cards, and a library list with filter
 // chips and a sort. Home grows with the library (none, one, a few, many songs).
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.netText
+import org.fluidmusic.android.data.netStateOf
+import org.fluidmusic.android.data.NetState
+import org.fluidmusic.android.data.Net
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,7 +228,18 @@ private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = nul
 @Composable
 private fun Hello(app: AppState) {
     val name = app.activeProfile?.name?.let { ", $it" } ?: ""
-    T(greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) + name, 28.sp, FontWeight.ExtraBold)
+    // Greeting, then Add music; on phones your profile picture sits to the right of it (see Shell).
+    val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 && !LocalTv.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        T(greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) + name, 28.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        if (!app.inDecoy) Box(
+            Modifier.size(36.dp).background(P.pal.ctl.color(), androidx.compose.foundation.shape.CircleShape)
+                .tappable(androidx.compose.foundation.shape.CircleShape) { Nav.go(Route.AddMusic) }
+                .semantics { contentDescription = "Add music" },
+            contentAlignment = Alignment.Center,
+        ) { T("+", 22.sp, FontWeight.SemiBold) }
+        if (phone) Spacer(Modifier.width(54.dp))
+    }
 }
 
 @Composable
@@ -235,7 +253,17 @@ fun Home() {
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(260.dp).background(glow))
         Page {
-            item { Hello(app) }
+            item {
+                Hello(app)
+                val st = netStateOf(Net.internet, app.status == ServerStatus.Offline)
+                if (st != NetState.Ok) Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).background(Color(0x33FF9F0A), RoundedCornerShape(14.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Muted(netText(st), 13.sp, Modifier.weight(1f))
+                    Box(Modifier.tappable { app.refreshLibrary() }.padding(8.dp)) { T("Try again", 13.sp, FontWeight.SemiBold) }
+                }
+            }
             when (size) {
                 LibSize.Empty -> item {
                     Spacer(Modifier.height(20.dp))
@@ -301,7 +329,13 @@ fun Home() {
                     // Decoy mode shows only its chosen albums, so it never lists the real folders.
                     if (!app.inDecoy) item {
                         if (size == LibSize.Many) MusicFootnote()
-                        else Section("Add more music", "Home fills up with more shelves as your library grows") { MusicSources("compact") }
+                        else Section("Add more music", "Home fills up with more shelves as your library grows") {
+                            Column {
+                                MusicSources("compact")
+                                Spacer(Modifier.height(10.dp))
+                                Btn("+ More ways to add music") { Nav.go(Route.AddMusic) }
+                            }
+                        }
                     }
                 }
             }

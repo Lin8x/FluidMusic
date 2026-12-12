@@ -124,8 +124,9 @@ fun Status() {
                 Muted("The server no longer accepts this device's token. It may have been revoked.")
             }
             else -> {
-                T("Can't reach your server", 20.sp, FontWeight.Bold)
-                Muted("Check that the server is running and that this device is on the same network or VPN.")
+                val noNet = !org.fluidmusic.android.data.Net.internet
+                T(if (noNet) "No internet connection" else "Can't reach your server", 20.sp, FontWeight.Bold)
+                Muted(if (noNet) "Songs downloaded to this phone still play. Your library comes back on its own when you reconnect." else "Check that the server is running and that this device is on the same network or VPN.")
                 Spacer(Modifier.height(12.dp))
                 Btn("Try again", primary = true) { app.refreshLibrary() }
             }

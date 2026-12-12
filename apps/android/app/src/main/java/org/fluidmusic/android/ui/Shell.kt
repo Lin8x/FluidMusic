@@ -101,6 +101,7 @@ private fun Body(sync: Sync, backups: Backups) {
         Route.Podcasts -> PodcastsScreen()
         is Route.Podcast -> PodcastScreen(r.feed)
         Route.NowPlaying -> NowPlaying()
+        Route.AddMusic -> AddMusicScreen()
         is Route.Settings -> SettingsScreen(r.section, sync, backups)
     }
 }
