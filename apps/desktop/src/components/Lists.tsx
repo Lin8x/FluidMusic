@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
+import { FILE_KINDS, kindName, kindOf, setKind } from '../lib/fileKinds';
 import { Cover, TrackCover } from './Cover';
 import { isLibraryTrack, type Album, type Artist, type Track } from '../lib/api';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
@@ -28,6 +29,7 @@ export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
 
 function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRemove?: () => void }) {
   const [sub, setSub] = useState(false);
+  const [kinds, setKinds] = useState(false);
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', h);
@@ -85,6 +87,29 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
         )}
         {onRemove && (
           <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
+        )}
+        {!active.value?.preview && !t.external && (
+          <button role="menuitem" class="b hv menu-i" aria-expanded={kinds} onClick={() => setKinds(!kinds)}>
+            What is this? · {kindName(kindOf(t))}
+          </button>
+        )}
+        {kinds && (
+          <div class="submenu">
+            {FILE_KINDS.map(([k, label]) => (
+              <button
+                role="menuitemradio"
+                aria-checked={kindOf(t) === k}
+                class="b hv menu-i"
+                onClick={act(() => {
+                  setKind(t, k);
+                  showToast(k === 'song' ? `${trackTitle(t)} is a song again` : `${trackTitle(t)} is now a ${label.toLowerCase()}, so it's left out of your music`);
+                })}
+              >
+                {kindOf(t) === k ? '✓ ' : ''}
+                {label}
+              </button>
+            ))}
+          </div>
         )}
         {t.album_id != null && (
           <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>

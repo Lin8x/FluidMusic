@@ -100,6 +100,8 @@ export interface ProfileData {
   backups?: BackupConf;
   /** How often each song was played (track key → count). */
   plays?: Record<string, number>;
+  /** What a file is when it isn't a song (podcast, audiobook, voice memo, sound), by track key. Those stay out of the music library. */
+  kinds?: Record<string, string>;
   /** Every request that left this device or your server for this profile. */
   log?: { at: number; to: string; what: string }[];
 }

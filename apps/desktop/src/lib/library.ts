@@ -4,7 +4,8 @@
 import { computed } from '@preact/signals';
 import type { Album, Artist, SearchResults, Track } from './api';
 import { albums, artists, tracks } from './store';
-import { visibleAlbumIds } from './profiles';
+import { trackKey, visibleAlbumIds } from './profiles';
+import { notMusic } from './fileKinds';
 
 export function albumVisible(id: number | null | undefined): boolean {
   const v = visibleAlbumIds.value;
@@ -21,7 +22,12 @@ export function filterAlbums(list: Album[]): Album[] {
   return v === null ? list : list.filter((a) => v.has(a.id));
 }
 
-export const visibleTracks = computed(() => filterTracks(tracks.value));
+/** The music: what this mode may see, without files marked as not a song (see fileKinds.ts). */
+export const visibleTracks = computed(() => {
+  const off = notMusic.value;
+  const list = filterTracks(tracks.value);
+  return off.size ? list.filter((t) => !off.has(trackKey(t))) : list;
+});
 export const visibleAlbums = computed(() => filterAlbums(albums.value));
 
 export function filterArtists(list: Artist[]): Artist[] {

@@ -1,4 +1,4 @@
-import { plural } from '../lib/format';
+import { plural, trackArtist, trackTitle } from '../lib/format';
 import { downloaded, removeAllDownloads } from '../lib/downloads';
 import { useEffect, useState } from 'preact/hooks';
 import { VISUAL_REACTS, type VisualReact } from '../lib/reactivity';
@@ -9,9 +9,11 @@ import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
 import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/discovery';
-import { activeProfile, data, viewData } from '../lib/profiles';
+import { activeProfile, data, trackKey, viewData } from '../lib/profiles';
 import { BackupCopies, MusicFolders } from './ServerAdmin';
 import { ImportSection } from './Import';
+import { FILE_KINDS, kindOf, notMusic, setKind, type FileKind } from '../lib/fileKinds';
+import { filterTracks } from '../lib/library';
 import { MusicSources } from '../components/MusicSources';
 import { LibraryFileSection } from '../components/LibraryFile';
 import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
@@ -793,6 +795,7 @@ export function SettingsPage({ section }: { section?: string }) {
                   </div>
                 )}
                 {!inDecoy.value && <LibraryFileSection />}
+                {!inDecoy.value && <NotMusic />}
                 <ImportSection />
               </>
             )}
@@ -812,6 +815,28 @@ export function SettingsPage({ section }: { section?: string }) {
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+/** Files you said aren't songs: kept out of your music, listed here to change back. */
+function NotMusic() {
+  const off = notMusic.value;
+  if (!off.size) return null;
+  const list = filterTracks(tracks.value).filter((t) => off.has(trackKey(t)));
+  return (
+    <div class="set-block">
+      <div class="set-t">Not music</div>
+      <div class="set-s">Files you marked as podcasts, audiobooks, voice memos or sounds. They stay out of Home, mixes and your music.</div>
+      {list.map((t) => (
+        <Row title={trackTitle(t)} sub={trackArtist(t)}>
+          <select aria-label={`What ${trackTitle(t)} is`} value={kindOf(t)} onChange={(e) => setKind(t, (e.target as HTMLSelectElement).value as FileKind)}>
+            {FILE_KINDS.map(([k, label]) => (
+              <option value={k}>{label}</option>
+            ))}
+          </select>
+        </Row>
+      ))}
     </div>
   );
 }
