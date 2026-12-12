@@ -2,24 +2,18 @@ package org.fluidmusic.android.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.os.Build
 import android.text.format.DateUtils
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,11 +30,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import org.fluidmusic.android.BuildConfig
 import org.fluidmusic.android.FluidApp
 import org.fluidmusic.android.R
-import org.fluidmusic.android.data.AutoCheck
-import org.fluidmusic.android.data.Channel
 import org.fluidmusic.android.data.Release
 import org.fluidmusic.android.data.SourceKind
-import org.fluidmusic.android.data.UpdateMode
 import org.fluidmusic.android.data.Updater
 import org.fluidmusic.android.data.sameFingerprint
 
@@ -54,20 +45,6 @@ private fun Header(text: String) = T(text, 13.sp, FontWeight.Bold, P.pal.muted.c
 @Composable
 private fun Value(text: String, color: Color = P.pal.ink.color()) = T(text, 14.sp, FontWeight.SemiBold, color)
 
-/** A row whose choices sit below the title, so long choices fit on phones and TV alike. */
-@Composable
-private fun <E> ChoiceRow(title: String, sub: String?, options: List<Pair<E, String>>, value: E, onPick: (E) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        T(title, 15.sp, FontWeight.SemiBold)
-        if (sub != null) Muted(sub)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            Seg(options.map { it.second }, options.first { it.first == value }.second) { label -> onPick(options.first { it.second == label }.first) }
-        }
-    }
-    HorizontalDivider(color = P.pal.line.color())
-}
-
 /** About and updates: version, in-app updates, verification, privacy and diagnostics. */
 @Composable
 fun AboutSection() {
@@ -77,10 +54,6 @@ fun AboutSection() {
     val app = LocalApp.current
     val tv = LocalTv.current
     val scope = rememberCoroutineScope()
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { /* if denied, this screen still shows the result */ }
-    fun wantNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 && !Updater.notificationsAllowed(ctx)) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
     val direct = u.source.kind == SourceKind.Direct
 
     // ---------- the app ----------
@@ -105,49 +78,13 @@ fun AboutSection() {
         ) { Intro { intro = false } }
     }
 
-    // ---------- updates ----------
+    // ---------- updates (like FluidMessages: one switch, one button, a popup when there's an update) ----------
     Header(stringResource(R.string.updates_header))
     val st = u.state
     val last = if (u.lastChecked == 0L) stringResource(R.string.update_never_checked)
     else stringResource(R.string.update_last_checked, DateUtils.getRelativeTimeSpanString(u.lastChecked, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString())
-    val check = { wantNotifications(); scope.launch { u.check() }; Unit }
+    val check = { scope.launch { u.check(manual = true) }; Unit }
     val github: (Release?) -> Unit = { r -> u.openPage(r?.page ?: "https://github.com/Lin8x/FluidMusic/releases") }
-    when (st) {
-        Updater.State.Idle -> SetRow(stringResource(R.string.update_idle), last) { Btn(stringResource(R.string.btn_check), onClick = check) }
-        Updater.State.Checking -> SetRow(stringResource(R.string.update_checking), last)
-        Updater.State.None -> SetRow(stringResource(R.string.update_none), last) { Btn(stringResource(R.string.btn_check), onClick = check) }
-        Updater.State.Getting -> SetRow(stringResource(R.string.update_getting), stringResource(R.string.update_how))
-        is Updater.State.Available -> {
-            val r = st.release
-            val title = stringResource(R.string.update_available, r.version)
-            when {
-                !direct -> SetRow(title, last)
-                !u.canVerify -> SetRow(title, stringResource(R.string.update_cant_verify)) { Btn(stringResource(R.string.btn_open_github)) { github(r) } }
-                !r.downloadable -> SetRow(title, stringResource(R.string.update_no_files)) { Btn(stringResource(R.string.btn_open_github)) { github(r) } }
-                else -> SetRow(title, last) { Btn(stringResource(R.string.btn_update_now), primary = true) { scope.launch { u.getUpdate(r) } } }
-            }
-        }
-        is Updater.State.Ready -> SetRow(stringResource(R.string.update_ready), stringResource(R.string.update_ready_sub, st.release.version)) {
-            Btn(stringResource(R.string.btn_install), primary = true) { scope.launch { u.install(st.release) } }
-        }
-        is Updater.State.Failed -> SetRow(stringResource(R.string.update_failed), st.message) {
-            val r = st.release
-            when {
-                r != null && direct && u.downloaded(r) -> Btn(stringResource(R.string.btn_install), primary = true) { scope.launch { u.install(r) } }
-                r != null -> Btn(stringResource(R.string.btn_open_github)) { github(r) }
-                else -> Btn(stringResource(R.string.btn_try_again), onClick = check)
-            }
-        }
-    }
-    if (u.needsInstallPermission) SetRow(stringResource(R.string.update_allow_title), stringResource(R.string.update_allow_sub)) {
-        Btn(stringResource(R.string.btn_open_settings), primary = true) {
-            try {
-                ctx.startActivity(u.installPermissionIntent())
-            } catch (e: ActivityNotFoundException) {
-                app.showToast(e.message ?: "")
-            }
-        }
-    }
     if (!direct) {
         val openFailed = stringResource(R.string.store_open_failed)
         SetRow(
@@ -160,52 +97,55 @@ fun AboutSection() {
             ),
             stringResource(R.string.update_from_store_sub),
         ) { Btn(stringResource(R.string.btn_open)) { if (!u.openStore()) app.showToast(openFailed) } }
-    }
-    val shown = (st as? Updater.State.Available)?.release ?: (st as? Updater.State.Ready)?.release
-    if (shown != null && shown.notes.isNotBlank()) {
-        Column(Modifier.padding(vertical = 10.dp).widthIn(max = 760.dp)) {
-            T(stringResource(R.string.update_notes, shown.version), 15.sp, FontWeight.SemiBold)
-            Muted(shown.notes.take(4000), modifier = Modifier.padding(top = 4.dp))
+    } else {
+        SetRow(stringResource(R.string.auto_title), stringResource(R.string.auto_sub)) {
+            Toggle(u.auto, stringResource(R.string.auto_title)) { u.pickAuto(!u.auto) }
         }
-        HorizontalDivider(color = P.pal.line.color())
+        val update: (Release) -> Unit = { r -> scope.launch { u.update(r) } }
+        when (st) {
+            Updater.State.Idle -> SetRow(stringResource(R.string.update_idle), last) { Btn(stringResource(R.string.btn_check), onClick = check) }
+            Updater.State.Checking -> SetRow(stringResource(R.string.update_checking), last)
+            Updater.State.None -> SetRow(stringResource(R.string.update_none), last) { Btn(stringResource(R.string.btn_check), onClick = check) }
+            Updater.State.Getting -> SetRow(stringResource(R.string.update_getting), stringResource(R.string.update_how))
+            is Updater.State.Available -> {
+                val r = st.release
+                val title = stringResource(R.string.update_available, r.version)
+                when {
+                    !u.canVerify -> SetRow(title, stringResource(R.string.update_cant_verify)) { Btn(stringResource(R.string.btn_open_github)) { github(r) } }
+                    !r.downloadable -> SetRow(title, stringResource(R.string.update_no_files)) { Btn(stringResource(R.string.btn_open_github)) { github(r) } }
+                    else -> SetRow(title, stringResource(R.string.update_how)) { Btn(stringResource(R.string.btn_download_update), primary = true) { update(r) } }
+                }
+            }
+            is Updater.State.Ready -> SetRow(stringResource(R.string.update_ready), stringResource(R.string.update_ready_sub, st.release.version)) {
+                Btn(stringResource(R.string.btn_install), primary = true) { update(st.release) }
+            }
+            is Updater.State.Failed -> SetRow(stringResource(R.string.update_failed), st.message) {
+                val r = st.release
+                when {
+                    r != null && u.downloaded(r) -> Btn(stringResource(R.string.btn_install), primary = true) { update(r) }
+                    r != null -> Btn(stringResource(R.string.btn_open_github)) { github(r) }
+                    else -> Btn(stringResource(R.string.btn_try_again), onClick = check)
+                }
+            }
+        }
+        if (u.needsInstallPermission) SetRow(stringResource(R.string.update_allow_title), stringResource(R.string.update_allow_sub)) {
+            Btn(stringResource(R.string.btn_open_settings), primary = true) {
+                try {
+                    ctx.startActivity(u.installPermissionIntent())
+                } catch (e: ActivityNotFoundException) {
+                    app.showToast(e.message ?: "")
+                }
+            }
+        }
+        val shown = (st as? Updater.State.Available)?.release ?: (st as? Updater.State.Ready)?.release
+        if (shown != null && shown.notes.isNotBlank()) {
+            Column(Modifier.padding(vertical = 10.dp).widthIn(max = 760.dp)) {
+                T(stringResource(R.string.update_notes, shown.version), 15.sp, FontWeight.SemiBold)
+                Muted(shown.notes.take(4000), modifier = Modifier.padding(top = 4.dp))
+            }
+            HorizontalDivider(color = P.pal.line.color())
+        }
     }
-    ChoiceRow(
-        stringResource(R.string.auto_title),
-        stringResource(
-            when (u.auto) {
-                AutoCheck.Daily -> R.string.auto_sub_daily
-                AutoCheck.Weekly -> R.string.auto_sub_weekly
-                AutoCheck.Manual -> R.string.auto_sub_manual
-            },
-        ),
-        listOf(
-            AutoCheck.Daily to stringResource(R.string.auto_daily),
-            AutoCheck.Weekly to stringResource(R.string.auto_weekly),
-            AutoCheck.Manual to stringResource(R.string.auto_manual),
-        ),
-        u.auto,
-    ) {
-        if (it != AutoCheck.Manual) wantNotifications()
-        u.pickAuto(it)
-    }
-    if (direct) ChoiceRow(
-        stringResource(R.string.mode_title),
-        null,
-        listOf(UpdateMode.Notify to stringResource(R.string.mode_notify), UpdateMode.Download to stringResource(R.string.mode_download)),
-        u.mode,
-        u::pickMode,
-    )
-    val betaToast = stringResource(R.string.channel_beta_toast)
-    ChoiceRow(
-        stringResource(R.string.channel_title),
-        stringResource(R.string.channel_sub),
-        listOf(Channel.Stable to stringResource(R.string.channel_stable), Channel.Beta to stringResource(R.string.channel_beta)),
-        u.channel,
-    ) {
-        u.pickChannel(it)
-        if (it == Channel.Beta) app.showToast(betaToast)
-    }
-    if (direct) Muted(stringResource(R.string.update_how), modifier = Modifier.padding(vertical = 10.dp))
 
     // ---------- verification ----------
     Header(stringResource(R.string.verification_header))
@@ -249,4 +189,33 @@ private fun FingerprintRow(title: String, fingerprint: String, tint: Color?, rig
         }
         HorizontalDivider(color = P.pal.line.color())
     }
+}
+
+/**
+ * "Update available": the popup FluidMessages shows when it finds a new
+ * release. Shown over the app once per release (or after Check for updates).
+ * Download update gets it, checks it and opens Android's installer; Later
+ * waits until the next release or until you check yourself.
+ */
+@Composable
+fun UpdatePrompt() {
+    val u = (LocalContext.current.applicationContext as FluidApp).updater
+    val r = u.prompt ?: return
+    val ok = u.canVerify && r.downloadable
+    AlertDialog(
+        onDismissRequest = u::later,
+        title = { Text(stringResource(R.string.prompt_title)) },
+        text = {
+            Column {
+                Text(stringResource(if (ok) R.string.prompt_text else R.string.prompt_text_github, r.version))
+                if (r.notes.isNotBlank()) Muted(r.notes.take(600), modifier = Modifier.padding(top = 10.dp), maxLines = 8)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (ok) u.accept() else { u.later(); u.openPage(r.page) } }) {
+                Text(stringResource(if (ok) R.string.btn_download_update else R.string.btn_open_github))
+            }
+        },
+        dismissButton = { TextButton(onClick = u::later) { Text(stringResource(R.string.btn_later)) } },
+    )
 }

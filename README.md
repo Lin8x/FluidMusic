@@ -389,7 +389,7 @@ the approved mockup and the plan:
 - [ ] Other languages, and moving the older screens' text into the framework
 - [x] Copy diagnostics, `/healthz` and `/readyz`, Prometheus metrics, rate limits on wrong tokens
 - [ ] OIDC/SSO sign-in (today: one token per device; put the server behind your reverse proxy's sign-in if you need SSO)
-- [ ] Native notifications on desktop and Web Push (update notices show inside the app; Android and iOS use system notifications)
+- [ ] Native notifications on desktop and Web Push (update notices show inside the app as an "Update available" popup)
 
 **Releases (milestone 9)**
 - [x] Installers for every platform, in-app updates with signature checks, the signed Docker image, one-line installers, signed `SHA256SUMS`, CI, Dependabot, the changelog and `scripts/release.sh`

@@ -5,11 +5,13 @@
 //   web/PWA  the service worker downloads the new version in the background; "Reload" applies it
 //   server   a FluidMusic server in Docker reports newer images and can update itself if allowed
 //
-// Checks are automatic (daily by default, with jitter) and send nothing but a plain request.
+// Like FluidMessages: while the app is open it checks about once a day (one switch turns that off).
+// When it finds a new version it asks once, "Update available", with Update now or Later. Update now
+// downloads, checks, installs and restarts in one go. Checks send nothing but a plain request.
 
 import { signal } from '@preact/signals';
 import { loadJson, saveJson } from '../storage';
-import { compareVersions, nextCheckIn, UPDATE_DEFAULTS, type UpdatePrefs } from './schedule';
+import { compareVersions, migratePrefs, nextCheckIn, shouldPrompt, UPDATE_DEFAULTS, type UpdatePrefs } from './schedule';
 import { runStartupMigrations, takeSnapshot, type Snapshot } from './snapshot';
 
 export type Method = 'updater' | 'replace' | 'command' | 'portal' | 'handoff' | 'reload' | 'server' | 'none';
@@ -207,7 +209,9 @@ export type Status = 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloa
 
 const PREFS_KEY = 'fm.updates';
 
-export const updatePrefs = signal<UpdatePrefs>(loadJson(PREFS_KEY, UPDATE_DEFAULTS));
+export const updatePrefs = signal<UpdatePrefs>(migratePrefs(loadJson(PREFS_KEY, UPDATE_DEFAULTS)));
+/** The version the "Update available" popup is asking about, or null. */
+export const prompt = signal<Available | null>(null);
 export const updateInfo = signal<InstallInfo | null>(null);
 export const updateStatus = signal<Status>('idle');
 export const available = signal<Available | null>(null);
@@ -240,29 +244,43 @@ export async function startUpdates(): Promise<void> {
 function schedule(): void {
   if (timer) clearTimeout(timer);
   const s = updatePrefs.value;
-  const wait = nextCheckIn(Date.now(), s.lastCheck, s.interval, s.auto && updateInfo.value?.method !== 'none');
+  const wait = nextCheckIn(Date.now(), s.lastCheck, s.auto && updateInfo.value?.method !== 'none');
   if (wait === null) return;
   // Browsers cap timers at about 24.8 days.
   timer = setTimeout(() => void automatic(), Math.min(wait, 2 ** 31 - 1));
 }
 
 async function automatic(): Promise<void> {
-  await checkForUpdates(true);
-  const m = updateInfo.value?.method ?? '';
-  if (available.value && updatePrefs.value.mode === 'download' && ['updater', 'replace', 'reload'].includes(m)) await downloadUpdate();
+  if (!['downloading', 'ready', 'installing', 'running'].includes(updateStatus.value)) await checkForUpdates(true);
   schedule();
 }
 
+/** Shows "Update available" for [a]: always after Check for updates, otherwise once per version. */
+export function offerUpdate(a: Available, manual: boolean): void {
+  if (!shouldPrompt(a.version, updatePrefs.value.prompted, manual)) return;
+  updatePrefs.value = { ...updatePrefs.value, prompted: a.version };
+  saveJson(PREFS_KEY, updatePrefs.value);
+  prompt.value = a;
+}
+
+/** The popup's Later: it doesn't come back for this version unless you check yourself. */
+export function later(): void {
+  prompt.value = null;
+}
+
+/** Check for updates. [quiet] is the automatic check: it shows nothing unless there's an update. */
 export async function checkForUpdates(quiet = false): Promise<void> {
   if (!backend) return;
-  updateStatus.value = 'checking';
+  const before = updateStatus.value;
+  if (!quiet) updateStatus.value = 'checking';
   updateError.value = null;
   try {
-    available.value = await backend.check(updatePrefs.value.channel);
-    updateStatus.value = available.value ? 'available' : 'up-to-date';
+    available.value = await backend.check('stable');
+    updateStatus.value = available.value ? 'available' : quiet && before !== 'up-to-date' ? before : 'up-to-date';
+    if (available.value && updateInfo.value?.method !== 'none') offerUpdate(available.value, !quiet);
   } catch (e) {
-    updateStatus.value = quiet ? 'idle' : 'error';
-    updateError.value = String(e);
+    updateStatus.value = quiet ? before : 'error';
+    if (!quiet) updateError.value = String(e);
   } finally {
     updatePrefs.value = { ...updatePrefs.value, lastCheck: Date.now() };
     saveJson(PREFS_KEY, updatePrefs.value);
@@ -283,10 +301,14 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
-/** Backs up the app's data, then installs and restarts (or runs the package manager). */
+/**
+ * Update now: backs up the app's data, downloads and checks the update, installs it and restarts
+ * (or runs the package manager, or opens a terminal for it).
+ */
 export async function updateNow(): Promise<void> {
   const info = updateInfo.value;
   if (!backend || !info) return;
+  prompt.value = null;
   updateError.value = null;
   try {
     await backend.saveSnapshot(takeSnapshot(VERSION));
@@ -326,7 +348,7 @@ export function diagnostics(extra: Record<string, string | number | boolean> = {
     ['FluidMusic', VERSION],
     ['Install', info ? `${info.label} (${info.kind})` : 'unknown'],
     ['Update method', info?.method ?? 'unknown'],
-    ['Updates', `${p.auto ? p.interval : 'off'}, ${p.mode}, ${p.channel}`],
+    ['Check for updates automatically', p.auto ? 'yes' : 'no'],
     ['Verification', verification.value?.status ?? 'unknown'],
     ['Platform', typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent],
     ...Object.entries(extra),

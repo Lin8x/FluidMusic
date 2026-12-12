@@ -16,8 +16,8 @@
     <string name="updates_header">Updates</string>
     <string name="update_idle">Check for updates</string>
     <string name="update_checking">Checking</string>
-    <string name="update_available">FluidMusic %1$s is ready</string>
-    <string name="update_getting">Backing up, then downloading</string>
+    <string name="update_available">FluidMusic %1$s is available</string>
+    <string name="update_getting">Downloading and checking the update</string>
     <string name="update_ready">Ready to install</string>
     <string name="update_none">Up to date</string>
     <string name="update_failed">Couldn\'t update</string>
@@ -25,7 +25,6 @@
     <string name="update_never_checked">Not checked yet</string>
     <string name="update_ready_sub">FluidMusic %1$s was downloaded and its signature checked. Android asks you to confirm the install.</string>
     <string name="btn_check">Check</string>
-    <string name="btn_update_now">Update now</string>
     <string name="btn_install">Install</string>
     <string name="btn_open_github">Open GitHub</string>
     <string name="btn_try_again">Try again</string>
@@ -45,26 +44,18 @@
     <string name="update_check_failed">Couldn\'t reach GitHub. Check your connection and try again.</string>
     <string name="update_install_failed">Android didn\'t install the update. %1$s</string>
     <string name="update_allow_title">Allow FluidMusic to install its updates</string>
-    <string name="update_allow_sub">Android asks once. Turn on “Allow from this source” for FluidMusic, come back, then choose Install again.</string>
+    <string name="update_allow_sub">Android asks once. Turn on “Allow from this source” for FluidMusic and come back; the install carries on.</string>
     <string name="btn_open_settings">Open settings</string>
     <string name="update_notes">What\'s new in %1$s</string>
-    <string name="update_how">FluidMusic downloads the signed update, backs up your data, then Android asks you to confirm the install. If it fails, it rolls back.</string>
+    <string name="update_how">FluidMusic downloads the update, checks its signature, backs up your data, then Android asks you to confirm installation.</string>
 
     <string name="auto_title">Check automatically</string>
-    <string name="auto_sub_daily">About once a day, at a random time</string>
-    <string name="auto_sub_weekly">About once a week, at a random time</string>
-    <string name="auto_sub_manual">Only when you choose Check</string>
-    <string name="auto_daily">Every day</string>
-    <string name="auto_weekly">Every week</string>
-    <string name="auto_manual">Only when I check</string>
-    <string name="mode_title">When an update is found</string>
-    <string name="mode_notify">Tell me when one is ready</string>
-    <string name="mode_download">Download it, then ask before installing</string>
-    <string name="channel_title">Channel</string>
-    <string name="channel_sub">Beta comes from GitHub pre-releases</string>
-    <string name="channel_stable">Stable</string>
-    <string name="channel_beta">Beta</string>
-    <string name="channel_beta_toast">Beta builds come from GitHub pre-releases. They can have bugs.</string>
+    <string name="auto_sub">Check GitHub once a day while FluidMusic is open.</string>
+    <string name="prompt_title">Update available</string>
+    <string name="prompt_text">FluidMusic %1$s is available on GitHub. Android will ask you to confirm installation.</string>
+    <string name="prompt_text_github">FluidMusic %1$s is available on GitHub.</string>
+    <string name="btn_download_update">Download update</string>
+    <string name="btn_later">Later</string>
 
     <string name="verification_header">Verification</string>
     <string name="verify_match">Matches the official FluidMusic key</string>
@@ -91,12 +82,6 @@
     <string name="diag_label">FluidMusic diagnostics</string>
     <string name="btn_copy">Copy</string>
     <string name="diag_copied">Diagnostics copied. Names, addresses and keys are left out.</string>
-
-    <string name="notif_channel">Updates</string>
-    <string name="notif_channel_desc">When a new version of FluidMusic is out</string>
-    <string name="notif_available">FluidMusic %1$s is available</string>
-    <string name="notif_ready">FluidMusic %1$s is ready to install</string>
-    <string name="notif_text">Open About and updates to see what\'s new.</string>
     <!-- Shared buttons -->
     <string name="btn_cancel">Cancel</string>
     <string name="btn_clear">Clear</string>
