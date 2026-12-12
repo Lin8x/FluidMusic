@@ -6767,3 +6767,77 @@ kbd {
 .net-banner span {
   flex: 1;
 }
+
+/* Update dialog: asks once per version */
+.upd-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 57;
+  background: rgba(0, 0, 0, 0.55);
+}
+.upd-dialog {
+  z-index: 58;
+  top: 18vh;
+  width: min(440px, calc(100% - 32px));
+  padding: 24px;
+}
+.upd-dialog h2 {
+  margin: 0;
+  font-size: 21px;
+}
+.upd-dialog p {
+  margin: 0;
+  line-height: 1.45;
+}
+.upd-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 24px;
+  background: linear-gradient(160deg, var(--accent-ink), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, #000));
+}
+.upd-notes {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.upd-nt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.upd-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line2);
+  overflow: hidden;
+}
+.upd-bar span {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: var(--accent);
+  border-radius: 3px;
+  animation: updBar 1.2s ease-in-out infinite;
+}
+@keyframes updBar {
+  from {
+    margin-left: -40%;
+  }
+  to {
+    margin-left: 100%;
+  }
+}
+.upd-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
