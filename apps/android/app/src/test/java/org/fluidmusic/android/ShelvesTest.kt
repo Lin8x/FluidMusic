@@ -34,8 +34,11 @@ class ShelvesTest {
     )
     private val artists = listOf(Artist(100, "Harbor Lights", 1, 2), Artist(101, "Juniper Vale", 1, 1), Artist(102, "Ola Brandt", 0, 1))
 
-    private fun items(plays: Map<Long, Int> = emptyMap(), liked: List<Track> = emptyList(), showLiked: Boolean = true) = libraryItems(
-        albums, artists, tracks, listOf(Playlist("p1", "Road trip", listOf("k|3"))), liked,
+    // Two songs of each album, so both count as albums (one song of an album is listed as a song).
+    private val libTracks = tracks + tr(5, 11, 101, "Slow Water", "Juniper Vale")
+
+    private fun items(plays: Map<Long, Int> = emptyMap(), liked: List<Track> = emptyList(), showLiked: Boolean = true, lib: List<Track> = libTracks) = libraryItems(
+        albums, artists, lib, listOf(Playlist("p1", "Road trip", listOf("k|3"))), liked,
         resolve = { keys -> keys.mapNotNull { k -> tracks.firstOrNull { "k|${it.id}" == k } } },
         plays = { plays[it.id] ?: 0 }, showLiked = showLiked,
     )
@@ -53,6 +56,11 @@ class ShelvesTest {
         assertEquals(emptyList<LibFilter>(), availableFilters(emptyList(), 0))
         assertEquals(listOf("album:11", "artist:101"), filterItems(all, LibFilter.All, "JUNÍPER").map { it.key })
         assertEquals(listOf("liked", "playlist:p1"), filterItems(all, LibFilter.Playlists).map { it.key })
+    }
+
+    @Test
+    fun listsOneSongOfAnAlbumAsThatSong() {
+        assertEquals(listOf("liked", "playlist:p1", "album:10", "artist:100", "artist:101", "artist:102", "song:3", "song:4"), items(lib = tracks).map { it.key })
     }
 
     @Test

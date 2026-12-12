@@ -78,6 +78,15 @@ class Discovery(private val s: AppState) {
             val (ts, n) = withNew(deep, null)
             out += Mix("Deep cuts", "Songs you rarely play", ts, n)
         }
+        // Too few songs for genre mixes yet: a mix per artist, from the very first song.
+        if (out.isEmpty()) {
+            for (a in top(list, 3) { it.artist ?: it.album_artist }) {
+                val own = list.filter { (it.artist ?: it.album_artist) == a }
+                val fresh = extra.filter { it.external!!.because.contains(a) }.take(4)
+                val sub = if (fresh.isNotEmpty()) "${own.size} of yours + ${fresh.size} new" else "${if (own.size == 1) "1 song" else "${own.size} songs"} · grows as you add music"
+                out += Mix("$a mix", sub, own + fresh, fresh.size)
+            }
+        }
         return out
     }
 

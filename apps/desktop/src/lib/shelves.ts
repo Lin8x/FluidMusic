@@ -76,9 +76,16 @@ export function lastPlayed(history: HistoryEntry[], tracks: Track[]) {
 
 const songCount = (n: number) => `${n} ${n === 1 ? 'song' : 'songs'}`;
 
-/** Everything Your Library lists. Songs that are on an album are left out (their album stands for them). */
+/**
+ * Everything Your Library lists. An album shows once you have at least two of
+ * its songs, and then stands for them; a single song from an album is listed as
+ * that song, so one song never looks like an album.
+ */
 export function libraryItems(i: LibInput): LibItem[] {
   const lp = lastPlayed(i.history, i.tracks);
+  const inAlbum = new Map<number, number>();
+  for (const t of i.tracks) if (t.album_id != null) inAlbum.set(t.album_id, (inAlbum.get(t.album_id) ?? 0) + 1);
+  const isAlbum = (id: number | null | undefined) => id != null && (inAlbum.get(id) ?? 0) >= 2;
   const out: LibItem[] = [];
   const maxOf = (ts: Track[]) => ts.reduce((m, t) => Math.max(m, lp.song.get(t.id) ?? 0), 0);
   if (i.showLiked || i.liked.length) {
@@ -115,6 +122,7 @@ export function libraryItems(i: LibInput): LibItem[] {
   const newestInAlbum = new Map<number, number>();
   for (const t of i.tracks) if (t.album_id != null) newestInAlbum.set(t.album_id, Math.max(newestInAlbum.get(t.album_id) ?? 0, t.id));
   for (const a of i.albums) {
+    if (!isAlbum(a.id)) continue;
     out.push({
       kind: 'album',
       key: `album:${a.id}`,
@@ -148,7 +156,7 @@ export function libraryItems(i: LibInput): LibItem[] {
     });
   }
   for (const t of i.tracks) {
-    if (t.album_id != null) continue;
+    if (isAlbum(t.album_id)) continue;
     out.push(songItem(t, lp.song.get(t.id) ?? 0));
   }
   return out;

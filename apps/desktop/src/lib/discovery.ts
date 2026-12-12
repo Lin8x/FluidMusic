@@ -32,6 +32,8 @@ export function clearLog(): void {
 }
 
 const plays = (t: Track) => viewData.value.plays?.[trackKey(t)] ?? 0;
+/** How often you've played a song on this profile. */
+export const playsOf = plays;
 
 function topBy<T>(items: T[], key: (t: T) => string | null | undefined, n: number): string[] {
   const count = new Map<string, number>();
@@ -104,16 +106,38 @@ export const mixes = computed<Mix[]>(() => {
     const m = withNew(deep, null);
     out.push({ id: 'deep', name: 'Deep cuts', sub: 'Songs you rarely play', ...m });
   }
+  // Too few songs for genre mixes yet: a mix per artist, from the very first song.
+  if (!out.length) {
+    for (const a of topBy(list, (t) => t.artist ?? t.album_artist ?? undefined, 3)) {
+      const own = list.filter((t) => (t.artist ?? t.album_artist) === a);
+      const fresh = extra.filter((e) => e.external?.because.includes(a)).slice(0, 4);
+      const tracks = [...own, ...fresh];
+      out.push({ id: `artist:${a}`, name: `${a} mix`, sub: fresh.length ? `${own.length} of yours + ${fresh.length} new` : `${own.length === 1 ? '1 song' : `${own.length} songs`} · grows as you add music`, tracks, newToYou: fresh.length });
+    }
+  }
   return out;
 });
+
+/** What Home suggests before there's any music to learn tastes from. */
+export const STARTER_GENRES = ['pop', 'electronic', 'folk', 'jazz', 'hip hop', 'rock', 'ambient', 'classical'];
+
+/** Free songs of one genre (Openverse, through your server), ready to play. */
+export async function genreMix(genre: string): Promise<Track[]> {
+  const a = api.value;
+  if (!a || !discoveryAllowed.value) return [];
+  const r = await a.discover([genre], [], 20);
+  logLookups(r.lookups, 'your server');
+  return r.suggestions.map(suggestionTrack);
+}
 
 /** Fetches suggestions for your tastes (at most every 6 hours unless forced). */
 export async function loadSuggestions(force = false): Promise<void> {
   const a = api.value;
   if (!a || !discoveryAllowed.value || busy.value) return;
   if (!force && Date.now() - suggestionsAt.value < 6 * 3600_000 && suggestions.value.length) return;
-  const { genres, artists } = tastes();
-  if (!genres.length && !artists.length) return;
+  let { genres, artists } = tastes();
+  // An empty library has no tastes yet: start with a few popular genres.
+  if (!genres.length && !artists.length) genres = STARTER_GENRES.slice(0, 3);
   busy.value = true;
   try {
     const r = await a.discover(genres, artists, 12);

@@ -86,28 +86,30 @@ describe('Home and Your Library', () => {
     libraryLoaded.value = true;
   };
 
-  it('shows one song big', async () => {
+  it('lays out one song like a full library: a tile and shelves', async () => {
     await lib(1);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
-    expect(root.querySelector('.spot')?.textContent).toContain('Song 1');
-    expect(root.querySelector('.tiles')).toBeNull();
+    expect(root.querySelectorAll('.tile').length).toBe(1);
+    expect(root.textContent).toContain('Recently added');
+    expect(root.textContent).toContain('Your artists');
+    expect(root.textContent).toContain('Add more music');
   });
 
-  it('lists every song when there are a few, with tiles on top', async () => {
+  it('gives a few songs tiles and shelves too', async () => {
     await lib(5);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
     expect(root.textContent).toContain('Your songs');
-    expect(root.querySelectorAll('.tr.row').length).toBe(5);
     expect(root.querySelectorAll('.tile').length).toBe(4);
+    expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });
 
   it('switches to shelves for a big library', async () => {
     await lib(40);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
-    expect(root.textContent).not.toContain('Your songs');
+    expect(root.textContent).toContain('Your songs');
     expect(root.textContent).toContain('Recently added');
     expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });
@@ -119,6 +121,7 @@ describe('Home and Your Library', () => {
     const chips = [...root.querySelectorAll('.lib-chips .chip-b')].map((b) => b.textContent);
     expect(chips).toEqual(['Playlists', 'Albums', 'Artists', 'Songs']);
     act(() => (root.querySelector('.lib-chips .chip-b:nth-child(2)') as HTMLButtonElement).click());
-    expect([...root.querySelectorAll('.lrow .tn')].map((x) => x.textContent)).toEqual(['Album 1', 'Album 4', 'Album 3', 'Album 2']); // newest song first: Album 1 has song 5
+    // Only Album 1 has two of its songs (1 and 5); the others have one each, so they're listed as songs.
+    expect([...root.querySelectorAll('.lrow .tn')].map((x) => x.textContent)).toEqual(['Album 1']);
   });
 });

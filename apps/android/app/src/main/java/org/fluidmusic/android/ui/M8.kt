@@ -88,7 +88,7 @@ fun DiscoverySections() {
     }
     if (d.allowed && d.suggestions.isNotEmpty()) {
         val list = d.suggestions.map { it.toTrack() }
-        Section("New to you", "Free and Creative Commons songs, through your server") {
+        Section("${java.text.DateFormatSymbols.getInstance().weekdays[java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)]} drops picked for you", "Free and Creative Commons songs, through your server") {
             Column {
                 list.take(6).forEachIndexed { i, t ->
                     Row(Modifier.fillMaxWidth().tappable { Playback.playTracks(list, i) }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {

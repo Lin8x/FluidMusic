@@ -58,8 +58,11 @@ fun libraryItems(
         val ts = resolve(p.tracks)
         out += LibItem(ItemKind.Playlist, "playlist:${p.id}", p.id, p.name, "Playlist · ${songs(ts.size)}", "", ts.firstOrNull()?.id, 1_000_000_000_000L + n, sum(ts), ts.size)
     }
+    // An album shows once you have at least two of its songs; one song of an album is listed as that song.
     val byAlbum = tracks.filter { it.album_id != null }.groupBy { it.album_id!! }
+    fun isAlbum(id: Long?) = id != null && (byAlbum[id]?.size ?: 0) >= 2
     for (a in albums) {
+        if (!isAlbum(a.id)) continue
         val ts = byAlbum[a.id].orEmpty()
         out += LibItem(
             ItemKind.Album, "album:${a.id}", a.id.toString(), a.title, "Album · ${a.album_artist ?: "Unknown artist"}", a.album_artist ?: "",
@@ -72,7 +75,7 @@ fun libraryItems(
         val cover = albums.firstOrNull { it.album_artist_id == a.id && it.cover_track_id != null }?.cover_track_id ?: ts.firstOrNull()?.id
         out += LibItem(ItemKind.Artist, "artist:${a.id}", a.id.toString(), a.name, "Artist", a.name, cover, ts.maxOfOrNull { it.id } ?: 0, sum(ts), a.track_count)
     }
-    for (t in tracks) if (t.album_id == null) out += songItem(t, plays(t))
+    for (t in tracks) if (!isAlbum(t.album_id)) out += songItem(t, plays(t))
     return out
 }
 

@@ -1,25 +1,27 @@
-// Home: tiles to get back to what you play, then shelves of cards. It grows
-// with the library: nothing (add music), one song (that song, big), a few
-// songs (all of them, listed) or many (shelves).
+// Home: tiles to get back to what you play, then sideways shelves of cards,
+// laid out the same way whether you have one song or thousands. Shelves only
+// appear when they have something in them, so Home fills up as the library
+// grows. With no songs it shows where to add music.
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover, TrackCover } from '../components/Cover';
-import { LikeButton, TrackList } from '../components/Lists';
 import { ItemCard, Shelf, Tile, libItems } from '../components/LibItems';
+import { TrackList } from '../components/Lists';
 import { MusicSources } from '../components/MusicSources';
 import { RewindCard } from '../components/Rewind';
-import { suggestionTrack } from '../lib/api';
-import { discoveryAllowed, loadSuggestions, mixes, suggestions } from '../lib/discovery';
-import { greeting, plural, trackArtist, trackTitle } from '../lib/format';
+import { suggestionTrack, type Station } from '../lib/api';
+import { STARTER_GENRES, discoveryAllowed, genreMix, loadSuggestions, mixes, suggestions } from '../lib/discovery';
+import { greeting, plural } from '../lib/format';
 import { visibleTracks } from '../lib/library';
 import { history } from '../lib/listening';
-import { nowPlaying, playTracks, playing, shufflePlay, toggle } from '../lib/player';
+import { playsOf } from '../lib/discovery';
+import { playTracks, shufflePlay } from '../lib/player';
 import { subscriptions } from '../lib/podcasts';
-import { favourites, playStation, stationImages } from '../lib/radio';
+import { favourites, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
 import { inDecoy } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
 import { go, libraryLoaded, me, serverStatus } from '../lib/store';
-import { EmptyDecoy, EmptyLibrary, Loading, Offline } from './Library';
+import { EmptyDecoy, Loading, Offline } from './Library';
 
 type Chip = 'all' | 'music' | 'podcasts' | 'radio';
 
@@ -38,8 +40,7 @@ export function Home() {
   if (!libraryLoaded.value) return serverStatus.value === 'checking' ? <Loading /> : <Offline />;
   const songs = visibleTracks.value;
   const size = libSize(songs.length);
-  if (size === 'empty') return inDecoy.value ? <EmptyDecoy /> : <EmptyLibrary />;
-  if (size === 'one') return <OneSong />;
+  if (size === 'empty') return inDecoy.value ? <EmptyDecoy /> : <EmptyHome />;
 
   const pods = subscriptions.value;
   const stations = favourites.value;
@@ -73,7 +74,7 @@ export function Home() {
           ))}
         </div>
       )}
-      {show('music') && (size === 'few' ? <FewShelves /> : <ManyShelves />)}
+      {show('music') && <Shelves />}
       {show('podcasts') && pods.length > 0 && (
         <Shelf title="Your podcasts" onAll={() => go({ name: 'podcasts' })}>
           {pods.map((p) => (
@@ -108,86 +109,13 @@ export function Home() {
       {chip === 'all' && !inDecoy.value && (
         <section>
           <div class="sec-h">
-            <h2>{size === 'few' ? 'Add more music' : 'Where your music comes from'}</h2>
-            {size === 'few' && <span class="sec-s">Home fills up with shelves as your library grows</span>}
+            <h2>{size === 'many' ? 'Where your music comes from' : 'Add more music'}</h2>
+            {size !== 'many' && <span class="sec-s">Home fills up with more shelves as your library grows</span>}
           </div>
           <MusicSources variant="compact" />
         </section>
       )}
     </div>
-  );
-}
-
-/** One song: show it big, with a way to add more. */
-function OneSong() {
-  const t = visibleTracks.value[0];
-  const here = nowPlaying.value?.id === t.id;
-  return (
-    <div class="page home">
-      <div class="home-glow" aria-hidden="true" />
-      <Hello />
-      <div class="spot">
-        <div class="spot-art">
-          <TrackCover t={t} radius={12} />
-        </div>
-        <div class="spot-info">
-          <div class="eyebrow">Your first song</div>
-          <h2 class="spot-t">{trackTitle(t)}</h2>
-          <div class="spot-a">
-            {trackArtist(t)}
-            {t.album ? ` · ${t.album}` : ''}
-          </div>
-          <div class="row-btns">
-            <button class="b btn primary" onClick={() => (here ? toggle() : playTracks([t]))}>
-              <Icon name={here && playing.value ? 'pause' : 'play'} size={15} fill /> {here && playing.value ? 'Pause' : 'Play'}
-            </button>
-            <LikeButton t={t} size={18} />
-          </div>
-          <p class="muted spot-note">Home fills up as you add music: your albums, artists and mixes show up here on their own.</p>
-        </div>
-      </div>
-      {!inDecoy.value && (
-        <section>
-          <div class="sec-h">
-            <h2>Add more music</h2>
-          </div>
-          <MusicSources variant="empty" />
-        </section>
-      )}
-    </div>
-  );
-}
-
-/** A few songs: list them all, then their albums and artists if there's more than one. */
-function FewShelves() {
-  const songs = visibleTracks.value;
-  const items = libItems.value;
-  const albums = sortItems(items.filter((x) => x.kind === 'album'), 'added');
-  const artists = items.filter((x) => x.kind === 'artist');
-  return (
-    <>
-      <section>
-        <div class="sec-h">
-          <h2>Your songs</h2>
-          <span class="sec-s">{plural(songs.length, 'song')}</span>
-        </div>
-        <TrackList list={[...songs].sort((a, b) => b.id - a.id)} showAlbum={albums.length > 0} />
-      </section>
-      {albums.length > 1 && (
-        <Shelf title="Your albums" onAll={() => go({ name: 'albums' })}>
-          {albums.map((x) => (
-            <ItemCard x={x} key={x.key} />
-          ))}
-        </Shelf>
-      )}
-      {artists.length > 1 && (
-        <Shelf title="Your artists" round onAll={() => go({ name: 'artists' })}>
-          {artists.map((x) => (
-            <ItemCard x={x} key={x.key} />
-          ))}
-        </Shelf>
-      )}
-    </>
   );
 }
 
@@ -214,6 +142,8 @@ function MadeForYou() {
   );
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 function NewToYou() {
   useEffect(() => void loadSuggestions(), [discoveryAllowed.value]);
   if (!discoveryAllowed.value || !suggestions.value.length) return null;
@@ -221,7 +151,7 @@ function NewToYou() {
   return (
     <section>
       <div class="sec-h">
-        <h2>New to you</h2>
+        <h2>{WEEKDAYS[new Date().getDay()]} drops picked for you</h2>
         <span class="sec-s">Free and Creative Commons songs from Openverse, through your server</span>
       </div>
       <div class="newlist">
@@ -242,15 +172,37 @@ function NewToYou() {
   );
 }
 
-/** A big library: shelves of what you played, mixes, what's new and your artists. */
-function ManyShelves() {
+/** Shelves of what you played, mixes, what's new and your artists; each one shows up once it has a card. */
+function Shelves() {
   const items = libItems.value;
   const back = jumpBackIn(items, 14);
   const added = sortItems(items.filter((x) => x.kind === 'album' || x.kind === 'song'), 'added').slice(0, 14);
   const artists = topArtists(items, history.value, visibleTracks.value, 14);
+  const lists = items.filter((x) => x.kind === 'playlist' || (x.kind === 'liked' && x.count > 0));
+  const songs = visibleTracks.value;
+  // Your songs: the ones you play most, then the newest, each with a heart.
+  const yours = [...songs].sort((a, b) => (playsOf(b) - playsOf(a)) || b.id - a.id).slice(0, 8);
+  // Music from your top artists: needs some listening and more than one artist.
+  const topNames = history.value.length ? artists.slice(0, 3).map((a) => a.title) : [];
+  const fromTop = topNames.length >= 2 ? songs.filter((t) => topNames.includes(t.artist ?? t.album_artist ?? '')).sort((a, b) => playsOf(b) - playsOf(a)).slice(0, 14) : [];
+  // New releases from an artist you play: suggestions by that same artist.
+  const fresh = discoveryAllowed.value ? suggestions.value.map(suggestionTrack) : [];
+  const relArtist = artists.map((a) => a.title).find((n) => fresh.some((t) => t.artist === n));
+  const releases = relArtist ? fresh.filter((t) => t.artist === relArtist) : [];
   return (
     <>
       <RewindCard />
+      <section>
+        <div class="sec-h">
+          <h2>Your songs</h2>
+          {songs.length > yours.length && (
+            <button class="b lnk see" onClick={() => go({ name: 'songs' })}>
+              Show all
+            </button>
+          )}
+        </div>
+        <TrackList list={yours} />
+      </section>
       {back.length > 0 && (
         <Shelf title="Jump back in" sub="What you played lately">
           {back.map((x) => (
@@ -266,6 +218,13 @@ function ManyShelves() {
           ))}
         </Shelf>
       )}
+      {lists.length > 0 && (
+        <Shelf title="Your playlists" onAll={() => go({ name: 'library', filter: 'playlists' })}>
+          {lists.map((x) => (
+            <ItemCard x={x} key={x.key} />
+          ))}
+        </Shelf>
+      )}
       {artists.length > 0 && (
         <Shelf title={history.value.length ? 'Your top artists' : 'Your artists'} round onAll={() => go({ name: 'artists' })}>
           {artists.map((x) => (
@@ -273,7 +232,151 @@ function ManyShelves() {
           ))}
         </Shelf>
       )}
+      {releases.length > 0 && (
+        <Shelf title={`New releases from ${relArtist}`} sub="Free to play, through your server">
+          {releases.map((t, i) => (
+            <div class="card shelf-card">
+              <button class="b card-main" onClick={() => playTracks(releases, i)} aria-label={`Play ${t.title}`}>
+                <span class="card-art">
+                  <TrackCover t={t} radius={8} />
+                </span>
+                <span class="card-t">{t.title}</span>
+                <span class="card-s">{t.external?.source ?? 'Free'}</span>
+              </button>
+            </div>
+          ))}
+        </Shelf>
+      )}
+      {fromTop.length > 0 && (
+        <Shelf title="Music from your top artists" sub={topNames.join(', ')}>
+          {fromTop.map((t, i) => (
+            <div class="card shelf-card">
+              <button class="b card-main" onClick={() => playTracks(fromTop, i)} aria-label={`Play ${t.title}`}>
+                <span class="card-art">
+                  <TrackCover t={t} radius={8} />
+                </span>
+                <span class="card-t">{t.title}</span>
+                <span class="card-s">{t.artist}</span>
+              </button>
+            </div>
+          ))}
+        </Shelf>
+      )}
       <NewToYou />
     </>
+  );
+}
+
+const GENRE_LOOK: Record<string, [string, string]> = {
+  pop: ['Pop', '#E8115B'],
+  electronic: ['Electronic', '#7A5CFF'],
+  folk: ['Folk', '#B06239'],
+  jazz: ['Jazz', '#1E3264'],
+  'hip hop': ['Hip hop', '#BA5D07'],
+  rock: ['Rock', '#E91429'],
+  ambient: ['Ambient', '#148A08'],
+  classical: ['Classical', '#8D67AB'],
+};
+
+/**
+ * No songs yet: still a Home to explore, like a streaming app's. Free songs to
+ * play (Openverse), genres to dip into, popular radio, and how to add music.
+ */
+function EmptyHome() {
+  const [stations, setStations] = useState<Station[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => void loadSuggestions(), [discoveryAllowed.value]);
+  useEffect(() => {
+    if (!radioAllowed.value) return;
+    searchStations({}).then((s) => setStations(s.slice(0, 14)), () => setStations([]));
+  }, [radioAllowed.value]);
+  const free = discoveryAllowed.value ? suggestions.value.map(suggestionTrack) : [];
+  const pods = subscriptions.value;
+  const playGenre = async (g: string) => {
+    setBusy(g);
+    try {
+      const list = await genreMix(g);
+      if (list.length) playTracks(list);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div class="page home">
+      <div class="home-glow" aria-hidden="true" />
+      <Hello />
+      <section class="start-card">
+        <div class="start-text">
+          <div class="eyebrow">Your library is empty</div>
+          <h2>Bring your music in</h2>
+          <p class="muted">Add the folder you keep music in, or put songs in one of these. Home fills up with your albums, artists and mixes as you do.</p>
+        </div>
+        <MusicSources variant="compact" />
+      </section>
+      {free.length > 0 && (
+        <Shelf title="Free songs to start with" sub="Creative Commons music from Openverse, through your server">
+          {free.map((t, i) => (
+            <div class="card shelf-card">
+              <button class="b card-main" onClick={() => playTracks(free, i)} aria-label={`Play ${t.title}`}>
+                <span class="card-art">
+                  <TrackCover t={t} radius={8} />
+                </span>
+                <span class="card-t">{t.title}</span>
+                <span class="card-s">{t.artist}</span>
+              </button>
+            </div>
+          ))}
+        </Shelf>
+      )}
+      {discoveryAllowed.value && (
+        <section>
+          <div class="sec-h">
+            <h2>Browse by genre</h2>
+            <span class="sec-s">Plays free songs in that genre</span>
+          </div>
+          <div class="genre-grid">
+            {STARTER_GENRES.map((g) => {
+              const [label, color] = GENRE_LOOK[g] ?? [g, '#555'];
+              return (
+                <button class="b genre-card" style={{ background: color }} onClick={() => void playGenre(g)} disabled={busy === g} aria-label={`Play free ${label} songs`}>
+                  <span>{label}</span>
+                  {busy === g ? <span class="genre-busy">…</span> : <Icon name="play" size={18} fill />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {stations.length > 0 && (
+        <Shelf title="Popular radio" onAll={() => go({ name: 'radio' })}>
+          {stations.map((s) => (
+            <div class="card shelf-card">
+              <button class="b card-main" onClick={() => void playStation(s)} aria-label={`Play ${s.name}`}>
+                <span class="card-art">
+                  <Cover src={stationImages.value[s.uuid] ?? s.image} trackId={null} seed={s.name} radius={8} />
+                </span>
+                <span class="card-t">{s.name}</span>
+                <span class="card-s">{s.tags.slice(0, 2).join(', ') || s.country || 'Radio'}</span>
+              </button>
+            </div>
+          ))}
+        </Shelf>
+      )}
+      {pods.length > 0 && (
+        <Shelf title="Your podcasts" onAll={() => go({ name: 'podcasts' })}>
+          {pods.map((p) => (
+            <div class="card shelf-card">
+              <button class="b card-main" onClick={() => go({ name: 'podcast', feed: p.feed })}>
+                <span class="card-art">
+                  <Cover trackId={null} seed={p.title} radius={8} />
+                </span>
+                <span class="card-t">{p.title}</span>
+                <span class="card-s">{p.author ?? 'Podcast'}</span>
+              </button>
+            </div>
+          ))}
+        </Shelf>
+      )}
+    </div>
   );
 }

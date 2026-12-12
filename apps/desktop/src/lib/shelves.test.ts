@@ -33,7 +33,8 @@ const tracks = [
 const base = (over: Partial<LibInput> = {}): LibInput => ({
   albums: [al(10, 'Salt & Static', 100, 'Harbor Lights', 1), al(11, 'Quiet Hours', 101, 'Juniper Vale', 3)],
   artists: [ar(100, 'Harbor Lights', 2), ar(101, 'Juniper Vale', 1), ar(102, 'Ola Brandt', 1)],
-  tracks,
+  // Two songs of each album, so both count as albums (one song of an album is listed as a song).
+  tracks: [...tracks, tr(5, 11, 101, 'Slow Water', 'Juniper Vale')],
   playlists: [{ id: 'p1', name: 'Road trip', tracks: ['k|3'] }],
   liked: [],
   resolve: (keys) => keys.map((k) => tracks.find((t) => `k|${t.id}` === k)!).filter(Boolean),
@@ -54,6 +55,11 @@ describe('libraryItems', () => {
     expect(items.map((x) => x.key)).toEqual(['liked', 'playlist:p1', 'album:10', 'album:11', 'artist:100', 'artist:101', 'artist:102', 'song:4']);
     expect(items.find((x) => x.key === 'playlist:p1')!.sub).toBe('Playlist · 1 song');
     expect(items.find((x) => x.key === 'artist:102')!.coverTrack).toBe(4);
+  });
+
+  it('lists one song of an album as that song, not as the album', () => {
+    const items = libraryItems(base({ tracks }));
+    expect(items.map((x) => x.key)).toEqual(['liked', 'playlist:p1', 'album:10', 'artist:100', 'artist:101', 'artist:102', 'song:3', 'song:4']);
   });
 
   it('leaves out an empty Liked songs when it should not show', () => {

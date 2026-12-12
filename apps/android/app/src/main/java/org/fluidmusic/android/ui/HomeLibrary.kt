@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -172,7 +172,7 @@ private fun Tiles(app: AppState, tiles: List<LibItem>) {
 /** A card on a shelf: big cover, title, one line under it. */
 @Composable
 private fun ItemCard(app: AppState, x: LibItem, width: Dp, sub: String = x.sub) {
-    Column(Modifier.width(width).tappable { openItem(app, x) }.padding(6.dp)) {
+    Column((if (width == Dp.Unspecified) Modifier.fillMaxWidth() else Modifier.width(width)).tappable { openItem(app, x) }.padding(6.dp)) {
         Box(contentAlignment = Alignment.BottomEnd) {
             ItemCover(x, radius = 8.dp)
             if (playingFrom(x)) Box(Modifier.padding(8.dp)) { PlayDot(app, x) }
@@ -183,21 +183,37 @@ private fun ItemCard(app: AppState, x: LibItem, width: Dp, sub: String = x.sub) 
     }
 }
 
-/** A titled row of cards that scrolls sideways. */
+/**
+ * A titled shelf of cards, never a sideways scroll: phones show two rows of
+ * three, wider screens one full row. The rest wait behind Show all, which opens
+ * the full list or, without one, expands the shelf in place.
+ */
 @Composable
 private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = null, cards: List<LibItem>, app: AppState, subFor: (LibItem) -> String = { it.sub }) {
-    val w = if (LocalTv.current) 190.dp else 150.dp
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                T(title, 20.sp, FontWeight.Bold)
-                if (sub != null) Muted(sub, 12.sp)
+    if (cards.isEmpty()) return
+    var open by remember(title) { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+        val cols = if (maxWidth < 600.dp) 3 else maxOf(3, (maxWidth / 170.dp).toInt())
+        val rows = if (maxWidth < 600.dp) 2 else 1
+        val shown = if (open) cards else cards.take(cols * rows)
+        val more = cards.size > cols * rows
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T(title, 20.sp, FontWeight.Bold)
+                    if (sub != null) Muted(sub, 12.sp)
+                }
+                if (onAll != null || more) Box(Modifier.tappable { if (onAll != null) onAll() else open = !open }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Muted(if (onAll == null && open) "Show fewer" else "Show all", 13.sp)
+                }
             }
-            if (onAll != null) Box(Modifier.tappable { onAll() }.padding(horizontal = 8.dp, vertical = 6.dp)) { Muted("Show all", 13.sp) }
-        }
-        Spacer(Modifier.height(6.dp))
-        LazyRow(contentPadding = PaddingValues(end = 16.dp)) {
-            items(cards, key = { it.key }) { ItemCard(app, it, w, subFor(it)) }
+            Spacer(Modifier.height(6.dp))
+            shown.chunked(cols).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { Box(Modifier.weight(1f)) { ItemCard(app, it, Dp.Unspecified, subFor(it)) } }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
@@ -238,12 +254,12 @@ fun Home() {
                         MusicSources("empty")
                     }
                 }
-                LibSize.One -> item { OneSong(app, songs.first()) }
-                LibSize.Few, LibSize.Many -> {
+                // One song or thousands: the same tiles and shelves; each shelf shows up once it has a card.
+                LibSize.One, LibSize.Few, LibSize.Many -> {
                     item {
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Muted("${songs.size} songs", 13.sp, Modifier.weight(1f))
+                            Muted("${songs.size} ${if (songs.size == 1) "song" else "songs"}", 13.sp, Modifier.weight(1f))
                             Row(
                                 Modifier.tappable(RoundedCornerShape(16.dp)) { Playback.shufflePlay(songs) }.background(P.pal.ctl.color()).padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -257,56 +273,40 @@ fun Home() {
                         val tiles = homeTiles(items, 8)
                         if (tiles.isNotEmpty()) Tiles(app, tiles)
                     }
-                    if (size == LibSize.Few) {
-                        item { Section("Your songs", "${songs.size} songs") {} }
-                        val list = songs.sortedByDescending { it.id }
-                        itemsIndexed(list) { i, _ -> TrackRow(list, i) }
-                        val albums = sortItems(items.filter { it.kind == ItemKind.Album }, LibSort.Added)
-                        val artists = items.filter { it.kind == ItemKind.Artist }
-                        if (albums.size > 1) item { Shelf("Your albums", onAll = { Nav.go(Route.Albums) }, cards = albums, app = app) }
-                        if (artists.size > 1) item { Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app) }
-                        if (!app.inDecoy) item {
-                            Section("Add more music", "Home fills up as your library grows") { MusicSources("compact") }
+                    // Your songs: the ones you play most, then the newest, each with a heart.
+                    val yours = songs.sortedWith(compareByDescending<Track> { plays(app, it) }.thenByDescending { it.id }).take(8)
+                    item {
+                        Section("Your songs", null) {
+                            Column { yours.indices.forEach { i -> TrackRow(yours, i) } }
+                            if (songs.size > yours.size) Box(Modifier.tappable { Nav.go(Route.Songs) }.padding(8.dp)) { Muted("Show all ${songs.size} songs", 13.sp) }
                         }
-                    } else {
-                        val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
-                        if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
-                        item { DiscoverySections() }
-                        val added = sortItems(items.filter { it.kind == ItemKind.Album || it.kind == ItemKind.Song }, LibSort.Added).take(14)
-                        item { Shelf("Recently added", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
-                        val artists = topArtists(items, 14)
-                        if (artists.isNotEmpty()) item {
-                            Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app, subFor = { "Artist · ${it.count} songs" })
-                        }
-                        // Decoy mode shows only its chosen albums, so it never lists the real folders.
-                        if (!app.inDecoy) item { MusicFootnote() }
+                    }
+                    val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
+                    if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
+                    item { DiscoverySections() }
+                    val added = sortItems(items.filter { it.kind == ItemKind.Album || it.kind == ItemKind.Song }, LibSort.Added).take(14)
+                    item { Shelf("Recently added", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
+                    val artists = topArtists(items, 14)
+                    val lists = items.filter { it.kind == ItemKind.Playlist || (it.kind == ItemKind.Liked && it.count > 0) }
+                    if (lists.isNotEmpty()) item { Shelf("Your playlists", onAll = { Nav.go(Route.Library) }, cards = lists, app = app) }
+                    // Music from your top artists: needs some listening and more than one artist.
+                    val topNames = artists.filter { it.played > 0 }.take(3).map { it.title }
+                    if (topNames.size >= 2) {
+                        val fromTop = items.filter { (it.kind == ItemKind.Album || it.kind == ItemKind.Song) && it.creator in topNames }.sortedByDescending { it.played }.take(12)
+                        if (fromTop.isNotEmpty()) item { Shelf("Music from your top artists", topNames.joinToString(", "), cards = fromTop, app = app) }
+                    }
+                    if (artists.isNotEmpty()) item {
+                        Shelf("Your artists", onAll = { Nav.go(Route.Artists) }, cards = artists, app = app, subFor = { "Artist · ${it.count} ${if (it.count == 1) "song" else "songs"}" })
+                    }
+                    // Decoy mode shows only its chosen albums, so it never lists the real folders.
+                    if (!app.inDecoy) item {
+                        if (size == LibSize.Many) MusicFootnote()
+                        else Section("Add more music", "Home fills up with more shelves as your library grows") { MusicSources("compact") }
                     }
                 }
             }
         }
     }
-}
-
-/** One song: show it big, with a way to add more. */
-@Composable
-private fun OneSong(app: AppState, t: Track) {
-    val here = Playback.current?.id == t.id
-    Spacer(Modifier.height(16.dp))
-    Column(Modifier.fillMaxWidth().background(P.pal.ink.color().copy(alpha = .06f), RoundedCornerShape(18.dp)).padding(18.dp)) {
-        Box(Modifier.width(220.dp)) { TrackCover(t, radius = 12.dp) }
-        Spacer(Modifier.height(14.dp))
-        Muted("YOUR FIRST SONG", 11.sp)
-        T(t.displayTitle, 26.sp, FontWeight.ExtraBold, maxLines = 2)
-        Muted(t.displayArtist + (t.album?.let { " · $it" } ?: ""), 14.sp)
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(if (here && Playback.playing) "Pause" else "Play", primary = true) { if (here) Playback.toggle() else Playback.playTracks(listOf(t)) }
-            LikeButton(t)
-        }
-        Spacer(Modifier.height(10.dp))
-        Muted("Home fills up as you add music: your albums, artists and mixes show up here on their own.", 13.sp)
-    }
-    if (!app.inDecoy) Section("Add more music") { MusicSources("empty") }
 }
 
 @Composable

@@ -1,7 +1,7 @@
 // The pieces Home and Your Library are built from: tiles, cards, rows and
 // sideways-scrolling shelves, all for one kind of thing (`LibItem`).
 import { computed } from '@preact/signals';
-import type { ComponentChildren } from 'preact';
+import { toChildArray, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { Cover } from './Cover';
@@ -175,6 +175,10 @@ export function ItemRow({ x, compact = false }: { x: LibItem; compact?: boolean 
 }
 
 /** A titled row of cards that scrolls sideways, with "Show all" when there's a page for it. */
+/** Smallest card width and the gap between cards on a shelf (matches .rail in styles.css). */
+const SHELF_MIN = 150;
+const SHELF_GAP = 8;
+
 export function Shelf({
   title,
   sub,
@@ -189,22 +193,21 @@ export function Shelf({
   round?: boolean;
 }) {
   const rail = useRef<HTMLDivElement>(null);
-  // The arrows only show when the row is wider than the page.
-  const [over, setOver] = useState(false);
+  // One row that fills the page, never a sideways scroll: what doesn't fit is
+  // behind "Show all", which opens the full list (or expands the shelf in place).
+  const [cols, setCols] = useState(99);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const el = rail.current;
     if (!el) return;
-    const check = () => setOver(el.scrollWidth > el.clientWidth + 4);
+    const check = () => setCols(Math.max(1, Math.floor((el.clientWidth + SHELF_GAP) / (SHELF_MIN + SHELF_GAP))));
     check();
     if (typeof ResizeObserver !== 'function') return;
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const scroll = (dir: number) => {
-    const el = rail.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' });
-  };
+  const more = toChildArray(children).length > cols;
   return (
     <section class={`shelf${round ? ' shelf-round' : ''}`}>
       <div class="sec-h">
@@ -213,24 +216,20 @@ export function Shelf({
           {sub && <span class="sec-s">{sub}</span>}
         </span>
         <span class="shelf-nav">
-          {onAll && (
+          {onAll ? (
             <button class="b lnk see" onClick={onAll}>
               Show all
             </button>
-          )}
-          {over && (
-            <>
-              <button class="b hv round sm" aria-label={`Scroll ${title} back`} onClick={() => scroll(-1)}>
-                <Icon name="back" size={15} stroke={2.4} />
+          ) : (
+            more && (
+              <button class="b lnk see" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {open ? 'Show fewer' : 'Show all'}
               </button>
-              <button class="b hv round sm" aria-label={`Scroll ${title} forward`} onClick={() => scroll(1)}>
-                <Icon name="fwd" size={15} stroke={2.4} />
-              </button>
-            </>
+            )
           )}
         </span>
       </div>
-      <div class="rail scr" ref={rail}>
+      <div class={`rail${open ? ' open' : ''}`} ref={rail}>
         {children}
       </div>
     </section>
