@@ -1,21 +1,18 @@
 package org.fluidmusic.android
 
-import org.fluidmusic.android.data.AutoCheck
-import org.fluidmusic.android.data.Channel
 import org.fluidmusic.android.data.DiagInfo
 import org.fluidmusic.android.data.SourceKind
 import org.fluidmusic.android.data.Snapshot
-import org.fluidmusic.android.data.UpdateMode
-import org.fluidmusic.android.data.autoCheckOf
+import org.fluidmusic.android.data.CHECK_INTERVAL_MS
 import org.fluidmusic.android.data.certFingerprint
-import org.fluidmusic.android.data.channelOf
+import org.fluidmusic.android.data.checkDue
 import org.fluidmusic.android.data.dataLoads
 import org.fluidmusic.android.data.diagnosticsText
 import org.fluidmusic.android.data.installSourceOf
 import org.fluidmusic.android.data.pickRelease
 import org.fluidmusic.android.data.sameFingerprint
 import org.fluidmusic.android.data.sha256Hex
-import org.fluidmusic.android.data.updateModeOf
+import org.fluidmusic.android.data.shouldPrompt
 import org.fluidmusic.vault.releaseIsNewer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,20 +97,29 @@ class UpdatesTest {
     }
 
     @Test
-    fun settingsKeys() {
-        assertEquals(AutoCheck.Daily, autoCheckOf(null))
-        assertEquals(AutoCheck.Weekly, autoCheckOf("weekly"))
-        assertEquals(AutoCheck.Manual, autoCheckOf("manual"))
-        assertEquals(UpdateMode.Notify, updateModeOf("nonsense"))
-        assertEquals(UpdateMode.Download, updateModeOf("download"))
-        assertEquals(Channel.Stable, channelOf(null))
-        assertEquals(Channel.Beta, channelOf("beta"))
+    fun checksOnceADayWhileOpen() {
+        val now = 10 * CHECK_INTERVAL_MS
+        assertTrue("never checked", checkDue(now, 0, auto = true, manual = false))
+        assertFalse("checked an hour ago", checkDue(now, now - 3_600_000, auto = true, manual = false))
+        assertTrue("a day ago", checkDue(now, now - CHECK_INTERVAL_MS, auto = true, manual = false))
+        assertTrue("the clock went backwards", checkDue(now, now + 5_000, auto = true, manual = false))
+        assertFalse("switched off", checkDue(now, 0, auto = false, manual = false))
+        assertTrue("Check for updates always asks", checkDue(now, now, auto = false, manual = true))
+    }
+
+    @Test
+    fun asksOncePerRelease() {
+        assertTrue(shouldPrompt("v0.2.0", null, auto = true, manual = false))
+        assertFalse("Later means not again for this release", shouldPrompt("v0.2.0", "v0.2.0", auto = true, manual = false))
+        assertTrue("but a newer one asks", shouldPrompt("v0.3.0", "v0.2.0", auto = true, manual = false))
+        assertTrue("Check for updates always shows it", shouldPrompt("v0.2.0", "v0.2.0", auto = false, manual = true))
+        assertFalse(shouldPrompt("v0.3.0", "v0.2.0", auto = false, manual = false))
     }
 
     @Test
     fun diagnosticsHaveNoPrivateDetails() {
         val text = diagnosticsText(
-            DiagInfo("0.1.0", 35, "TV", "org.fdroid.fdroid", AutoCheck.Weekly, UpdateMode.Download, Channel.Beta, canVerifyUpdates = false, serverConnected = true),
+            DiagInfo("0.1.0", 35, "TV", "org.fdroid.fdroid", autoCheck = false, canVerifyUpdates = false, serverConnected = true),
         )
         assertEquals(
             """
@@ -121,13 +127,13 @@ class UpdatesTest {
             Android SDK: 35
             Device: TV
             Installed by: org.fdroid.fdroid
-            Updates: weekly, download, beta
+            Check for updates automatically: no
             Update signatures checked: no
             Server connected: yes
             """.trimIndent(),
             text,
         )
-        val plain = diagnosticsText(DiagInfo("0.1.0", 28, "phone", null, AutoCheck.Daily, UpdateMode.Notify, Channel.Stable, true, false))
+        val plain = diagnosticsText(DiagInfo("0.1.0", 28, "phone", null, true, true, false))
         assertTrue(plain.contains("Installed by: unknown"))
         assertTrue(plain.contains("Server connected: no"))
         for (t in listOf(text, plain)) {
