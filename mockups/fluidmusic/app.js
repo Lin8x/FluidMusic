@@ -356,17 +356,6 @@ function fmUpdVals(app) {
 // (kind, source, can-I-keep-it, quality, length, year, genre, license, leave out)
 // only list values that are in the results, so they stay short with 100 sources.
 const FM_SEARCH_PLUG = {
-  yts: [
-    { id: 'y:1', t: 'Low Tide Letters (official video)', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Video', dur: 262, year: 2026, img: B.salt },
-    { id: 'y:2', t: 'Static Bloom, live session', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Video', dur: 241, year: 2026, img: B.alt_salt1, live: true },
-    { id: 'y:3', t: 'Harbor lofi mix, 1 hour', ar: 'Night Relay', g: 'Lo-fi', kind: 'Video', dur: 3600, year: 2025, img: B.r_lofi },
-    { id: 'y:4', t: 'Harbor Lights (acoustic cover)', ar: 'Tamsin Reyes', g: 'Folk', kind: 'Video', dur: 214, year: 2024, img: B.juniper, cover: true },
-  ],
-  sps: [
-    { id: 's:1', t: 'Northern Pier', ar: 'Harbor Lights', g: 'Indie pop', kind: 'Song', dur: 301, year: 2026, img: B.salt },
-    { id: 's:2', t: 'Harbor Static', ar: 'Rue Calder', g: 'Alt rock', kind: 'Album', n: 11, year: 2023, img: B.neon, explicit: true },
-    { id: 's:3', t: 'Glasshouse', ar: 'Rue Calder', g: 'Alt rock', kind: 'Song', dur: 233, year: 2023, img: B.neon, explicit: true },
-  ],
   scs: [
     { id: 'c:1', t: 'Harbor Nights (free download)', ar: 'Lumen Fields', g: 'Electronic', kind: 'Song', dur: 288, year: 2025, img: B.x_static, free: true, lic: 'CC BY' },
     { id: 'c:2', t: 'Static Bloom (Harbor remix)', ar: 'mixwell', g: 'Remix', kind: 'Song', dur: 305, year: 2026, img: B.x_drift, remix: true },
@@ -375,10 +364,6 @@ const FM_SEARCH_PLUG = {
 };
 // What each service and plugin needs, and what you can change about it.
 const FM_CFG = {
-  yts: { n: 'YouTube search', what: 'Finds songs, live sessions and covers on YouTube. They play as videos inside FluidMusic. YouTube doesn\'t allow saving the audio, so you can add them to playlists, not download them.',
-    key: { label: 'YouTube API key', need: false, help: 'Optional. Without one, searches go through your server\'s shared key. Your own key is free from Google Cloud and gives you about 100 searches a day.' }, quota: [37, 100, 'searches today'] },
-  sps: { n: 'Spotify search', what: 'Finds songs, albums and artists on Spotify. Spotify doesn\'t allow playing or saving its audio outside its app, so FluidMusic looks for a free copy on your other services, or opens Spotify.',
-    key: { label: 'Spotify Client ID', need: true, help: 'Make one free at developer.spotify.com. Since February 2026 Spotify only gives them to Premium accounts.' }, signIn: 'Spotify account (read only)' },
   scs: { n: 'SoundCloud search', what: 'Finds tracks on SoundCloud and plays the ones the artist allows. Tracks with free downloads turned on can be saved to your library.',
     key: { label: 'SoundCloud client ID and secret', need: true, help: 'SoundCloud gives API keys to Artist Pro members. Someone in your household can share theirs, or your server can hold one for everyone.' } },
   jamendo: { n: 'Jamendo', what: 'Free Creative Commons music you can stream and download, with the license saved in the tags.', key: { label: 'Jamendo client ID', need: false, help: 'Optional. FluidMusic comes with one, so it works without signing up.' } },
@@ -449,7 +434,7 @@ function fmSearchVals(app, v) {
     // services and plugins not set up yet show up too, so they can be fixed from here
     if (k === 'src') Object.keys(FM_SEARCH_PLUG).filter((id) => plugOn(id) && !cfgOk(id)).forEach((id) => its.push({ t: PN[id], n: 'Set up', on: 'false', box: 'transparent', bd: '#FFB340', tick: '!', pick: () => app.setState({ cfgFor: id }) }));
     const cap = fmCap(app, 'sf_' + k, its, 6, (x) => x.t, 'options');
-    return { k, title, items: cap.items, find: cap.find, q: cap.q, onQ: cap.onQ, more: cap.more, moreT: cap.moreT, toggle: cap.toggle, has: its.length > 0, cfg: k === 'src', cfgT: 'Set up sources', cfgGo: () => app.setState({ cfgFor: 'yts' }) };
+    return { k, title, items: cap.items, find: cap.find, q: cap.q, onQ: cap.onQ, more: cap.more, moreT: cap.moreT, toggle: cap.toggle, has: its.length > 0, cfg: k === 'src', cfgT: 'Set up sources', cfgGo: () => app.setState({ cfgFor: 'scs' }) };
   };
   const single = (k, title, opts, def) => ({ k, title, items: opts.map((o) => { const on = (sf[k] || def) === o; return { t: o, n: '', on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '●' : '', pick: () => setSF(k, o) }; }), find: false, q: '', onQ: () => {}, more: false, moreT: '', toggle: () => {}, has: true, cfg: false });
   const hideSec = { k: 'hide', title: 'Leave out', items: ['Explicit', 'Live versions', 'Remixes', 'Covers'].map((o) => { const on = !!(sf.hide || {})[o]; return { t: o, n: '', on: on ? 'true' : 'false', box: on ? 'var(--accent)' : 'transparent', bd: on ? 'var(--accent)' : 'var(--line2)', tick: on ? '✓' : '', pick: () => setSF('hide', { ...(sf.hide || {}), [o]: !on }) }; }), find: false, q: '', onQ: () => {}, more: false, moreT: '', toggle: () => {}, has: true, cfg: false };
@@ -589,8 +574,6 @@ function fmHex2Hsl(hex){let h=String(hex||'#000000').replace('#','');if(h.length
 function fmHsl2Hex(H,S,L){S/=100;L/=100;const k=(n)=>(n+H/30)%12;const a=S*Math.min(L,1-L);const f=(n)=>L-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
   return '#'+[f(0),f(8),f(4)].map((x)=>Math.round(x*255).toString(16).padStart(2,'0')).join('').toUpperCase();}
 const PLUG_ALL = [
-  {id:'yts',n:'YouTube search',by:'FluidMusic',rev:true,kind:'Search',ver:'1.0.0',inst:true,on:true,bg:'#FF453A',k:'Search YouTube from FluidMusic. Results play as videos; the audio isn\'t saved, because YouTube doesn\'t allow it. Works without a key; your own free key gives you more searches.',perms:['Network: youtube.com and googleapis.com only','Your API key, if you add one']},
-  {id:'sps',n:'Spotify search',by:'FluidMusic',rev:true,kind:'Search',ver:'1.0.0',inst:true,on:true,bg:'#1DB954',k:'Search Spotify\'s catalog to find songs and albums, then play a free copy from your other services or open Spotify. Needs your own Spotify Client ID.',perms:['Network: spotify.com only','Your Spotify Client ID']},
   {id:'scs',n:'SoundCloud search',by:'Community',rev:true,kind:'Search',ver:'0.8.0',inst:true,on:true,bg:'#FF7700',k:'Search SoundCloud and play the tracks artists allow. Free downloads save to your library. Needs a SoundCloud API key.',perms:['Network: soundcloud.com only','Your SoundCloud API key']},
   {id:'links',n:'Playlist links',by:'FluidMusic',rev:true,kind:'Import',ver:'1.2.0',inst:true,on:true,bg:'#5E5CE6',k:'Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Copies the song list only and matches it to your music.',perms:['Read the playlist pages you paste','No sign-in needed']},
   {id:'bcp',n:'Bandcamp purchases',by:'Community',rev:true,kind:'Source',ver:'0.9.3',inst:true,on:true,bg:'#30B0C7',k:'Downloads albums you bought on Bandcamp, in FLAC, straight into your library.',perms:['Your Bandcamp sign-in','Network: bandcamp.com only','Add files to your library']},
