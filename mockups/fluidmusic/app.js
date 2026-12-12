@@ -330,7 +330,28 @@ function fmCap(app, key, list, max, text, noun) {
     toggle: () => app.setState({ capAll: { ...(app.state.capAll || {}), [key]: !all } }), none: !!q && hit.length === 0, noneT: 'Nothing matches “' + raw.trim() + '”' };
 }
 const FM_FAKE_GENRES = ['Shoegaze', 'Dream pop', 'Bossa nova', 'Afrobeat', 'Krautrock', 'Drum and bass', 'Trip hop', 'Bluegrass', 'Soul', 'Funk', 'Grime', 'House', 'Techno', 'Dub', 'Reggae', 'Cumbia', 'Fado', 'City pop', 'Math rock', 'Post-punk', 'Chillwave', 'Vaporwave', 'Gospel', 'Blues', 'Country', 'Emo', 'Hardcore', 'Garage', 'Disco', 'Highlife', 'Tango', 'Flamenco', 'K-pop', 'J-rock', 'Drone', 'Minimal', 'Baroque', 'Opera', 'Swing', 'Bebop'];
+// Updates work like FluidMessages: one switch, and when a new version is out a
+// dialog asks once (Update / Later). Update downloads it, checks the signature
+// and installs; the computer restarts into it, the phone hands it to Android.
+function fmUpdVals(app) {
+  const s = app.state; const d = s.updDlg; const phone = app.constructor.name === 'PhoneApp';
+  const next = FM_NOTES[0].replace(/^Version (\S+).*$/, '$1');
+  const done = () => { app.setState({ updDlg: null, updSt: 'none', ver: next }); app.say && app.say('Updated to ' + next + '. Your music and settings are all here.'); };
+  return { updDlgOn: !!d, updDlgAvail: d === 'avail', updDlgGetting: d === 'getting', updDlgReady: d === 'ready',
+    updDlgTitle: d === 'avail' ? 'Update available' : d === 'getting' ? 'Updating FluidMusic' : phone ? 'Ready to install' : 'Ready to restart',
+    updDlgSub: d === 'avail' ? 'FluidMusic ' + next + ' is out. You have ' + s.ver + '.' : d === 'getting' ? 'Downloading ' + next + ' and checking its signature. Keep listening, the music won\'t stop.'
+      : phone ? 'The signature checks out. Android asks you to confirm, then FluidMusic opens again where you left off.' : 'The signature checks out. Restart to finish, and the song picks up where it left off.',
+    updDlgNotes: FM_NOTES.slice(1, 4).map((n) => ({ n })),
+    updDlgHow: phone ? 'Your data is backed up first. If the install fails, nothing changes.' : 'Installed with Homebrew, so this runs brew upgrade for you. Your data is backed up first.',
+    updDlgGoT: d === 'avail' ? 'Update' : phone ? 'Install' : 'Restart now', updDlgLaterT: d === 'ready' && !phone ? 'When I quit' : 'Later',
+    updDlgGo: () => { if (d === 'avail') { app.setState({ updDlg: 'getting' }); app.log && app.log('github.com', 'Downloaded FluidMusic ' + next + ' and its signature'); setTimeout(() => app.state.updDlg === 'getting' && app.setState({ updDlg: 'ready' }), 1500); } else if (d === 'ready') done(); },
+    updDlgLater: () => { app.setState({ updDlg: null, updSt: d === 'ready' ? 'ready' : 'avail' }); app.say && app.say(d === 'ready' && !phone ? 'It installs the next time you quit FluidMusic' : 'Update any time from Settings › About and updates'); },
+    updAutoTg: app.tg ? app.tg('updAutoOn', 'Check automatically') : {}, updBetaTg: app.tg ? app.tg('updBeta', 'Beta versions') : {},
+    updStatus: { idle: 'Last checked ' + s.updLast, checking: 'Checking GitHub…', avail: 'FluidMusic ' + next + ' is available', getting: 'Downloading ' + next + '…', ready: next + ' installs when you restart', none: 'You have the latest version · checked ' + s.updLast }[s.updSt] || '',
+    updOpen: () => app.setState({ updDlg: s.updSt === 'ready' ? 'ready' : 'avail' }), updCanOpen: ['avail', 'ready'].includes(s.updSt) && !d };
+}
 window.fmScaleVals = (app, v) => {
+  if (app.state && 'updDlg' in app.state) v = { ...v, ...fmUpdVals(app) };
   const many = app.state && app.state.svcScale === 'many';
   const fake = (list, extra) => (many && list.length ? list.concat(extra(list[0])) : list);
   const t = (x) => [x.n, x.t, x.k, x.by, x.capText, x.d].filter(Boolean).join(' ');
@@ -750,7 +771,7 @@ class DesktopApp extends DCLogic {
         { id: 'b2', type: 'b2', n: 'Backblaze B2', where: 'https://s3.us-west-004.backblazeb2.com/fluid-backups', mode: 'interval', every: 1, unit: 'weeks', at: '04:00', day: 'Sunday', cron: '0 4 * * 0', skip: true, wifi: true, chg: false, keep: 'last', keepN: 8, gfs: [7, 4, 6], last: 'Sunday 4:00 AM', ok: true, next: 'Sunday 4:00 AM' }],
         hist: [{ at: 'Today 3:00 AM', dest: 'External drive', size: '37 MB', ok: true, note: 'Encrypted · zstd' }, { at: 'Yesterday 3:00 AM', dest: 'External drive', size: '—', ok: true, note: 'Nothing changed, skipped' }, { at: 'Sunday 4:00 AM', dest: 'Backblaze B2', size: '36 MB', ok: true, note: 'Encrypted · zstd' }, { at: 'Sunday 4:00 AM', dest: 'Backblaze B2', size: '—', ok: false, note: 'Network timed out, retried 2 minutes later' }] },
       bkEdit: null, bkAdd: false, bkType: null, bkForm: {}, bkTest: 'idle', bkRestore: null,
-      updSt: 'idle', updLast: 'today, 9:02 AM', updAuto: 'Every day', updMode: 'Tell me when one is ready', updChan: 'Stable', ver: '0.9.0',
+      updAutoOn: true, updBeta: false, updDlg: null, updSt: 'idle', updLast: 'today, 9:02 AM', updAuto: 'Every day', updMode: 'Tell me when one is ready', updChan: 'Stable', ver: '0.9.0',
       devs: [{ id: 'd1', n: 'This MacBook', k: 'macOS · FluidMusic 0.9.0', s: 'Now', me: true }, { id: 'd2', n: 'iPhone', k: 'iOS · 0.9.0', s: '12 minutes ago' }, { id: 'd3', n: 'Living room TV', k: 'Android TV · 0.9.0', s: 'Yesterday' }, { id: 'd4', n: 'Firefox on the work laptop', k: 'Web app', s: 'Nov 30' }],
       syncEvery: 'Every 15 minutes', tSyncOpen: false, tSyncWifi: true, redund: 'Keep a full copy on every server',
       metaSrc: META_SOURCES.map((m) => ({ ...m, on: m.id !== 'discogs' })), msForm: null, conflict: 'Use the highest source in the list',
@@ -1179,7 +1200,7 @@ class DesktopApp extends DCLogic {
   }
   scopeVals(s) { if (!s.stab) return {}; const k = { playback: 'me', appearance: 'me', downloads: 'me', services: 'me', privacy: 'me', library: 'dev', connection: 'dev', about: 'dev', metadata: 'all', sync: 'all', backups: 'all' }[s.stab] || 'me'; const meP = { bg: this.pbg(s.profile) };
     const dev = this.dev(); return { scopeText: k === 'me' ? 'These settings are only for ' + s.profile + (s.mode === 'decoy' ? ' in this mode' : '') + ' on this ' + dev + '.' : k === 'dev' ? 'These settings are for everyone who uses this ' + dev + '.' : 'These settings are shared by everyone on every device, because they keep your data safe.', scopeBg: k === 'me' ? meP.bg : k === 'dev' ? '#3A3A44' : '#30D158', scopeIc: k === 'me' ? (s.profile || '?')[0] : k === 'dev' ? '•' : '✓' }; }
-  checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: 'avail', updLast: 'just now' }), 900); }
+  checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: this.state.ver === '0.10.0' ? 'none' : 'avail', updLast: 'just now', updDlg: this.state.ver === '0.10.0' ? null : 'avail' }), 900); }
   copyDiag() { const s = this.state; const txt = 'FluidMusic ' + s.ver + ' · ' + this.dev() + '\nServers: ' + s.servers.length + ' (' + s.servers.filter((x) => x.st === 'ok').length + ' online)\nConnection: ' + this.connLabel() + '\nSync: ' + s.syncEvery + '\nBackups: ' + s.bk.dests.length + ' destinations\nNo names, addresses, keys or library contents are included.';
     try { navigator.clipboard.writeText(txt); } catch (e) {} this.say('Diagnostics copied. Names, addresses and keys are left out.'); }
   plugSt() { return this.state.plugs || {}; }
@@ -1761,7 +1782,7 @@ class PhoneApp extends DCLogic {
         { id: 'b2', type: 'webdav', n: 'Nextcloud at home', where: 'https://cloud.home.lan/remote.php/dav/files/dan/FluidMusic', mode: 'interval', every: 1, unit: 'weeks', at: '04:00', day: 'Sunday', cron: '0 4 * * 0', skip: true, wifi: true, chg: false, keep: 'last', keepN: 8, gfs: [7, 4, 6], last: 'Sunday 4:12 AM', ok: true, next: 'Sunday about 4:00 AM' }],
         hist: [{ at: 'Today 3:04 AM', dest: 'iCloud Drive', size: '21 MB', ok: true, note: 'Encrypted · zstd' }, { at: 'Yesterday 3:11 AM', dest: 'iCloud Drive', size: '—', ok: true, note: 'Nothing changed, skipped' }, { at: 'Sunday 4:12 AM', dest: 'Nextcloud at home', size: '21 MB', ok: true, note: 'Encrypted · zstd' }, { at: 'Sunday 4:00 AM', dest: 'Nextcloud at home', size: '—', ok: false, note: 'Not on Wi-Fi, waited 12 minutes' }] },
       bkEdit: null, bkAdd: false, bkType: null, bkForm: {}, bkTest: 'idle', bkRestore: null,
-      updSt: 'idle', updLast: 'today, 9:02 AM', updAuto: 'Every day', updMode: 'Tell me when one is ready', updChan: 'Stable', ver: '0.9.0',
+      updAutoOn: true, updBeta: false, updDlg: null, updSt: 'idle', updLast: 'today, 9:02 AM', updAuto: 'Every day', updMode: 'Tell me when one is ready', updChan: 'Stable', ver: '0.9.0',
       devs: [{ id: 'd2', n: 'This iPhone', k: 'iOS · 0.9.0', s: 'Now', me: true }, { id: 'd1', n: 'MacBook', k: 'macOS · 0.9.0', s: '12 minutes ago' }, { id: 'd3', n: 'Living room TV', k: 'Android TV · 0.9.0', s: 'Yesterday' }, { id: 'd4', n: 'Firefox on the work laptop', k: 'Web app', s: 'Nov 30' }],
       syncEvery: 'Every 15 minutes', tSyncOpen: true, tSyncWifi: true, redund: 'Keep a full copy on every server',
       metaSrc: META_SOURCES.map((m) => ({ ...m, on: m.id !== 'discogs' })), msForm: null, conflict: 'Use the highest source in the list',
@@ -2185,7 +2206,7 @@ class PhoneApp extends DCLogic {
   }
   scopeVals(s) { if (!s.stab) return {}; const k = { playback: 'me', appearance: 'me', downloads: 'me', services: 'me', privacy: 'me', library: 'dev', connection: 'dev', about: 'dev', metadata: 'all', sync: 'all', backups: 'all' }[s.stab] || 'me'; const meP = { bg: this.pbg(s.profile) };
     const dev = this.dev(); return { scopeText: k === 'me' ? 'These settings are only for ' + s.profile + (s.mode === 'decoy' ? ' in this mode' : '') + ' on this ' + dev + '.' : k === 'dev' ? 'These settings are for everyone who uses this ' + dev + '.' : 'These settings are shared by everyone on every device, because they keep your data safe.', scopeBg: k === 'me' ? meP.bg : k === 'dev' ? '#3A3A44' : '#30D158', scopeIc: k === 'me' ? (s.profile || '?')[0] : k === 'dev' ? '•' : '✓' }; }
-  checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: 'avail', updLast: 'just now' }), 900); }
+  checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: this.state.ver === '0.10.0' ? 'none' : 'avail', updLast: 'just now', updDlg: this.state.ver === '0.10.0' ? null : 'avail' }), 900); }
   copyDiag() { const s = this.state; const txt = 'FluidMusic ' + s.ver + ' · ' + this.dev() + '\nServers: ' + s.servers.length + ' (' + s.servers.filter((x) => x.st === 'ok').length + ' online)\nConnection: ' + this.connLabel() + '\nSync: ' + s.syncEvery + '\nBackups: ' + s.bk.dests.length + ' destinations\nNo names, addresses, keys or library contents are included.';
     try { navigator.clipboard.writeText(txt); } catch (e) {} this.say('Diagnostics copied. Names, addresses and keys are left out.'); }
   plugSt() { return this.state.plugs || {}; }
@@ -2582,7 +2603,7 @@ class TVApp extends DCLogic {
     this.state = { who: false, stage: 'pick', profile: '', people: [], setup: { mode: 'first', step: 'name', name: '', bg: 'var(--accent)', pin: '' }, preview: false, qPre: null, tDisc: true, discLevel: 'Balanced', discFree: false, kbSym: false, ce: null, shuffle: false, lockKind: 'PIN', tPin: false, pstore: {}, lockFor: null, appear: 'Dark', ov: null, srvFilt: 'All', bkEd: null, bkRs: null, tCrash: false,
       bk: { enc: true, media: false, dests: [{ id: 'b1', type: 'local', n: 'USB drive', where: '/storage/1A2B-3C4D/FluidMusic Backups', mode: 'interval', every: 1, unit: 'days', at: '03:00', day: 'Sunday', cron: '0 3 * * *', skip: true, wifi: false, chg: false, keep: 'gfs', keepN: 10, gfs: [7, 4, 6], last: 'today 3:00 AM', ok: true, next: 'tomorrow 3:00 AM' }, { id: 'b2', type: 'webdav', n: 'Nextcloud at home', where: 'https://cloud.home.lan/remote.php/dav/files/dan/FluidMusic', mode: 'interval', every: 1, unit: 'weeks', at: '04:00', day: 'Sunday', cron: '0 4 * * 0', skip: true, wifi: false, chg: false, keep: 'last', keepN: 8, gfs: [7, 4, 6], last: 'Sunday 4:00 AM', ok: true, next: 'Sunday 4:00 AM' }],
         hist: [{ at: 'Today 3:00 AM', dest: 'USB drive', size: '24 MB', ok: true, note: 'Encrypted · zstd' }, { at: 'Yesterday 3:00 AM', dest: 'USB drive', size: '—', ok: true, note: 'Nothing changed, skipped' }, { at: 'Sunday 4:00 AM', dest: 'Nextcloud at home', size: '24 MB', ok: true, note: 'Encrypted · zstd' }] },
-      updSt: 'idle', updLast: 'today, 9:02 AM', updAuto: 'Every day', updMode: 'Tell me when one is ready', updChan: 'Stable', ver: '0.9.0',
+      updAutoOn: true, updBeta: false, updDlg: null, updSt: 'idle', updLast: 'today, 9:02 AM', updAuto: 'Every day', updMode: 'Tell me when one is ready', updChan: 'Stable', ver: '0.9.0',
       devs: [{ id: 'd3', n: 'This TV', k: 'Android TV · 0.9.0', s: 'Now', me: true }, { id: 'd1', n: 'MacBook', k: 'macOS · 0.9.0', s: '12 minutes ago' }, { id: 'd2', n: 'iPhone', k: 'iOS · 0.9.0', s: '1 hour ago' }, { id: 'd4', n: 'Firefox on the work laptop', k: 'Web app', s: 'Nov 30' }], pin: '', pinErr: false, setKey: null, mode: 'real', route: 'home', arg: null, hist: [], libTab: 'Albums', q: '',
       queue: ALBUMS[0].ids.slice(), qi: 0, t: 0, playing: false, radio: null, np: false, lyrics: false, liked: { 'salt-0': true },
       toast: '', toastAt: 0, menu: null,
@@ -3012,7 +3033,7 @@ class TVApp extends DCLogic {
   }
   scopeVals(s) { if (!s.stab) return {}; const k = { playback: 'me', appearance: 'me', downloads: 'me', services: 'me', privacy: 'me', library: 'dev', connection: 'dev', about: 'dev', metadata: 'all', sync: 'all', backups: 'all' }[s.stab] || 'me'; const meP = { bg: this.pbg(s.profile) };
     const dev = this.dev(); return { scopeText: k === 'me' ? 'These settings are only for ' + s.profile + (s.mode === 'decoy' ? ' in this mode' : '') + ' on this ' + dev + '.' : k === 'dev' ? 'These settings are for everyone who uses this ' + dev + '.' : 'These settings are shared by everyone on every device, because they keep your data safe.', scopeBg: k === 'me' ? meP.bg : k === 'dev' ? '#3A3A44' : '#30D158', scopeIc: k === 'me' ? (s.profile || '?')[0] : k === 'dev' ? '•' : '✓' }; }
-  checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: 'avail', updLast: 'just now' }), 900); }
+  checkUpd2() { this.setState({ updSt: 'checking' }); this.log('api.github.com', 'Checked for updates (no personal data sent)'); this.to11 = setTimeout(() => this.setState({ updSt: this.state.ver === '0.10.0' ? 'none' : 'avail', updLast: 'just now', updDlg: this.state.ver === '0.10.0' ? null : 'avail' }), 900); }
   copyDiag() { const s = this.state; const txt = 'FluidMusic ' + s.ver + ' · ' + this.dev() + '\nServers: ' + s.servers.length + ' (' + s.servers.filter((x) => x.st === 'ok').length + ' online)\nConnection: ' + this.connLabel() + '\nSync: ' + s.syncEvery + '\nBackups: ' + s.bk.dests.length + ' destinations\nNo names, addresses, keys or library contents are included.';
     try { navigator.clipboard.writeText(txt); } catch (e) {} this.say('Diagnostics copied. Names, addresses and keys are left out.'); }
   plugSt() { return this.state.plugs || {}; }
@@ -3694,6 +3715,6 @@ window.FMOnboard = (() => {
     (window.__fmApps || []).forEach((a) => { try { a.setState({ libSize: cur.libSize, svcScale: cur.svcScale, svcMode: cur.svcMode, histMode: cur.histMode, netMode: cur.netMode, tOffline: cur.netMode === 'offline', svcAdded: SVC[cur.svcMode].slice(), lFilter: 'all', plugs: JSON.parse(JSON.stringify(PLUGS[cur.plugMode])), plugTimeout: cur.plugMode === 'broken' ? { scf: true } : {}, ...(a.state && a.state.servers ? { servers: a.state.servers.map((x) => { const st0 = x.st0 || x.st; return { ...x, st0, st: cur.netMode === 'server' || (cur.netMode === 'main' && x.main) ? 'bad' : st0 }; }) } : {}) }); } catch (e) {} });
     document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === cur[g.dataset.key] ? 'true' : 'false')));
   };
-  document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { cur[g.dataset.key] = b.dataset.v; apply(); })));
+  document.querySelectorAll('.mk-ctl [data-key]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (g.dataset.key === 'updMock') { (window.__fmApps || []).forEach((a) => { try { if (a.state && 'updDlg' in a.state) a.setState({ updDlg: 'avail', updSt: 'avail', ver: '0.9.0' }); } catch (e) {} }); return; } cur[g.dataset.key] = b.dataset.v; apply(); })));
   apply();
 }
