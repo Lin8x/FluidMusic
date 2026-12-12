@@ -1,6 +1,21 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.12.1] - 2026-12-12
+
+### Fixed
+- **android:** The profile picture shows only on the main tabs, and Now playing fills the screen with its own close button
+
+### Documentation
+- **mockup:** No sideways scrolling anywhere: shelves are grids that fill one row (desktop) or two (phone), chips wrap
+- **mockup:** Add music scales to 100 services: a sources summary with a searchable chooser, and services capped with find and show all
+- **mockup:** Every list that can grow shows a few, with Find and Show all, and a Scale switch to try 100s of everything
+- **mockup:** Search results say what they are (song and length, album or EP and its songs, video, episode), with Add album / Buy EP
+- **mockup:** Updates work like FluidMessages: one Check automatically switch, a dialog that asks once per version, and Update downloads, checks and installs in one tap
+- **mockup:** One search across library, radio, services and plugins, with filters for kind, source, keeping, quality, length, year, genre, license and leave-out; YouTube, Spotify and SoundCloud search plugins; a settings page for every service and plugin
+- **mockup:** No internet is noticed on its own and kept apart from Offline mode: library still plays when the server is on the same Wi-Fi, online parts step aside and come back by themselves
+- **mockup:** Drop the YouTube and Spotify search plugins
+- **mockup:** YouTube, Spotify and SoundCloud search are back and work like Playlist links: public pages, no keys or accounts; Spotify results play your own or a free copy
 ## [0.12.0] - 2026-12-11
 
 ### Added
