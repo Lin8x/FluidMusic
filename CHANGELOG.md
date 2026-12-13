@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.14.3] - 2026-12-13
+
+### Fixed
+- **ci:** Install only GStreamer plugin packages for the Linux release build
 ## [0.14.2] - 2026-12-13
 
 ### Fixed
