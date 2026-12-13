@@ -159,12 +159,8 @@ private fun Tile(app: AppState, x: LibItem, modifier: Modifier) {
 @Composable
 private fun Tiles(app: AppState, tiles: List<LibItem>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cols = when {
-            tiles.size == 1 -> 1
-            maxWidth > 900.dp && tiles.size > 4 -> 4
-            maxWidth > 600.dp && tiles.size % 3 == 0 -> 3
-            else -> 2
-        }
+        // The same tile size however many there are: one song is one small tile, like in a big library.
+        val cols = if (maxWidth > 900.dp) 4 else 2
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             tiles.chunked(cols).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,7 +224,7 @@ private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = nul
 @Composable
 private fun Hello(app: AppState) {
     val name = app.activeProfile?.name?.let { ", $it" } ?: ""
-    // Greeting, then Add music; on phones your profile picture sits to the right of it (see Shell).
+    // Greeting, then Add music, then (on phones) your profile picture.
     val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 && !LocalTv.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         T(greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) + name, 28.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -238,7 +234,14 @@ private fun Hello(app: AppState) {
                 .semantics { contentDescription = "Add music" },
             contentAlignment = Alignment.Center,
         ) { T("+", 22.sp, FontWeight.SemiBold) }
-        if (phone) Spacer(Modifier.width(54.dp))
+        // Phones open Settings from your profile picture, here on Home only (as in the mockup); it scrolls with the page.
+        if (phone) {
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.tappable(androidx.compose.foundation.shape.CircleShape) { Nav.tab(Route.Settings()) }
+                    .semantics { contentDescription = "Settings and profile" },
+            ) { Avatar(app.activeProfile, 36.dp) }
+        }
     }
 }
 

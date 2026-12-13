@@ -6122,22 +6122,7 @@ kbd {
   gap: 8px;
 }
 
-/* Fewer tiles get wider ones, so a small library still fills the row. */
-.tiles.n1 {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 520px;
-}
-
-.tiles.n2,
-.tiles.n4 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.tiles.n3,
-.tiles.n5,
-.tiles.n6 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
+/* Tiles keep the same size however many there are: one song is one small tile, like in a big library. */
 
 .tile {
   position: relative;
@@ -6497,23 +6482,14 @@ kbd {
 }
 
 @media (max-width: 1100px) {
-  .tiles,
-  .tiles.n5,
-  .tiles.n6 {
+  .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .tiles.n3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 560px) {
-  .tiles,
-  .tiles.n3 {
+  .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .tiles.n1 {
-    grid-template-columns: minmax(0, 1fr);
   }
   .tile {
     height: 48px;
