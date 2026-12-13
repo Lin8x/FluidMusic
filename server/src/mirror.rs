@@ -25,20 +25,28 @@ pub struct MirrorConfig {
 }
 
 fn client_for(url: &str, socks: Option<std::net::SocketAddr>) -> Result<reqwest::Client, String> {
-    let mut b = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
-        .user_agent(concat!("fluidmusic-server/", env!("CARGO_PKG_VERSION")));
     let host = reqwest::Url::parse(url)
         .map_err(|e| e.to_string())?
         .host_str()
         .unwrap_or_default()
         .to_owned();
-    if host.ends_with(".onion") {
+    let proxy = if host.ends_with(".onion") {
         let p = socks.ok_or("an .onion mirror needs tor.socks_proxy in the config")?;
         // socks5h: let Tor resolve the onion name.
-        b = b.proxy(reqwest::Proxy::all(format!("socks5h://{p}")).map_err(|e| e.to_string())?);
-    }
-    b.build().map_err(|e| e.to_string())
+        Some(reqwest::Proxy::all(format!("socks5h://{p}")).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    crate::tls::build(|| {
+        let b = reqwest::Client::builder()
+            .timeout(Duration::from_secs(120))
+            .user_agent(concat!("fluidmusic-server/", env!("CARGO_PKG_VERSION")));
+        match &proxy {
+            Some(p) => b.proxy(p.clone()),
+            None => b,
+        }
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// What one round sent.

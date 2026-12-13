@@ -61,10 +61,10 @@ fun remote(): Remote = (LocalContext.current.applicationContext as FluidApp).rem
 fun DiscoverySections() {
     val app = LocalApp.current
     val d = discovery()
-    LaunchedEffect(d.allowed, app.libraryLoaded) { d.load() }
-    val mixes = remember(app.visibleTracks, d.suggestions, d.allowed) { d.mixes() }
+    LaunchedEffect(d.homeAllowed, app.libraryLoaded) { d.load() }
+    val mixes = remember(app.visibleTracks, d.suggestions, d.homeAllowed) { d.mixes() }
     if (mixes.isNotEmpty()) {
-        Section("Made for you", if (d.allowed) "With a few songs you don't have yet" else null) {
+        Section("Made for you", if (d.homeAllowed) "With a few songs you don't have yet" else null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 mixes.forEach { m ->
                     Column(Modifier.width(if (LocalTv.current) 200.dp else 160.dp).tappable { Playback.playTracks(m.tracks) }.padding(6.dp)) {
@@ -86,7 +86,7 @@ fun DiscoverySections() {
             }
         }
     }
-    if (d.allowed && d.suggestions.isNotEmpty()) {
+    if (d.homeAllowed && d.suggestions.isNotEmpty()) {
         val list = d.suggestions.map { it.toTrack() }
         Section("${java.text.DateFormatSymbols.getInstance().weekdays[java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)]} drops picked for you", "Free and Creative Commons songs, through your server") {
             Column {
@@ -175,25 +175,12 @@ fun PrivacySection() {
     val app = LocalApp.current
     val d = discovery()
     val log = app.viewData.log ?: emptyList()
-    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            T("Find new music", 15.sp, FontWeight.SemiBold)
-            Muted(
-                if (app.inDecoy) "Off in this mode."
-                else "New to you, the extra songs in your mixes, and free songs in Search that you can download. Your library asks Openverse and the Internet Archive (free and Creative Commons songs, no account) using only genre and artist names, or the words you type in Search. Never what you play or who you are.",
-            )
-        }
-        Toggle(app.settings.discover && !app.inDecoy, "Find new music") {
-            if (!app.inDecoy) app.updateSettings { it.copy(discover = !it.discover) }
-        }
-    }
-    HorizontalDivider(color = P.pal.line.color())
-    // Never online in decoy mode.
-    SetRow(stringResource(R.string.privacy_lyrics), if (app.inDecoy) "Off in this mode." else stringResource(R.string.privacy_lyrics_sub)) {
-        Toggle(app.settings.lyricsOnline && !app.inDecoy, stringResource(R.string.privacy_lyrics)) {
-            if (!app.inDecoy) app.updateSettings { it.copy(lyricsOnline = !it.lyricsOnline) }
-        }
-    }
+    // What may be looked up online is chosen per service.
+    SetRow(
+        "Services",
+        if (app.inDecoy) "Nothing is looked up in this mode."
+        else "Free music, radio, podcasts, lyrics and song details each have their own switch. Only genre and artist names, or the words you type, are sent. Never what you play or who you are.",
+    ) { if (!app.inDecoy) Btn("Open") { Nav.go(Route.Settings("Services")) } }
     if (!app.inDecoy) SetRow(stringResource(R.string.privacy_radio_podcasts), stringResource(R.string.privacy_radio_podcasts_sub))
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         T("What left this device", 15.sp, FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -208,7 +195,7 @@ fun PrivacySection() {
             T(l.what, 14.sp)
         }
     }
-    if (d.allowed) {
+    if (d.homeAllowed) {
         Spacer(Modifier.height(8.dp))
         Btn("Look for new songs now") { d.load(force = true) }
     }

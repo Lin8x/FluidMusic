@@ -484,12 +484,13 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 // ---------- destinations ----------
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(30 * 60))
-        .user_agent("FluidMusic (self-hosted music server)")
-        .build()
-        .expect("valid client")
+    crate::tls::build(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(30 * 60))
+            .user_agent("FluidMusic (self-hosted music server)")
+    })
+    .expect("valid client")
 }
 
 fn s3_bucket(

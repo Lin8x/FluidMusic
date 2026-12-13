@@ -242,22 +242,25 @@ fn source_name(s: &str) -> String {
 
 /// HTTP client for outgoing lookups, through Tor when configured.
 pub fn client(socks: Option<std::net::SocketAddr>) -> reqwest::Client {
-    let mut b = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .user_agent("FluidMusic (self-hosted music server)")
-        // Follow redirects only to allowed hosts over HTTPS.
-        .redirect(reqwest::redirect::Policy::custom(|a| {
-            let ok = a.previous().len() < 5
-                && a.url().scheme() == "https"
-                && a.url().host_str().is_some_and(host_allowed);
-            if ok { a.follow() } else { a.stop() }
-        }));
-    if let Some(p) = socks
-        && let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://{p}"))
-    {
-        b = b.proxy(proxy);
-    }
-    b.build().expect("valid client")
+    crate::tls::build(|| {
+        let mut b = reqwest::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .user_agent("FluidMusic (self-hosted music server)")
+            // Follow redirects only to allowed hosts over HTTPS.
+            .redirect(reqwest::redirect::Policy::custom(|a| {
+                let ok = a.previous().len() < 5
+                    && a.url().scheme() == "https"
+                    && a.url().host_str().is_some_and(host_allowed);
+                if ok { a.follow() } else { a.stop() }
+            }));
+        if let Some(p) = socks
+            && let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://{p}"))
+        {
+            b = b.proxy(proxy);
+        }
+        b
+    })
+    .expect("valid client")
 }
 
 /// Looks up songs related to the given genres and artists.

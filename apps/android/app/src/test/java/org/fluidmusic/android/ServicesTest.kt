@@ -1,0 +1,110 @@
+package org.fluidmusic.android
+
+import org.fluidmusic.android.data.Blocked
+import org.fluidmusic.android.data.NetState
+import org.fluidmusic.android.data.RadioRef
+import org.fluidmusic.android.data.ServiceIds
+import org.fluidmusic.android.data.Settings
+import org.fluidmusic.android.data.Track
+import org.fluidmusic.android.data.addedServices
+import org.fluidmusic.android.data.blockedReason
+import org.fluidmusic.android.data.inSearch
+import org.fluidmusic.android.data.json
+import org.fluidmusic.android.data.onHome
+import org.fluidmusic.android.data.prefs
+import org.fluidmusic.android.data.servicesToAdd
+import org.fluidmusic.android.data.usable
+import org.fluidmusic.android.data.withService
+import org.fluidmusic.android.ui.SongInfoRows
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ServicesTest {
+    @Test
+    fun everyServiceIsOnByDefault() {
+        val s = Settings()
+        for (id in listOf(ServiceIds.FREE, ServiceIds.RADIO, ServiceIds.PODCASTS, ServiceIds.LYRICS, ServiceIds.DETAILS)) {
+            assertTrue(id, s.usable(id))
+            assertTrue(id, s.inSearch(id))
+            assertTrue(id, s.onHome(id))
+        }
+        assertTrue(s.servicesToAdd().isEmpty())
+    }
+
+    @Test
+    fun freeMusicAndLyricsKeepTheirOlderSwitches() {
+        // Another device that only knows "discover" and "lyricsOnline" still agrees.
+        val off = Settings().withService(ServiceIds.FREE) { it.copy(on = false) }.withService(ServiceIds.LYRICS) { it.copy(on = false) }
+        assertFalse(off.discover)
+        assertFalse(off.lyricsOnline)
+        assertFalse(off.usable(ServiceIds.FREE))
+        assertFalse(Settings(discover = false).usable(ServiceIds.FREE))
+        assertTrue(Settings(discover = false).withService(ServiceIds.FREE) { it.copy(on = true) }.discover)
+    }
+
+    @Test
+    fun searchAndHomeSwitchesAreSeparate() {
+        val s = Settings().withService(ServiceIds.RADIO) { it.copy(search = false) }
+        assertTrue(s.usable(ServiceIds.RADIO))
+        assertFalse(s.inSearch(ServiceIds.RADIO))
+        assertTrue(s.onHome(ServiceIds.RADIO))
+        val off = s.withService(ServiceIds.RADIO) { it.copy(on = false) }
+        assertFalse(off.onHome(ServiceIds.RADIO))
+    }
+
+    @Test
+    fun removingAndAddingBack() {
+        val s = Settings().withService(ServiceIds.PODCASTS) { it.copy(added = false, on = false) }
+        assertFalse(s.usable(ServiceIds.PODCASTS))
+        assertEquals(listOf(ServiceIds.PODCASTS), s.servicesToAdd().map { it.id })
+        assertFalse(s.addedServices().any { it.id == ServiceIds.PODCASTS })
+        val back = s.withService(ServiceIds.PODCASTS) { it.copy(added = true, on = true) }
+        assertTrue(back.usable(ServiceIds.PODCASTS))
+    }
+
+    @Test
+    fun choicesSurviveSync() {
+        val s = Settings().withService(ServiceIds.RADIO) { it.copy(home = false) }
+        val again = json.decodeFromString(Settings.serializer(), json.encodeToString(Settings.serializer(), s))
+        assertFalse(again.onHome(ServiceIds.RADIO))
+        // Settings saved before Services existed still read.
+        assertTrue(json.decodeFromString(Settings.serializer(), "{\"theme\":\"fluid\"}").usable(ServiceIds.RADIO))
+    }
+
+    @Test
+    fun saysWhyAServiceCantAnswer() {
+        assertEquals(Blocked.Decoy, blockedReason(true, true, true, false, NetState.Ok))
+        assertEquals(Blocked.Off, blockedReason(false, false, true, false, NetState.Ok))
+        assertEquals(Blocked.NoServer, blockedReason(false, true, false, false, NetState.Ok))
+        assertEquals(Blocked.Offline, blockedReason(false, true, true, false, NetState.NoConnection))
+        // The library on this phone needs this phone's internet; a server on the Wi-Fi may have its own.
+        assertEquals(Blocked.Offline, blockedReason(false, true, true, true, NetState.NoInternetServer))
+        assertNull(blockedReason(false, true, true, false, NetState.NoInternetServer))
+        assertEquals(Blocked.ServerDown, blockedReason(false, true, true, false, NetState.ServerDown))
+        assertNull(blockedReason(false, true, true, true, NetState.Ok))
+    }
+
+    @Test
+    fun songInfoRows() {
+        val song = Track(
+            id = 3, title = "Low Tide", artist = "Harbor Lights", album = "Salt", year = 2024, track_no = 1,
+            codec = "FLAC", sample_rate = 44100, bit_depth = 16, duration_ms = 215_000, gain_track = -732,
+        )
+        val d = SongInfoRows.details(song).toMap()
+        assertEquals("Low Tide", d["Title"])
+        assertEquals("Salt", d["Album"])
+        assertEquals("2024", d["Year"])
+        assertFalse("Genre" in d)
+        val f = SongInfoRows.file(song).toMap()
+        assertEquals("FLAC 16/44", f["Format"])
+        assertEquals("3:35", f["Length"])
+        assertEquals("-7.32 dB", f["Volume (song)"])
+        val station = Track(id = -5, title = "Harbor FM", codec = "MP3", bitrate = 128, radio = RadioRef("r1", "u1", country = "Norway", tags = listOf("jazz")))
+        assertEquals("Norway", SongInfoRows.details(station).toMap()["Country"])
+        assertEquals("Live stream", SongInfoRows.file(station).toMap()["Format"])
+        assertFalse("Length" in SongInfoRows.file(station).toMap())
+    }
+}

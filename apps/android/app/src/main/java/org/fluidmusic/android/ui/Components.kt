@@ -326,6 +326,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
                         })
                     }
                 }
+                DropdownMenuItem({ Text("Song info") }, { menu = false; Nav.go(Route.SongInfo(t.id)) })
                 DropdownMenuItem({ Text("Play next") }, { menu = false; Playback.playNext(t) })
                 DropdownMenuItem({ Text("Add to queue") }, { menu = false; Playback.addToQueue(t) })
                 DropdownMenuItem({ Text("Mix from this song") }, {
@@ -342,7 +343,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
                 t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { menu = false; Nav.go(Route.Album(id)) }) }
                 t.artist_id?.let { id -> DropdownMenuItem({ Text("Go to artist") }, { menu = false; Nav.go(Route.Artist(id)) }) }
                 if (t.isLibrary && canManage(app)) {
-                    DropdownMenuItem({ Text("Edit details") }, { menu = false; Nav.go(Route.EditSong(t.id)) })
+                    DropdownMenuItem({ Text("Edit details and tags") }, { menu = false; Nav.go(Route.EditSong(t.id)) })
                     DropdownMenuItem({ Text("Hide from library") }, {
                         menu = false
                         app.scope.launch {

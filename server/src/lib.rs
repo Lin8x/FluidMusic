@@ -24,6 +24,7 @@ pub mod state;
 pub mod stream;
 pub mod sync;
 pub mod targets;
+pub mod tls;
 pub mod update;
 
 use std::path::Path;

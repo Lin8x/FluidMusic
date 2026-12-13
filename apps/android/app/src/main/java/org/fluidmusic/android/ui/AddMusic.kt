@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fluidmusic.android.data.Net
 import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.ServiceIds
+import org.fluidmusic.android.data.usable
 
 private class Way(val name: String, val role: String, val color: Long, val btn: String, val why: String, val fix: Pair<String, () -> Unit>? = null, val go: () -> Unit)
 
@@ -41,7 +43,6 @@ private class Way(val name: String, val role: String, val color: Long, val btn: 
 fun AddMusicScreen() {
     val app = LocalApp.current
     val disc = discovery()
-    val radio = radio()
     var q by remember { mutableStateOf("") }
     val net = when {
         app.status == ServerStatus.Offline -> "Can't reach your server right now"
@@ -52,11 +53,19 @@ fun AddMusicScreen() {
     val ways = listOf(
         Way(
             "Free music", "Free and Creative Commons songs: Jamendo, ccMixter, Internet Archive", 0xFF34C759, "Search free music",
-            if (decoy) "Not in this mode" else if (!disc.allowed) "Finding new music is turned off" else net,
-            if (!decoy && !disc.allowed) "Open Privacy" to { Nav.go(Route.Settings("Privacy")) } else null,
+            if (decoy) "Not in this mode" else if (!app.settings.usable(ServiceIds.FREE)) "Free music is turned off in Services" else if (!disc.searchAllowed) "Free music is left out of Search in Services" else net,
+            if (!decoy && !disc.searchAllowed) "Open Services" to { Nav.go(Route.Settings("Services")) } else null,
         ) { Nav.go(Route.Search(q.ifBlank { "ambient" })) },
-        Way("Radio Browser", "Over 40,000 live radio stations", 0xFFFF9F0A, "Browse stations", if (decoy) "Not in this mode" else if (!radio.allowed) "Your server doesn't offer radio" else net) { Nav.tab(Route.Radio) },
-        Way("Podcasts", "Follow shows by name or RSS link", 0xFFBF5AF2, "Find a show", if (decoy) "Not in this mode" else net) { Nav.tab(Route.Podcasts) },
+        Way(
+            "Radio Browser", "Over 40,000 live radio stations", 0xFFFF9F0A, "Browse stations",
+            if (decoy) "Not in this mode" else if (!app.settings.usable(ServiceIds.RADIO)) "Radio is turned off in Services" else net,
+            if (!decoy && !app.settings.usable(ServiceIds.RADIO)) "Open Services" to { Nav.go(Route.Settings("Services")) } else null,
+        ) { Nav.tab(Route.Radio) },
+        Way(
+            "Podcasts", "Follow shows by name or RSS link", 0xFFBF5AF2, "Find a show",
+            if (decoy) "Not in this mode" else if (!app.settings.usable(ServiceIds.PODCASTS)) "Podcasts are turned off in Services" else net,
+            if (!decoy && !app.settings.usable(ServiceIds.PODCASTS)) "Open Services" to { Nav.go(Route.Settings("Services")) } else null,
+        ) { Nav.tab(Route.Podcasts) },
         Way("Playlists from other apps", "Spotify, YouTube, Apple Music and more: copies the song list and matches it to your music", 0xFF1DB954, "Import", if (decoy) "Not in this mode" else "") {
             Nav.go(Route.Settings("Import"))
         },
