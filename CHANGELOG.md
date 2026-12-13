@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.14.2] - 2026-12-13
+
+### Fixed
+- **linux:** Bundle GStreamer plugins in the AppImage so playing music no longer closes the app
 ## [0.14.1] - 2026-12-13
 
 ### Added
