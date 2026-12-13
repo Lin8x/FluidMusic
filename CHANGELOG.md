@@ -1,6 +1,19 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.14.0] - 2026-12-13
+
+### Added
+- **home:** Shelves fill one row instead of scrolling sideways, one song of an album shows as a song, Your songs with hearts, Music from your top artists, New releases from an artist you play, weekday drops, and artist mixes from the first song
+- **desktop:** Full-screen Add music with services and reasons, one search across library, radio and free music with kind chips and filters, and a banner that tells no internet apart from a server that's down
+- **updates:** A dialog asks once per new version, Update downloads, checks and installs in one go, then Restart now; Settings keeps just Check automatically and Beta versions
+- **library:** What is this? on every song's menu: mark a file as a podcast, audiobook, voice memo or sound and it stays out of your music, listed in Settings › Library to change back
+- **android:** Updates ask once per new version in a dialog, Update downloads, checks and installs in one go; Settings keeps Check automatically and Beta versions
+- **android:** Search covers library, radio and free music with kind chips and a Filters panel; radio genres wrap instead of scrolling sideways
+- **android:** Full-screen Add music with services and reasons, + next to the greeting, a banner that tells no internet apart from a server that's down, and What is this? on every song's menu
+
+### Fixed
+- **home:** One song is one small tile like in a big library, and on phones the profile picture sits in the Home header only, scrolling with it
 ## [0.13.0] - 2026-12-12
 
 ### Added
