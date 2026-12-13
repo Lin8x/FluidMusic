@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.14.0",
+          "buildVersion": "14000",
+          "date": "2026-12-13",
+          "localizedDescription": "### Added\n- **home:** Shelves fill one row instead of scrolling sideways, one song of an album shows as a song, Your songs with hearts, Music from your top artists, New releases from an artist you play, weekday drops, and artist mixes from the first song\n- **desktop:** Full-screen Add music with services and reasons, one search across library, radio and free music with kind chips and filters, and a banner that tells no internet apart from a server that's down\n- **updates:** A dialog asks once per new version, Update downloads, checks and installs in one go, then Restart now; Settings keeps just Check automatically and Beta versions\n- **library:** What is this? on every song's menu: mark a file as a podcast, audiobook, voice memo or sound and it stays out of your music, listed in Settings › Library to change back\n- **android:** Updates ask once per new version in a dialog, Update downloads, checks and installs in one go; Settings keeps Check automatically and Beta versions\n- **android:** Search covers library, radio and free music with kind chips and a Filters panel; radio genres wrap instead of scrolling sideways\n- **android:** Full-screen Add music with services and reasons, + next to the greeting, a banner that tells no internet apart from a server that's down, and What is this? on every song's menu\n\n### Fixed\n- **home:** One song is one small tile like in a big library, and on phones the profile picture sits in the Home header only, scrolling with it",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.14.0/FluidMusic-iOS.ipa",
+          "size": 11038822,
+          "minOSVersion": "17.0",
+          "sha256": "1748d6c2777579bdf08cf02a6d4ea232d88a178726f022c583462a5b349be564"
+        },
+        {
           "version": "0.12.1",
           "buildVersion": "12001",
           "date": "2026-12-12",
