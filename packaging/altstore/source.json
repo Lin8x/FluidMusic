@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.14.3",
+          "buildVersion": "14003",
+          "date": "2026-12-13",
+          "localizedDescription": "### Fixed\n- **ci:** Install only GStreamer plugin packages for the Linux release build",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.14.3/FluidMusic-iOS.ipa",
+          "size": 12009621,
+          "minOSVersion": "17.0",
+          "sha256": "f294d6f5f55643233e8546e31803f26753e808e386a5528fdb09660ca160f580"
+        },
+        {
           "version": "0.14.1",
           "buildVersion": "14001",
           "date": "2026-12-13",
