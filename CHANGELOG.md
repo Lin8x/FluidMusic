@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.14.1] - 2026-12-13
+
+### Added
+- **icons:** New app icon, a vinyl record with a note, plus iOS dark and tinted icons
 ## [0.14.0] - 2026-12-13
 
 ### Added
