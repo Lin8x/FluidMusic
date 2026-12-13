@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.14.1",
+          "buildVersion": "14001",
+          "date": "2026-12-13",
+          "localizedDescription": "### Added\n- **icons:** New app icon, a vinyl record with a note, plus iOS dark and tinted icons",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.14.1/FluidMusic-iOS.ipa",
+          "size": 12008306,
+          "minOSVersion": "17.0",
+          "sha256": "9dfe8a41e84268e0e5efa3af41d0c1dec400cf6d7e40d6bce76d72babf023b9e"
+        },
+        {
           "version": "0.14.0",
           "buildVersion": "14000",
           "date": "2026-12-13",

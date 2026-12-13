@@ -3,10 +3,10 @@
 { lib, appimageTools, fetchurl }:
 let
   pname = "fluidmusic";
-  version = "0.14.0";
+  version = "0.14.1";
   src = fetchurl {
     url = "https://github.com/Lin8x/FluidMusic/releases/download/v${version}/FluidMusic-Linux-x86_64.AppImage";
-    sha256 = "fd6ceb50e5a5d321bf04590424a7997dd8e08c6c744be1ffd5740989f5f5d871";
+    sha256 = "da6c971f1bfdbb7febee4140bc2d1df7cfd80575ff2d7bd85550ee39d345b54a";
   };
   contents = appimageTools.extractType2 { inherit pname version src; };
 in
