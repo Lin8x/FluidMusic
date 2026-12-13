@@ -89,7 +89,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm
           # The AppImage carries GStreamer and these plugins (bundleMediaFramework), or WebKit
           # aborts the first time a page plays sound on a system whose GStreamer differs.
-          sudo apt-get install -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+          # (No -dev packages: libgstreamer1.0-dev clashes with the runner's libunwind.)
+          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
       - uses: actions/setup-node@v7
         with:
           node-version: 22
