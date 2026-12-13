@@ -11,7 +11,9 @@ Source1:        https://github.com/Lin8x/FluidMusic/releases/download/v%{version
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cpio
 # Library dependencies (WebKitGTK 4.1, GTK 3) are found automatically from the program.
-Recommends:     gstreamer1-plugins-good
+# WebKitGTK plays sound through GStreamer and closes the app's page without these plugins.
+Requires:       gstreamer1-plugins-base
+Requires:       gstreamer1-plugins-good
 Recommends:     gstreamer1-libav
 Provides:       fluid-music = %{version}-%{release}
 Obsoletes:      fluid-music < %{version}-%{release}
