@@ -9,6 +9,7 @@ import { useMotionAllowed } from './Visualiser';
 export function lyricsSource(st: LyricsState | null): string {
   if (!st || st.status !== 'ok') return '';
   if (st.lyrics.source === 'file') return t('lyrics.fromFile');
+  if (st.lyrics.source !== 'LRCLIB') return t('lyrics.fromPlugin', { name: st.lyrics.source });
   return st.synced ? t('lyrics.syncedLrclib') : t('lyrics.plainLrclib');
 }
 
