@@ -113,7 +113,7 @@ pub struct SongMeta {
 }
 
 impl SongMeta {
-    fn of(s: &Suggestion) -> Self {
+    pub(crate) fn of(s: &Suggestion) -> Self {
         Self {
             title: s.title.clone(),
             artist: s.artist.clone(),
@@ -130,6 +130,8 @@ struct Item {
     cover: Option<String>,
     meta: Option<SongMeta>,
     added: Instant,
+    /// Sites a plugin was allowed to use, besides the built-in allowlist.
+    hosts: Vec<String>,
 }
 
 /// Remembers which URLs this server handed out, so the stream proxy can't be
@@ -146,6 +148,18 @@ impl Catalog {
     }
 
     fn put_song(&self, url: String, cover: Option<String>, meta: Option<SongMeta>) -> String {
+        self.put_plugin_song(url, cover, meta, Vec::new())
+    }
+
+    /// A song found by a plugin: it streams and saves only from the sites
+    /// that plugin may use.
+    pub fn put_plugin_song(
+        &self,
+        url: String,
+        cover: Option<String>,
+        meta: Option<SongMeta>,
+        hosts: Vec<String>,
+    ) -> String {
         let id = crate::sync::random_hex();
         let mut m = self.items.lock().unwrap_or_else(|p| p.into_inner());
         m.retain(|_, v| v.added.elapsed() < KEEP);
@@ -164,6 +178,7 @@ impl Catalog {
                 cover,
                 meta,
                 added: Instant::now(),
+                hosts,
             },
         );
         id
@@ -182,6 +197,29 @@ impl Catalog {
         m.get(id)
             .filter(|v| v.added.elapsed() < KEEP)
             .map(|v| (v.url.clone(), v.meta.clone()))
+    }
+
+    /// Whether the song `id` may be fetched from `url` (the built-in
+    /// allowlist, or the sites of the plugin that found it).
+    pub fn may_fetch(&self, id: &str, url: &reqwest::Url) -> bool {
+        if url.scheme() != "https" {
+            return false;
+        }
+        let Some(h) = url.host_str() else {
+            return false;
+        };
+        if host_allowed(h) {
+            return true;
+        }
+        let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
+        m.get(id)
+            .is_some_and(|v| crate::plugins::wasm::url_allowed(url.as_str(), &v.hosts))
+    }
+
+    /// Whether the song came from a plugin (fetched with the open client).
+    pub fn from_plugin(&self, id: &str) -> bool {
+        let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
+        m.get(id).is_some_and(|v| !v.hosts.is_empty())
     }
 
     pub fn cover(&self, id: &str) -> Option<String> {
@@ -345,13 +383,35 @@ async fn openverse(
     because: &str,
     min_ms: u64,
 ) -> Vec<Suggestion> {
+    openverse_from(
+        http,
+        catalog,
+        base,
+        term,
+        because,
+        min_ms,
+        "jamendo,ccmixter,wikimedia_audio",
+    )
+    .await
+}
+
+/// Openverse limited to some of its sources (the Jamendo and ccMixter plugins).
+pub(crate) async fn openverse_from(
+    http: &reqwest::Client,
+    catalog: &Catalog,
+    base: &str,
+    term: &str,
+    because: &str,
+    min_ms: u64,
+    sources: &str,
+) -> Vec<Suggestion> {
     let Ok(url) = reqwest::Url::parse_with_params(
         base,
         &[
             ("q", term),
             ("page_size", "20"),
             // Full songs, not sound effects.
-            ("source", "jamendo,ccmixter,wikimedia_audio"),
+            ("source", sources),
             ("mature", "false"),
         ],
     ) else {
@@ -484,6 +544,42 @@ pub async fn search(
 }
 
 pub const ARCHIVE_URL: &str = "https://archive.org";
+
+/// The Internet Archive alone (its plugin): songs whose license allows downloading.
+pub(crate) async fn archive_search(
+    http: &reqwest::Client,
+    catalog: &Catalog,
+    base: &str,
+    q: &str,
+    rows: usize,
+) -> Vec<Suggestion> {
+    let words: String = q
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '\'' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if words.is_empty() {
+        return vec![];
+    }
+    let iq = format!(
+        "({words}) AND mediatype:audio AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"
+    );
+    let because = format!("Found for “{q}”");
+    let mut out = Vec::new();
+    for (mut sug, url) in archive(http, base, &iq, rows, &because, None).await {
+        sug.id = catalog.put_song(url, None, Some(SongMeta::of(&sug)));
+        out.push(sug);
+    }
+    out
+}
 
 #[derive(Deserialize)]
 struct IaSearch {

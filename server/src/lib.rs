@@ -20,6 +20,7 @@ pub mod metadata;
 pub mod mirror;
 pub mod ops;
 pub mod players;
+pub mod plugins;
 pub mod ratelimit;
 pub mod state;
 pub mod stream;
@@ -48,6 +49,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_media::router())
                 .merge(api_library::router())
                 .merge(api_targets::router())
+                .merge(plugins::router())
                 .merge(ops::api_router()),
         )
         .merge(ops::root_router(&state));

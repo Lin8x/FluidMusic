@@ -53,6 +53,8 @@ pub struct Inner {
     pub watch_generation: std::sync::atomic::AtomicU64,
     /// Backup destinations.
     pub targets: crate::targets::Targets,
+    /// Installed plugins (see `plugins/mod.rs`).
+    pub plugins: crate::plugins::Plugins,
 }
 
 impl Inner {
@@ -96,6 +98,7 @@ impl AppState {
         let open_http = crate::media::open_client(config.tor.socks_proxy);
         let folders = crate::library::Folders::load(&config.data_dir);
         let targets = crate::targets::Targets::load(&config.data_dir);
+        let plugins = crate::plugins::Plugins::load(&config.data_dir);
         Self {
             inner: Arc::new(Inner {
                 library_file: crate::libfile::LibraryFileState::load(&config.data_dir),
@@ -119,6 +122,7 @@ impl AppState {
                 folders,
                 watch_generation: Default::default(),
                 targets,
+                plugins,
             }),
         }
     }
