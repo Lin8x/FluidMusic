@@ -12,6 +12,7 @@ pub mod config;
 pub mod discover;
 pub mod embedded;
 pub mod error;
+pub mod external;
 pub mod libfile;
 pub mod library;
 pub mod media;

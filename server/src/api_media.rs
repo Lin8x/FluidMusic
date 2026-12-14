@@ -24,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/podcasts/feed", get(podcast_feed))
         .route("/podcasts/stream/{id}", get(podcast_stream))
         .route("/media/image/{id}", get(image))
+        .route("/external/search", axum::routing::post(external_search))
         .route(
             "/listenbrainz/submit",
             axum::routing::post(listenbrainz_submit),
@@ -109,6 +110,26 @@ struct RadioQuery {
     #[serde(default)]
     country: String,
     limit: Option<u32>,
+}
+
+/// YouTube, Spotify and SoundCloud search (see `external.rs`).
+async fn external_search(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<crate::external::Request>,
+) -> ApiResult<Json<crate::external::Response>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let r = crate::external::search(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &s.inner.media_catalog,
+        &req,
+    )
+    .await;
+    log(&r.lookups);
+    Ok(Json(r))
 }
 
 fn clean(s: &str, max: usize) -> String {

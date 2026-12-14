@@ -69,6 +69,10 @@ pub struct LookupsConfig {
     /// Also identify songs by their sound on AcoustID (needs a free client
     /// key from acoustid.org and an ffmpeg built with chromaprint).
     pub acoustid_key: Option<String>,
+    /// Search YouTube, Spotify and SoundCloud when the app asks (Settings ›
+    /// Services). Spotify and SoundCloud use the client ID and secret the
+    /// person enters in the app.
+    pub external: bool,
 }
 
 impl Default for LookupsConfig {
@@ -84,6 +88,7 @@ impl Default for LookupsConfig {
             lastfm_key: None,
             discogs_token: None,
             acoustid_key: None,
+            external: true,
         }
     }
 }
