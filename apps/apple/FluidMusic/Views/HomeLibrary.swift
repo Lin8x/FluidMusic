@@ -4,7 +4,7 @@ import SwiftUI
 // apps: Home grows with the library (no songs, one song, a few songs, a big
 // collection), and Your Library has filter chips, search, sort and three views.
 
-private func greetingText(_ app: AppModel) -> String {
+@MainActor private func greetingText(_ app: AppModel) -> String {
     greeting(Calendar.current.component(.hour, from: Date())) + (app.activeProfile.map { ", \($0.name)" } ?? "")
 }
 

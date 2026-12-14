@@ -56,6 +56,7 @@ final class HistoryTests: XCTestCase {
         let t = ListenTracker(now: { 1 }, counted: { _, _, _ in counted += 1; return "id" }, played: { _, ms in saved = ms })
         t.start(Track(id: 1, duration_ms: 200_000, codec: "FLAC"))
         var pos = 0.0
+        t.progress(pos, 200)
         for _ in 0..<100 { pos += 0.25; t.progress(pos, 200) }
         t.progress(150, 200)
         XCTAssertEqual(counted, 0)

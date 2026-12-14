@@ -77,6 +77,7 @@ class HistoryTest {
         val t = ListenTracker(now = { 1L }, counted = { _, _, _ -> counted++; "id" }, played = { _, ms -> saved = ms })
         t.start(Track(id = 1, duration_ms = 200_000))
         var pos = 0.0
+        t.progress(pos, 200.0)
         repeat(100) { pos += .25; t.progress(pos, 200.0) } // 25 s
         t.progress(150.0, 200.0) // a seek ahead doesn't count
         assertEquals(0, counted)
