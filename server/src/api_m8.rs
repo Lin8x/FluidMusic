@@ -163,12 +163,16 @@ async fn proxy(
         return Err(ApiError::not_found("song"));
     }
     // Songs from plugins come from the plugin's own sites (and their CDNs).
-    let client = if s.inner.catalog.from_plugin(id) {
-        &s.inner.open_http
-    } else {
-        &s.inner.http
+    let (via, auth) = s.inner.catalog.via(id, &parsed);
+    let client = match via {
+        crate::discover::Via::Own => crate::plugins::own_client(),
+        crate::discover::Via::Open => &s.inner.open_http,
+        crate::discover::Via::Allowlist => &s.inner.http,
     };
     let mut req = client.get(parsed);
+    if let Some(a) = auth {
+        req = req.header(reqwest::header::AUTHORIZATION, a);
+    }
     if let Some(r) = range {
         req = req.header(reqwest::header::RANGE, r.as_bytes());
     }

@@ -94,6 +94,65 @@ pub fn catalog() -> Vec<Manifest> {
             vec![],
         ),
         man(
+            "fma",
+            "Free Music Archive",
+            Kind::Source,
+            "Free and Creative Commons music from the Free Music Archive. No account needed to play or save.",
+            &["freemusicarchive.org"],
+            true,
+            vec![],
+        ),
+        man(
+            "soundcloud-free",
+            "SoundCloud free downloads",
+            Kind::Source,
+            "Finds SoundCloud tracks whose artist turned on free downloads, and saves them with the artist's permission. Uses a SoundCloud app's client ID and secret (register one free at soundcloud.com/you/apps).",
+            &["soundcloud.com", "sndcdn.com"],
+            true,
+            vec![
+                Field {
+                    key: "client_id".into(),
+                    label: "Client ID".into(),
+                    secret: false,
+                    help: Some("From your app at soundcloud.com/you/apps".into()),
+                },
+                Field {
+                    key: "client_secret".into(),
+                    label: "Client secret".into(),
+                    secret: true,
+                    help: None,
+                },
+            ],
+        ),
+        man(
+            "nextcloud",
+            "Nextcloud",
+            Kind::Source,
+            "Searches the music in your own Nextcloud and plays or saves it. It can be on your home network. Use an app password (Nextcloud › Settings › Security), not your main password.",
+            &[],
+            true,
+            vec![
+                Field {
+                    key: "url".into(),
+                    label: "Nextcloud address".into(),
+                    secret: false,
+                    help: Some("Such as https://cloud.example.org or http://192.168.1.20".into()),
+                },
+                Field {
+                    key: "user".into(),
+                    label: "User name".into(),
+                    secret: false,
+                    help: None,
+                },
+                Field {
+                    key: "password".into(),
+                    label: "App password".into(),
+                    secret: true,
+                    help: None,
+                },
+            ],
+        ),
+        man(
             "lyrics-ovh",
             "Lyrics Plus",
             Kind::Lyrics,
@@ -118,6 +177,9 @@ pub fn color(id: &str) -> String {
         "ccmixter" => "#AC8E68",
         "audius" => "#BF5AF2",
         "lyrics-ovh" => "#FF9F0A",
+        "fma" => "#FF453A",
+        "soundcloud-free" => "#FF7700",
+        "nextcloud" => "#0082C9",
         _ => {
             let h = id
                 .bytes()
@@ -176,7 +238,7 @@ async fn get_page(http: &reqwest::Client, url: &str) -> Result<String, String> {
 pub async fn search(
     s: &AppState,
     m: &Manifest,
-    _i: &Installed,
+    i: &Installed,
     q: &str,
 ) -> Result<(Vec<Suggestion>, Vec<Lookup>), String> {
     let cfg = &s.inner.config.discovery;
@@ -217,6 +279,9 @@ pub async fn search(
             ))
         }
         "audius" => audius(s, m, q).await,
+        "fma" => fma(s, m, q).await,
+        "soundcloud-free" => soundcloud_free(s, m, i, q).await,
+        "nextcloud" => nextcloud(s, i, q).await,
         _ => Err("unknown plugin".into()),
     }
 }
@@ -341,6 +406,415 @@ async fn audius(
         out.push(sug);
     }
     Ok((out, lookups))
+}
+
+// ---------- Free Music Archive ----------
+
+pub const FMA: &str = "https://freemusicarchive.org";
+
+/// One Free Music Archive track: title, artist, page and the address it plays from.
+pub type FmaHit = (String, String, Option<String>, String);
+
+fn html_unescape(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// Tracks on a search page: each has a `data-track-info='{json}'`.
+pub fn fma_hits(html: &str) -> Vec<FmaHit> {
+    let mut out = Vec::new();
+    for part in html.split("data-track-info='").skip(1) {
+        let Some(end) = part.find('\'') else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&part[..end]) else {
+            continue;
+        };
+        let (Some(title), Some(play)) = (
+            v.get("title").and_then(Value::as_str),
+            v.get("playbackUrl").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        if !play.starts_with("https://freemusicarchive.org/") {
+            continue;
+        }
+        let artist = v
+            .get("artistName")
+            .and_then(Value::as_str)
+            .map(html_unescape)
+            .unwrap_or_else(|| "Unknown artist".into());
+        let page = v
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|u| u.starts_with("https://freemusicarchive.org/"))
+            .map(str::to_owned);
+        out.push((html_unescape(title), artist, page, play.to_owned()));
+        if out.len() >= 20 {
+            break;
+        }
+    }
+    out
+}
+
+async fn fma(
+    s: &AppState,
+    m: &Manifest,
+    q: &str,
+) -> Result<(Vec<Suggestion>, Vec<Lookup>), String> {
+    let base = FMA;
+    let url = reqwest::Url::parse_with_params(
+        &format!("{base}/search"),
+        &[("adv", "1"), ("quicksearch", q)],
+    )
+    .map_err(|_| "bad search")?;
+    let html = get_page(&s.inner.open_http, url.as_str())
+        .await
+        .map_err(|e| format!("Free Music Archive {e}"))?;
+    let mut out = Vec::new();
+    for (title, artist, page, play) in fma_hits(&html) {
+        let mut sug = Suggestion {
+            id: String::new(),
+            title,
+            artist,
+            source: "Free Music Archive".into(),
+            license: "Creative Commons (see its page)".into(),
+            duration_ms: 0,
+            page,
+            genres: vec![],
+            because: "From Free Music Archive".into(),
+            has_cover: false,
+        };
+        sug.id =
+            s.inner
+                .catalog
+                .put_plugin_song(play, None, Some(SongMeta::of(&sug)), m.hosts.clone());
+        out.push(sug);
+    }
+    Ok((
+        out,
+        vec![lookup("freemusicarchive.org", format!("search: {q}"))],
+    ))
+}
+
+// ---------- SoundCloud free downloads ----------
+
+/// A SoundCloud track the artist allows downloading: id, title, artist, length (ms), page.
+pub type ScHit = (String, String, String, u64, Option<String>);
+
+pub fn soundcloud_downloads(v: &Value) -> Vec<ScHit> {
+    v.as_array()
+        .or_else(|| v.get("collection").and_then(Value::as_array))
+        .into_iter()
+        .flatten()
+        .filter(|t| {
+            t.get("downloadable").and_then(Value::as_bool) == Some(true)
+                && t.get("access").and_then(Value::as_str) != Some("blocked")
+        })
+        .filter_map(|t| {
+            let id = t.get("id").and_then(|i| {
+                i.as_u64()
+                    .map(|n| n.to_string())
+                    .or_else(|| i.as_str().map(str::to_owned))
+            })?;
+            // Numbers, or an urn like soundcloud:tracks:123.
+            if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == ':') {
+                return None;
+            }
+            let title = t.get("title")?.as_str()?.trim().to_owned();
+            let artist = t
+                .pointer("/user/username")
+                .and_then(Value::as_str)
+                .unwrap_or("Unknown artist")
+                .to_owned();
+            let page = t
+                .get("permalink_url")
+                .and_then(Value::as_str)
+                .filter(|p| p.starts_with("https://soundcloud.com/"))
+                .map(str::to_owned);
+            Some((
+                id,
+                title,
+                artist,
+                t.get("duration").and_then(Value::as_u64).unwrap_or(0),
+                page,
+            ))
+        })
+        .take(20)
+        .collect()
+}
+
+fn setting<'a>(i: &'a Installed, key: &str) -> Option<&'a str> {
+    i.settings
+        .get(key)
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+}
+
+async fn soundcloud_free(
+    s: &AppState,
+    m: &Manifest,
+    i: &Installed,
+    q: &str,
+) -> Result<(Vec<Suggestion>, Vec<Lookup>), String> {
+    let (Some(id), Some(secret)) = (setting(i, "client_id"), setting(i, "client_secret")) else {
+        // Not set up yet: nothing to search, and not a failure.
+        return Ok((vec![], vec![]));
+    };
+    let key = Key {
+        client_id: id.to_owned(),
+        client_secret: secret.to_owned(),
+    };
+    let ep = crate::external::Endpoints::default();
+    let http = &s.inner.open_http;
+    let t = crate::external::token(http, &format!("{}/oauth/token", ep.soundcloud_auth), &key)
+        .await
+        .map_err(|e| format!("SoundCloud {e}"))?;
+    let url = reqwest::Url::parse_with_params(
+        &format!("{}/tracks", ep.soundcloud_api),
+        &[
+            ("q", q),
+            ("limit", "50"),
+            ("linked_partitioning", "true"),
+            ("access", "playable"),
+        ],
+    )
+    .map_err(|_| "bad search")?;
+    let r = http
+        .get(url)
+        .header(reqwest::header::AUTHORIZATION, format!("OAuth {t}"))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|_| "SoundCloud didn't answer".to_owned())?;
+    if !r.status().is_success() {
+        return Err(format!("SoundCloud answered {}", r.status().as_u16()));
+    }
+    let v: Value = r
+        .json()
+        .await
+        .map_err(|_| "SoundCloud sent something unexpected".to_owned())?;
+    let mut out = Vec::new();
+    for (tid, title, artist, ms, page) in soundcloud_downloads(&v) {
+        let mut sug = Suggestion {
+            id: String::new(),
+            title,
+            artist,
+            source: "SoundCloud".into(),
+            license: "Free download allowed by the artist".into(),
+            duration_ms: ms,
+            page,
+            genres: vec![],
+            because: "From SoundCloud free downloads".into(),
+            has_cover: false,
+        };
+        // The download address answers with a short-lived link to SoundCloud's file servers.
+        let dl = format!("{}/tracks/{tid}/download", ep.soundcloud_api);
+        let mut hosts = m.hosts.clone();
+        if let Some(h) = url::Url::parse(&dl)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_owned))
+        {
+            hosts.push(h);
+        }
+        sug.id = s.inner.catalog.put_with_access(
+            dl,
+            None,
+            Some(SongMeta::of(&sug)),
+            hosts,
+            crate::discover::Access {
+                auth: Some(format!("OAuth {t}")),
+                origin: None,
+            },
+        );
+        out.push(sug);
+    }
+    Ok((
+        out,
+        vec![lookup(
+            "soundcloud.com",
+            format!("search free downloads: {q}"),
+        )],
+    ))
+}
+
+// ---------- Nextcloud ----------
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// The WebDAV search for audio files whose name contains `q`.
+pub fn nextcloud_query(user: &str, q: &str) -> String {
+    // % and _ are wildcards in a WebDAV "like".
+    let q: String = q.chars().filter(|c| *c != '%' && *c != '_').collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<d:searchrequest xmlns:d="DAV:">
+  <d:basicsearch>
+    <d:select><d:prop><d:displayname/><d:getcontenttype/></d:prop></d:select>
+    <d:from><d:scope><d:href>/files/{user}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+    <d:where><d:and>
+      <d:like><d:prop><d:getcontenttype/></d:prop><d:literal>audio/%</d:literal></d:like>
+      <d:like><d:prop><d:displayname/></d:prop><d:literal>%{q}%</d:literal></d:like>
+    </d:and></d:where>
+    <d:orderby/>
+    <d:limit><d:nresults>30</d:nresults></d:limit>
+  </d:basicsearch>
+</d:searchrequest>"#,
+        user = xml_escape(user),
+        q = xml_escape(&q),
+    )
+}
+
+/// Text inside each `<x:tag>` (any namespace prefix).
+fn tag_texts<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(start) = rest.find(&format!(":{tag}>")) {
+        // Skip closing tags like </d:href>.
+        let open = rest[..start].rfind('<').unwrap_or(0);
+        let after = &rest[start + tag.len() + 2..];
+        if rest[open..].starts_with("</") {
+            rest = after;
+            continue;
+        }
+        let Some(end) = after.find("</") else { break };
+        out.push(&after[..end]);
+        rest = &after[end..];
+    }
+    out
+}
+
+/// Audio files in a WebDAV answer: the path and the title and artist guessed from it.
+pub fn nextcloud_files(xml: &str) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for resp in xml.split(":response>").filter(|r| r.contains(":href>")) {
+        let (Some(href), Some(kind)) = (
+            tag_texts(resp, "href").first().copied(),
+            tag_texts(resp, "getcontenttype").first().copied(),
+        ) else {
+            continue;
+        };
+        if !kind.trim().starts_with("audio/") || !href.starts_with("/remote.php/dav/files/") {
+            continue;
+        }
+        let parts: Vec<String> = href
+            .split('/')
+            .filter(|p| !p.is_empty())
+            .map(|p| html_unescape(&percent_decode(p)))
+            .collect();
+        let file = parts.last().cloned().unwrap_or_default();
+        let stem = file.rsplit_once('.').map_or(file.as_str(), |(a, _)| a);
+        // "01 - Song", "01. Song" or "01 Song" → "Song".
+        let title = stem
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .trim_start_matches(['.', '-', ' ', '_'])
+            .trim();
+        let title = if title.is_empty() { stem } else { title };
+        // Artist/Album/Song.mp3 under the user's files.
+        let artist = if parts.len() >= 7 {
+            parts[parts.len() - 3].clone()
+        } else {
+            "Nextcloud".into()
+        };
+        out.push((html_unescape(href), title.to_owned(), artist));
+    }
+    out.truncate(30);
+    out
+}
+
+fn percent_decode(s: &str) -> String {
+    url::form_urlencoded::parse(format!("x={}", s.replace('+', "%2B")).as_bytes())
+        .next()
+        .map(|(_, v)| v.into_owned())
+        .unwrap_or_else(|| s.to_owned())
+}
+
+async fn nextcloud(
+    s: &AppState,
+    i: &Installed,
+    q: &str,
+) -> Result<(Vec<Suggestion>, Vec<Lookup>), String> {
+    let (Some(base), Some(user), Some(pass)) = (
+        setting(i, "url"),
+        setting(i, "user"),
+        setting(i, "password"),
+    ) else {
+        return Ok((vec![], vec![]));
+    };
+    let base = url::Url::parse(base.trim_end_matches('/'))
+        .map_err(|_| "the Nextcloud address isn't valid".to_owned())?;
+    if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
+        return Err("the Nextcloud address must start with https:// or http://".into());
+    }
+    let origin = crate::discover::origin_of(&base);
+    let root = base.as_str().trim_end_matches('/').to_owned();
+    use base64::Engine;
+    let auth = format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"))
+    );
+    let r = super::own_client()
+        .request(
+            reqwest::Method::from_bytes(b"SEARCH").expect("method"),
+            format!("{root}/remote.php/dav/"),
+        )
+        .header(reqwest::header::AUTHORIZATION, &auth)
+        .header(reqwest::header::CONTENT_TYPE, "text/xml; charset=utf-8")
+        .body(nextcloud_query(user, q))
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|_| "Nextcloud didn't answer".to_owned())?;
+    match r.status().as_u16() {
+        207 => {}
+        401 => return Err("Nextcloud didn't accept the user name or app password".into()),
+        n => return Err(format!("Nextcloud answered {n}")),
+    }
+    let xml = r
+        .text()
+        .await
+        .map_err(|_| "Nextcloud's answer was cut off".to_owned())?;
+    let host = base.host_str().unwrap_or("Nextcloud").to_owned();
+    let mut out = Vec::new();
+    for (href, title, artist) in nextcloud_files(&xml) {
+        let Ok(u) = base.join(&href) else { continue };
+        if crate::discover::origin_of(&u) != origin {
+            continue;
+        }
+        let mut sug = Suggestion {
+            id: String::new(),
+            title,
+            artist,
+            source: "Nextcloud".into(),
+            license: "Your own file".into(),
+            duration_ms: 0,
+            page: None,
+            genres: vec![],
+            because: "From your Nextcloud".into(),
+            has_cover: false,
+        };
+        sug.id = s.inner.catalog.put_with_access(
+            u.to_string(),
+            None,
+            Some(SongMeta::of(&sug)),
+            vec![],
+            crate::discover::Access {
+                auth: Some(auth.clone()),
+                origin: Some(origin.clone()),
+            },
+        );
+        out.push(sug);
+    }
+    Ok((out, vec![lookup(&host, format!("search your files: {q}"))]))
 }
 
 // ---------- playlist links ----------
@@ -947,5 +1421,74 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].3, 200_000);
         assert_eq!(hits[0].4.as_deref(), Some("https://audius.co/mira/harbor"));
+    }
+
+    #[test]
+    fn reads_free_music_archive_pages() {
+        let html = r#"<div class="play-item" data-track-info='{"id":"1","title":"Harbor Lights","artistName":"Mira Vale &amp; Friends","url":"https:\/\/freemusicarchive.org\/music\/Mira\/x\/","playbackUrl":"https:\/\/freemusicarchive.org\/track\/Harbor_Lights\/stream\/"}'></div>
+            <div data-track-info='{"title":"Elsewhere","playbackUrl":"https:\/\/example.org\/x.mp3"}'></div>
+            <div data-track-info='not json'></div>"#;
+        let hits = fma_hits(html);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].1, "Mira Vale & Friends");
+        assert_eq!(
+            hits[0].3,
+            "https://freemusicarchive.org/track/Harbor_Lights/stream/"
+        );
+    }
+
+    #[test]
+    fn soundcloud_offers_only_free_downloads() {
+        let v = json!({ "collection": [
+            { "id": 123, "title": "Harbor demo", "downloadable": true, "duration": 1000, "user": { "username": "Okon" }, "permalink_url": "https://soundcloud.com/okon/harbor" },
+            { "id": 124, "title": "Not free", "downloadable": false },
+            { "id": 125, "title": "Blocked", "downloadable": true, "access": "blocked" } ] });
+        let hits = soundcloud_downloads(&v);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, "123");
+        assert_eq!(hits[0].2, "Okon");
+    }
+
+    #[test]
+    fn reads_nextcloud_search_answers() {
+        let q = nextcloud_query("sam<", "50%_off & more");
+        assert!(q.contains("/files/sam&lt;"));
+        assert!(q.contains("%50off &amp; more%"));
+        let xml = r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+<d:response><d:href>/remote.php/dav/files/sam/Music/Mira%20Vale/Tidal/01%20-%20Harbor%20Lights.mp3</d:href><d:propstat><d:prop><d:getcontenttype>audio/mpeg</d:getcontenttype></d:prop></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/files/sam/loose.flac</d:href><d:propstat><d:prop><d:getcontenttype>audio/flac</d:getcontenttype></d:prop></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/files/sam/notes.txt</d:href><d:propstat><d:prop><d:getcontenttype>text/plain</d:getcontenttype></d:prop></d:propstat></d:response>
+</d:multistatus>"#;
+        let f = nextcloud_files(xml);
+        assert_eq!(f.len(), 2);
+        assert_eq!(f[0].1, "Harbor Lights");
+        assert_eq!(f[0].2, "Mira Vale");
+        assert_eq!(f[1].1, "loose");
+        assert_eq!(f[1].2, "Nextcloud");
+    }
+
+    #[test]
+    fn nextcloud_songs_reach_only_their_own_server() {
+        let c = crate::discover::Catalog::default();
+        let id = c.put_with_access(
+            "http://192.168.1.20/remote.php/dav/files/sam/a.mp3".into(),
+            None,
+            None,
+            vec![],
+            crate::discover::Access {
+                auth: Some("Basic x".into()),
+                origin: Some("http://192.168.1.20:80".into()),
+            },
+        );
+        let own =
+            reqwest::Url::parse("http://192.168.1.20/remote.php/dav/files/sam/a.mp3").unwrap();
+        let other = reqwest::Url::parse("http://192.168.1.21/a.mp3").unwrap();
+        assert!(c.may_fetch(&id, &own));
+        assert!(!c.may_fetch(&id, &other));
+        assert_eq!(
+            c.via(&id, &own),
+            (crate::discover::Via::Own, Some("Basic x".into()))
+        );
+        assert_eq!(c.via(&id, &other).0, crate::discover::Via::Allowlist);
     }
 }

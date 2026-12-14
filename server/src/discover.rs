@@ -132,6 +132,39 @@ struct Item {
     added: Instant,
     /// Sites a plugin was allowed to use, besides the built-in allowlist.
     hosts: Vec<String>,
+    /// Extra ways to reach it, for plugins that sign in (SoundCloud, Nextcloud).
+    access: Access,
+}
+
+/// How a plugin's song is fetched, besides its sites.
+#[derive(Clone, Default)]
+pub struct Access {
+    /// Sent as the Authorization header (never to another site).
+    pub auth: Option<String>,
+    /// A server you set up yourself, such as Nextcloud at home, as
+    /// `scheme://host:port`: it may be on your own network and plain http.
+    pub origin: Option<String>,
+}
+
+/// Which client fetches a song.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Via {
+    /// The built-in allowlist.
+    Allowlist,
+    /// A plugin's public sites.
+    Open,
+    /// Your own server, maybe on your network (only its own origin, no redirects).
+    Own,
+}
+
+/// `scheme://host:port` of a URL.
+pub fn origin_of(u: &reqwest::Url) -> String {
+    format!(
+        "{}://{}:{}",
+        u.scheme(),
+        u.host_str().unwrap_or(""),
+        u.port_or_known_default().unwrap_or(0)
+    )
 }
 
 /// Remembers which URLs this server handed out, so the stream proxy can't be
@@ -151,14 +184,25 @@ impl Catalog {
         self.put_plugin_song(url, cover, meta, Vec::new())
     }
 
-    /// A song found by a plugin: it streams and saves only from the sites
-    /// that plugin may use.
     pub fn put_plugin_song(
         &self,
         url: String,
         cover: Option<String>,
         meta: Option<SongMeta>,
         hosts: Vec<String>,
+    ) -> String {
+        self.put_with_access(url, cover, meta, hosts, Access::default())
+    }
+
+    /// A song found by a plugin: it streams and saves only from the sites
+    /// that plugin may use.
+    pub fn put_with_access(
+        &self,
+        url: String,
+        cover: Option<String>,
+        meta: Option<SongMeta>,
+        hosts: Vec<String>,
+        access: Access,
     ) -> String {
         let id = crate::sync::random_hex();
         let mut m = self.items.lock().unwrap_or_else(|p| p.into_inner());
@@ -179,6 +223,7 @@ impl Catalog {
                 meta,
                 added: Instant::now(),
                 hosts,
+                access,
             },
         );
         id
@@ -202,6 +247,9 @@ impl Catalog {
     /// Whether the song `id` may be fetched from `url` (the built-in
     /// allowlist, or the sites of the plugin that found it).
     pub fn may_fetch(&self, id: &str, url: &reqwest::Url) -> bool {
+        if self.access(id).origin.is_some_and(|o| o == origin_of(url)) {
+            return true;
+        }
         if url.scheme() != "https" {
             return false;
         }
@@ -220,6 +268,25 @@ impl Catalog {
     pub fn from_plugin(&self, id: &str) -> bool {
         let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
         m.get(id).is_some_and(|v| !v.hosts.is_empty())
+    }
+
+    pub fn access(&self, id: &str) -> Access {
+        let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
+        m.get(id).map(|v| v.access.clone()).unwrap_or_default()
+    }
+
+    /// Which client fetches `url` for song `id`, and its Authorization header.
+    pub fn via(&self, id: &str, url: &reqwest::Url) -> (Via, Option<String>) {
+        let a = self.access(id);
+        if a.origin.as_deref() == Some(origin_of(url).as_str()) {
+            return (Via::Own, a.auth);
+        }
+        let via = if self.from_plugin(id) {
+            Via::Open
+        } else {
+            Via::Allowlist
+        };
+        (via, a.auth)
     }
 
     pub fn cover(&self, id: &str) -> Option<String> {

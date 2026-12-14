@@ -800,10 +800,11 @@ pub(crate) async fn save_found(
     if !s.inner.catalog.may_fetch(&id, &parsed) {
         return Err(ApiError::not_found("song"));
     }
-    let client = if s.inner.catalog.from_plugin(&id) {
-        s.inner.open_http.clone()
-    } else {
-        s.inner.http.clone()
+    let (via, auth) = s.inner.catalog.via(&id, &parsed);
+    let client = match via {
+        crate::discover::Via::Own => crate::plugins::own_client().clone(),
+        crate::discover::Via::Open => s.inner.open_http.clone(),
+        crate::discover::Via::Allowlist => s.inner.http.clone(),
     };
     let folder = crate::libfile::add_folder(&s).ok_or_else(|| {
         ApiError::new(
@@ -811,8 +812,11 @@ pub(crate) async fn save_found(
             "add a music folder FluidMusic can save to first",
         )
     })?;
-    let mut up = client
-        .get(parsed)
+    let mut req = client.get(parsed);
+    if let Some(a) = auth {
+        req = req.header(reqwest::header::AUTHORIZATION, a);
+    }
+    let mut up = req
         .timeout(std::time::Duration::from_secs(600))
         .send()
         .await

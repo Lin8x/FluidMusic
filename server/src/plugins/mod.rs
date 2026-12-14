@@ -36,6 +36,22 @@ use crate::discover::{Lookup, Suggestion};
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
+/// The client for a server you set up yourself in a plugin's settings, such
+/// as Nextcloud: it may be on your own network, so it never follows a
+/// redirect anywhere, and the catalog only lets it reach that one origin.
+pub fn own_client() -> &'static reqwest::Client {
+    static C: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    C.get_or_init(|| {
+        crate::tls::build(|| {
+            reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .user_agent("FluidMusic (self-hosted music server)")
+                .redirect(reqwest::redirect::Policy::none())
+        })
+        .expect("valid client")
+    })
+}
+
 /// After this many failures in a row a plugin is turned off.
 pub const MAX_CRASHES: u32 = 3;
 const MAX_FILE: usize = 16 * 1024 * 1024;
@@ -142,6 +158,9 @@ impl Manifest {
             out.push(format!("Uses your {}", f.label.to_lowercase()));
         }
         match self.hosts.as_slice() {
+            [] if self.settings.iter().any(|f| f.key == "url") => out.push(
+                "Network: only the address you enter, which may be on your home network".into(),
+            ),
             [] => out.push("No network".into()),
             [one] => out.push(format!("Network: {one} only")),
             many => out.push(format!("Network: {}", many.join(", "))),
