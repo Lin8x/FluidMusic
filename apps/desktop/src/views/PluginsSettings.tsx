@@ -126,16 +126,18 @@ function PluginPage({
   p,
   admin,
   back,
+  backTo = "Plugins",
 }: {
   p: PluginView;
   admin: boolean;
   back: () => void;
+  backTo?: string;
 }) {
   const st = pluginStatus(p);
   return (
     <>
       <button class="b lnk" onClick={back}>
-        ‹ Plugins
+        ‹ {backTo}
       </button>
       <div class="svc-row">
         <Tile p={p} big />
@@ -456,6 +458,128 @@ export function PluginsSection() {
           </button>
         </div>
       )}
+    </>
+  );
+}
+
+/** Free download sources run as plugins on your server, shown in Settings › Services. */
+export const FREE_DOWNLOADS = ["fma", "soundcloud-free", "nextcloud"];
+
+const isAdmin = () => !!conn.value?.local || me.value?.role === "admin";
+
+/**
+ * Free Music Archive, SoundCloud free downloads and Nextcloud in Settings ›
+ * Services: added from here, set up on the plugin's own page. Shows nothing
+ * on a server without plugins.
+ */
+export function FreeDownloads({
+  open,
+  setOpen,
+}: {
+  open: string | null;
+  setOpen: (id: string | null) => void;
+}) {
+  useEffect(() => {
+    void loadPlugins(api.value);
+  }, [api.value]);
+  const list = pluginList.value;
+  if (!list) return null;
+  const admin = isAdmin();
+  const cur = open ? list.installed.find((p) => p.id === open) : undefined;
+  if (open && !cur) setTimeout(() => setOpen(null));
+  if (cur)
+    return (
+      <PluginPage
+        p={cur}
+        admin={admin}
+        back={() => setOpen(null)}
+        backTo="Services"
+      />
+    );
+  const mine = FREE_DOWNLOADS.map((id) =>
+    list.installed.find((p) => p.id === id),
+  ).filter((p): p is PluginView => !!p);
+  const more = FREE_DOWNLOADS.map((id) =>
+    list.catalog.find((p) => p.id === id),
+  ).filter((p): p is PluginView => !!p);
+  if (!mine.length && !more.length) return null;
+  return (
+    <>
+      <div class="set-t" style={{ marginTop: "18px" }}>
+        Free downloads
+      </div>
+      <p class="set-s">
+        Songs you can play and keep: free and Creative Commons music, SoundCloud
+        tracks whose artist allows downloads, and the music in your own
+        Nextcloud. They run as plugins on your server and show up in Search.
+      </p>
+      {mine.map((p) => {
+        const st = pluginStatus(p);
+        return (
+          <div class="svc-row">
+            <Tile p={p} />
+            <button
+              class="b svc-l"
+              style={{ textAlign: "left" }}
+              onClick={() => setOpen(p.id)}
+              aria-label={`${p.name} settings`}
+            >
+              <div class="set-t">{p.name}</div>
+              <div
+                class={
+                  st.kind === "ok"
+                    ? "svc-ok"
+                    : st.kind === "off"
+                      ? "muted"
+                      : "svc-wait"
+                }
+              >
+                {st.text}
+              </div>
+            </button>
+            <Toggle
+              on={p.on}
+              label={`Use ${p.name}`}
+              onFlip={() =>
+                admin &&
+                void act(() => api.value!.setPlugin(p.id, { on: !p.on }))
+              }
+            />
+            <button class="b btn sm" onClick={() => setOpen(p.id)}>
+              Settings
+            </button>
+          </div>
+        );
+      })}
+      {more.map((p) => (
+        <div class="svc-row">
+          <Tile p={p} />
+          <div class="svc-l">
+            <div class="set-t">{p.name}</div>
+            <div class="set-s">{p.about}</div>
+          </div>
+          {admin ? (
+            <button
+              class="b btn primary"
+              onClick={() =>
+                void act(
+                  () => api.value!.installPlugin(p.id),
+                  `${p.name} added`,
+                ).then(() => {
+                  const added = pluginList.value?.installed.some(
+                    (x) => x.id === p.id,
+                  );
+                  if (added && p.settings.length) setOpen(p.id);
+                })
+              }
+            >
+              Add
+            </button>
+          ) : (
+            <span class="muted">Ask an admin</span>
+          )}
+        </div>
+      ))}
     </>
   );
 }

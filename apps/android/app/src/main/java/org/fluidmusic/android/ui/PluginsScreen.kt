@@ -180,10 +180,10 @@ fun PluginsSection() {
 }
 
 @Composable
-private fun PluginPage(p: PluginView, admin: Boolean, act: (String?, suspend () -> Unit) -> Unit, onBack: () -> Unit) {
+private fun PluginPage(p: PluginView, admin: Boolean, act: (String?, suspend () -> Unit) -> Unit, backTo: String = "Plugins", onBack: () -> Unit) {
     val app = LocalApp.current
     val (_, st) = pluginStatus(p)
-    BackTo("Plugins", onBack)
+    BackTo(backTo, onBack)
     Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         PluginTile(p, 48.dp)
         Spacer(Modifier.width(14.dp))
@@ -300,5 +300,83 @@ private fun FromFile(act: (String?, suspend () -> Unit) -> Unit, onBack: () -> U
             }
             Btn("Cancel") { file = null }
         }
+    }
+}
+
+/** Free download sources that run as plugins on your library, shown in Settings › Services. */
+val FREE_DOWNLOADS = listOf("fma", "soundcloud-free", "nextcloud")
+
+/**
+ * Free Music Archive, SoundCloud free downloads and Nextcloud in Settings ›
+ * Services: added from here, set up on the plugin's own page. Shows nothing
+ * when the library has no plugins.
+ */
+@Composable
+fun FreeDownloads(open: String?, setOpen: (String?) -> Unit) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<PluginList?>(null) }
+    suspend fun reload() {
+        list = runCatching { app.api?.plugins() }.getOrNull()
+    }
+    fun act(done: String? = null, f: suspend () -> Unit) {
+        scope.launch {
+            try {
+                f()
+                if (done != null) app.showToast(done)
+            } catch (e: Exception) {
+                app.showToast(e.message ?: "That didn't work")
+            }
+            reload()
+        }
+    }
+    LaunchedEffect(app.api) { if (!app.inDecoy && app.api != null) reload() }
+    val l = list ?: return
+    val admin = app.conn?.local == true || app.me?.role == "admin"
+    val cur = open?.let { id -> l.installed.firstOrNull { it.id == id } }
+    if (cur != null) {
+        PluginPage(cur, admin, ::act, backTo = "Services") { setOpen(null) }
+        return
+    }
+    if (open != null) LaunchedEffect(open) { setOpen(null) }
+    val mine = FREE_DOWNLOADS.mapNotNull { id -> l.installed.firstOrNull { it.id == id } }
+    val more = FREE_DOWNLOADS.mapNotNull { id -> l.catalog.firstOrNull { it.id == id } }
+    if (mine.isEmpty() && more.isEmpty()) return
+    T("Free downloads", 17.sp, FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+    Muted(
+        "Songs you can play and keep: free and Creative Commons music, SoundCloud tracks whose artist allows downloads, and the music in your own Nextcloud. They run as plugins on your library and show up in Search.",
+        13.sp,
+        Modifier.padding(bottom = 6.dp),
+    )
+    mine.forEach { p ->
+        Row(Modifier.fillMaxWidth().tappable { setOpen(p.id) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PluginTile(p)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                T(p.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
+                StatusLine(p)
+            }
+            Toggle(p.on, "Use ${p.name}") { if (admin) act { app.api!!.setPlugin(p.id, on = !p.on) } }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "${p.name} settings", tint = P.pal.muted.color())
+        }
+        HorizontalDivider(color = P.pal.line.color())
+    }
+    more.forEach { p ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PluginTile(p)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                T(p.name, 15.sp, FontWeight.SemiBold)
+                Muted(p.about, 12.sp)
+            }
+            if (admin) Btn("Add", primary = true) {
+                act("${p.name} added") {
+                    app.api!!.installPlugin(p.id)
+                    reload()
+                    if (p.settings.isNotEmpty() && list?.installed?.any { it.id == p.id } == true) setOpen(p.id)
+                }
+            } else Muted("Ask an admin", 12.sp)
+        }
+        HorizontalDivider(color = P.pal.line.color())
     }
 }

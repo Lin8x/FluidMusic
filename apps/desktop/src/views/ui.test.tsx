@@ -136,3 +136,27 @@ describe('Add music', () => {
     expect(root.textContent).toContain("Your server doesn't offer radio");
   });
 });
+
+describe('Free downloads in Services', () => {
+  it('lists the added sources and offers the rest', async () => {
+    const { FreeDownloads } = await import('./PluginsSettings');
+    const { pluginList } = await import('../lib/plugins');
+    conn.value = { url: 'http://localhost:8920', token: 't', local: true } as never;
+    const p = (id: string, name: string, extra: object = {}) => ({
+      id, name, by: 'FluidMusic', version: '1.0.0', kind: 'Source' as const, about: `${name} songs`,
+      perms: [], reviewed: true, installed: false, on: false, crashes: 0, error: null, settings: [], color: '#000', ...extra,
+    });
+    pluginList.value = {
+      installed: [p('fma', 'Free Music Archive', { installed: true, on: true })],
+      catalog: [p('soundcloud-free', 'SoundCloud free downloads'), p('nextcloud', 'Nextcloud'), p('audius', 'Audius')],
+    };
+    const root = mount(<FreeDownloads open={null} setOpen={() => {}} />);
+    const text = root.textContent ?? '';
+    expect(text).toContain('Free Music Archive');
+    expect(text).toContain('SoundCloud free downloads');
+    expect(text).toContain('Nextcloud');
+    expect(text).not.toContain('Audius');
+    expect([...root.querySelectorAll('button')].filter((b) => b.textContent === 'Add')).toHaveLength(2);
+    pluginList.value = null;
+  });
+});

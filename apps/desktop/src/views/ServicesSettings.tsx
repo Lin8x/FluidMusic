@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { Row, Toggle } from '../components/SettingsUi';
 import { inDecoy } from '../lib/profiles';
 import { conn, go, health, settings, showToast } from '../lib/store';
+import { FreeDownloads } from './PluginsSettings';
 import { addedServices, hasKey, prefs, servicesToAdd, serviceOf, setService, type Service, type ServicePrefs } from '../lib/services';
 
 function Tile({ s, big }: { s: Service; big?: boolean }) {
@@ -130,10 +131,12 @@ function ServicePage({ s, back }: { s: Service; back: () => void }) {
 export function ServicesSection() {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [plugin, setPlugin] = useState<string | null>(null);
   if (inDecoy.value) return <p class="muted">Services aren't used in this mode.</p>;
   const st = settings.value;
   const svc = open ? serviceOf(open) : undefined;
   if (svc) return <ServicePage s={svc} back={() => setOpen(null)} />;
+  if (plugin) return <FreeDownloads open={plugin} setOpen={setPlugin} />;
   if (adding)
     return (
       <>
@@ -201,6 +204,7 @@ export function ServicesSection() {
           <span class="muted">Every service FluidMusic offers is in your list.</span>
         )}
       </div>
+      <FreeDownloads open={null} setOpen={setPlugin} />
       <p class="set-s">Playlists and likes from Spotify, YouTube, Apple Music and others come in through Settings › Library and import.</p>
     </>
   );

@@ -72,7 +72,8 @@ fun ServicesSection() {
     val app = LocalApp.current
     var open by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
-    BackHandler(enabled = open != null || adding) { open = null; adding = false }
+    var plugin by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = open != null || adding || plugin != null) { open = null; adding = false; plugin = null }
     if (app.inDecoy) {
         Muted("Services aren't used in this mode.", modifier = Modifier.padding(vertical = 14.dp))
         return
@@ -81,12 +82,13 @@ fun ServicesSection() {
     when {
         svc != null -> ServicePage(svc) { open = null }
         adding -> AddService { id -> adding = false; if (id != null) open = id }
-        else -> ServiceList(onOpen = { open = it }, onAdd = { adding = true })
+        plugin != null -> FreeDownloads(plugin) { plugin = it }
+        else -> ServiceList(onOpen = { open = it }, onAdd = { adding = true }, onPlugin = { plugin = it })
     }
 }
 
 @Composable
-private fun ServiceList(onOpen: (String) -> Unit, onAdd: () -> Unit) {
+private fun ServiceList(onOpen: (String) -> Unit, onAdd: () -> Unit, onPlugin: (String?) -> Unit) {
     val app = LocalApp.current
     val st = app.settings
     Muted(
@@ -125,6 +127,7 @@ private fun ServiceList(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     Spacer(Modifier.height(14.dp))
     if (st.servicesToAdd().isNotEmpty()) Btn("Add a service", primary = true) { onAdd() }
     else Muted("Every service FluidMusic offers is in your list.", 12.sp)
+    FreeDownloads(null, onPlugin)
     Spacer(Modifier.height(6.dp))
     Muted("Playlists and likes from Spotify, YouTube, Apple Music and others come in through Settings › Import.", 12.sp, Modifier.padding(top = 8.dp, bottom = 10.dp))
 }
