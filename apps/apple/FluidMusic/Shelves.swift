@@ -50,7 +50,7 @@ private func songsText(_ n: Int) -> String { "\(n) \(n == 1 ? "song" : "songs")"
 func libraryItems(albums: [Album], artists: [Artist], tracks: [Track], playlists: [Playlist], liked: [Track],
                   resolve: ([String]) -> [Track], plays: (Track) -> Int, showLiked: Bool = true) -> [LibItem] {
     var out: [LibItem] = []
-    let sum = { (ts: [Track]) in ts.reduce(0) { $0 + plays($1) } }
+    func sum(_ ts: [Track]) -> Int { ts.reduce(0) { $0 + plays($1) } }
     if showLiked || !liked.isEmpty {
         out.append(LibItem(kind: .liked, id: "liked", ref: "liked", title: "Liked songs", sub: "Playlist · \(songsText(liked.count))", creator: "",
                            coverTrack: nil, added: Int64.max, played: sum(liked), count: liked.count))
