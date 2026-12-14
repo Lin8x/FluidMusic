@@ -28,7 +28,7 @@ final class PluginsTests: XCTestCase {
     }
 
     func testReadsTheServersList() throws {
-        let text = #"{"installed":[{"id":"links","name":"Playlist links","by":"FluidMusic","version":"1.0.0","kind":"Import","about":"x","perms":["Network: deezer.com"],"reviewed":true,"installed":true,"on":true,"crashes":0,"error":null,"settings":[],"color":"#FF3B30"}],"catalog":[]}"#
+        let text = ##"{"installed":[{"id":"links","name":"Playlist links","by":"FluidMusic","version":"1.0.0","kind":"Import","about":"x","perms":["Network: deezer.com"],"reviewed":true,"installed":true,"on":true,"crashes":0,"error":null,"settings":[],"color":"#FF3B30"}],"catalog":[]}"##
         let l = try JSONDecoder().decode(PluginList.self, from: Data(text.utf8))
         XCTAssertEqual(l.installed.first?.kind, "Import")
         XCTAssertEqual(l.installed.first?.on, true)
