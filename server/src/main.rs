@@ -141,6 +141,7 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     }
     let _announce = fluidmusic_server::library::announce(&state);
     tokio::spawn(fluidmusic_server::targets::scheduler(state.clone()));
+    tokio::spawn(fluidmusic_server::downloader::keep_updated(state.clone()));
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("listening on http://{bind}");

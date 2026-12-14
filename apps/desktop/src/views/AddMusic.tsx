@@ -5,6 +5,7 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { MusicSources } from '../components/MusicSources';
+import { PasteLink } from '../components/PasteLink';
 import { needsInternetWhy } from '../lib/net';
 import { inDecoy } from '../lib/profiles';
 import { radioAllowed } from '../lib/radio';
@@ -77,6 +78,14 @@ export function AddMusic() {
               <h2>From this computer</h2>
             </div>
             <MusicSources variant="compact" />
+          </section>
+        )}
+        {!decoy && (
+          <section>
+            <div class="sec-h">
+              <h2>From a link</h2>
+            </div>
+            <PasteLink />
           </section>
         )}
         <section>

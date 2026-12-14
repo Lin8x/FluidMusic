@@ -667,7 +667,7 @@ async fn add_song(
 
 /// Files a song saved at `incoming` into `folder`, filling in tags it lacks
 /// from `meta`, and adds it to the library.
-async fn file_added(
+pub(crate) async fn file_added(
     s: &AppState,
     folder: &std::path::Path,
     incoming: &std::path::Path,
