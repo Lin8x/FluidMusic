@@ -17,6 +17,8 @@ import {
   progressOf,
   searchPodcasts,
   subscriptions,
+  topPodcasts,
+  PODCAST_GENRES,
   unfollow,
 } from '../lib/podcasts';
 import { api, go } from '../lib/store';
@@ -98,7 +100,71 @@ function EpisodeRow({ feedUrl, feed, ep, showName = false }: { feedUrl: string; 
   );
 }
 
+function ShowList({ hits }: { hits: PodcastHit[] }) {
+  return (
+    <div class="pod-hits">
+      {hits.map((h) => {
+        const f = isFollowing(h.feed);
+        return (
+          <div class="pod-hit">
+            <button class="b pod-hit-main" onClick={() => go({ name: 'podcast', feed: h.feed })}>
+              <Cover src={img(h.image)} trackId={null} seed={h.title} size={56} radius={8} />
+              <span class="tt">
+                <span class="tn">{h.title}</span>
+                <span class="ta">{h.author}</span>
+              </span>
+            </button>
+            <button class={`b btn sm${f ? '' : ' primary'}`} onClick={() => (f ? unfollow(h.feed) : void follow(h.feed, { title: h.title, author: h.author }))}>
+              {f ? t('podcasts.following') : t('podcasts.follow')}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Browse: top shows, overall or by category, from the free public directory. */
+function Browse() {
+  const [genre, setGenre] = useState<number | undefined>(undefined);
+  const [list, setList] = useState<PodcastHit[] | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    setList(null);
+    setErr('');
+    topPodcasts(genre).then(
+      (r) => live && setList(r),
+      (e) => live && setErr((e as Error).message || 'The podcast directory didn’t answer.'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [genre]);
+  const name = PODCAST_GENRES.find(([g]) => g === genre)?.[1];
+  return (
+    <section>
+      <div class="chips pod-genres" role="group" aria-label="Categories">
+        <button class={`b chip-b${genre === undefined ? ' on' : ''}`} aria-pressed={genre === undefined} onClick={() => setGenre(undefined)}>
+          Top shows
+        </button>
+        {PODCAST_GENRES.map(([g, label]) => (
+          <button class={`b chip-b${genre === g ? ' on' : ''}`} aria-pressed={genre === g} onClick={() => setGenre(g)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div class="sec-h">
+        <h2>{name ? `Top in ${name}` : 'Top shows'}</h2>
+        <span class="sec-s">Free · from Apple’s public directory</span>
+      </div>
+      {err ? <p class="empty-s">{err}</p> : list === null ? <p class="empty-s">{t('podcasts.loading')}</p> : list.length ? <ShowList hits={list} /> : <p class="empty-s">{t('podcasts.noResults')}</p>}
+    </section>
+  );
+}
+
 export function PodcastsPage() {
+  const [tab, setTab] = useState<'following' | 'browse'>(() => (subscriptions.value.length ? 'following' : 'browse'));
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PodcastHit[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -156,28 +222,21 @@ export function PodcastsPage() {
             </button>
           </div>
           {hits.length === 0 && <p class="empty-s">{t('podcasts.noResults')}</p>}
-          <div class="pod-hits">
-            {hits.map((h) => {
-              const f = isFollowing(h.feed);
-              return (
-                <div class="pod-hit">
-                  <button class="b pod-hit-main" onClick={() => go({ name: 'podcast', feed: h.feed })}>
-                    <Cover src={img(h.image)} trackId={null} seed={h.title} size={56} radius={8} />
-                    <span class="tt">
-                      <span class="tn">{h.title}</span>
-                      <span class="ta">{h.author}</span>
-                    </span>
-                  </button>
-                  <button class={`b btn sm${f ? '' : ' primary'}`} onClick={() => (f ? unfollow(h.feed) : void follow(h.feed, { title: h.title, author: h.author }))}>
-                    {f ? t('podcasts.following') : t('podcasts.follow')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <ShowList hits={hits} />
         </section>
       )}
-      {latest.length > 0 && (
+      {!hits && (
+        <div class="seg pod-tabs" role="tablist" aria-label="Podcasts">
+          <button role="tab" aria-selected={tab === 'following'} class={`b seg-i${tab === 'following' ? ' on' : ''}`} onClick={() => setTab('following')}>
+            Following{subs.length ? ` ${subs.length}` : ''}
+          </button>
+          <button role="tab" aria-selected={tab === 'browse'} class={`b seg-i${tab === 'browse' ? ' on' : ''}`} onClick={() => setTab('browse')}>
+            Browse
+          </button>
+        </div>
+      )}
+      {!hits && tab === 'browse' && <Browse />}
+      {!hits && tab === 'following' && latest.length > 0 && (
         <section>
           <div class="sec-h">
             <h2>{t('podcasts.newEpisodes')}</h2>
@@ -189,12 +248,18 @@ export function PodcastsPage() {
           </div>
         </section>
       )}
+      {!hits && tab === 'following' && (
       <section>
         <div class="sec-h">
           <h2>{t('podcasts.shows')}</h2>
         </div>
         {subs.length === 0 ? (
-          <p class="empty-s">{t('podcasts.noShows')}</p>
+          <p class="empty-s">
+            {t('podcasts.noShows')}{' '}
+            <button class="b lnk" onClick={() => setTab('browse')}>
+              Browse top shows
+            </button>
+          </p>
         ) : (
           <div class="grid">
             {subs.map((s) => {
@@ -214,6 +279,7 @@ export function PodcastsPage() {
           </div>
         )}
       </section>
+      )}
       <p class="footnote">{t('podcasts.footnote')}</p>
     </div>
   );

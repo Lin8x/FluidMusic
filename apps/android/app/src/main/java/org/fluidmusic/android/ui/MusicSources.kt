@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okio.source
 import org.fluidmusic.android.data.FolderState
 import org.fluidmusic.android.data.LibrariesInfo
 import org.fluidmusic.android.data.LibraryFolder
@@ -263,7 +265,36 @@ fun MusicSources(variant: String) {
     var rev by remember { mutableIntStateOf(0) }
     var browsing by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf("") }
     var allowed by remember { mutableStateOf(!local || hasMusicPermission(ctx)) }
+    // One song file or many, from the phone's own file picker: copied into a music folder.
+    val pickSongs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            err = ""
+            var added = 0
+            var already = 0
+            val failed = mutableListOf<String>()
+            uris.forEachIndexed { i, uri ->
+                val name = displayName(ctx, uri) ?: "song"
+                adding = "Adding $name (${i + 1} of ${uris.size})…"
+                if (!isSongName(name)) {
+                    failed += name
+                    return@forEachIndexed
+                }
+                try {
+                    if (app.api!!.addSong(uriBody(ctx, uri), name)) already++ else added++
+                } catch (e: Exception) {
+                    failed += name
+                    err = "$name: ${e.message ?: "couldn't be added"}"
+                }
+            }
+            adding = ""
+            app.showToast(addedSummary(added, already, failed))
+            app.refreshLibrary()
+            rev++
+        }
+    }
     val askMusic = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed = hasMusicPermission(ctx)
         if (allowed) scope.launch {
@@ -342,7 +373,12 @@ fun MusicSources(variant: String) {
             }
             if (l?.libraries?.isNotEmpty() == true || suggested.isNotEmpty()) Divider()
             LineButton(Icons.Filled.CreateNewFolder, "Choose another folder…", null) { browsing = true }
+            Divider()
+            LineButton(Icons.Filled.LibraryMusic, "Pick song files…", "One or many. They're copied into your music folder, filed by artist and album.") {
+                if (adding.isEmpty()) pickSongs.launch(arrayOf("audio/*"))
+            }
         }
+        if (adding.isNotEmpty()) Muted(adding, 12.sp)
         if (err.isNotEmpty()) T(err, 13.sp, color = BAD)
         if (!l?.libraries.isNullOrEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -449,5 +485,30 @@ fun MusicFootnote() {
         Icon(Icons.Filled.Folder, null, tint = pal.muted.color(), modifier = Modifier.size(18.dp))
         Muted("$n ${if (n == 1) "song" else "songs"} in your library · Music folders", 13.sp, Modifier.weight(1f), maxLines = 1)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = pal.muted.color(), modifier = Modifier.size(18.dp))
+    }
+}
+
+/** File types the library reads. */
+fun isSongName(name: String) = Regex("""\.(flac|m4a|mp3|ogg|opus|wav)$""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+
+/** "Added 3 songs. 1 was already there. Couldn't add notes.pdf." */
+fun addedSummary(added: Int, already: Int, failed: List<String>): String = listOfNotNull(
+    if (added > 0) "Added $added ${if (added == 1) "song" else "songs"}." else null,
+    if (already > 0) "$already ${if (already == 1) "was" else "were"} already there." else null,
+    if (failed.isNotEmpty()) "Couldn't add ${failed.take(3).joinToString(", ")}${if (failed.size > 3) " and ${failed.size - 3} more" else ""}." else null,
+).joinToString(" ").ifEmpty { "Nothing was added." }
+
+/** A picked file's name, as the phone shows it. */
+private fun displayName(ctx: android.content.Context, uri: android.net.Uri): String? =
+    ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+
+/** Streams a picked file to the server without loading it all into memory. */
+private fun uriBody(ctx: android.content.Context, uri: android.net.Uri): okhttp3.RequestBody = object : okhttp3.RequestBody() {
+    override fun contentType() = "application/octet-stream".toMediaType()
+    override fun writeTo(sink: okio.BufferedSink) {
+        val input = ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Can't read the file")
+        input.source().use { sink.writeAll(it) }
     }
 }

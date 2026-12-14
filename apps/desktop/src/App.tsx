@@ -10,6 +10,7 @@ import { AddMusic } from './views/AddMusic';
 import { AlbumPage, Albums, ArtistPage, Artists, QueuePage, Search, Songs } from './views/Library';
 import { Home } from './views/Home';
 import { YourLibrary } from './views/YourLibrary';
+import { HiddenPage } from './views/Hidden';
 import { SettingsPage } from './views/Settings';
 import { Connect } from './views/Connect';
 import { FolderSetup } from './views/FolderSetup';
@@ -67,6 +68,8 @@ function View() {
       return <ArtistPage id={r.id} />;
     case 'songs':
       return <Songs />;
+    case 'hidden':
+      return <HiddenPage />;
     case 'queue':
       return <QueuePage />;
     case 'liked':

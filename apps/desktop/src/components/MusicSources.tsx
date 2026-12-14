@@ -273,7 +273,7 @@ export function MusicSources({ variant }: { variant: 'setup' | 'empty' | 'compac
   const manage = () => go({ name: 'settings', section: 'library' });
   const addLabel = s.kind === 'browser' && !canPickFolders ? null : 'Add folder';
   // Songs can be added where the library can save into one of its folders.
-  const canAddSongs = s.kind === 'folders' && !compact && !!rows?.some((r) => r.writable && r.state !== 'missing' && r.state !== 'blocked');
+  const canAddSongs = s.kind === 'folders' && !!rows?.some((r) => r.writable && r.state !== 'missing' && r.state !== 'blocked');
   return (
     <div class={`src src-${variant}`}>
       <div class="src-head">
@@ -305,7 +305,7 @@ export function MusicSources({ variant }: { variant: 'setup' | 'empty' | 'compac
         )}
         {canAddSongs && (
           <label class={`b btn${s.busy ? ' disabled' : ''}`} title="Copies song files into your music folder, filed by artist and album">
-            <Icon name="upload" size={15} /> Add songs
+            <Icon name="songs" size={15} /> Add song files
             <input
               type="file"
               multiple

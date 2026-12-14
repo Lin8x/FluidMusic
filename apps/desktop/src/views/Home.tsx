@@ -112,8 +112,8 @@ export function Home() {
         <section>
           <div class="sec-h">
             <h2>{size === 'many' ? 'Where your music comes from' : 'Add more music'}</h2>
-            {size !== 'many' && <span class="sec-s">Home fills up with more shelves as your library grows</span>}
           </div>
+          {size !== 'many' && <p class="sec-lead">Home fills up with more shelves as your library grows.</p>}
           <MusicSources variant="compact" />
           <button class="b btn" onClick={() => (overlay.value = 'addmusic')}>
             <span aria-hidden="true">+</span> More ways to add music

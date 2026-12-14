@@ -1,6 +1,5 @@
 package org.fluidmusic.android.ui
 
-import org.fluidmusic.android.data.FILE_KINDS
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -61,7 +58,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Palette
 import org.fluidmusic.android.data.ProfileRecord
@@ -312,52 +308,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
         LikeButton(t)
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color()) }
-            DropdownMenu(menu, { menu = false }) {
-                val d = Playback.discovery
-                if (t.external != null && d != null && d.canSave) {
-                    DropdownMenuItem({ Text(if (t.external.id in d.saved) "Saved to your library" else "Download to your library") }, { menu = false; d.save(t) })
-                }
-                if (app.active?.preview != true && t.isLibrary) {
-                    FILE_KINDS.forEach { (k, label) ->
-                        DropdownMenuItem({ Text((if (app.kindOf(t) == k) "✓ " else "") + if (k == "song") "What is this? Song" else label) }, {
-                            menu = false
-                            app.setKind(t, k)
-                            app.showToast(if (k == "song") "${t.displayTitle} is a song again" else "${t.displayTitle} is now a ${label.lowercase()}, so it's left out of your music")
-                        })
-                    }
-                }
-                DropdownMenuItem({ Text("Song info") }, { menu = false; Nav.go(Route.SongInfo(t.id)) })
-                DropdownMenuItem({ Text("Play next") }, { menu = false; Playback.playNext(t) })
-                DropdownMenuItem({ Text("Add to queue") }, { menu = false; Playback.addToQueue(t) })
-                DropdownMenuItem({ Text("Mix from this song") }, {
-                    menu = false
-                    if (d != null) app.scope.launch { Playback.playTracks(d.songMix(t)); app.showToast("Playing a mix from ${t.displayTitle}") }
-                })
-                if (app.active?.preview != true && t.external == null) {
-                    app.viewData.playlists.forEach { p ->
-                        DropdownMenuItem({ Text("Add to ${p.name}") }, { menu = false; app.addToPlaylist(p.id, listOf(t)); app.showToast("Added to ${p.name}") })
-                    }
-                    DropdownMenuItem({ Text("New playlist with this song") }, { menu = false; app.createPlaylist("New playlist", listOf(t)) })
-                }
-                if (onRemove != null) DropdownMenuItem({ Text("Remove from this playlist") }, { menu = false; onRemove() })
-                t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { menu = false; Nav.go(Route.Album(id)) }) }
-                t.artist_id?.let { id -> DropdownMenuItem({ Text("Go to artist") }, { menu = false; Nav.go(Route.Artist(id)) }) }
-                if (t.isLibrary && canManage(app)) {
-                    DropdownMenuItem({ Text("Edit details and tags") }, { menu = false; Nav.go(Route.EditSong(t.id)) })
-                    DropdownMenuItem({ Text("Hide from library") }, {
-                        menu = false
-                        app.scope.launch {
-                            try {
-                                app.api!!.hide(t.id)
-                                app.refreshLibrary()
-                                app.showToast("Hid ${t.displayTitle}. Bring it back in Settings › Music folders.")
-                            } catch (e: Exception) {
-                                app.showToast(e.message ?: "Couldn't hide it")
-                            }
-                        }
-                    })
-                }
-            }
+            SongMenu(menu, t, { menu = false }, onRemove)
         }
     }
 }
@@ -375,10 +326,9 @@ fun AlbumCard(a: org.fluidmusic.android.data.Album, width: androidx.compose.ui.u
 @Composable
 fun Section(title: String, sub: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            T(title, 20.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (sub != null) Muted(sub)
-        }
+        // The description goes under the title, so a phone never squeezes the two onto one line.
+        T(title, 20.sp, FontWeight.Bold)
+        if (sub != null) Muted(sub, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(12.dp))
         content()
     }

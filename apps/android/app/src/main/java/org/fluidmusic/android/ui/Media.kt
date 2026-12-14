@@ -65,6 +65,7 @@ import org.fluidmusic.android.data.Feed
 import org.fluidmusic.android.data.FeedState
 import org.fluidmusic.android.data.GENRES
 import org.fluidmusic.android.data.LyricsStore
+import org.fluidmusic.android.data.PODCAST_GENRES
 import org.fluidmusic.android.data.PodcastHit
 import org.fluidmusic.android.data.Podcasts
 import org.fluidmusic.android.data.Radio
@@ -354,6 +355,20 @@ fun PodcastsScreen() {
     var hits by remember { mutableStateOf<List<PodcastHit>?>(null) }
     var busy by remember { mutableStateOf(false) }
     val subs = pc.subscriptions
+    var tab by remember { mutableStateOf(if (subs.isEmpty()) "browse" else "following") }
+    var genre by remember { mutableStateOf<Int?>(null) }
+    var top by remember { mutableStateOf<List<PodcastHit>?>(null) }
+    var topErr by remember { mutableStateOf("") }
+    LaunchedEffect(tab, genre) {
+        if (tab != "browse") return@LaunchedEffect
+        top = null
+        topErr = ""
+        try {
+            top = pc.top(genre)
+        } catch (e: Exception) {
+            topErr = e.message ?: "The podcast directory didn't answer."
+        }
+    }
     // Fetch the feeds of the shows you follow, for New episodes and artwork.
     LaunchedEffect(subs.size) { for (s in subs.take(12)) pc.loadFeed(s.feed) }
     val url = looksLikeUrl(q)
@@ -400,28 +415,42 @@ fun PodcastsScreen() {
                 }
                 if (h.isEmpty()) Muted(stringResource(R.string.podcasts_no_results))
             }
-            items(h) { hit ->
-                val f = pc.isFollowing(hit.feed)
-                Row(Modifier.fillMaxWidth().tappable { Nav.go(Route.Podcast(hit.feed)) }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MediaArt(hit.image, hit.title, 56.dp, 8.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        T(hit.title, 15.sp, FontWeight.SemiBold, maxLines = 2)
-                        hit.author?.let { Muted(it, 12.sp, maxLines = 1) }
-                    }
-                    Btn(stringResource(if (f) R.string.podcasts_following else R.string.podcasts_follow), primary = !f) {
-                        if (f) pc.unfollow(hit.feed) else scope.launch { pc.follow(hit.feed, hit.title, hit.author) }
+            items(h) { hit -> ShowRow(hit) }
+        }
+        if (h == null) item {
+            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PodTab(if (subs.isEmpty()) "Following" else "Following ${subs.size}", tab == "following") { tab = "following" }
+                PodTab("Browse", tab == "browse") { tab = "browse" }
+            }
+        }
+        if (h == null && tab == "browse") {
+            item {
+                Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PodTab("Top shows", genre == null) { genre = null }
+                    PODCAST_GENRES.forEach { (g, name) -> PodTab(name, genre == g) { genre = g } }
+                }
+                val name = PODCAST_GENRES.firstOrNull { it.first == genre }?.second
+                Section(if (name != null) "Top in $name" else "Top shows", "Free · from Apple's public directory") {
+                    when {
+                        topErr.isNotEmpty() -> Muted(topErr)
+                        top == null -> Muted(stringResource(R.string.podcasts_loading))
+                        top.isNullOrEmpty() -> Muted(stringResource(R.string.podcasts_no_results))
                     }
                 }
             }
+            items(top.orEmpty()) { hit -> ShowRow(hit) }
         }
-        if (latest.isNotEmpty()) {
+        if (h == null && tab == "following" && latest.isNotEmpty()) {
             item { Section(stringResource(R.string.podcasts_new_episodes)) {} }
             items(latest) { x -> EpisodeRow(x.feedUrl, x.feed, x.ep, showName = true) }
         }
-        item {
+        if (h == null && tab == "following") item {
             Section(stringResource(R.string.podcasts_shows)) {
-                if (subs.isEmpty()) Muted(stringResource(R.string.podcasts_no_shows))
+                if (subs.isEmpty()) {
+                    Muted(stringResource(R.string.podcasts_no_shows))
+                    Spacer(Modifier.height(10.dp))
+                    Btn("Browse top shows") { tab = "browse" }
+                }
                 else CardGrid(subs.size) { i, w ->
                     val s = subs[i]
                     val f = pc.feedOf(s.feed)
@@ -439,6 +468,34 @@ fun PodcastsScreen() {
             Muted(stringResource(R.string.podcasts_footnote), 12.sp)
         }
     }
+}
+
+/** A show from search or Browse, with Follow. */
+@Composable
+private fun ShowRow(hit: PodcastHit) {
+    val pc = podcasts()
+    val scope = rememberCoroutineScope()
+    val f = pc.isFollowing(hit.feed)
+    Row(Modifier.fillMaxWidth().tappable { Nav.go(Route.Podcast(hit.feed)) }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        MediaArt(hit.image, hit.title, 56.dp, 8.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(hit.title, 15.sp, FontWeight.SemiBold, maxLines = 2)
+            hit.author?.let { Muted(it, 12.sp, maxLines = 1) }
+        }
+        Btn(stringResource(if (f) R.string.podcasts_following else R.string.podcasts_follow), primary = !f) {
+            if (f) pc.unfollow(hit.feed) else scope.launch { pc.follow(hit.feed, hit.title, hit.author) }
+        }
+    }
+}
+
+@Composable
+private fun PodTab(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(34.dp).tappable(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)) { onClick() }
+            .background(if (on) P.pal.ink.color() else P.pal.ctl.color(), androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { T(label, 13.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink.color()) }
 }
 
 @Composable

@@ -263,7 +263,7 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
         item {
             Section("Not a song?") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Muted("Hide this file from your library: a voice note, a ringtone or a sound from another app. The file isn't deleted. Hidden files are listed in Settings › Music folders, where you can bring them back.", 13.sp)
+                    Muted("Hide this file from your library: a voice note, a ringtone or a sound from another app. The file isn't deleted. Hidden files are listed in Your Library › Hidden, where you can bring them back.", 13.sp)
                     if (!confirmHide) Btn("Hide from library", danger = true) { confirmHide = true }
                     else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Btn("Hide it", danger = true) {
@@ -271,7 +271,7 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
                                 try {
                                     app.api!!.hide(id)
                                     app.refreshLibrary()
-                                    app.showToast("Hidden. Bring it back in Settings › Music folders.")
+                                    app.showToast("Hidden. Bring it back in Your Library › Hidden.")
                                     Nav.back()
                                 } catch (e: Exception) {
                                     err = e.message ?: "Couldn't hide it."
@@ -334,55 +334,3 @@ private fun FoundRow(r: FoundSong, picked: Boolean, onPick: () -> Unit) {
     }
 }
 
-/** Files kept out of the library, each with a way to bring it back. */
-@Composable
-fun HiddenFiles() {
-    val app = LocalApp.current
-    val scope = rememberCoroutineScope()
-    val pal = P.pal
-    if (!canManage(app)) return
-    var list by remember { mutableStateOf<List<HiddenFile>?>(null) }
-    var rev by remember { mutableIntStateOf(0) }
-    var err by remember { mutableStateOf("") }
-    LaunchedEffect(app.conn?.url, rev) {
-        list = try { app.api?.hidden() } catch (e: Exception) { err = e.message ?: ""; emptyList() }
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.VisibilityOff, null, tint = pal.muted.color(), modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            T("Hidden files", 15.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
-            list?.let { Muted(if (it.isEmpty()) "None" else "${it.size}", 13.sp) }
-        }
-        Muted("Files you hid aren't treated as songs. They stay where they are. Hide a file from a song's menu › Edit details.", 12.sp)
-        val l = list
-        if (l != null && l.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().background(pal.card.color(), RoundedCornerShape(14.dp))) {
-                l.forEachIndexed { i, h ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(pal.ctl.color()))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            T(h.title ?: h.name, 14.sp, FontWeight.SemiBold, maxLines = 1)
-                            Muted(
-                                (if (h.exists) "" else "File not found · ") + friendlyPath(h.path),
-                                12.sp, maxLines = 2,
-                            )
-                        }
-                        T(
-                            "Unhide", 13.sp, FontWeight.SemiBold, pal.accentInk.color(),
-                            modifier = Modifier.tappable {
-                                scope.launch {
-                                    err = runCatching { app.api!!.unhide(h.path) }.exceptionOrNull()?.message ?: ""
-                                    if (err.isEmpty()) app.showToast("${h.title ?: h.name} is back in your library")
-                                    app.refreshLibrary()
-                                    rev++
-                                }
-                            }.padding(8.dp),
-                        )
-                    }
-                }
-            }
-        }
-        if (err.isNotEmpty()) T(err, 13.sp, color = Color(0xFFFF6961))
-    }
-}

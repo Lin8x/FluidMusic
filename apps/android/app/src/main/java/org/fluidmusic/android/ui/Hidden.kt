@@ -1,0 +1,153 @@
+package org.fluidmusic.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.HiddenFile
+import org.fluidmusic.android.data.Track
+import org.fluidmusic.android.data.formatTime
+import org.fluidmusic.android.playback.Playback
+
+/** "Podcast episode" → "Podcast episodes": the headings on Hidden, in the menu's order. */
+val HIDDEN_GROUPS = listOf(
+    "memo" to "Voice memos",
+    "podcast" to "Podcast episodes",
+    "audiobook" to "Audiobooks",
+    "sound" to "Sounds and other",
+)
+
+/** Songs you marked as something other than a song. */
+fun notSongs(app: AppState): List<Track> = app.allVisibleTracks.filter { app.trackKey(it) in app.notMusic }
+
+/** Files hidden on the server (admin), loaded once per screen; empty when this connection can't see them. */
+@Composable
+fun rememberHiddenFiles(app: AppState, rev: Int = 0): List<HiddenFile>? {
+    var list by remember { mutableStateOf<List<HiddenFile>?>(null) }
+    LaunchedEffect(app.conn?.url, rev) {
+        list = if (!canManage(app)) emptyList() else runCatching { app.api?.hidden() ?: emptyList() }.getOrDefault(emptyList())
+    }
+    return list
+}
+
+/**
+ * Your Library › Hidden: every file kept out of your music, grouped by why,
+ * each with Put back. Nothing here is deleted.
+ */
+@Composable
+fun HiddenScreen() {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var rev by remember { mutableIntStateOf(0) }
+    var only by remember { mutableStateOf<String?>(null) }
+    val files = rememberHiddenFiles(app, rev)
+    val songs = notSongs(app)
+    val groups = HIDDEN_GROUPS.map { (k, title) -> Triple(k, title, songs.count { app.kindOf(it) == k }) } +
+        Triple("hidden", "Just hidden", files?.size ?: 0)
+    val present = groups.filter { it.third > 0 }
+    val total = present.sumOf { it.third }
+    Page {
+        item {
+            T("Hidden", 28.sp, FontWeight.ExtraBold)
+            Spacer(Modifier.height(4.dp))
+            Muted("Files kept out of Home, mixes and your music. Nothing here is deleted. Put one back to make it a song again.", 13.sp)
+            if (files != null && total == 0) {
+                Muted("Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song's menu and choose Hide or move out of music.", 14.sp, Modifier.padding(vertical = 16.dp))
+            }
+            if (present.size > 1) {
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HidChip("All $total", only == null) { only = null }
+                    present.forEach { (k, title, n) -> HidChip("$title $n", only == k) { only = if (only == k) null else k } }
+                }
+            }
+        }
+        present.filter { only == null || it.first == only }.forEach { (k, title, n) ->
+            item {
+                Section(title, if (n == 1) "1 file" else "$n files") {
+                    Column(Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(14.dp))) {
+                        if (k == "hidden") {
+                            files.orEmpty().forEachIndexed { i, h ->
+                                if (i > 0) Line()
+                                HidRow(h.title ?: h.name, listOfNotNull(h.artist, if (h.exists) h.name else "File not found").joinToString(" · "), null) {
+                                    scope.launch {
+                                        val err = runCatching { app.api!!.unhide(h.path) }.exceptionOrNull()?.message
+                                        app.showToast(err ?: "${h.title ?: h.name} is back in your music")
+                                        app.refreshLibrary()
+                                        rev++
+                                    }
+                                }
+                            }
+                        } else {
+                            songs.filter { app.kindOf(it) == k }.forEachIndexed { i, t ->
+                                if (i > 0) Line()
+                                HidRow(t.displayTitle, "${t.displayArtist} · ${formatTime(t.duration_ms / 1000)}", t) {
+                                    app.setKind(t, "song")
+                                    app.showToast("${t.displayTitle} is back in your music")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Line() = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(P.pal.ctl.color()))
+
+@Composable
+private fun HidRow(title: String, sub: String, t: Track?, putBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (t != null) {
+            Box(Modifier.tappable { Playback.playTracks(listOf(t)) }) { TrackCover(t, 40.dp) }
+        } else {
+            Box(Modifier.size(40.dp).background(P.pal.ctl.color(), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.VisibilityOff, null, tint = P.pal.muted.color(), modifier = Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(title, 14.sp, FontWeight.SemiBold, maxLines = 1)
+            Muted(sub, 12.sp, maxLines = 1)
+        }
+        Btn("Put back", onClick = putBack)
+    }
+}
+
+@Composable
+private fun HidChip(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(34.dp).tappable(RoundedCornerShape(17.dp)) { onClick() }.background(if (on) P.pal.ink.color() else P.pal.ctl.color()).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { T(label, 13.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink.color()) }
+}

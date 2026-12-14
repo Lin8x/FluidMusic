@@ -36,6 +36,8 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
@@ -369,8 +371,12 @@ fun Library() {
     val songs = app.visibleTracks
     val chips = availableFilters(items, songs.size)
     val f = if (filter != LibFilter.All && filter !in chips) LibFilter.All else filter
-    val shown = if (f == LibFilter.Songs) emptyList() else sortItems(filterItems(items, f), sort)
+    // Liked songs, All songs and Hidden sit in their own row while nothing is filtered.
+    val pinRow = f == LibFilter.All
+    val shown = if (f == LibFilter.Songs) emptyList() else sortItems(filterItems(items, f), sort).filter { !(pinRow && it.kind == ItemKind.Liked) }
     val shownSongs = if (f == LibFilter.Songs) sortSongs(songs, sort, { plays(app, it) }) else emptyList()
+    val hiddenFiles = rememberHiddenFiles(app)
+    val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0)
     Page {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -379,7 +385,7 @@ fun Library() {
             }
             if (chips.size > 1) {
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (f != LibFilter.All) {
                         Box(Modifier.size(32.dp).tappable(CircleShape) { filter = LibFilter.All }.background(P.pal.ctl.color()), contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Close, "Show everything", tint = P.pal.ink.color(), modifier = Modifier.size(16.dp))
@@ -387,6 +393,10 @@ fun Library() {
                     }
                     chips.filter { f == LibFilter.All || it == f }.forEach { c -> Chip(c.label, f == c) { filter = if (f == c) LibFilter.All else c } }
                 }
+            }
+            if (pinRow && (songs.isNotEmpty() || hidden > 0)) {
+                Spacer(Modifier.height(14.dp))
+                Pinned(items.firstOrNull { it.kind == ItemKind.Liked }?.count, songs.size, hidden)
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -436,5 +446,39 @@ private fun LibRow(app: AppState, x: LibItem) {
             Muted(x.sub, 13.sp, maxLines = 1)
         }
         if (here) PlayDot(app, x, 32.dp)
+    }
+}
+
+/** Liked songs, All songs and (when anything is hidden) Hidden: two to a row. */
+@Composable
+private fun Pinned(liked: Int?, songs: Int, hidden: Int) {
+    data class Pin(val title: String, val sub: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Long, val go: () -> Unit)
+    val pins = listOfNotNull(
+        liked?.let { Pin("Liked songs", if (it == 1) "1 song" else "$it songs", Icons.Filled.Favorite, 0xFF7A5CFF) { Nav.go(Route.Liked) } },
+        Pin("All songs", if (songs == 1) "1 song" else "$songs songs", Icons.Filled.MusicNote, 0xFF2F6A7A) { Nav.go(Route.Songs) },
+        if (hidden > 0) Pin("Hidden", if (hidden == 1) "1 file" else "$hidden files", Icons.Filled.VisibilityOff, 0xFF4A4A52) { Nav.go(Route.Hidden) } else null,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        pins.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { p ->
+                    Row(
+                        Modifier.weight(1f).height(60.dp).tappable(RoundedCornerShape(12.dp)) { p.go() }
+                            .background(P.pal.card.color(), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(36.dp).background(androidx.compose.ui.graphics.Color(p.color), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                            Icon(p.icon, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            T(p.title, 14.sp, FontWeight.Bold, maxLines = 1)
+                            Muted(p.sub, 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }

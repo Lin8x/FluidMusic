@@ -1,4 +1,4 @@
-import { plural, trackArtist, trackTitle } from '../lib/format';
+import { plural } from '../lib/format';
 import { downloaded, removeAllDownloads } from '../lib/downloads';
 import { useEffect, useState } from 'preact/hooks';
 import { VISUAL_REACTS, type VisualReact } from '../lib/reactivity';
@@ -9,11 +9,10 @@ import { LockSection, ProfileSection } from './ProfileSettings';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
 import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/discovery';
-import { activeProfile, data, trackKey, viewData } from '../lib/profiles';
+import { activeProfile, data, viewData } from '../lib/profiles';
 import { BackupCopies, MusicFolders } from './ServerAdmin';
 import { ImportSection } from './Import';
-import { FILE_KINDS, kindOf, notMusic, setKind, type FileKind } from '../lib/fileKinds';
-import { filterTracks } from '../lib/library';
+import { hiddenCount } from '../lib/hidden';
 import { MusicSources } from '../components/MusicSources';
 import { LibraryFileSection } from '../components/LibraryFile';
 import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
@@ -30,6 +29,7 @@ import {
   api,
   privateSession,
   tracks,
+  go,
   conn,
   disconnect,
   health,
@@ -806,7 +806,7 @@ export function SettingsPage({ section }: { section?: string }) {
                   <div class="set-block">
                     <div class="set-t">Music folders</div>
                     <div class="set-s">
-                      The folders FluidMusic reads your music from. Files are read in place and never moved. Songs you add with Add songs are copied
+                      The folders FluidMusic reads your music from. Files are read in place and never moved. Songs you add with Add song files are copied
                       into a music folder, filed by artist and album.
                     </div>
                     <MusicSources variant="settings" />
@@ -839,24 +839,18 @@ export function SettingsPage({ section }: { section?: string }) {
   );
 }
 
-/** Files you said aren't songs: kept out of your music, listed here to change back. */
+/** Files kept out of your music now live in Your Library › Hidden. */
 function NotMusic() {
-  const off = notMusic.value;
-  if (!off.size) return null;
-  const list = filterTracks(tracks.value).filter((t) => off.has(trackKey(t)));
+  const n = hiddenCount.value;
   return (
     <div class="set-block">
-      <div class="set-t">Not music</div>
-      <div class="set-s">Files you marked as podcasts, audiobooks, voice memos or sounds. They stay out of Home, mixes and your music.</div>
-      {list.map((t) => (
-        <Row title={trackTitle(t)} sub={trackArtist(t)}>
-          <select aria-label={`What ${trackTitle(t)} is`} value={kindOf(t)} onChange={(e) => setKind(t, (e.target as HTMLSelectElement).value as FileKind)}>
-            {FILE_KINDS.map(([k, label]) => (
-              <option value={k}>{label}</option>
-            ))}
-          </select>
-        </Row>
-      ))}
+      <div class="set-t">Hidden files</div>
+      <div class="set-s">Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, and files you hid, are in Your Library › Hidden.</div>
+      <Row title="Hidden" sub={n ? `${n} ${n === 1 ? 'file' : 'files'}` : 'Nothing hidden'}>
+        <button class="b btn sm" onClick={() => go({ name: 'hidden' })}>
+          Open
+        </button>
+      </Row>
     </div>
   );
 }

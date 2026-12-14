@@ -3,7 +3,7 @@
 import type { AddedSong, LibraryFileStatus } from './api';
 import { plural } from './format';
 
-/** File types the library reads, for the Add songs picker. */
+/** File types the library reads, for the Add song files picker. */
 export const SONG_TYPES = '.flac,.m4a,.mp3,.ogg,.opus,.wav,audio/*';
 
 /** True for a file name the library can read. */

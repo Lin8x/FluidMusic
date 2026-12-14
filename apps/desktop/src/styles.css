@@ -1263,7 +1263,42 @@ span.cover {
 .rowmenu {
   right: 0;
   top: 34px;
-  width: 190px;
+  width: 250px;
+  max-height: min(70vh, 460px);
+  overflow-y: auto;
+}
+
+/* A submenu's arrow sits at the end of its line. */
+.menu-arrow {
+  display: flex;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.rowmenu .menu-back {
+  font-weight: 700;
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+  text-align: left;
+}
+
+.rowmenu .menu-i.bad {
+  color: var(--bad);
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+.menu-note {
+  margin: 2px 10px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: normal;
 }
 
 .palette {
@@ -6911,4 +6946,174 @@ kbd {
   background: var(--ctl);
   color: inherit;
   font: inherit;
+}
+
+/* Your Library › Hidden */
+
+.hid-lead {
+  margin: -8px 0 16px;
+  max-width: 620px;
+}
+
+.hidden-page .chips {
+  margin-bottom: 8px;
+}
+
+.hid-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.hid-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.hid-row + .hid-row {
+  border-top: 1px solid var(--line);
+}
+
+.hid-row .tt {
+  flex: 1;
+  min-width: 0;
+}
+
+.hid-ic {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--ctl);
+}
+
+.hid-play {
+  flex: none;
+  border-radius: 6px;
+}
+
+/* Your Library: Liked songs, All songs and Hidden, always at the top. */
+
+.lib-pinned {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.pin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  text-align: left;
+}
+
+.pin:hover {
+  background: var(--ctl);
+}
+
+.pin-ic {
+  flex: 0 0 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.pin .tt {
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .lib-pinned {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A section's one-line description, under its title so a phone never squeezes the two together. */
+.sec-lead {
+  margin: -8px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .sec-h {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .sec-h h2 {
+    min-width: 0;
+  }
+}
+
+/* Podcasts › Browse */
+
+.pod-tabs {
+  margin: 4px 0 18px;
+}
+
+.pod-genres {
+  margin-bottom: 18px;
+}
+
+/* Search: the best match across every source, and loose matches folded away. */
+
+.best-hit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 560px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.best-art {
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+}
+
+.best-hit .tt {
+  flex: 1;
+  min-width: 0;
+}
+
+.best-hit .tn {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.best-play {
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 24px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--accent);
+}
+
+.loose-note {
+  margin: 14px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
 }

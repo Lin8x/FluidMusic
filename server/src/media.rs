@@ -405,6 +405,70 @@ pub fn podcast_hits(json: &[u8], catalog: &Catalog) -> Vec<PodcastHit> {
         .collect()
 }
 
+/// Podcast categories for Browse: Apple's directory genre ids, with names.
+pub const PODCAST_GENRES: &[(u32, &str)] = &[
+    (1303, "Comedy"),
+    (1489, "News"),
+    (1488, "True crime"),
+    (1324, "Society and culture"),
+    (1318, "Technology"),
+    (1533, "Science"),
+    (1487, "History"),
+    (1310, "Music"),
+    (1545, "Sports"),
+    (1321, "Business"),
+    (1512, "Health and fitness"),
+    (1304, "Education"),
+    (1301, "Arts"),
+    (1309, "TV and film"),
+    (1483, "Fiction"),
+    (1305, "Kids and family"),
+    (1502, "Leisure"),
+    (1314, "Religion and spirituality"),
+];
+
+pub fn genre_name(id: u32) -> Option<&'static str> {
+    PODCAST_GENRES
+        .iter()
+        .find(|(g, _)| *g == id)
+        .map(|(_, n)| *n)
+}
+
+/// The show ids in Apple's top podcasts chart (its JSON feed), best first.
+pub fn chart_ids(json: &[u8]) -> Vec<String> {
+    let v: serde_json::Value = serde_json::from_slice(json).unwrap_or_default();
+    let entries = match &v["feed"]["entry"] {
+        serde_json::Value::Array(a) => a.clone(),
+        // A chart with one show has an object, not a list.
+        o @ serde_json::Value::Object(_) => vec![o.clone()],
+        _ => vec![],
+    };
+    entries
+        .iter()
+        .filter_map(|e| e["id"]["attributes"]["im:id"].as_str())
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// [podcast_hits] from an id lookup, kept in the chart's order.
+pub fn ordered_hits(json: &[u8], ids: &[String], catalog: &Catalog) -> Vec<PodcastHit> {
+    #[derive(Deserialize)]
+    struct Page {
+        #[serde(default)]
+        results: Vec<serde_json::Value>,
+    }
+    let page: Page = serde_json::from_slice(json).unwrap_or(Page { results: vec![] });
+    let mut by_id: std::collections::HashMap<String, serde_json::Value> = page
+        .results
+        .into_iter()
+        .filter_map(|r| Some((r["collectionId"].as_u64()?.to_string(), r)))
+        .collect();
+    let ordered: Vec<serde_json::Value> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
+    let body = serde_json::to_vec(&serde_json::json!({ "results": ordered })).unwrap_or_default();
+    podcast_hits(&body, catalog)
+}
+
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 pub struct Episode {
     /// Stable id from the feed (guid), for progress and "played".
@@ -716,5 +780,26 @@ mod tests {
         let h = podcast_hits(br#"{"results":[{"collectionName":"Show","artistName":"Sam","feedUrl":"https://example.com/feed.xml"},{"collectionName":"No feed"}]}"#, &c);
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].feed, "https://example.com/feed.xml");
+    }
+
+    #[test]
+    fn podcast_chart_keeps_its_order() {
+        let c = Catalog::default();
+        let ids = chart_ids(br#"{"feed":{"entry":[{"id":{"attributes":{"im:id":"22"}}},{"id":{"attributes":{"im:id":"11"}}},{"id":{"attributes":{"im:id":"bad"}}}]}}"#);
+        assert_eq!(ids, vec!["22", "11"]);
+        let one = chart_ids(br#"{"feed":{"entry":{"id":{"attributes":{"im:id":"5"}}}}}"#);
+        assert_eq!(one, vec!["5"]);
+        assert!(chart_ids(b"not json").is_empty());
+        let h = ordered_hits(
+            br#"{"results":[{"collectionId":11,"collectionName":"Eleven","feedUrl":"https://example.com/11.xml"},{"collectionId":22,"collectionName":"Twenty-two","feedUrl":"https://example.com/22.xml"}]}"#,
+            &ids,
+            &c,
+        );
+        assert_eq!(
+            h.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(),
+            vec!["Twenty-two", "Eleven"]
+        );
+        assert_eq!(genre_name(1303), Some("Comedy"));
+        assert_eq!(genre_name(1), None);
     }
 }

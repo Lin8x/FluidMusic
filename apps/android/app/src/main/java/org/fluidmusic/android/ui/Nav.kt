@@ -13,6 +13,7 @@ sealed interface Route {
     data object Artists : Route
     data class Artist(val id: Long) : Route
     data object Songs : Route
+    data object Hidden : Route
     data class EditSong(val id: Long) : Route
     data class SongInfo(val id: Long) : Route
     data object Liked : Route

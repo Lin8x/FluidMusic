@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
         .route("/radio/station/{uuid}", get(radio_station))
         .route("/radio/stream/{id}", get(radio_stream))
         .route("/podcasts/search", get(podcast_search))
+        .route("/podcasts/top", get(podcast_top))
         .route("/podcasts/feed", get(podcast_feed))
         .route("/podcasts/stream/{id}", get(podcast_stream))
         .route("/media/image/{id}", get(image))
@@ -288,6 +289,100 @@ async fn podcast_search(
     Ok(Json(
         json!({ "podcasts": media::podcast_hits(&body, &s.inner.media_catalog), "lookups": lookups }),
     ))
+}
+
+#[derive(Deserialize)]
+struct TopQuery {
+    /// One of Apple's podcast genre ids (`media::PODCAST_GENRES`); none for every show.
+    genre: Option<u32>,
+}
+
+/// Charts change slowly: each list is kept this long.
+const TOP_KEEP: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+
+type TopCache = std::sync::Mutex<std::collections::HashMap<u32, (std::time::Instant, Value)>>;
+
+fn top_cache() -> &'static TopCache {
+    static C: std::sync::OnceLock<TopCache> = std::sync::OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+/// Browse: the top free shows in Apple's podcast directory, overall or in
+/// one category. Two lookups (the chart, then the shows' feeds), both on
+/// itunes.apple.com like search. If the chart can't be read, the category's
+/// name is searched instead, so Browse still shows something.
+async fn podcast_top(
+    _: Auth,
+    State(s): State<AppState>,
+    Query(q): Query<TopQuery>,
+) -> ApiResult<Json<Value>> {
+    let cfg = &s.inner.config.lookups;
+    if !cfg.podcasts {
+        return Err(off("Podcasts"));
+    }
+    let genre = q.genre.filter(|g| media::genre_name(*g).is_some());
+    let key = genre.unwrap_or(0);
+    if let Some((at, v)) = top_cache().lock().expect("cache").get(&key)
+        && at.elapsed() < TOP_KEEP
+    {
+        return Ok(Json(v.clone()));
+    }
+    let base = cfg.itunes.trim_end_matches('/').trim_end_matches("/search");
+    let what = genre.and_then(media::genre_name).unwrap_or("all");
+    let mut lookups = vec![lookup("itunes.apple.com", format!("top podcasts: {what}"))];
+    let http = &s.inner.open_http;
+    let get = |url: String| async move {
+        let r = http.get(url).send().await.ok()?;
+        if !r.status().is_success() {
+            return None;
+        }
+        r.bytes().await.ok()
+    };
+    let chart = match genre {
+        Some(g) => format!("{base}/us/rss/toppodcasts/limit=40/genre={g}/json"),
+        None => format!("{base}/us/rss/toppodcasts/limit=40/json"),
+    };
+    let ids = get(chart)
+        .await
+        .map(|b| media::chart_ids(&b))
+        .unwrap_or_default();
+    let mut hits = vec![];
+    if !ids.is_empty()
+        && let Some(b) = get(format!("{base}/lookup?id={}", ids.join(","))).await
+    {
+        hits = media::ordered_hits(&b, &ids, &s.inner.media_catalog);
+    }
+    if hits.is_empty() {
+        // The chart didn't answer: search the category instead.
+        let term = genre.and_then(media::genre_name).unwrap_or("podcast");
+        lookups.push(lookup("itunes.apple.com", format!("podcasts: {term}")));
+        let mut params = vec![
+            ("media", "podcast".to_owned()),
+            ("limit", "40".to_owned()),
+            ("term", term.to_owned()),
+        ];
+        if let Some(g) = genre {
+            params.push(("genreId", g.to_string()));
+        }
+        let url = reqwest::Url::parse_with_params(&cfg.itunes, &params)
+            .map_err(|_| ApiError::bad_request("bad search"))?;
+        let body = get(url.to_string()).await.ok_or_else(|| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "the podcast directory didn't answer",
+            )
+        })?;
+        hits = media::podcast_hits(&body, &s.inner.media_catalog);
+    }
+    log(&lookups);
+    let out = json!({ "podcasts": hits, "lookups": lookups });
+    if !hits.is_empty() {
+        top_cache()
+            .lock()
+            .expect("cache")
+            .insert(key, (std::time::Instant::now(), out.clone()));
+    }
+    Ok(Json(out))
 }
 
 #[derive(Deserialize)]

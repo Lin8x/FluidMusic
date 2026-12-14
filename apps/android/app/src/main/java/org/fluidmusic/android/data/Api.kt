@@ -272,6 +272,8 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
 
     suspend fun radioStation(uuid: String): StationOne = get("/api/radio/station/${enc(uuid)}")
     suspend fun podcastSearch(q: String): PodcastHits = get("/api/podcasts/search?q=${enc(q)}")
+    /** Top shows, overall or in one genre (newer servers). */
+    suspend fun podcastTop(genre: Int?): PodcastHits = get("/api/podcasts/top" + (genre?.let { "?genre=$it" } ?: ""))
     suspend fun podcastFeed(url: String): FeedResult = get("/api/podcasts/feed?url=${enc(url)}")
 
     fun radioStreamUrl(r: RadioRef) = "${conn.url}/api/radio/stream/${enc(r.id)}?token=${enc(conn.token)}"
@@ -314,6 +316,12 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         Api(conn, slow).get("/api/tracks/$id/lookup" + (q?.takeIf { it.isNotBlank() }?.let { "?q=${enc(it)}" } ?: ""))
 
     suspend fun hidden(): List<HiddenFile> = get<HiddenList>("/api/hidden").hidden
+
+    /** Copies a song file into a music folder, filed as Artist/Album/01 Title. True when the same file was already there. */
+    suspend fun addSong(body: RequestBody, name: String): Boolean {
+        val bytes = call("POST", "/api/songs?name=${enc(name)}", body).second
+        return runCatching { json.parseToJsonElement(bytes.decodeToString()).jsonObject["duplicate"]?.jsonPrimitive?.content == "true" }.getOrDefault(false)
+    }
 
     suspend fun hide(trackId: Long) {
         call("POST", "/api/hidden", buildJsonObject { put("track_id", trackId) }.toString().toRequestBody(JSON))

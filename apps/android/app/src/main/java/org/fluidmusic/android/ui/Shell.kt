@@ -75,7 +75,7 @@ private fun railTabs(decoy: Boolean): List<Tab> {
 private fun isTab(r: Route, t: Tab) = when (t.route) {
     // Albums, artists, songs and playlists are all reached from Your Library.
     Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist ||
-        r == Route.Songs || r == Route.Liked || r is Route.Playlist
+        r == Route.Songs || r == Route.Hidden || r == Route.Liked || r is Route.Playlist
     Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
     is Route.Search -> r is Route.Search
     is Route.Settings -> r is Route.Settings
@@ -93,6 +93,7 @@ private fun Body(sync: Sync, backups: Backups) {
         Route.Artists -> Artists()
         is Route.Artist -> ArtistScreen(r.id)
         Route.Songs -> Songs()
+        Route.Hidden -> HiddenScreen()
         is Route.EditSong -> SongInfo(r.id)
         is Route.SongInfo -> SongInfo(r.id)
         Route.Liked -> Liked()
