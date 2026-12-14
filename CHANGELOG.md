@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.15.0] - 2026-12-14
+
+### Added
+- **android:** Services, Song info, and working radio on the phone's own library (#22)
 ## [0.14.3] - 2026-12-13
 
 ### Fixed
