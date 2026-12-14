@@ -21,6 +21,22 @@ import java.util.concurrent.TimeUnit
 
 class ApiException(val status: Int, message: String) : Exception(message)
 
+/** yt-dlp on your server (Settings › Sources › Download tools). */
+@Serializable
+data class DownloadTool(
+    val supported: Boolean = false,
+    val on: Boolean = false,
+    val ready: Boolean = false,
+    val installing: Boolean = false,
+    val version: String? = null,
+    val checked: Long = 0,
+    val error: String? = null,
+    val ffmpeg: Boolean = false,
+)
+
+@Serializable
+data class SiteDownloads(val tool: DownloadTool, val jobs: List<PhoneJob> = emptyList())
+
 @Serializable
 data class LibraryFolder(val path: String, val from_config: Boolean = false, val songs: Int = 0, val exists: Boolean = true, val writable: Boolean = false, val readable: Boolean = true)
 
@@ -179,6 +195,27 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     /** Searches YouTube, Spotify and SoundCloud through your library (see ExternalSearch.kt). */
     suspend fun externalSearch(req: ExternalRequest): ExternalResult =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/search", json.encodeToString(ExternalRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())
+
+    // ---------- downloads with yt-dlp on your server (see Downloader.kt) ----------
+
+    suspend fun siteDownloads(): SiteDownloads = get("/api/downloads")
+
+    /** Turns downloads on or off, or looks for a newer yt-dlp now. */
+    suspend fun setDownloadTool(on: Boolean? = null, update: Boolean = false): DownloadTool {
+        val body = buildJsonObject {
+            if (on != null) put("on", on)
+            if (update) put("update", true)
+        }
+        return json.decodeFromString(Api(conn, slow).call("POST", "/api/downloads/tool", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
+
+    suspend fun startSiteDownload(url: String, video: Boolean): PhoneJob {
+        val body = buildJsonObject {
+            put("url", url)
+            put("video", video)
+        }
+        return json.decodeFromString(call("POST", "/api/downloads", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
 
     // ---------- plugins (see Plugins.kt) ----------
 

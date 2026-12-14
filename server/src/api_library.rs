@@ -613,9 +613,10 @@ async fn add_song(
     use tokio::io::AsyncWriteExt as _;
 
     let name = q.name.trim().to_owned();
-    if !fluidmusic_core::scan::is_audio_file(std::path::Path::new(&name)) {
+    let video = fluidmusic_core::scan::is_video_file(std::path::Path::new(&name));
+    if !video && !fluidmusic_core::scan::is_audio_file(std::path::Path::new(&name)) {
         return Err(ApiError::bad_request(
-            "add FLAC, ALAC or AAC (.m4a), MP3, Ogg, Opus or WAV files",
+            "add FLAC, ALAC or AAC (.m4a), MP3, Ogg, Opus or WAV files, or MP4 videos",
         ));
     }
     let folder = crate::libfile::add_folder(&s).ok_or_else(|| {
@@ -630,7 +631,18 @@ async fn add_song(
         .unwrap_or_default();
     let incoming_dir = folder.join(fluidmusic_core::portable::DIR).join("incoming");
     tokio::fs::create_dir_all(&incoming_dir).await?;
-    let incoming = incoming_dir.join(format!("{}.{ext}", crate::sync::random_hex()));
+    // Its own folder, under the name it was sent with: a file with no tags
+    // is read by its name ("Artist - Title.m4a").
+    let stem = std::path::Path::new(&name)
+        .file_stem()
+        .map(|x| x.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let own_dir = incoming_dir.join(crate::sync::random_hex());
+    tokio::fs::create_dir_all(&own_dir).await?;
+    let incoming = own_dir.join(format!(
+        "{}.{ext}",
+        crate::libfile::safe_name(&stem, "Song")
+    ));
 
     // Stream the upload to disk.
     let written: ApiResult<()> = async {
@@ -658,11 +670,39 @@ async fn add_song(
     }
     .await;
     if let Err(e) = written {
-        let _ = tokio::fs::remove_file(&incoming).await;
+        let _ = tokio::fs::remove_dir_all(&own_dir).await;
         return Err(e);
     }
+    let r = file_upload(&s, &folder, &incoming, &name, video).await;
+    let _ = tokio::fs::remove_dir_all(&own_dir).await;
+    r
+}
 
-    file_added(&s, &folder, &incoming, &name, None).await
+/// Files an uploaded song or music video saved at `incoming`.
+async fn file_upload(
+    s: &AppState,
+    folder: &std::path::Path,
+    incoming: &std::path::Path,
+    name: &str,
+    video: bool,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    if video {
+        // Music videos go in their own folder, named as they were sent.
+        let stem = std::path::Path::new(name)
+            .file_stem()
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let path = crate::downloader::file_video(s, folder, incoming, &stem)
+            .await
+            .map_err(ApiError::bad_request)?;
+        return Ok((
+            StatusCode::CREATED,
+            Json(
+                json!({ "track": null, "folder": folder, "path": path, "duplicate": false, "video": true }),
+            ),
+        ));
+    }
+    file_added(s, folder, incoming, name, None).await
 }
 
 /// Files a song saved at `incoming` into `folder`, filling in tags it lacks
@@ -844,7 +884,18 @@ pub(crate) async fn save_found(
 
     let incoming_dir = folder.join(fluidmusic_core::portable::DIR).join("incoming");
     tokio::fs::create_dir_all(&incoming_dir).await?;
-    let incoming = incoming_dir.join(format!("{}.{ext}", crate::sync::random_hex()));
+    // Its own folder, under the name it was sent with: a file with no tags
+    // is read by its name ("Artist - Title.m4a").
+    let stem = std::path::Path::new(&name)
+        .file_stem()
+        .map(|x| x.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let own_dir = incoming_dir.join(crate::sync::random_hex());
+    tokio::fs::create_dir_all(&own_dir).await?;
+    let incoming = own_dir.join(format!(
+        "{}.{ext}",
+        crate::libfile::safe_name(&stem, "Song")
+    ));
     let written: ApiResult<()> = async {
         let mut f = tokio::fs::File::create(&incoming).await?;
         let mut total = 0usize;
@@ -870,13 +921,15 @@ pub(crate) async fn save_found(
     }
     .await;
     if let Err(e) = written {
-        let _ = tokio::fs::remove_file(&incoming).await;
+        let _ = tokio::fs::remove_dir_all(&own_dir).await;
         return Err(e);
     }
     if let Some(m) = &meta {
         tracing::info!(source = %m.source, license = %m.license, "saved a free song");
     }
-    file_added(&s, &folder, &incoming, &name, meta).await
+    let r = file_added(&s, &folder, &incoming, &name, meta).await;
+    let _ = tokio::fs::remove_dir_all(&own_dir).await;
+    r
 }
 
 #[cfg(test)]

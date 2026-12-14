@@ -50,6 +50,7 @@ fun AddMusicScreen() {
         else -> ""
     }
     val decoy = app.inDecoy
+    val links = rememberDownloads()
     val ways = listOf(
         Way(
             "Free music", "Free and Creative Commons songs: Jamendo, ccMixter, Internet Archive", 0xFF34C759, "Search free music",
@@ -85,6 +86,7 @@ fun AddMusicScreen() {
             if (q.isNotBlank()) Box(Modifier.padding(top = 8.dp)) { Btn("Search", primary = true) { Nav.go(Route.Search(q)) } }
         }
         if (!decoy) item { Section("From this phone", null) { MusicSources("compact") } }
+        if (!decoy && links.supported && links.admin) item { Section("From a link", null) { PasteLink() } }
         item {
             Section("From services", "${ways.count { it.why.isEmpty() }} of ${ways.size} ready") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

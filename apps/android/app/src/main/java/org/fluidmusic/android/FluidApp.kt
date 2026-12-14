@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.Discovery
 import org.fluidmusic.android.data.LyricsStore
+import org.fluidmusic.android.data.PhoneDownloader
 import org.fluidmusic.android.data.Podcasts
 import org.fluidmusic.android.data.Radio
 import org.fluidmusic.android.data.Remote
@@ -41,6 +42,8 @@ class FluidApp : Application() {
         private set
     lateinit var lyrics: LyricsStore
         private set
+    lateinit var phoneDownloads: PhoneDownloader
+        private set
     var tv = false
         private set
 
@@ -64,6 +67,7 @@ class FluidApp : Application() {
         radio = Radio(state, discovery)
         podcasts = Podcasts(state, discovery)
         lyrics = LyricsStore(state, discovery)
+        phoneDownloads = PhoneDownloader(this, state)
         Playback.init(this, state)
         Playback.discovery = discovery
         Playback.remote = remote

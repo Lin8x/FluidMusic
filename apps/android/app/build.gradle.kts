@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.chaquo.python")
 }
 
 android {
@@ -25,6 +26,10 @@ android {
         val officialCert = if (certFile.exists()) certFile.readText().uppercase().filter { it in "0123456789ABCDEF:" } else ""
         buildConfigField("String", "OFFICIAL_CERT_SHA256", "\"$officialCert\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The same phones as the Rust libraries (scripts/build-rust.sh); Python needs them listed.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     // Release builds are signed with the official keystore in CI (scripts/keys.sh puts it in
@@ -64,6 +69,23 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// Python for yt-dlp downloads (data/Downloader.kt, src/main/python). yt-dlp
+// itself isn't bundled: it's fetched from its GitHub releases, checksum-checked,
+// when downloads are turned on. 3.11 is the newest Python that still runs on
+// 32-bit phones and TV boxes (armeabi-v7a), and yt-dlp supports it.
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        // Compiling to bytecode needs Python 3.11 on the build machine. The
+        // phone compiles what it uses instead, so any machine can build the app.
+        pyc {
+            src = false
+            pip = false
+            stdlib = false
+        }
+    }
 }
 
 // The vault (profiles, locks, sync and backup crypto) is the same Rust code

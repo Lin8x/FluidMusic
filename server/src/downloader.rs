@@ -713,33 +713,14 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
             cleanup().await;
             return Err("that site only offered a video format FluidMusic can't play".into());
         }
-        let name = crate::libfile::safe_name(
-            &if artist.is_empty() {
-                title.clone()
-            } else {
-                format!("{artist} - {title}")
-            },
-            "Video",
-        );
-        let dir = folder.join("Music videos");
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(|e| e.to_string())?;
-        let mut dest = dir.join(format!("{name}.{ext}"));
-        let mut n = 2;
-        while dest.exists() {
-            dest = dir.join(format!("{name} ({n}).{ext}"));
-            n += 1;
-        }
-        tokio::fs::rename(&file, &dest)
-            .await
-            .map_err(|e| format!("couldn't save the video: {e}"))?;
+        let name = if artist.is_empty() {
+            title.clone()
+        } else {
+            format!("{artist} - {title}")
+        };
+        let r = file_video(s, &folder, &file, &name).await;
         cleanup().await;
-        if let Err(e) = crate::api::run_scan(s).await {
-            tracing::warn!("scan after a video download failed: {}", e.message);
-        }
-        let shown = dest.strip_prefix(&folder).unwrap_or(&dest);
-        return Ok((shown.to_string_lossy().into_owned(), false));
+        return r.map(|p| (p, false));
     }
     if !fluidmusic_core::scan::is_audio_file(&file) {
         cleanup().await;
@@ -776,6 +757,34 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
             .to_owned(),
         v.get("duplicate").and_then(Value::as_bool).unwrap_or(false),
     ))
+}
+
+/// Moves a video into the music folder's "Music videos" folder as `name`,
+/// and scans so it shows up. Returns where it went, from the music folder.
+pub(crate) async fn file_video(
+    s: &AppState,
+    folder: &Path,
+    file: &Path,
+    name: &str,
+) -> Result<String, String> {
+    let ext = file
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_else(|| "mp4".into());
+    let name = crate::libfile::safe_name(name, "Video");
+    let dir = folder.join("Music videos");
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    let dest = crate::libfile::free_path(&dir.join(format!("{name}.{ext}")));
+    tokio::fs::rename(file, &dest)
+        .await
+        .map_err(|e| format!("couldn't save the video: {e}"))?;
+    if let Err(e) = crate::api::run_scan(s).await {
+        tracing::warn!("scan after adding a video failed: {}", e.message);
+    }
+    let shown = dest.strip_prefix(folder).unwrap_or(&dest);
+    Ok(shown.to_string_lossy().into_owned())
 }
 
 /// yt-dlp's error, said plainly where it's a common one.
