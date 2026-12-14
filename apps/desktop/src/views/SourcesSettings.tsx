@@ -12,6 +12,8 @@ import { GROUPED_PLUGINS, SOURCE_GROUPS } from '../lib/sourceGroups';
 import { api, conn, health, me, settings, showToast } from '../lib/store';
 import { FromFile, PluginPage, PluginTile, act } from './PluginsSettings';
 import { ServicePage, Status, Tile } from './ServicesSettings';
+import { DownloadList } from '../components/PasteLink';
+import { dlJobs, dlTool, loadSiteDownloads } from '../lib/siteDownloads';
 
 const isAdmin = () => !!conn.value?.local || me.value?.role === 'admin';
 
@@ -156,6 +158,7 @@ export function SourcesSection() {
           </section>
         );
       })}
+      <DownloadTools />
       {(fromFile.length > 0 || admin) && list && (
         <section class="src-group" aria-label="Added from a file">
           <div class="set-t src-group-t">Added from a file</div>
@@ -176,5 +179,102 @@ export function SourcesSection() {
       {!admin && list && <p class="set-s">Only an admin of this server can add or change the sources it runs, marked “Ask an admin”.</p>}
       <p class="set-s">Playlists and likes from Spotify, YouTube, Apple Music and others come in through Settings › Library and import.</p>
     </>
+  );
+}
+
+/** What you agree to before downloads turn on. */
+export const DOWNLOAD_NOTE =
+  'Only download what you have the right to keep: your own uploads, free and Creative Commons music, or songs the artist lets you download. Downloading from YouTube, SoundCloud and other sites can be against their terms, and in some countries against copyright law, and you are responsible for what you download. Protected (DRM) music, such as Spotify’s, can’t be downloaded.';
+
+/**
+ * yt-dlp downloads: off until an admin reads the note and turns them on.
+ * Turning on fetches yt-dlp from its GitHub releases, checked against the
+ * published checksum; the server looks for a newer one every day.
+ */
+function DownloadTools() {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void loadSiteDownloads(api.value);
+  }, [api.value]);
+  const tool = dlTool.value;
+  if (!tool) return null;
+  const admin = isAdmin();
+  const set = async (body: { on?: boolean; update?: boolean }, done: string) => {
+    setBusy(true);
+    try {
+      dlTool.value = await api.value!.setDownloadTool(body);
+      showToast(done);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'That didn’t work');
+      void loadSiteDownloads(api.value);
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  const status = !tool.supported
+    ? 'yt-dlp doesn’t run on this server’s computer'
+    : busy || tool.installing
+      ? 'Getting yt-dlp…'
+      : tool.error && tool.on
+        ? tool.error
+        : tool.ready
+          ? `Ready · yt-dlp ${tool.version ?? ''}`
+          : 'Off';
+  return (
+    <section class="src-group" aria-label="Download tools">
+      <div class="set-t src-group-t">Download tools</div>
+      <p class="set-s">Save songs and videos from YouTube, SoundCloud, Bandcamp and about 1,800 other sites, from Search or by pasting a link in Add music.</p>
+      <div class="svc-row">
+        <span class="svc-tile" style={{ background: '#FF0033' }} aria-hidden="true">
+          y
+        </span>
+        <div class="svc-l">
+          <div class="set-t">Downloads with yt-dlp</div>
+          <div class="set-s">Free, open-source downloader · Songs as M4A{tool.ffmpeg ? ', videos up to 1080p' : ', videos up to 360p (no ffmpeg)'}</div>
+          <div class={tool.error && tool.on ? 'svc-wait' : tool.ready ? 'svc-ok' : 'muted'}>{status}</div>
+        </div>
+        {tool.supported && admin && (
+          <Toggle
+            on={tool.on}
+            label="Use yt-dlp downloads"
+            onFlip={() => {
+              if (busy) return;
+              if (tool.on) void set({ on: false }, 'Downloads off, yt-dlp removed');
+              else setAsking(true);
+            }}
+          />
+        )}
+        {tool.supported && !admin && <span class="muted">Ask an admin</span>}
+      </div>
+      {asking && (
+        <div class="warn-box" role="alertdialog" aria-label="Before you turn on downloads">
+          <div class="set-t">Before you turn on downloads</div>
+          <p class="set-s">{DOWNLOAD_NOTE}</p>
+          <p class="set-s">
+            FluidMusic fetches yt-dlp from its GitHub releases, checks it against the published checksum, keeps it with your server’s data, and looks for a
+            newer one every day while this is on. Turning it off deletes it.
+          </p>
+          <div class="row-btns">
+            <button class="b btn primary" disabled={busy} onClick={() => void set({ on: true }, 'Downloads are on')}>
+              {busy ? 'Getting yt-dlp…' : 'I understand, turn it on'}
+            </button>
+            <button class="b btn" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {tool.on && admin && (
+        <div class="row-btns">
+          <button class="b btn sm" disabled={busy} onClick={() => void set({ update: true }, 'yt-dlp is up to date')}>
+            Check for a newer yt-dlp
+          </button>
+          {tool.checked > 0 && <span class="muted">Last checked {new Date(tool.checked * 1000).toLocaleString()}</span>}
+        </div>
+      )}
+      {dlJobs.value.length > 0 && <DownloadList />}
+    </section>
   );
 }

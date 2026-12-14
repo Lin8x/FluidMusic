@@ -55,6 +55,8 @@ pub struct Inner {
     pub targets: crate::targets::Targets,
     /// Installed plugins (see `plugins/mod.rs`).
     pub plugins: crate::plugins::Plugins,
+    /// yt-dlp downloads (see `downloader.rs`).
+    pub downloader: crate::downloader::Downloader,
 }
 
 impl Inner {
@@ -99,6 +101,8 @@ impl AppState {
         let folders = crate::library::Folders::load(&config.data_dir);
         let targets = crate::targets::Targets::load(&config.data_dir);
         let plugins = crate::plugins::Plugins::load(&config.data_dir);
+        let downloader =
+            crate::downloader::Downloader::load(&config.data_dir, config.tor.socks_proxy);
         Self {
             inner: Arc::new(Inner {
                 library_file: crate::libfile::LibraryFileState::load(&config.data_dir),
@@ -123,6 +127,7 @@ impl AppState {
                 watch_generation: Default::default(),
                 targets,
                 plugins,
+                downloader,
             }),
         }
     }

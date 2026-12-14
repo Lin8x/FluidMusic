@@ -616,6 +616,7 @@ private fun ExtRow(h: ExternalHit) {
         }
         h.duration_ms?.let { Muted(formatTime(it / 1000)) }
         IconButton(onClick = { Nav.go(Route.Search(h.copyQuery())) }) { Icon(Icons.Filled.Search, "Find a copy of ${h.title}", tint = P.pal.ink2.color()) }
+        SaveMenuButton(h.service, h.url, h.title)
     }
 }
 

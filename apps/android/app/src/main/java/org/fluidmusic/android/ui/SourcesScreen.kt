@@ -122,6 +122,7 @@ fun SourcesSection() {
             }
         }
     }
+    DownloadTools()
     if (l != null) {
         val fromFile = l.installed.filter { it.id !in GROUPED_PLUGINS }
         if (fromFile.isNotEmpty() || admin) {

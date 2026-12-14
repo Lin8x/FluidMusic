@@ -14,6 +14,34 @@ export interface ExternalHit {
   embed: string | null;
 }
 
+/** yt-dlp on the server (Settings › Sources › Download tools). */
+export interface DownloadTool {
+  /** yt-dlp runs on the server's computer. */
+  supported: boolean;
+  on: boolean;
+  /** On, and yt-dlp is there. */
+  ready: boolean;
+  installing: boolean;
+  version: string | null;
+  /** When a newer release was last looked for (Unix seconds). */
+  checked: number;
+  error: string | null;
+  /** The server has ffmpeg, for videos above 360p. */
+  ffmpeg: boolean;
+}
+
+export interface DownloadJob {
+  id: string;
+  url: string;
+  video: boolean;
+  state: 'queued' | 'running' | 'done' | 'failed';
+  progress: number;
+  title: string | null;
+  error: string | null;
+  path: string | null;
+  duplicate: boolean;
+}
+
 export interface Track {
   id: number;
   album_id: number | null;
@@ -822,6 +850,16 @@ export class Api {
       sources: { service: string; found: number; error: string | null }[];
       lookups: Lookup[];
     }>("POST", "/api/external/search", r);
+
+  // ---------- downloads with yt-dlp (see lib/siteDownloads.ts) ----------
+
+  siteDownloads = () =>
+    this.req<{ tool: DownloadTool; jobs: DownloadJob[] }>("GET", "/api/downloads");
+  /** Turns downloads on or off, or looks for a newer yt-dlp now. */
+  setDownloadTool = (body: { on?: boolean; update?: boolean }) =>
+    this.req<DownloadTool>("POST", "/api/downloads/tool", body);
+  startSiteDownload = (url: string, video: boolean) =>
+    this.req<DownloadJob>("POST", "/api/downloads", { url, video });
 
   // ---------- plugins (see lib/plugins.ts) ----------
 

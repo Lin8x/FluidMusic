@@ -27,6 +27,8 @@ import { inDecoy } from "../lib/profiles";
 import { logLookups } from "../lib/discovery";
 import { EXTERNAL_NAMES, copyQuery, externalRequest } from "../lib/services";
 import { playExternal } from "../components/EmbedPlayer";
+import { SaveButtons } from "../components/PasteLink";
+import { loadSiteDownloads } from "../lib/siteDownloads";
 import { fmtTime, plural } from "../lib/format";
 import { CLOSE, matchScore } from "../lib/matchScore";
 import { playTracks } from "../lib/player";
@@ -146,6 +148,9 @@ export function Search({ q }: { q?: string }) {
   const [more, setMore] = useState<Partial<Record<Facet, boolean>>>({});
   const [find, setFind] = useState<Partial<Record<Facet, string>>>({});
   const [loose, setLoose] = useState(false);
+  useEffect(() => {
+    if (!inDecoy.value) void loadSiteDownloads(api.value);
+  }, [api.value]);
   useEffect(() => {
     setLib(null);
     setStations([]);
@@ -565,6 +570,7 @@ export function Search({ q }: { q?: string }) {
                 >
                   Find a copy
                 </button>
+                <SaveButtons service={h.service} url={h.url} />
               </div>
             ))}
           </div>

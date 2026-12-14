@@ -7122,8 +7122,113 @@ kbd {
 
 .src-group {
   margin-top: 22px;
+  padding-top: 10px;
+}
+.src-group .row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
 }
 
 .src-group-t {
   font-size: 15px;
+}
+
+/* Add music › From a link (components/PasteLink.tsx) */
+.paste-f {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--muted);
+}
+.paste-f input {
+  flex: 1 1 200px;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  font-size: 15px;
+  height: 34px;
+}
+.paste .set-s {
+  margin: 8px 4px 0;
+}
+.paste-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.paste-off span {
+  flex: 1 1 220px;
+}
+.dl-jobs {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dl-job {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ctl);
+  color: var(--ink2);
+  position: relative;
+  overflow: hidden;
+}
+.dl-job .tt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dl-job .tn {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dl-job .ta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dl-job.failed .ta {
+  color: #ff6961;
+}
+.dl-job.done .ta {
+  color: #30d158;
+}
+.dl-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+}
+.dl-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s;
 }

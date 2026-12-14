@@ -1,0 +1,336 @@
+package org.fluidmusic.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.fluidmusic.android.FluidApp
+import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.DownloadTool
+import org.fluidmusic.android.data.PhoneDownloader
+import org.fluidmusic.android.data.PhoneJob
+import org.fluidmusic.android.data.YtDlp
+
+// Downloads from YouTube, SoundCloud and other sites, the same on every
+// screen: run by your server when it can (it runs yt-dlp itself), or on this
+// phone when your library is on this phone (data/Downloader.kt).
+
+/** Services whose results can be downloaded (Spotify is DRM-protected). */
+val DOWNLOADABLE = setOf("youtube", "soundcloud")
+
+/** What you agree to before downloads turn on. */
+const val DOWNLOAD_NOTE =
+    "Only download what you have the right to keep: your own uploads, free and Creative Commons music, or songs the artist lets you download. " +
+        "Downloading from YouTube, SoundCloud and other sites can be against their terms, and in some countries against copyright law, and you are responsible for what you download. " +
+        "Protected (DRM) music, such as Spotify's, can't be downloaded."
+
+/** yt-dlp on your server, and its downloads. */
+object ServerDownloads {
+    var tool by mutableStateOf<DownloadTool?>(null)
+    val jobs = mutableStateListOf<PhoneJob>()
+
+    suspend fun load(app: AppState) {
+        val api = app.api ?: return
+        val r = runCatching { api.siteDownloads() }.getOrNull()
+        tool = r?.tool
+        val wasRunning = jobs.any { it.state == "running" || it.state == "queued" }
+        jobs.clear()
+        if (r != null) jobs.addAll(r.jobs)
+        if (wasRunning && jobs.none { it.state == "running" || it.state == "queued" }) app.refreshLibrary()
+    }
+}
+
+/** Where downloads run for the library that's open, as one view. */
+class Downloads(val app: AppState, val phone: PhoneDownloader) {
+    val local get() = app.conn?.local == true
+    val admin get() = local || app.me?.role == "admin"
+    val supported get() = local || ServerDownloads.tool?.supported == true
+    val on get() = if (local) phone.on else ServerDownloads.tool?.on == true
+    val ready get() = if (local) phone.ready else ServerDownloads.tool?.ready == true
+    val busy get() = if (local) phone.busy else ServerDownloads.tool?.installing == true
+    val version get() = if (local) phone.version else ServerDownloads.tool?.version
+    val checked get() = if (local) phone.checked else ServerDownloads.tool?.checked ?: 0
+    val error get() = if (local) phone.error else ServerDownloads.tool?.error
+    /** Videos above 360p (the phone joins picture and sound itself). */
+    val hd get() = local || ServerDownloads.tool?.ffmpeg == true
+    val jobs: List<PhoneJob> get() = if (local) phone.jobs else ServerDownloads.jobs
+
+    suspend fun setOn(want: Boolean) {
+        if (local) phone.setOn(want) else ServerDownloads.tool = app.api!!.setDownloadTool(on = want)
+    }
+
+    suspend fun update() {
+        if (local) phone.install() else ServerDownloads.tool = app.api!!.setDownloadTool(update = true)
+    }
+
+    suspend fun start(url: String, video: Boolean) {
+        if (local) {
+            phone.start(url, video)
+        } else {
+            val j = app.api!!.startSiteDownload(url.trim(), video)
+            ServerDownloads.jobs.add(0, j)
+        }
+        app.showToast(if (video) "Downloading the video…" else "Downloading the song…")
+    }
+}
+
+@Composable
+fun rememberDownloads(): Downloads {
+    val app = LocalApp.current
+    val phone = (LocalContext.current.applicationContext as FluidApp).phoneDownloads
+    val d = remember(app, phone) { Downloads(app, phone) }
+    // Keep the server's list fresh while something is downloading there.
+    LaunchedEffect(app.api, d.local) {
+        if (d.local || app.inDecoy) return@LaunchedEffect
+        ServerDownloads.load(app)
+        while (true) {
+            delay(1500)
+            if (ServerDownloads.jobs.any { it.state == "running" || it.state == "queued" }) ServerDownloads.load(app)
+        }
+    }
+    return d
+}
+
+private fun jobLine(j: PhoneJob): String = when (j.state) {
+    "queued" -> "Waiting…"
+    "running" -> if (j.progress > 0) "${j.progress.toInt()}%" else "Starting…"
+    "done" -> if (j.duplicate) "Already in your library" else "Saved to ${j.path ?: "your music"}"
+    else -> j.error ?: "Didn't work"
+}
+
+@Composable
+fun DownloadList(d: Downloads) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        d.jobs.take(5).forEach { j ->
+            Column(Modifier.fillMaxWidth().background(P.pal.ctl.color(), RoundedCornerShape(10.dp)).padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (j.video) Icons.Filled.Movie else Icons.Filled.Download, null, Modifier.size(18.dp), tint = P.pal.ink2.color())
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        T(j.title ?: j.url, 14.sp, FontWeight.SemiBold, maxLines = 1)
+                        val c = when (j.state) {
+                            "done" -> Color(0xFF30D158)
+                            "failed" -> Color(0xFFFF6961)
+                            else -> P.pal.muted.color()
+                        }
+                        T(jobLine(j), 12.sp, color = c, maxLines = 2)
+                    }
+                }
+                if (j.state == "running") {
+                    LinearProgressIndicator(
+                        progress = { (j.progress / 100f).coerceIn(0.02f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp),
+                        color = P.pal.accent.color(),
+                        trackColor = P.pal.line.color(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Add music › From a link. */
+@Composable
+fun PasteLink() {
+    val app = LocalApp.current
+    val d = rememberDownloads()
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf("") }
+    var video by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    if (!d.supported || !d.admin) return
+    if (!d.ready) {
+        Column(Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Link, null, Modifier.size(20.dp), tint = P.pal.ink2.color())
+                Spacer(Modifier.width(10.dp))
+                Muted("Download songs and videos from YouTube, SoundCloud and about 1,800 other sites by pasting a link. " + if (d.on) "yt-dlp isn't ready yet." else "It's off.", 13.sp)
+            }
+            Btn("Set it up") { Nav.go(Route.Settings("Services")) }
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Field(url, { url = it.take(2000) }, "Paste a link from YouTube, SoundCloud, Bandcamp…")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.background(P.pal.ctl.color(), RoundedCornerShape(9.dp)).padding(3.dp)) {
+                listOf(false to "Song", true to "Video").forEach { (v, label) ->
+                    val sel = video == v
+                    T(
+                        label, 13.sp, FontWeight.SemiBold, if (sel) Color.White else P.pal.ink2.color(),
+                        modifier = Modifier.background(if (sel) P.pal.accent.color() else Color.Transparent, RoundedCornerShape(7.dp))
+                            .tappable(RoundedCornerShape(7.dp)) { video = v }.padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Btn("Download", primary = true, enabled = YtDlp.isLink(url) && !busy) {
+                busy = true
+                scope.launch {
+                    try {
+                        d.start(url, video)
+                        url = ""
+                    } catch (e: Exception) {
+                        app.showToast(e.message ?: "That download didn't start")
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        }
+        Muted("Only download what you have the right to keep." + if (video && !d.hd) " Videos save at up to 360p, because your server has no ffmpeg." else "", 12.sp)
+        if (d.jobs.isNotEmpty()) DownloadList(d)
+    }
+}
+
+/** A download button on a YouTube or SoundCloud search result: Save song, or Save video. */
+@Composable
+fun SaveMenuButton(service: String, url: String, title: String) {
+    val app = LocalApp.current
+    val d = rememberDownloads()
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    if (!d.ready || !d.admin || service !in DOWNLOADABLE) return
+    fun go(video: Boolean) {
+        open = false
+        scope.launch {
+            try {
+                d.start(url, video)
+            } catch (e: Exception) {
+                app.showToast(e.message ?: "That download didn't start")
+            }
+        }
+    }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.Download, "Download $title", tint = P.pal.ink2.color()) }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { T("Save song", 14.sp) }, onClick = { go(false) })
+            if (service == "youtube") DropdownMenuItem(text = { T("Save video", 14.sp) }, onClick = { go(true) })
+        }
+    }
+}
+
+/** Settings › Sources › Download tools. */
+@Composable
+fun DownloadTools() {
+    val app = LocalApp.current
+    val d = rememberDownloads()
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    if (!d.local && ServerDownloads.tool == null) return
+    fun act(done: String, f: suspend () -> Unit) {
+        working = true
+        scope.launch {
+            try {
+                f()
+                app.showToast(done)
+            } catch (e: Exception) {
+                app.showToast(e.message ?: "That didn't work")
+                if (!d.local) ServerDownloads.load(app)
+            } finally {
+                working = false
+                asking = false
+            }
+        }
+    }
+    T("Download tools", 17.sp, FontWeight.ExtraBold, modifier = Modifier.padding(top = 20.dp, bottom = 2.dp))
+    Muted("Save songs and videos from YouTube, SoundCloud, Bandcamp and about 1,800 other sites, from Search or by pasting a link in Add music.", 13.sp, Modifier.padding(bottom = 4.dp))
+    val status = when {
+        !d.supported -> "yt-dlp doesn't run on your server's computer"
+        working || d.busy -> "Getting yt-dlp…"
+        d.on && d.error != null -> d.error!!
+        d.ready -> "Ready · yt-dlp ${d.version ?: ""}"
+        else -> "Off"
+    }
+    val color = when {
+        d.on && d.error != null -> Color(0xFFFFB340)
+        d.ready -> Color(0xFF30D158)
+        else -> P.pal.muted.color()
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).background(Color(0xFFFF0033), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+            T("y", 16.sp, FontWeight.ExtraBold, Color.White)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            T("Downloads with yt-dlp", 15.sp, FontWeight.SemiBold, maxLines = 1)
+            Muted("Free, open-source downloader · Songs as M4A, videos up to " + if (d.hd) "1080p" else "360p (no ffmpeg)", 12.sp, maxLines = 2)
+            T(status, 12.sp, FontWeight.SemiBold, color, maxLines = 3)
+        }
+        when {
+            d.supported && d.admin -> Toggle(d.on, "Use yt-dlp downloads") {
+                if (working) return@Toggle
+                if (d.on) act("Downloads off, yt-dlp removed") { d.setOn(false) } else asking = true
+            }
+            d.supported -> Muted("Ask an admin", 12.sp)
+        }
+    }
+    HorizontalDivider(color = P.pal.line.color())
+    if (asking) {
+        val warn = Color(0xFFFFB340)
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp).background(warn.copy(alpha = .14f), RoundedCornerShape(10.dp))
+                .border(1.dp, warn.copy(alpha = .4f), RoundedCornerShape(10.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            T("Before you turn on downloads", 14.sp, FontWeight.Bold)
+            T(DOWNLOAD_NOTE, 13.sp, color = P.pal.ink2.color())
+            T(
+                (if (d.local) "FluidMusic fetches yt-dlp from its GitHub releases, checks it against the published checksum, and keeps it in the app's files. " +
+                    "It runs in Python that comes with the app. "
+                else "Your server fetches yt-dlp from its GitHub releases, checks it against the published checksum, and keeps it with its data. ") +
+                    "While this is on, a newer yt-dlp is looked for every day. Turning it off deletes it.",
+                13.sp, color = P.pal.ink2.color(),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn(if (working) "Getting yt-dlp…" else "I understand, turn it on", primary = true, enabled = !working) { act("Downloads are on") { d.setOn(true) } }
+                Btn("Cancel") { asking = false }
+            }
+        }
+    }
+    if (d.on && d.admin) {
+        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Btn("Check for a newer yt-dlp", enabled = !working) { act("yt-dlp is up to date") { d.update() } }
+            if (d.checked > 0) Muted("Last checked " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(d.checked * 1000)), 12.sp)
+        }
+    }
+    if (d.jobs.isNotEmpty()) DownloadList(d)
+}

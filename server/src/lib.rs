@@ -10,6 +10,7 @@ pub mod api_targets;
 pub mod auth;
 pub mod config;
 pub mod discover;
+pub mod downloader;
 pub mod embedded;
 pub mod error;
 pub mod external;
@@ -50,6 +51,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_library::router())
                 .merge(api_targets::router())
                 .merge(plugins::router())
+                .merge(downloader::router())
                 .merge(ops::api_router()),
         )
         .merge(ops::root_router(&state));
