@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.16.0",
+          "buildVersion": "16000",
+          "date": "2026-12-14",
+          "localizedDescription": "### Added\n- The rest of the mockup (Rewind, Apple parity, plugins) (#24)\n- **apps:** Free Music Archive, SoundCloud free downloads and Nextcloud in Services\n\n### Maintenance\n- Keep cargo fmt from reading a rustfmt.toml above the repo (#25)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.16.0/FluidMusic-iOS.ipa",
+          "size": 13673136,
+          "minOSVersion": "17.0",
+          "sha256": "c31d9081a1d456bf8880f05a2a3736f2cfecc6cc16299a619a36e3f420e140db"
+        },
+        {
           "version": "0.15.0",
           "buildVersion": "15000",
           "date": "2026-12-14",
