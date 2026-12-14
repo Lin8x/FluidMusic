@@ -462,11 +462,13 @@ struct SongsView: View {
 
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     @State private var q = ""
     @State private var res: SearchResults?
     @State private var ext: ExternalResult?
     @State private var playing: ExternalHit?
+    @State private var plug: [Track] = []
 
     var body: some View {
         ScrollView {
@@ -489,6 +491,24 @@ struct SearchView: View {
                     }
                 } else {
                     Text("Find songs, albums and artists on your server.").foregroundStyle(pal.muted)
+                }
+                if !plug.isEmpty && !q.isEmpty {
+                    Text("From your plugins").font(.title2.bold()).padding(.top, 6)
+                    Text("Free songs your plugins found, through your server").font(.footnote).foregroundStyle(pal.muted)
+                    ForEach(Array(plug.enumerated()), id: \.offset) { i, t in
+                        Button { player.play(plug, start: i) } label: {
+                            HStack(spacing: 12) {
+                                TrackCoverView(t: t, size: 48)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text([t.displayArtist, t.external?.source ?? "", t.external?.license ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(pal.muted).lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 if let x = ext, !q.isEmpty {
                     if !x.results.isEmpty {
@@ -519,6 +539,19 @@ struct SearchView: View {
             if let r = try? await api.externalSearch(req) {
                 ext = r
                 app.logLookups(r.lookups)
+            }
+        }
+        .task(id: "plug-\(q)-\(app.inDecoy)") {
+            // Free music sources from Settings › Plugins (an older server has none).
+            let text = q.trimmingCharacters(in: .whitespaces)
+            guard !app.inDecoy, text.count >= 2, let api = app.api else { plug = []; return }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if Task.isCancelled { return }
+            if let r = try? await api.pluginSearch(text) {
+                plug = r.suggestions.map(\.track)
+                app.logLookups(r.lookups)
+            } else {
+                plug = []
             }
         }
         .navigationTitle("Search")

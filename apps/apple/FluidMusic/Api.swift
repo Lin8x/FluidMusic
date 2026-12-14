@@ -291,6 +291,29 @@ extension Api {
         return r.run
     }
 
+    // Plugins (Plugins.swift)
+
+    func plugins() async throws -> PluginList { try await get("/api/plugins") }
+    func installPlugin(_ id: String) async throws { _ = try await request("POST", "/api/plugins/\(q(id))") }
+    func setPlugin(_ id: String, _ body: PluginChange) async throws { try await sendNoReply("PUT", "/api/plugins/\(q(id))", body) }
+    func removePlugin(_ id: String) async throws { _ = try await request("DELETE", "/api/plugins/\(q(id))") }
+    /// Without `confirm` the server only reads the file, so you can see what it asks for.
+    func pluginFile(_ bytes: Data, confirm: Bool) async throws -> PluginFileResult {
+        let (_, d, _) = try await request("POST", "/api/plugins/file" + (confirm ? "?confirm=1" : ""), body: bytes, headers: ["Content-Type": "application/wasm"])
+        return try JSONDecoder().decode(PluginFileResult.self, from: d)
+    }
+    func pluginSearch(_ text: String) async throws -> PluginSongs { try await get("/api/plugins/search?q=\(q(text))") }
+    /// The playlist behind a link, in the same shape as an import, and the sites it reached.
+    func pluginImport(_ r: PluginImportRequest) async throws -> (ImportResult, [Lookup]) {
+        let (_, d, _) = try await request("POST", "/api/plugins/import", body: try JSONEncoder().encode(r), headers: jsonHeader)
+        let res = try JSONDecoder().decode(ImportResult.self, from: d)
+        let l = (try? JSONDecoder().decode(LookupsOnly.self, from: d))?.lookups ?? []
+        return (res, l)
+    }
+    func pluginLyrics(title: String, artist: String) async throws -> PluginLyrics {
+        try await get("/api/plugins/lyrics?title=\(q(title))&artist=\(q(artist))")
+    }
+
     // Imports from other services (nothing is stored on the server)
 
     func importFile(name: String, text: String) async throws -> ImportResult {
