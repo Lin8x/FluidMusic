@@ -1,0 +1,254 @@
+import SafariServices
+import SwiftUI
+import WebKit
+
+// Settings › Services, and playing YouTube, Spotify and SoundCloud results in
+// each service's own player. Same rules as the desktop and Android apps.
+
+private struct ServiceTile: View {
+    let s: Service
+    var size: CGFloat = 29
+
+    var body: some View {
+        Text(String(s.name.prefix(1)))
+            .font(.system(size: size * 0.5, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Color(hex: s.color), in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+    }
+}
+
+private func status(_ settings: Settings, _ s: Service) -> String {
+    let p = settings.prefs(s.id)
+    if !p.on { return "Off" }
+    if s.keyHelp != nil && !p.hasKey { return "Needs its client ID and secret" }
+    return "On"
+}
+
+struct ServicesSettings: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Form {
+            if app.inDecoy {
+                Text("Nothing is looked up in this mode.").foregroundStyle(.secondary)
+            } else {
+                Section {
+                    ForEach(app.settings.addedServices) { s in
+                        NavigationLink { ServicePage(id: s.id) } label: {
+                            HStack(spacing: 12) {
+                                ServiceTile(s: s)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.name)
+                                    Text(s.line).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Text(status(app.settings, s)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("Every service goes through your server, and every lookup is listed under Privacy. Only the words you type, or genre and artist names, are sent. Never what you play or who you are.")
+                }
+                let more = app.settings.servicesToAdd
+                if !more.isEmpty {
+                    Section("Add a service") {
+                        ForEach(more) { s in
+                            HStack(spacing: 12) {
+                                ServiceTile(s: s)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.name)
+                                    Text(s.line).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Button("Add") {
+                                    app.updateSettings { $0.setService(s.id) { p in p.added = true; p.on = true } }
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Services")
+    }
+}
+
+struct ServicePage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    @State private var clientId = ""
+    @State private var secret = ""
+
+    private func bind(_ get: @escaping (ServicePrefs) -> Bool, _ set: @escaping (inout ServicePrefs, Bool) -> Void) -> Binding<Bool> {
+        Binding(get: { get(app.settings.prefs(id)) }, set: { v in app.updateSettings { $0.setService(id) { p in set(&p, v) } } })
+    }
+
+    var body: some View {
+        if let s = serviceOf(id) {
+            let p = app.settings.prefs(id)
+            Form {
+                Section {
+                    HStack(spacing: 14) {
+                        ServiceTile(s: s, size: 52)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(s.name).font(.title3.bold())
+                            Text(s.caps.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text(s.what).font(.subheadline)
+                }
+                Section {
+                    Toggle("On", isOn: bind({ $0.on }, { $0.on = $1 }))
+                    if s.searchable { Toggle("Use in search", isOn: bind({ $0.search }, { $0.search = $1 })).disabled(!p.on) }
+                    if s.homeShelves { Toggle("Suggestions on Home", isOn: bind({ $0.home }, { $0.home = $1 })).disabled(!p.on) }
+                }
+                if let help = s.keyHelp {
+                    Section {
+                        TextField("Client ID", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Client secret", text: $secret)
+                        Button("Save") {
+                            app.updateSettings { $0.setService(id) { q in
+                                q.clientId = clientId.trimmingCharacters(in: .whitespaces)
+                                q.clientSecret = secret.trimmingCharacters(in: .whitespaces)
+                            } }
+                        }
+                        .disabled(clientId == p.clientId && secret == p.clientSecret)
+                        if p.hasKey {
+                            Button("Clear", role: .destructive) {
+                                clientId = ""
+                                secret = ""
+                                app.updateSettings { $0.setService(id) { q in q.clientId = ""; q.clientSecret = "" } }
+                            }
+                        }
+                    } header: { Text("Client ID and secret") } footer: {
+                        Text(help + " Kept in your profile, encrypted, and synced to your other devices. Sent only to your server, which uses it to search.")
+                    }
+                }
+                Section {
+                    Text(s.sends)
+                } header: { Text("What it sends") }
+                Section {
+                    Button("Remove", role: .destructive) {
+                        app.updateSettings { $0.setService(id) { q in q.added = false; q.on = false } }
+                        dismiss()
+                    }
+                } footer: { Text("You can add it back under Add a service.") }
+            }
+            .navigationTitle(s.name)
+            .onAppear {
+                clientId = p.clientId
+                secret = p.clientSecret
+            }
+        }
+    }
+}
+
+// MARK: playing results in each service's own player
+
+private struct EmbedWeb: UIViewRepresentable {
+    let src: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let c = WKWebViewConfiguration()
+        c.allowsInlineMediaPlayback = true
+        c.mediaTypesRequiringUserActionForPlayback = []
+        let w = WKWebView(frame: .zero, configuration: c)
+        w.navigationDelegate = context.coordinator
+        w.isOpaque = false
+        w.backgroundColor = .black
+        let safe = src.replacingOccurrences(of: "\"", with: "%22").replacingOccurrences(of: "<", with: "%3C")
+        let html = """
+        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style></head>
+        <body><iframe src="\(safe)" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>
+        """
+        w.loadHTMLString(html, baseURL: URL(string: "https://io.github.lin8x.fluidmusic/"))
+        return w
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        /// Links inside the player (the service's logo, "Watch on YouTube") open in the browser instead.
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if action.navigationType == .linkActivated, let u = action.request.url {
+                UIApplication.shared.open(u)
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+    }
+}
+
+struct EmbedSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let hit: ExternalHit
+    var findCopy: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                if let e = hit.embed {
+                    EmbedWeb(src: e)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: hit.service == ServiceIds.youtube ? 230 : 352)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(hit.title).font(.headline)
+                    if let a = hit.artist { Text(a).foregroundStyle(.secondary) }
+                    Text("Plays in \(externalNames[hit.service] ?? hit.service)'s own player. Nothing is saved.").font(.footnote).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Button("Find a copy") {
+                        dismiss()
+                        findCopy(hit.copyQuery)
+                    }
+                    .buttonStyle(.bordered)
+                    if let u = URL(string: hit.url) {
+                        Link("Open in \(externalNames[hit.service] ?? "the app")", destination: u).buttonStyle(.bordered)
+                    }
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(externalNames[hit.service] ?? "Player")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// One result from another service in Search.
+struct ExternalRow: View {
+    @Environment(AppModel.self) private var app
+    let hit: ExternalHit
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Color.gray.opacity(0.25)
+                if let img = hit.image, let u = app.api?.mediaImageURL(img) {
+                    AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
+                }
+            }
+            .frame(width: 48, height: 48)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.title).lineLimit(1)
+                let len = hit.duration_ms.map { ms in String(format: "%d:%02d", Int(ms / 60000), Int(ms / 1000 % 60)) }
+                Text([hit.artist, externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+        }
+        .contentShape(Rectangle())
+    }
+}

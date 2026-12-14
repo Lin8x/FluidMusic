@@ -14,7 +14,7 @@ final class DiscoveryEngine {
 
     init(app: AppModel) { self.app = app }
 
-    var allowed: Bool { app.settings.discover && !app.inDecoy && app.api != nil && app.active != nil }
+    var allowed: Bool { app.settings.usable(ServiceIds.free) && !app.inDecoy && app.api != nil && app.active != nil }
 
     func log(_ lookups: [Lookup]) { app.logLookups(lookups) }
 

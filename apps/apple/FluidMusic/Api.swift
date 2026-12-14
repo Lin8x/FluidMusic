@@ -253,6 +253,8 @@ extension Api {
         return try await get("/api/radio/search?\(p)")
     }
 
+    /// YouTube, Spotify and SoundCloud search through your server (external.rs).
+    func externalSearch(_ r: ExternalRequest) async throws -> ExternalResult { try await send("POST", "/api/external/search", r) }
     func radioStation(_ uuid: String) async throws -> StationResult { try await get("/api/radio/station/\(q(uuid))") }
     func podcastSearch(_ text: String) async throws -> PodcastSearchResult { try await get("/api/podcasts/search?q=\(q(text))") }
     func podcastFeed(_ url: String) async throws -> FeedResult { try await get("/api/podcasts/feed?url=\(q(url))") }

@@ -50,7 +50,7 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String)
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64)
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
@@ -227,6 +227,7 @@ struct DestView: View {
         case .albums: AlbumsView()
         case .nowPlaying: NowPlayingView()
         case let .podcast(feed): PodcastView(feed: feed)
+        case let .songInfo(id): SongInfoView(id: id)
         }
     }
 }
@@ -546,6 +547,8 @@ struct SearchView: View {
     @Environment(\.pal) private var pal
     @State private var q = ""
     @State private var res: SearchResults?
+    @State private var ext: ExternalResult?
+    @State private var playing: ExternalHit?
 
     var body: some View {
         ScrollView {
@@ -569,8 +572,36 @@ struct SearchView: View {
                 } else {
                     Text("Find songs, albums and artists on your server.").foregroundStyle(pal.muted)
                 }
+                if let x = ext, !q.isEmpty {
+                    if !x.results.isEmpty {
+                        Text("On other services").font(.title2.bold()).padding(.top, 6)
+                        ForEach(x.results) { h in
+                            ExternalRow(hit: h)
+                                .onTapGesture {
+                                    if h.embed != nil { playing = h } else if let u = URL(string: h.url) { UIApplication.shared.open(u) }
+                                }
+                                .contextMenu {
+                                    Button("Find a copy") { q = h.copyQuery }
+                                    if let u = URL(string: h.url) { Button("Open in \(externalNames[h.service] ?? "the app")") { UIApplication.shared.open(u) } }
+                                }
+                        }
+                    }
+                    ForEach(x.sources.filter { $0.error != nil }, id: \.service) { s in
+                        Text("\(externalNames[s.service] ?? s.service): \(s.error ?? "")").font(.footnote).foregroundStyle(pal.muted)
+                    }
+                }
             }
             .padding()
+        }
+        .sheet(item: $playing) { h in EmbedSheet(hit: h) { q = $0 } }
+        .task(id: "ext-\(q)-\(app.inDecoy)") {
+            guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if Task.isCancelled { return }
+            if let r = try? await api.externalSearch(req) {
+                ext = r
+                app.logLookups(r.lookups)
+            }
         }
         .navigationTitle("Search")
         .searchable(text: $q, prompt: "Songs, artists, albums")
@@ -669,6 +700,7 @@ struct NowPlayingView: View {
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     @State private var showQueue = false
+    @State private var infoFor: Int64?
     @State private var showPlayOn = false
     @State private var showLyrics = false
 
@@ -691,6 +723,7 @@ struct NowPlayingView: View {
             }
             .foregroundStyle(pal.ink)
             .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
+            .sheet(item: Binding(get: { infoFor.map(InfoId.init) }, set: { infoFor = $0?.id })) { x in NavigationStack { SongInfoView(id: x.id) } }
             .sheet(isPresented: $showPlayOn) { PlayOnSheet() }
         } else {
             Text("Nothing is playing.").padding(32)
@@ -736,6 +769,7 @@ struct NowPlayingView: View {
                     }
                     .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
                 }
+                Button { infoFor = t.id } label: { Image(systemName: "info.circle") }.accessibilityLabel("Song info")
                 Button { showQueue = true } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Queue")
                 // Play on: this device (AirPlay, Bluetooth) and other FluidMusic devices.
                 Button { showPlayOn = true } label: { Image(systemName: "hifispeaker.2") }.accessibilityLabel("Play on")
@@ -811,3 +845,6 @@ struct DownloadButton: View {
         }
     }
 }
+
+/// Wraps a song id for `.sheet(item:)`.
+struct InfoId: Identifiable { let id: Int64 }

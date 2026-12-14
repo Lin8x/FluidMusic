@@ -51,6 +51,7 @@ struct Chip: View {
 // MARK: - Radio
 
 struct RadioView: View {
+    @Environment(AppModel.self) private var app
     @Environment(RadioEngine.self) private var radio
     @Environment(\.pal) private var pal
     @State private var q = ""
@@ -66,7 +67,7 @@ struct RadioView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !radio.allowed {
-                    Text("Radio isn’t available in this mode.").foregroundStyle(pal.muted)
+                    Text(app.inDecoy ? "Radio isn’t available in this mode." : "Radio is turned off. Turn it on in Settings › Services.").foregroundStyle(pal.muted)
                 } else {
                     content
                 }
@@ -205,6 +206,7 @@ struct StationCard: View {
 // MARK: - Podcasts
 
 struct PodcastsView: View {
+    @Environment(AppModel.self) private var app
     @Environment(PodcastEngine.self) private var podcasts
     @Environment(\.pal) private var pal
     @State private var q = ""
@@ -216,7 +218,7 @@ struct PodcastsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !podcasts.allowed {
-                    Text("Podcasts aren’t available in this mode.").foregroundStyle(pal.muted)
+                    Text(podcasts.offText).foregroundStyle(pal.muted)
                 } else {
                     content
                 }
@@ -331,7 +333,7 @@ struct PodcastView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !podcasts.allowed {
-                    Text("Podcasts aren’t available in this mode.").foregroundStyle(pal.muted)
+                    Text(podcasts.offText).foregroundStyle(pal.muted)
                 } else if let f = podcasts.feeds[feed]?.feed {
                     loaded(f)
                 } else {

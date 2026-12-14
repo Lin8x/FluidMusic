@@ -227,8 +227,8 @@ final class RadioEngine {
 
     init(app: AppModel) { self.app = app }
 
-    /// Radio may look things up: connected, a profile is open, and this isn't decoy mode.
-    var allowed: Bool { !app.inDecoy && app.api != nil && app.active != nil }
+    /// Radio may look things up: switched on in Services, connected, a profile is open, and this isn't decoy mode.
+    var allowed: Bool { app.settings.usable(ServiceIds.radio) && !app.inDecoy && app.api != nil && app.active != nil }
 
     /// Your favourite stations (synced), newest first.
     var favourites: [SavedStation] { app.inDecoy ? [] : (app.viewData.stations ?? []) }
@@ -322,7 +322,8 @@ final class PodcastEngine {
 
     init(app: AppModel) { self.app = app }
 
-    var allowed: Bool { !app.inDecoy && app.api != nil && app.active != nil }
+    var allowed: Bool { app.settings.usable(ServiceIds.podcasts) && !app.inDecoy && app.api != nil && app.active != nil }
+    var offText: String { app.inDecoy ? "Podcasts aren’t available in this mode." : "Podcasts are turned off. Turn them on in Settings › Services." }
 
     /// Shows you follow (synced), newest first.
     var subscriptions: [PodcastSub] { app.inDecoy ? [] : (app.viewData.podcasts ?? []) }

@@ -198,11 +198,13 @@ struct Settings: Codable, Equatable {
     var podcastSpeed = 1.0
     /// Look for lyrics on LRCLIB (through your server) when a song has none.
     var lyricsOnline = true
+    /// Settings › Services: your choices per service (see Services.swift).
+    var services: [String: ServicePrefs] = [:]
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline
+        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline, services
     }
 
     init(from decoder: Decoder) throws {
@@ -222,6 +224,7 @@ struct Settings: Codable, Equatable {
         crossfade = Int(c.value(.crossfade, Double(d.crossfade)))
         podcastSpeed = c.value(.podcastSpeed, d.podcastSpeed)
         lyricsOnline = c.value(.lyricsOnline, d.lyricsOnline)
+        services = c.value(.services, d.services)
     }
 }
 
