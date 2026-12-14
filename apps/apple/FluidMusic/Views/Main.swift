@@ -169,30 +169,6 @@ struct MainView: View {
 }
 
 /// iPhone: everything in your library, in one tab.
-struct LibraryView: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        List {
-            Section {
-                NavigationLink(value: Dest.liked) { Label("Liked songs", systemImage: "heart") }
-                NavigationLink(value: Dest.albums) { Label("Albums", systemImage: "square.stack") }
-                NavigationLink(value: Dest.artists) { Label("Artists", systemImage: "person") }
-                NavigationLink(value: Dest.songs) { Label("Songs", systemImage: "music.note") }
-            }
-            if !app.viewData.playlists.isEmpty {
-                Section("Playlists") {
-                    ForEach(app.viewData.playlists) { p in
-                        NavigationLink(value: Dest.playlist(p.id)) { Label(p.name, systemImage: "music.note.list") }
-                    }
-                }
-            }
-            Section { ProfileRow() }
-        }
-        .navigationTitle("Library")
-    }
-}
-
 struct ProfileRow: View {
     @Environment(AppModel.self) private var app
 
@@ -279,64 +255,6 @@ struct MiniPlayer: View {
 }
 
 // MARK: - Library screens
-
-struct HomeView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
-    @Environment(\.pal) private var pal
-
-    var body: some View {
-        ScrollView {
-            if !app.libraryLoaded {
-                StatusView()
-            } else {
-                let recent = app.visibleAlbums.sorted { $0.id > $1.id }
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(greeting(Calendar.current.component(.hour, from: Date())) + (app.activeProfile.map { ", \($0.name)" } ?? ""))
-                        .font(.largeTitle.bold())
-                    if recent.isEmpty {
-                        Text(app.inDecoy ? "Nothing here yet" : "No music yet").font(.title2.bold())
-                        if app.inDecoy {
-                            Text("Add some music to get started.").foregroundStyle(pal.muted)
-                        } else {
-                            Text("FluidMusic shows the songs in the folders below.").foregroundStyle(pal.muted)
-                            MusicSourcesView(variant: .empty)
-                        }
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
-                            ForEach(recent.prefix(6)) { a in
-                                NavigationLink(value: Dest.album(a.id)) {
-                                    HStack {
-                                        CoverView(trackId: a.cover_track_id, seed: a.title, size: 56, radius: 0)
-                                        Text(a.title).font(.subheadline.bold()).lineLimit(1)
-                                        Spacer()
-                                    }
-                                    .background(pal.card, in: RoundedRectangle(cornerRadius: 6))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        RewindCard()
-                        DiscoverySections()
-                        Text("Recently added").font(.title2.bold())
-                        AlbumGrid(albums: Array(recent.prefix(12)))
-                        HStack {
-                            FMButton(title: "Shuffle everything", primary: true) { player.shufflePlay(app.visibleTracks) }
-                            NavigationLink(value: Dest.songs) { Text("All songs").font(.subheadline.bold()) }
-                        }
-                        // Decoy mode shows only its chosen albums, so it never lists the real folders.
-                        if !app.inDecoy {
-                            Text("Where your music comes from").font(.title2.bold()).padding(.top, 8)
-                            MusicSourcesView(variant: .compact)
-                        }
-                    }
-                }
-                .padding()
-            }
-        }
-        .refreshable { app.refreshLibrary() }
-    }
-}
 
 struct StatusView: View {
     @Environment(AppModel.self) private var app
