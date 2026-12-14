@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.15.0",
+          "buildVersion": "15000",
+          "date": "2026-12-14",
+          "localizedDescription": "### Added\n- **android:** Services, Song info, and working radio on the phone's own library (#22)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.15.0/FluidMusic-iOS.ipa",
+          "size": 12011472,
+          "minOSVersion": "17.0",
+          "sha256": "98566c07cee52b3c23d904ddaa0647c17f51e8074eee0a8184793663d05a5b39"
+        },
+        {
           "version": "0.14.3",
           "buildVersion": "14003",
           "date": "2026-12-13",
