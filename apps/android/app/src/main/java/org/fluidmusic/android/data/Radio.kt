@@ -20,7 +20,7 @@ val GENRES = listOf(
 fun toSaved(s: Station, now: Long) = SavedStation(s.uuid, s.name, s.tags, s.country, s.codec, s.bitrate, s.homepage, now)
 
 class Radio(private val s: AppState, private val d: Discovery) {
-    /** Radio may look things up: on in Settings › Services, connected, a profile is open, and this isn't decoy mode. */
+    /** Radio may look things up: on in Settings › Sources, connected, a profile is open, and this isn't decoy mode. */
     val allowed: Boolean get() = !s.inDecoy && s.api != null && s.active != null && s.settings.usable(ServiceIds.RADIO)
 
     /** Stations in Search. */

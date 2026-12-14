@@ -443,7 +443,7 @@ export const en = {
   'import.how.other': 'M3U, M3U8 and XSPF playlists work too.',
   'import.choose': 'Choose a file…',
   'import.linkTitle': 'Or paste a playlist link',
-  'import.linkSub': 'YouTube, Deezer, Apple Music, Spotify and SoundCloud playlist and album links, read by the Playlist links plugin on your server. Spotify and SoundCloud need their keys in Settings › Services.',
+  'import.linkSub': 'YouTube, Deezer, Apple Music, Spotify and SoundCloud playlist and album links, read by the Playlist links plugin on your server. Spotify and SoundCloud need their keys in Settings › Sources.',
   'import.linkGo': 'Read link',
   'import.reading': 'Matching songs…',
   'import.private': 'The file goes to your server only, which reads it and stores nothing. The playlists are saved in this profile.',

@@ -32,7 +32,7 @@ export function pluginStatus(p: PluginView): PluginStatus {
   return { text: "On", kind: "ok" };
 }
 
-/** Spotify and SoundCloud keys from Settings › Services, for playlist links. */
+/** Spotify and SoundCloud keys from Settings › Sources, for playlist links. */
 export function importKeys(s: Settings): {
   spotify: ExternalKey | null;
   soundcloud: ExternalKey | null;

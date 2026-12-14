@@ -2,7 +2,7 @@ package org.fluidmusic.android.data
 
 import kotlinx.serialization.Serializable
 
-// Settings › Services: the outside services your library can use, each with
+// Settings › Sources: the outside services your library can use, each with
 // its own switch and settings. Every one goes through your library (on this
 // phone or your server), and every lookup is listed under Privacy. The rules
 // here decide what Search, Home, Radio and Podcasts use.
@@ -165,7 +165,7 @@ fun blockedReason(decoy: Boolean, usable: Boolean, hasLibrary: Boolean, local: B
 /** What to say when [name] can't be used, and the button that fixes it. */
 fun blockedText(b: Blocked, name: String): String = when (b) {
     Blocked.Decoy -> "$name isn't available in this mode."
-    Blocked.Off -> "$name is turned off. Turn it on in Settings › Services."
+    Blocked.Off -> "$name is turned off. Turn it on in Settings › Sources."
     Blocked.NoServer -> "$name works through your library. Connect a server or use the music on this phone first."
     Blocked.Offline -> "No internet right now. $name comes back on its own when you reconnect."
     Blocked.ServerDown -> "Can't reach your server, and $name goes through it. It comes back when the server answers."

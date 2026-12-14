@@ -140,7 +140,7 @@ private fun BlockedPage(title: String, name: String, b: Blocked) = Page {
         Muted(blockedText(b, name), 15.sp)
         Spacer(Modifier.height(14.dp))
         when (b) {
-            Blocked.Off -> Btn("Open Services", primary = true) { Nav.go(Route.Settings("Services")) }
+            Blocked.Off -> Btn("Open Sources", primary = true) { Nav.go(Route.Settings("Services")) }
             Blocked.NoServer -> Btn("Open Server settings", primary = true) { Nav.go(Route.Settings("Server")) }
             Blocked.Offline, Blocked.ServerDown -> Btn("Try again", primary = true) { app.refreshLibrary() }
             Blocked.Decoy -> {}
@@ -192,7 +192,7 @@ private fun StationCard(s: SavedStation, image: String?, width: Dp, onPlay: () -
     }
 }
 
-/** Stations on Home: your favourites first, then popular ones. Follows Settings › Services. */
+/** Stations on Home: your favourites first, then popular ones. Follows Settings › Sources. */
 @Composable
 fun RadioShelf() {
     val r = radio()

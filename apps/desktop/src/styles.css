@@ -7117,3 +7117,13 @@ kbd {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* Settings › Sources: one group per job */
+
+.src-group {
+  margin-top: 22px;
+}
+
+.src-group-t {
+  font-size: 15px;
+}

@@ -17,7 +17,7 @@ class Discovery(private val s: AppState) {
     private var loadedAt = 0L
     private var busy = false
 
-    /** Free music is on in Settings › Services, and lookups may happen. */
+    /** Free music is on in Settings › Sources, and lookups may happen. */
     val allowed: Boolean get() = s.settings.usable(ServiceIds.FREE) && !s.inDecoy && s.api != null && s.active != null
 
     /** Suggestions on Home (New to you, the new songs in mixes). */

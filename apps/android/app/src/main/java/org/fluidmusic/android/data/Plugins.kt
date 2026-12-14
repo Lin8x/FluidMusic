@@ -77,7 +77,7 @@ fun pluginStatus(p: PluginView): Pair<String, PluginState> = when {
     else -> "On" to PluginState.On
 }
 
-/** Spotify and SoundCloud keys from Settings › Services, for playlist links. */
+/** Spotify and SoundCloud keys from Settings › Sources, for playlist links. */
 fun Settings.importRequest(url: String): PluginImportRequest {
     fun key(id: String) = prefs(id).takeIf { it.on && it.hasKey }?.let { ExternalKey(it.clientId.trim(), it.clientSecret.trim()) }
     return PluginImportRequest(url.trim(), key(ServiceIds.SPOTIFY), key(ServiceIds.SOUNDCLOUD))

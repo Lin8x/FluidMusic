@@ -41,10 +41,9 @@ import {
   type Settings as S,
 } from '../lib/store';
 import { APPEARANCES, THEMES, THEME_PARTS, contrast, hexToHsl, hslToHex, isHex, themeColors, type ThemePart } from '../lib/theme';
-import { ServicesSection } from './ServicesSettings';
-import { PluginsSection } from './PluginsSettings';
+import { SourcesSection } from './SourcesSettings';
 
-type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'services' | 'plugins' | 'server' | 'keys' | 'about';
+type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'services' | 'server' | 'keys' | 'about';
 
 type SectionDef = {
   id: SectionId;
@@ -140,19 +139,11 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
       },
       {
         id: 'services',
-        label: 'Services',
-        sub: 'Radio, podcasts, free music, lyrics, YouTube, Spotify and SoundCloud: turn each on or off.',
+        label: 'Sources',
+        sub: 'Everything besides your own music: online search, radio, podcasts, free downloads, playlist import, lyrics and your own servers.',
         icon: 'sparkle',
         tile: '#AF52DE',
-        words: 'services radio podcasts free music lyrics youtube spotify soundcloud search add remove',
-      },
-      {
-        id: 'plugins',
-        label: 'Plugins',
-        sub: 'Playlist links, free music sources and lyrics sites your server can use.',
-        icon: 'link',
-        tile: '#30B0C7',
-        words: 'plugins playlist link import archive jamendo ccmixter audius lyrics wasm install',
+        words: 'sources services plugins radio podcasts free music lyrics youtube spotify soundcloud audius jamendo ccmixter archive nextcloud playlist link import wasm install search add remove',
       },
     ],
   },
@@ -726,12 +717,12 @@ const KEYS: [string, string][] = [
 ];
 
 /** Sections that don't apply in decoy mode are left out of the list. */
-const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services' || id === 'plugins');
+const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services');
 
 const matches = (d: SectionDef, q: string) => !q || `${d.label} ${d.sub} ${d.words}`.toLowerCase().includes(q);
 
 export function SettingsPage({ section }: { section?: string }) {
-  const pick = (id?: string): SectionId => ALL_SECTIONS.find((d) => d.id === id && !hidden(d.id))?.id ?? 'appearance';
+  const pick = (id?: string): SectionId => ALL_SECTIONS.find((d) => d.id === (id === 'plugins' ? 'services' : id) && !hidden(d.id))?.id ?? 'appearance';
   const [cur, setCur] = useState<SectionId>(pick(section));
   const [query, setQuery] = useState('');
   useEffect(() => {
@@ -819,8 +810,7 @@ export function SettingsPage({ section }: { section?: string }) {
             )}
             {cur === 'server' && <Server />}
             {cur === 'privacy' && <Privacy />}
-            {cur === 'services' && <ServicesSection />}
-            {cur === 'plugins' && <PluginsSection />}
+            {cur === 'services' && <SourcesSection />}
             {cur === 'keys' && (
               <div class="set-block">
                 {KEYS.map(([k, d]) => (

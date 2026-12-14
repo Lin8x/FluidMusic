@@ -173,7 +173,7 @@ export function Search({ q }: { q?: string }) {
             setFree((x) => [...r.suggestions.map(suggestionTrack), ...x]),
           () => undefined,
         );
-      // Free music sources from Settings › Plugins (an older server has none).
+      // Free music sources from Settings › Sources (an older server has none).
       if (a && !inDecoy.value && internet.value)
         a.pluginSearch(query).then(
           (r) => {

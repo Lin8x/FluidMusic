@@ -349,7 +349,7 @@ fun Search(initial: String) {
         delay(500)
         stations = runCatching { radio.search(q.trim(), null).take(12) }.getOrDefault(emptyList())
     }
-    // Free music sources from Settings › Plugins (an older server has none).
+    // Free music sources from Settings › Sources (an older server has none).
     var plug by remember { mutableStateOf<List<Track>>(emptyList()) }
     LaunchedEffect(q, app.inDecoy) {
         plug = emptyList()
@@ -358,7 +358,7 @@ fun Search(initial: String) {
         plug = runCatching { app.api!!.pluginSearch(q.trim()).also { disc?.log(it.lookups) }.suggestions.map { it.toTrack() } }.getOrDefault(emptyList())
     }
     val plugSet = plug.toSet()
-    // YouTube, Spotify and SoundCloud, when they're on in Settings › Services.
+    // YouTube, Spotify and SoundCloud, when they're on in Settings › Sources.
     var ext by remember { mutableStateOf<ExternalResult?>(null) }
     var extBusy by remember { mutableStateOf(false) }
     val extReq = app.settings.externalRequest(q).takeIf { !app.inDecoy && app.api != null }
@@ -474,9 +474,9 @@ fun Search(initial: String) {
                 Section("Free to download", "Jamendo, ccMixter, Internet Archive") {
                     when {
                         !disc.searchAllowed -> Column {
-                            Muted("Turn on Free music in Settings › Services to search free music sites too. Only the words you type are sent.")
+                            Muted("Turn on Free music in Settings › Sources to search free music sites too. Only the words you type are sent.")
                             Spacer(Modifier.height(8.dp))
-                            Btn("Open Services") { Nav.go(Route.Settings("Services")) }
+                            Btn("Open Sources") { Nav.go(Route.Settings("Services")) }
                         }
                         finding -> Muted("Searching free music sites…")
                         findError != null -> Muted(findError!!)

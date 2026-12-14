@@ -1,7 +1,6 @@
 package org.fluidmusic.android.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -18,12 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,15 +35,14 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.fluidmusic.android.data.ApiException
-import org.fluidmusic.android.data.PluginList
 import org.fluidmusic.android.data.PluginState
 import org.fluidmusic.android.data.PluginView
 import org.fluidmusic.android.data.kindLabel
 import org.fluidmusic.android.data.pluginStatus
 
-// Settings › Plugins: what's installed, the catalog, and plugins from a file.
-// Your server runs them in a sandbox; only an admin can add or change them.
+// A plugin's tile, status, its own page and Install from a file, for
+// Settings › Sources (SourcesScreen.kt). Your server runs plugins in a
+// sandbox; only an admin can add or change them.
 
 private const val MAX_PLUGIN = 16L * 1024 * 1024
 private val ON = Color(0xFF30D158)
@@ -58,14 +52,14 @@ private val BAD = Color(0xFFFF6961)
 private fun colorOf(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF30B0C7))
 
 @Composable
-private fun PluginTile(p: PluginView, size: Dp = 36.dp) {
+internal fun PluginTile(p: PluginView, size: Dp = 36.dp) {
     Box(Modifier.size(size).background(colorOf(p.color), RoundedCornerShape(size * .26f)), contentAlignment = Alignment.Center) {
         T(p.name.take(1), (size.value * .44f).sp, FontWeight.ExtraBold, Color.White)
     }
 }
 
 @Composable
-private fun StatusLine(p: PluginView, size: Int = 12) {
+internal fun StatusLine(p: PluginView, size: Int = 12) {
     val (text, st) = pluginStatus(p)
     val c = when (st) {
         PluginState.On -> ON
@@ -86,101 +80,7 @@ private fun Perms(p: PluginView) {
 }
 
 @Composable
-fun PluginsSection() {
-    val app = LocalApp.current
-    val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<PluginList?>(null) }
-    var loadErr by remember { mutableStateOf("") }
-    var open by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf("list") }
-    BackHandler(enabled = open != null || page != "list") { open = null; page = "list" }
-    suspend fun reload() {
-        try {
-            list = app.api!!.plugins()
-            loadErr = ""
-        } catch (e: Exception) {
-            loadErr = if (e is ApiException && e.status == 404) "Your library needs updating to use plugins." else e.message ?: "Couldn't load plugins"
-        }
-    }
-    fun act(done: String? = null, f: suspend () -> Unit) {
-        scope.launch {
-            try {
-                f()
-                if (done != null) app.showToast(done)
-            } catch (e: Exception) {
-                app.showToast(e.message ?: "That didn't work")
-            }
-            reload()
-        }
-    }
-    LaunchedEffect(app.api, app.inDecoy) { if (!app.inDecoy && app.api != null) reload() }
-    if (app.inDecoy) {
-        Muted("Plugins aren't used in this mode.", modifier = Modifier.padding(vertical = 14.dp))
-        return
-    }
-    val admin = app.conn?.local == true || app.me?.role == "admin"
-    val l = list ?: return Muted(loadErr.ifEmpty { "Loading plugins…" }, modifier = Modifier.padding(vertical = 14.dp))
-    val cur = open?.let { id -> l.installed.firstOrNull { it.id == id } }
-    when {
-        cur != null -> PluginPage(cur, admin, ::act) { open = null }
-        page == "file" -> FromFile(::act) { page = "list" }
-        page == "browse" -> {
-            BackTo("Plugins") { page = "list" }
-            T("Browse plugins", 20.sp, FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 10.dp))
-            Muted("Plugins that come with FluidMusic. Each was reviewed, and works without an account.", 13.sp)
-            if (l.catalog.isEmpty()) Muted("You have them all.", modifier = Modifier.padding(vertical = 12.dp))
-            l.catalog.forEach { p ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PluginTile(p)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            T(p.name, 15.sp, FontWeight.SemiBold)
-                            Muted(p.about, 12.sp)
-                        }
-                        if (admin) Btn("Add", primary = true) { act("${p.name} added") { app.api!!.installPlugin(p.id) } }
-                    }
-                    Perms(p)
-                }
-                HorizontalDivider(color = P.pal.line.color())
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        else -> {
-            Muted(
-                "Plugins add import tools, free music sources and lyrics sites. Your library runs them in a sandbox, each one can only reach the sites it lists, and every lookup is listed in Privacy." +
-                    if (admin) "" else " Only an admin of this server can add or change them.",
-                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
-            )
-            if (l.installed.isEmpty()) Muted("No plugins yet.", modifier = Modifier.padding(vertical = 8.dp))
-            l.installed.forEach { p ->
-                Row(Modifier.fillMaxWidth().tappable { open = p.id }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PluginTile(p)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        T(p.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
-                        Muted("${kindLabel(p.kind)} · ${p.perms.joinToString(" · ")}", 12.sp, maxLines = 2)
-                        StatusLine(p)
-                    }
-                    Toggle(p.on, "Use ${p.name}") { if (admin) act { app.api!!.setPlugin(p.id, on = !p.on) } }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "${p.name} details", tint = P.pal.muted.color())
-                }
-                HorizontalDivider(color = P.pal.line.color())
-            }
-            if (admin) {
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Btn("Browse plugins", primary = true) { page = "browse" }
-                    Btn("Install from a file") { page = "file" }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun PluginPage(p: PluginView, admin: Boolean, act: (String?, suspend () -> Unit) -> Unit, backTo: String = "Plugins", onBack: () -> Unit) {
+internal fun PluginPage(p: PluginView, admin: Boolean, act: (String?, suspend () -> Unit) -> Unit, backTo: String = "Sources", onBack: () -> Unit) {
     val app = LocalApp.current
     val (_, st) = pluginStatus(p)
     BackTo(backTo, onBack)
@@ -221,7 +121,7 @@ private fun PluginPage(p: PluginView, admin: Boolean, act: (String?, suspend () 
         HorizontalDivider(color = P.pal.line.color())
     }
     if (admin) {
-        SetRow("Remove", if (p.reviewed) "You can add it back from Browse plugins." else "Deletes the plugin file from your server.", divider = false) {
+        SetRow("Remove", if (p.reviewed) "You can add it back from Settings › Sources." else "Deletes the plugin file from your server.", divider = false) {
             Btn("Remove", danger = true) {
                 act("${p.name} removed") { app.api!!.removePlugin(p.id) }
                 onBack()
@@ -231,7 +131,7 @@ private fun PluginPage(p: PluginView, admin: Boolean, act: (String?, suspend () 
 }
 
 @Composable
-private fun FromFile(act: (String?, suspend () -> Unit) -> Unit, onBack: () -> Unit) {
+internal fun FromFile(act: (String?, suspend () -> Unit) -> Unit, backTo: String = "Sources", onBack: () -> Unit) {
     val app = LocalApp.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -266,7 +166,7 @@ private fun FromFile(act: (String?, suspend () -> Unit) -> Unit, onBack: () -> U
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) read(uri) }
-    BackTo("Plugins", onBack)
+    BackTo(backTo, onBack)
     T("Install a plugin from a file", 20.sp, FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 10.dp))
     T(
         "Only install plugins from people you trust. A plugin from a file hasn't been reviewed. It runs in a sandbox on your server, can only reach the sites it lists, and is stopped if it runs too long, but it sees the searches, links and songs you give it.",
@@ -300,83 +200,5 @@ private fun FromFile(act: (String?, suspend () -> Unit) -> Unit, onBack: () -> U
             }
             Btn("Cancel") { file = null }
         }
-    }
-}
-
-/** Free download sources that run as plugins on your library, shown in Settings › Services. */
-val FREE_DOWNLOADS = listOf("fma", "soundcloud-free", "nextcloud")
-
-/**
- * Free Music Archive, SoundCloud free downloads and Nextcloud in Settings ›
- * Services: added from here, set up on the plugin's own page. Shows nothing
- * when the library has no plugins.
- */
-@Composable
-fun FreeDownloads(open: String?, setOpen: (String?) -> Unit) {
-    val app = LocalApp.current
-    val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<PluginList?>(null) }
-    suspend fun reload() {
-        list = runCatching { app.api?.plugins() }.getOrNull()
-    }
-    fun act(done: String? = null, f: suspend () -> Unit) {
-        scope.launch {
-            try {
-                f()
-                if (done != null) app.showToast(done)
-            } catch (e: Exception) {
-                app.showToast(e.message ?: "That didn't work")
-            }
-            reload()
-        }
-    }
-    LaunchedEffect(app.api) { if (!app.inDecoy && app.api != null) reload() }
-    val l = list ?: return
-    val admin = app.conn?.local == true || app.me?.role == "admin"
-    val cur = open?.let { id -> l.installed.firstOrNull { it.id == id } }
-    if (cur != null) {
-        PluginPage(cur, admin, ::act, backTo = "Services") { setOpen(null) }
-        return
-    }
-    if (open != null) LaunchedEffect(open) { setOpen(null) }
-    val mine = FREE_DOWNLOADS.mapNotNull { id -> l.installed.firstOrNull { it.id == id } }
-    val more = FREE_DOWNLOADS.mapNotNull { id -> l.catalog.firstOrNull { it.id == id } }
-    if (mine.isEmpty() && more.isEmpty()) return
-    T("Free downloads", 17.sp, FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
-    Muted(
-        "Songs you can play and keep: free and Creative Commons music, SoundCloud tracks whose artist allows downloads, and the music in your own Nextcloud. They run as plugins on your library and show up in Search.",
-        13.sp,
-        Modifier.padding(bottom = 6.dp),
-    )
-    mine.forEach { p ->
-        Row(Modifier.fillMaxWidth().tappable { setOpen(p.id) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PluginTile(p)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                T(p.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
-                StatusLine(p)
-            }
-            Toggle(p.on, "Use ${p.name}") { if (admin) act { app.api!!.setPlugin(p.id, on = !p.on) } }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "${p.name} settings", tint = P.pal.muted.color())
-        }
-        HorizontalDivider(color = P.pal.line.color())
-    }
-    more.forEach { p ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PluginTile(p)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                T(p.name, 15.sp, FontWeight.SemiBold)
-                Muted(p.about, 12.sp)
-            }
-            if (admin) Btn("Add", primary = true) {
-                act("${p.name} added") {
-                    app.api!!.installPlugin(p.id)
-                    reload()
-                    if (p.settings.isNotEmpty() && list?.installed?.any { it.id == p.id } == true) setOpen(p.id)
-                }
-            } else Muted("Ask an admin", 12.sp)
-        }
-        HorizontalDivider(color = P.pal.line.color())
     }
 }

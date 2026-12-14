@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 // YouTube, Spotify and SoundCloud search through your library (server
 // external.rs). Only the words typed are sent; Spotify and SoundCloud use
-// the client ID and secret from Settings › Services.
+// the client ID and secret from Settings › Sources.
 
 @Serializable
 data class ExternalKey(val client_id: String, val client_secret: String)

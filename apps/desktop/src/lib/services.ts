@@ -1,4 +1,4 @@
-// Settings › Services, the same rules as the Android app's Services.kt: the
+// Settings › Sources, the same rules as the Android app's Services.kt: the
 // outside services your library can use, each with its own switch. Free
 // music and lyrics keep their older `discover` and `lyricsOnline` switches,
 // so every device agrees. YouTube, Spotify and SoundCloud are opt-in.
