@@ -1,6 +1,8 @@
 package org.fluidmusic.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,7 +52,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.FluidApp
 import org.fluidmusic.android.R
+import org.fluidmusic.android.data.Blocked
 import org.fluidmusic.android.data.Episode
+import org.fluidmusic.android.data.Net
+import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.ServiceIds
+import org.fluidmusic.android.data.blockedReason
+import org.fluidmusic.android.data.blockedText
+import org.fluidmusic.android.data.netStateOf
+import org.fluidmusic.android.data.usable
 import org.fluidmusic.android.data.Feed
 import org.fluidmusic.android.data.FeedState
 import org.fluidmusic.android.data.GENRES
@@ -110,6 +121,32 @@ private fun Unavailable(title: String, text: String) = Page {
     }
 }
 
+/** Why [service] can't be used right now, or null when it can. */
+@Composable
+fun serviceBlocked(service: String): Blocked? {
+    val app = LocalApp.current
+    val net = netStateOf(Net.internet, app.status == ServerStatus.Offline)
+    return blockedReason(app.inDecoy, app.settings.usable(service), app.api != null, app.conn?.local == true, net)
+}
+
+/** A page that says why [name] can't be used, with the button that fixes it. */
+@Composable
+private fun BlockedPage(title: String, name: String, b: Blocked) = Page {
+    item {
+        val app = LocalApp.current
+        T(title, 28.sp, FontWeight.ExtraBold)
+        Spacer(Modifier.height(12.dp))
+        Muted(blockedText(b, name), 15.sp)
+        Spacer(Modifier.height(14.dp))
+        when (b) {
+            Blocked.Off -> Btn("Open Services", primary = true) { Nav.go(Route.Settings("Services")) }
+            Blocked.NoServer -> Btn("Open Server settings", primary = true) { Nav.go(Route.Settings("Server")) }
+            Blocked.Offline, Blocked.ServerDown -> Btn("Try again", primary = true) { app.refreshLibrary() }
+            Blocked.Decoy -> {}
+        }
+    }
+}
+
 @Composable
 private fun CardGrid(count: Int, card: @Composable (Int, Dp) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -154,19 +191,40 @@ private fun StationCard(s: SavedStation, image: String?, width: Dp, onPlay: () -
     }
 }
 
+/** Stations on Home: your favourites first, then popular ones. Follows Settings › Services. */
+@Composable
+fun RadioShelf() {
+    val r = radio()
+    val scope = rememberCoroutineScope()
+    if (!r.homeAllowed) return
+    var popular by remember { mutableStateOf<List<Station>>(emptyList()) }
+    LaunchedEffect(r.homeAllowed) { popular = runCatching { r.search(null, null).take(12) }.getOrDefault(emptyList()) }
+    val favs = r.favourites
+    val favSet = favs.map { it.uuid }.toSet()
+    val cards = favs.map { it to r.images[it.uuid] } + popular.filter { it.uuid !in favSet }.map { toSaved(it, 0) to it.image }
+    if (cards.isEmpty()) return
+    Section(if (favs.isNotEmpty()) "Your stations" else "Popular radio", "Live from Radio Browser") {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            cards.take(16).forEach { (s, img) -> StationCard(s, img, if (LocalTv.current) 190.dp else 150.dp) { scope.launch { r.play(s.uuid, s.name) } } }
+        }
+    }
+}
+
 @Composable
 fun RadioScreen() {
     val r = radio()
     val scope = rememberCoroutineScope()
+    serviceBlocked(ServiceIds.RADIO)?.let { return BlockedPage(stringResource(R.string.radio_title), "Radio", it) }
     if (!r.allowed) return Unavailable(stringResource(R.string.radio_title), stringResource(R.string.radio_decoy))
     var q by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
     // null: popular; "fav": favourites only; else a Radio Browser tag.
     var genre by remember { mutableStateOf<String?>(null) }
     var list by remember { mutableStateOf<List<Station>?>(null) }
     var failed by remember { mutableStateOf(false) }
     val searching = q.isNotBlank()
     val favOnly = genre == "fav" && !searching
-    LaunchedEffect(q, genre, r.allowed) {
+    LaunchedEffect(q, genre, r.allowed, retry) {
         if (favOnly) return@LaunchedEffect
         failed = false
         if (searching) delay(400)
@@ -207,7 +265,11 @@ fun RadioScreen() {
             Section(if (searching) stringResource(R.string.radio_results) else genreName ?: stringResource(R.string.radio_popular)) {
                 when {
                     list == null -> Muted(stringResource(R.string.radio_loading))
-                    failed -> Muted(stringResource(R.string.radio_offline))
+                    failed -> Column {
+                        Muted(stringResource(R.string.radio_offline))
+                        Spacer(Modifier.height(10.dp))
+                        Btn("Try again") { list = null; retry++ }
+                    }
                     results.isEmpty() -> Muted(stringResource(R.string.radio_none))
                     else -> CardGrid(results.size) { i, w ->
                         val st = results[i]
@@ -286,6 +348,7 @@ private fun EpisodeRow(feedUrl: String, feed: Feed, ep: Episode, showName: Boole
 fun PodcastsScreen() {
     val pc = podcasts()
     val scope = rememberCoroutineScope()
+    serviceBlocked(ServiceIds.PODCASTS)?.let { return BlockedPage(stringResource(R.string.podcasts_title), "Podcasts", it) }
     if (!pc.allowed) return Unavailable(stringResource(R.string.podcasts_title), stringResource(R.string.podcasts_decoy))
     var q by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<PodcastHit>?>(null) }

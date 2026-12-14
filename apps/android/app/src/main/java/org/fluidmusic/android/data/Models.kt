@@ -214,6 +214,8 @@ data class Settings(
     val calm: Boolean = false,
     /** Suggest songs you don't have yet (sends only genre and artist names). */
     val discover: Boolean = true,
+    /** Settings › Services, by service id (see Services.kt). Missing ones use the defaults. */
+    val services: Map<String, ServicePrefs> = emptyMap(),
 ) {
     /** The visual setting in effect: Waves that was never picked becomes Auto. */
     val visualSetting: String get() = if (!visualPicked && visual == "Waves") "Auto" else visual

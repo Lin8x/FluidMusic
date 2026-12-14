@@ -70,11 +70,12 @@ async fn fetch_latest(url: &str) -> Option<String> {
     {
         return None;
     }
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("FluidMusic-server/", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .ok()?;
+    let client = crate::tls::build(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("FluidMusic-server/", env!("CARGO_PKG_VERSION")))
+            .timeout(Duration::from_secs(15))
+    })
+    .ok()?;
     let v: serde_json::Value = client
         .get(url)
         .send()

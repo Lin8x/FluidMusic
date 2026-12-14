@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.material.icons.outlined.Info
 import org.fluidmusic.android.data.Filters
 import org.fluidmusic.android.data.Facet
 import org.fluidmusic.android.data.Hit
@@ -313,10 +314,10 @@ fun Search(initial: String) {
         delay(200)
         res = runCatching { app.filter(app.api!!.search(q.trim())) }.getOrDefault(SearchResults())
     }
-    LaunchedEffect(q, app.inDecoy, disc?.allowed) {
+    LaunchedEffect(q, app.inDecoy, disc?.searchAllowed) {
         found = null
         findError = null
-        if (q.trim().length < 2 || disc == null || !disc.allowed) return@LaunchedEffect
+        if (q.trim().length < 2 || disc == null || !disc.searchAllowed) return@LaunchedEffect
         delay(700)
         finding = true
         try {
@@ -331,9 +332,9 @@ fun Search(initial: String) {
     // Live radio too, when the server offers it.
     val radio = radio()
     var stations by remember { mutableStateOf<List<Station>>(emptyList()) }
-    LaunchedEffect(q, radio.allowed) {
+    LaunchedEffect(q, radio.searchAllowed) {
         stations = emptyList()
-        if (q.trim().length < 2 || !radio.allowed) return@LaunchedEffect
+        if (q.trim().length < 2 || !radio.searchAllowed) return@LaunchedEffect
         delay(500)
         stations = runCatching { radio.search(q.trim(), null).take(12) }.getOrDefault(emptyList())
     }
@@ -406,10 +407,10 @@ fun Search(initial: String) {
             item {
                 Section("Free to download", "Jamendo, ccMixter, Internet Archive") {
                     when {
-                        !disc.allowed -> Column {
-                            Muted("Turn on Find new music in Settings › Privacy to search free music sites too. Only the words you type are sent.")
+                        !disc.searchAllowed -> Column {
+                            Muted("Turn on Free music in Settings › Services to search free music sites too. Only the words you type are sent.")
                             Spacer(Modifier.height(8.dp))
-                            Btn("Open Privacy") { Nav.go(Route.Settings("Privacy")) }
+                            Btn("Open Services") { Nav.go(Route.Settings("Services")) }
                         }
                         finding -> Muted("Searching free music sites…")
                         findError != null -> Muted(findError!!)
@@ -780,6 +781,7 @@ fun NowPlaying() {
                             13.sp, Modifier.weight(1f),
                         )
                         LikeButton(t)
+                        IconButton(onClick = { Nav.go(Route.SongInfo(t.id)) }) { Icon(Icons.Outlined.Info, "Song info", tint = P.pal.ink2.color()) }
                         IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
                         IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
                     }

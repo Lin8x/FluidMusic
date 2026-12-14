@@ -89,29 +89,32 @@ pub async fn check_public(url: &reqwest::Url) -> Result<(), &'static str> {
 /// A client for feeds and streams anywhere: redirects are followed only to
 /// http(s) hosts that aren't private IP addresses.
 pub fn open_client(socks: Option<std::net::SocketAddr>) -> reqwest::Client {
-    let mut b = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .user_agent("FluidMusic (self-hosted music server)")
-        .redirect(reqwest::redirect::Policy::custom(|a| {
-            let u = a.url();
-            let ip_ok = match u.host() {
-                Some(url::Host::Ipv4(ip)) => public_ip(IpAddr::V4(ip)),
-                Some(url::Host::Ipv6(ip)) => public_ip(IpAddr::V6(ip)),
-                Some(url::Host::Domain(d)) => !d.eq_ignore_ascii_case("localhost"),
-                None => false,
-            };
-            if a.previous().len() < 5 && matches!(u.scheme(), "http" | "https") && ip_ok {
-                a.follow()
-            } else {
-                a.stop()
-            }
-        }));
-    if let Some(p) = socks
-        && let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://{p}"))
-    {
-        b = b.proxy(proxy);
-    }
-    b.build().expect("valid client")
+    crate::tls::build(|| {
+        let mut b = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .user_agent("FluidMusic (self-hosted music server)")
+            .redirect(reqwest::redirect::Policy::custom(|a| {
+                let u = a.url();
+                let ip_ok = match u.host() {
+                    Some(url::Host::Ipv4(ip)) => public_ip(IpAddr::V4(ip)),
+                    Some(url::Host::Ipv6(ip)) => public_ip(IpAddr::V6(ip)),
+                    Some(url::Host::Domain(d)) => !d.eq_ignore_ascii_case("localhost"),
+                    None => false,
+                };
+                if a.previous().len() < 5 && matches!(u.scheme(), "http" | "https") && ip_ok {
+                    a.follow()
+                } else {
+                    a.stop()
+                }
+            }));
+        if let Some(p) = socks
+            && let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://{p}"))
+        {
+            b = b.proxy(proxy);
+        }
+        b
+    })
+    .expect("valid client")
 }
 
 struct Item {

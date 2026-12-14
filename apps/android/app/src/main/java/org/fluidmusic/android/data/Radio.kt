@@ -20,8 +20,14 @@ val GENRES = listOf(
 fun toSaved(s: Station, now: Long) = SavedStation(s.uuid, s.name, s.tags, s.country, s.codec, s.bitrate, s.homepage, now)
 
 class Radio(private val s: AppState, private val d: Discovery) {
-    /** Radio may look things up: connected, a profile is open, and this isn't decoy mode. */
-    val allowed: Boolean get() = !s.inDecoy && s.api != null && s.active != null
+    /** Radio may look things up: on in Settings › Services, connected, a profile is open, and this isn't decoy mode. */
+    val allowed: Boolean get() = !s.inDecoy && s.api != null && s.active != null && s.settings.usable(ServiceIds.RADIO)
+
+    /** Stations in Search. */
+    val searchAllowed: Boolean get() = allowed && s.settings.inSearch(ServiceIds.RADIO)
+
+    /** Stations on Home. */
+    val homeAllowed: Boolean get() = allowed && s.settings.onHome(ServiceIds.RADIO)
 
     /** Your favourite stations (synced), newest first. */
     val favourites: List<SavedStation> get() = if (s.inDecoy) emptyList() else s.viewData.stations ?: emptyList()
@@ -97,7 +103,7 @@ sealed interface FeedState {
 }
 
 class Podcasts(private val s: AppState, private val d: Discovery) {
-    val allowed: Boolean get() = !s.inDecoy && s.api != null && s.active != null
+    val allowed: Boolean get() = !s.inDecoy && s.api != null && s.active != null && s.settings.usable(ServiceIds.PODCASTS)
 
     /** Shows you follow (synced), newest first. */
     val subscriptions: List<PodcastSub> get() = if (s.inDecoy) emptyList() else s.viewData.podcasts ?: emptyList()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -42,7 +43,9 @@ import kotlinx.serialization.json.buildJsonObject
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.FoundSong
 import org.fluidmusic.android.data.HiddenFile
+import org.fluidmusic.android.data.ServiceIds
 import org.fluidmusic.android.data.SongLookup
+import org.fluidmusic.android.data.usable
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatTime
 import org.fluidmusic.android.data.friendlyPath
@@ -111,8 +114,12 @@ private fun LabeledField(label: String, value: String, digits: Boolean = false, 
     }
 }
 
+/**
+ * The song's details as a form you can save. [top] replaces the heading, so
+ * Song info can put its tabs there.
+ */
 @Composable
-fun SongEditor(id: Long) {
+fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val track = app.tracks.firstOrNull { it.id == id }
@@ -151,9 +158,10 @@ fun SongEditor(id: Long) {
     }
     val changes = f.changes(original)
 
+    val lookups = app.settings.usable(ServiceIds.DETAILS)
     Page {
-        item { Back() }
-        item {
+        if (top != null) top() else item { Back() }
+        if (top == null) item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TrackCover(track, 64.dp, 8.dp)
                 Spacer(Modifier.width(14.dp))
@@ -205,8 +213,16 @@ fun SongEditor(id: Long) {
             }
         }
 
-        // Look it up online.
-        item {
+        // Look it up online, when Song details is on in Settings › Services.
+        if (!lookups) item {
+            Section("Find details online") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Muted("Song details is turned off in Settings › Services, so nothing is looked up.", 13.sp)
+                    Btn("Open Services") { Nav.go(Route.Settings("Services")) }
+                }
+            }
+        }
+        if (lookups) item {
             Section("Find details online", "MusicBrainz, iTunes, Deezer and more") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Muted("Searches every music service FluidMusic can ask, all at once. Only the search words are sent, through your library.", 13.sp)
@@ -233,7 +249,7 @@ fun SongEditor(id: Long) {
                 }
             }
         }
-        val results = found?.results.orEmpty()
+        val results = if (lookups) found?.results.orEmpty() else emptyList()
         items(results.size) { i ->
             val r = results[i]
             FoundRow(r, picked == i) {
@@ -272,7 +288,7 @@ fun SongEditor(id: Long) {
 }
 
 @Composable
-private fun Back() {
+internal fun Back() {
     Row(
         Modifier.tappable(RoundedCornerShape(18.dp)) { Nav.back() }.padding(end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

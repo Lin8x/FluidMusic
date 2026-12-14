@@ -315,6 +315,7 @@ fun Home() {
                     val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
                     if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
                     item { DiscoverySections() }
+                    if (!app.inDecoy) item { RadioShelf() }
                     val added = sortItems(items.filter { it.kind == ItemKind.Album || it.kind == ItemKind.Song }, LibSort.Added).take(14)
                     item { Shelf("Recently added", onAll = { Nav.go(Route.Library) }, cards = added, app = app) }
                     val artists = topArtists(items, 14)

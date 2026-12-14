@@ -17,7 +17,14 @@ class Discovery(private val s: AppState) {
     private var loadedAt = 0L
     private var busy = false
 
-    val allowed: Boolean get() = s.settings.discover && !s.inDecoy && s.api != null && s.active != null
+    /** Free music is on in Settings › Services, and lookups may happen. */
+    val allowed: Boolean get() = s.settings.usable(ServiceIds.FREE) && !s.inDecoy && s.api != null && s.active != null
+
+    /** Suggestions on Home (New to you, the new songs in mixes). */
+    val homeAllowed: Boolean get() = allowed && s.settings.onHome(ServiceIds.FREE)
+
+    /** Free songs in Search. */
+    val searchAllowed: Boolean get() = allowed && s.settings.inSearch(ServiceIds.FREE)
 
     fun log(lookups: List<Lookup>) {
         if (lookups.isEmpty()) return
@@ -54,7 +61,7 @@ class Discovery(private val s: AppState) {
     fun mixes(): List<Mix> {
         val list = s.visibleTracks
         if (list.isEmpty()) return emptyList()
-        val extra = if (allowed) suggestions.map { it.toTrack() } else emptyList()
+        val extra = if (homeAllowed) suggestions.map { it.toTrack() } else emptyList()
         fun artists(ts: List<Track>): String {
             val a = top(ts, 2) { it.artist }
             return if (a.isEmpty()) "Your library" else a.joinToString(", ") + if (ts.mapNotNull { it.artist }.toSet().size > 2) " and more" else ""
@@ -92,7 +99,7 @@ class Discovery(private val s: AppState) {
 
     fun load(force: Boolean = false) {
         val a = s.api ?: return
-        if (!allowed || busy) return
+        if (!homeAllowed || busy) return
         if (!force && System.currentTimeMillis() - loadedAt < 6 * 3600_000L && suggestions.isNotEmpty()) return
         val (genres, artists) = tastes()
         if (genres.isEmpty() && artists.isEmpty()) return
@@ -114,7 +121,7 @@ class Discovery(private val s: AppState) {
     /** Songs found on free music sites for what you typed, or null when searching isn't allowed. */
     suspend fun searchFree(q: String): List<Suggestion>? {
         val a = s.api ?: return null
-        if (!allowed) return null
+        if (!searchAllowed) return null
         val r = a.searchFree(q.trim())
         log(r.lookups)
         return r.suggestions
