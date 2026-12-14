@@ -345,6 +345,15 @@ fun Search(initial: String) {
         delay(500)
         stations = runCatching { radio.search(q.trim(), null).take(12) }.getOrDefault(emptyList())
     }
+    // Free music sources from Settings › Plugins (an older server has none).
+    var plug by remember { mutableStateOf<List<Track>>(emptyList()) }
+    LaunchedEffect(q, app.inDecoy) {
+        plug = emptyList()
+        if (q.trim().length < 2 || app.inDecoy || app.api == null) return@LaunchedEffect
+        delay(800)
+        plug = runCatching { app.api!!.pluginSearch(q.trim()).also { disc?.log(it.lookups) }.suggestions.map { it.toTrack() } }.getOrDefault(emptyList())
+    }
+    val plugSet = plug.toSet()
     // YouTube, Spotify and SoundCloud, when they're on in Settings › Services.
     var ext by remember { mutableStateOf<ExternalResult?>(null) }
     var extBusy by remember { mutableStateOf(false) }
@@ -371,6 +380,7 @@ fun Search(initial: String) {
         r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library")) }
         stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull())) }
         found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license)) }
+        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license)) }
         ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000))) }
     }
     val shown = hits.filtered(f)
@@ -378,7 +388,8 @@ fun Search(initial: String) {
     val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
     val artists = shown.filter { it.kind == Kind.Artist }.map { it.ref as Artist }
     val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
-    val freeShown = shown.filter { it.kind == Kind.Song && it.src != "Your library" && it.ref is Track }.map { it.ref as Track }
+    val freeShown = shown.filter { it.kind == Kind.Song && it.src != "Your library" && it.ref is Track && it.ref !in plugSet }.map { it.ref as Track }
+    val plugShown = shown.filter { it.ref in plugSet }.map { it.ref as Track }
     val extShown = shown.mapNotNull { it.ref as? ExternalHit }
     val scope = rememberCoroutineScope()
     Page {
@@ -450,6 +461,14 @@ fun Search(initial: String) {
                 }
             }
             itemsIndexed(freeShown) { i, _ -> FoundRow(freeShown, i) }
+        }
+        if (plugShown.isNotEmpty()) {
+            item {
+                Section("From your plugins", plugShown.mapNotNull { it.external?.source }.distinct().joinToString(", ")) {
+                    Muted("Free songs your plugins found. Play one first, or download it into your music folder.")
+                }
+            }
+            itemsIndexed(plugShown) { i, _ -> FoundRow(plugShown, i) }
         }
         val extNames = ext?.sources.orEmpty().filter { it.service != "all" }.map { EXTERNAL_NAMES[it.service] ?: it.service }
         if (q.trim().length >= 2 && extReq != null) {
@@ -740,13 +759,11 @@ fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
                     }
                 }
                 Muted(
-                    stringResource(
-                        when {
-                            st.lyrics.source != "LRCLIB" -> R.string.lyrics_from_file
-                            synced != null -> R.string.lyrics_synced_lrclib
-                            else -> R.string.lyrics_plain_lrclib
-                        },
-                    ),
+                    when (st.lyrics.source) {
+                        "file" -> stringResource(R.string.lyrics_from_file)
+                        "LRCLIB" -> stringResource(if (synced != null) R.string.lyrics_synced_lrclib else R.string.lyrics_plain_lrclib)
+                        else -> stringResource(R.string.lyrics_from_plugin, st.lyrics.source)
+                    },
                     12.sp, Modifier.padding(top = 8.dp),
                 )
             }

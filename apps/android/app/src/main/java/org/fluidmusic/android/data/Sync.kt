@@ -69,6 +69,7 @@ class Sync(private val s: AppState) {
             settings = d.settings, likes = d.likes, playlists = d.playlists, clock = d.clock ?: Clock(),
             profile = SyncedProfile(p?.name ?: "", p?.color ?: "#5E5CE6", p?.photo, d.profileT ?: 0.0),
             stations = d.stations ?: emptyList(), podcasts = d.podcasts ?: emptyList(), episodes = d.episodes ?: emptyMap(),
+            history = d.history ?: emptyList(), history_cleared_at = d.history_cleared_at ?: 0,
         )
     }
 
@@ -113,6 +114,7 @@ class Sync(private val s: AppState) {
             s.data.copy(
                 settings = m.settings, likes = m.likes, playlists = m.playlists, clock = m.clock, profileT = m.profile.t,
                 stations = m.stations, podcasts = m.podcasts, episodes = m.episodes,
+                history = m.history, history_cleared_at = m.history_cleared_at,
             ),
         )
     }
@@ -235,6 +237,7 @@ class Sync(private val s: AppState) {
                         ProfileData(
                             settings = sd.settings, likes = sd.likes, playlists = sd.playlists, clock = sd.clock, profileT = sd.profile.t,
                             stations = sd.stations, podcasts = sd.podcasts, episodes = sd.episodes,
+                            history = sd.history, history_cleared_at = sd.history_cleared_at,
                             sync = SyncInfo(id, key, remote.epoch, device, keys, remote.version, s.now()),
                         ),
                     )

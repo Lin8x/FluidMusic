@@ -6891,3 +6891,24 @@ kbd {
   border-radius: 99px;
   background: var(--ctl);
 }
+
+.warn-box {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--warn, #ffb340) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn, #ffb340) 40%, transparent);
+}
+
+.link-form input {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--ctl);
+  color: inherit;
+  font: inherit;
+}

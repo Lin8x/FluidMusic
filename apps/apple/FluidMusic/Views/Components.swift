@@ -236,6 +236,7 @@ struct TrackRow: View {
                     }
                     Button("New playlist with this song") { app.createPlaylist("New playlist", adding: [t]) }
                 }
+                NavigationLink(value: Dest.songInfo(t.id)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
                 if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
             } label: {
                 Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 28, height: 28)

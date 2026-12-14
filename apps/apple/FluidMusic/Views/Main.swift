@@ -50,7 +50,7 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String)
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64)
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
@@ -169,30 +169,6 @@ struct MainView: View {
 }
 
 /// iPhone: everything in your library, in one tab.
-struct LibraryView: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        List {
-            Section {
-                NavigationLink(value: Dest.liked) { Label("Liked songs", systemImage: "heart") }
-                NavigationLink(value: Dest.albums) { Label("Albums", systemImage: "square.stack") }
-                NavigationLink(value: Dest.artists) { Label("Artists", systemImage: "person") }
-                NavigationLink(value: Dest.songs) { Label("Songs", systemImage: "music.note") }
-            }
-            if !app.viewData.playlists.isEmpty {
-                Section("Playlists") {
-                    ForEach(app.viewData.playlists) { p in
-                        NavigationLink(value: Dest.playlist(p.id)) { Label(p.name, systemImage: "music.note.list") }
-                    }
-                }
-            }
-            Section { ProfileRow() }
-        }
-        .navigationTitle("Library")
-    }
-}
-
 struct ProfileRow: View {
     @Environment(AppModel.self) private var app
 
@@ -227,6 +203,7 @@ struct DestView: View {
         case .albums: AlbumsView()
         case .nowPlaying: NowPlayingView()
         case let .podcast(feed): PodcastView(feed: feed)
+        case let .songInfo(id): SongInfoView(id: id)
         }
     }
 }
@@ -278,63 +255,6 @@ struct MiniPlayer: View {
 }
 
 // MARK: - Library screens
-
-struct HomeView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
-    @Environment(\.pal) private var pal
-
-    var body: some View {
-        ScrollView {
-            if !app.libraryLoaded {
-                StatusView()
-            } else {
-                let recent = app.visibleAlbums.sorted { $0.id > $1.id }
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(greeting(Calendar.current.component(.hour, from: Date())) + (app.activeProfile.map { ", \($0.name)" } ?? ""))
-                        .font(.largeTitle.bold())
-                    if recent.isEmpty {
-                        Text(app.inDecoy ? "Nothing here yet" : "No music yet").font(.title2.bold())
-                        if app.inDecoy {
-                            Text("Add some music to get started.").foregroundStyle(pal.muted)
-                        } else {
-                            Text("FluidMusic shows the songs in the folders below.").foregroundStyle(pal.muted)
-                            MusicSourcesView(variant: .empty)
-                        }
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
-                            ForEach(recent.prefix(6)) { a in
-                                NavigationLink(value: Dest.album(a.id)) {
-                                    HStack {
-                                        CoverView(trackId: a.cover_track_id, seed: a.title, size: 56, radius: 0)
-                                        Text(a.title).font(.subheadline.bold()).lineLimit(1)
-                                        Spacer()
-                                    }
-                                    .background(pal.card, in: RoundedRectangle(cornerRadius: 6))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        DiscoverySections()
-                        Text("Recently added").font(.title2.bold())
-                        AlbumGrid(albums: Array(recent.prefix(12)))
-                        HStack {
-                            FMButton(title: "Shuffle everything", primary: true) { player.shufflePlay(app.visibleTracks) }
-                            NavigationLink(value: Dest.songs) { Text("All songs").font(.subheadline.bold()) }
-                        }
-                        // Decoy mode shows only its chosen albums, so it never lists the real folders.
-                        if !app.inDecoy {
-                            Text("Where your music comes from").font(.title2.bold()).padding(.top, 8)
-                            MusicSourcesView(variant: .compact)
-                        }
-                    }
-                }
-                .padding()
-            }
-        }
-        .refreshable { app.refreshLibrary() }
-    }
-}
 
 struct StatusView: View {
     @Environment(AppModel.self) private var app
@@ -542,9 +462,13 @@ struct SongsView: View {
 
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     @State private var q = ""
     @State private var res: SearchResults?
+    @State private var ext: ExternalResult?
+    @State private var playing: ExternalHit?
+    @State private var plug: [Track] = []
 
     var body: some View {
         ScrollView {
@@ -568,8 +492,67 @@ struct SearchView: View {
                 } else {
                     Text("Find songs, albums and artists on your server.").foregroundStyle(pal.muted)
                 }
+                if !plug.isEmpty && !q.isEmpty {
+                    Text("From your plugins").font(.title2.bold()).padding(.top, 6)
+                    Text("Free songs your plugins found, through your server").font(.footnote).foregroundStyle(pal.muted)
+                    ForEach(Array(plug.enumerated()), id: \.offset) { i, t in
+                        Button { player.play(plug, start: i) } label: {
+                            HStack(spacing: 12) {
+                                TrackCoverView(t: t, size: 48)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text([t.displayArtist, t.external?.source ?? "", t.external?.license ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(pal.muted).lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if let x = ext, !q.isEmpty {
+                    if !x.results.isEmpty {
+                        Text("On other services").font(.title2.bold()).padding(.top, 6)
+                        ForEach(x.results) { h in
+                            ExternalRow(hit: h)
+                                .onTapGesture {
+                                    if h.embed != nil { playing = h } else if let u = URL(string: h.url) { UIApplication.shared.open(u) }
+                                }
+                                .contextMenu {
+                                    Button("Find a copy") { q = h.copyQuery }
+                                    if let u = URL(string: h.url) { Button("Open in \(externalNames[h.service] ?? "the app")") { UIApplication.shared.open(u) } }
+                                }
+                        }
+                    }
+                    ForEach(x.sources.filter { $0.error != nil }, id: \.service) { s in
+                        Text("\(externalNames[s.service] ?? s.service): \(s.error ?? "")").font(.footnote).foregroundStyle(pal.muted)
+                    }
+                }
             }
             .padding()
+        }
+        .sheet(item: $playing) { h in EmbedSheet(hit: h) { q = $0 } }
+        .task(id: "ext-\(q)-\(app.inDecoy)") {
+            guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if Task.isCancelled { return }
+            if let r = try? await api.externalSearch(req) {
+                ext = r
+                app.logLookups(r.lookups)
+            }
+        }
+        .task(id: "plug-\(q)-\(app.inDecoy)") {
+            // Free music sources from Settings › Plugins (an older server has none).
+            let text = q.trimmingCharacters(in: .whitespaces)
+            guard !app.inDecoy, text.count >= 2, let api = app.api else { plug = []; return }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if Task.isCancelled { return }
+            if let r = try? await api.pluginSearch(text) {
+                plug = r.suggestions.map(\.track)
+                app.logLookups(r.lookups)
+            } else {
+                plug = []
+            }
         }
         .navigationTitle("Search")
         .searchable(text: $q, prompt: "Songs, artists, albums")
@@ -668,6 +651,7 @@ struct NowPlayingView: View {
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     @State private var showQueue = false
+    @State private var infoFor: Int64?
     @State private var showPlayOn = false
     @State private var showLyrics = false
 
@@ -690,6 +674,7 @@ struct NowPlayingView: View {
             }
             .foregroundStyle(pal.ink)
             .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
+            .sheet(item: Binding(get: { infoFor.map(InfoId.init) }, set: { infoFor = $0?.id })) { x in NavigationStack { SongInfoView(id: x.id) } }
             .sheet(isPresented: $showPlayOn) { PlayOnSheet() }
         } else {
             Text("Nothing is playing.").padding(32)
@@ -735,6 +720,7 @@ struct NowPlayingView: View {
                     }
                     .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
                 }
+                Button { infoFor = t.id } label: { Image(systemName: "info.circle") }.accessibilityLabel("Song info")
                 Button { showQueue = true } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Queue")
                 // Play on: this device (AirPlay, Bluetooth) and other FluidMusic devices.
                 Button { showPlayOn = true } label: { Image(systemName: "hifispeaker.2") }.accessibilityLabel("Play on")
@@ -810,3 +796,6 @@ struct DownloadButton: View {
         }
     }
 }
+
+/// Wraps a song id for `.sheet(item:)`.
+struct InfoId: Identifiable { let id: Int64 }

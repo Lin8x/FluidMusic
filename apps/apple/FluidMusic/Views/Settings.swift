@@ -45,6 +45,10 @@ struct SettingsView: View {
             Section {
                 NavigationLink { LockSettings() } label: { SettingsLabel(title: "Lock and decoy", symbol: "lock.fill", tint: .gray) }
                 NavigationLink { PrivacySettings() } label: { SettingsLabel(title: "Privacy", symbol: "hand.raised.fill", tint: .blue) }
+                if !app.inDecoy {
+                    NavigationLink { ServicesSettings() } label: { SettingsLabel(title: "Services", symbol: "square.grid.2x2.fill", tint: Color(hex: "#AF52DE")) }
+                    NavigationLink { PluginsSettings() } label: { SettingsLabel(title: "Plugins", symbol: "puzzlepiece.extension.fill", tint: Color(hex: "#30B0C7")) }
+                }
             }
             Section("Listening") {
                 NavigationLink { PlaybackSettings() } label: { SettingsLabel(title: "Playback", symbol: "play.fill", tint: .pink) }

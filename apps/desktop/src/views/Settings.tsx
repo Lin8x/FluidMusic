@@ -42,8 +42,9 @@ import {
 } from '../lib/store';
 import { APPEARANCES, THEMES, THEME_PARTS, contrast, hexToHsl, hslToHex, isHex, themeColors, type ThemePart } from '../lib/theme';
 import { ServicesSection } from './ServicesSettings';
+import { PluginsSection } from './PluginsSettings';
 
-type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'services' | 'server' | 'keys' | 'about';
+type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'services' | 'plugins' | 'server' | 'keys' | 'about';
 
 type SectionDef = {
   id: SectionId;
@@ -144,6 +145,14 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         icon: 'sparkle',
         tile: '#AF52DE',
         words: 'services radio podcasts free music lyrics youtube spotify soundcloud search add remove',
+      },
+      {
+        id: 'plugins',
+        label: 'Plugins',
+        sub: 'Playlist links, free music sources and lyrics sites your server can use.',
+        icon: 'link',
+        tile: '#30B0C7',
+        words: 'plugins playlist link import archive jamendo ccmixter audius lyrics wasm install',
       },
     ],
   },
@@ -717,7 +726,7 @@ const KEYS: [string, string][] = [
 ];
 
 /** Sections that don't apply in decoy mode are left out of the list. */
-const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services');
+const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services' || id === 'plugins');
 
 const matches = (d: SectionDef, q: string) => !q || `${d.label} ${d.sub} ${d.words}`.toLowerCase().includes(q);
 
@@ -811,6 +820,7 @@ export function SettingsPage({ section }: { section?: string }) {
             {cur === 'server' && <Server />}
             {cur === 'privacy' && <Privacy />}
             {cur === 'services' && <ServicesSection />}
+            {cur === 'plugins' && <PluginsSection />}
             {cur === 'keys' && (
               <div class="set-block">
                 {KEYS.map(([k, d]) => (

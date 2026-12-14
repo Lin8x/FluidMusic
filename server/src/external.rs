@@ -28,7 +28,7 @@ pub const SPOTIFY_ACCOUNTS: &str = "https://accounts.spotify.com";
 pub const SOUNDCLOUD_API: &str = "https://api.soundcloud.com";
 pub const SOUNDCLOUD_AUTH: &str = "https://secure.soundcloud.com";
 
-const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+pub(crate) const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 /// Where each service is reached. Tests point these at a local server.
 #[derive(Debug, Clone)]
@@ -307,7 +307,7 @@ pub fn soundcloud_hits(v: &Value, catalog: &Catalog, limit: usize) -> Vec<Hit> {
 /// Access tokens from client credentials, kept until shortly before they expire.
 static TOKENS: Mutex<Option<HashMap<String, (String, Instant)>>> = Mutex::new(None);
 
-async fn token(http: &reqwest::Client, url: &str, key: &Key) -> Result<String, String> {
+pub(crate) async fn token(http: &reqwest::Client, url: &str, key: &Key) -> Result<String, String> {
     let cache_key = format!("{url}|{}", key.client_id);
     if let Some((t, until)) = TOKENS
         .lock()

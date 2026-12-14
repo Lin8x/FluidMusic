@@ -68,20 +68,25 @@ export interface EpisodeRef {
 }
 
 /** An episode's date in milliseconds, or null when it can't be read. */
-export function publishedMs(p: string | number | null | undefined): number | null {
-  if (p == null || p === '') return null;
-  if (typeof p === 'number') return p * 1000;
+export function publishedMs(
+  p: string | number | null | undefined,
+): number | null {
+  if (p == null || p === "") return null;
+  if (typeof p === "number") return p * 1000;
   const t = Date.parse(p);
   return Number.isFinite(t) ? t : null;
 }
 
 /** Songs from your own library (not suggestions, radio or podcasts). */
-export const isLibraryTrack = (t: Pick<Track, 'external' | 'radio' | 'podcast'>) => !t.external && !t.radio && !t.podcast;
+export const isLibraryTrack = (
+  t: Pick<Track, "external" | "radio" | "podcast">,
+) => !t.external && !t.radio && !t.podcast;
 
 /** A stable negative id for things that aren't library songs. */
 export function negId(key: string): number {
   let h = 0;
-  for (let i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) | 0;
+  for (let i = 0; i < key.length; i++)
+    h = (Math.imul(h, 31) + key.charCodeAt(i)) | 0;
   return -Math.abs(h || 1);
 }
 
@@ -128,7 +133,8 @@ export interface Lyrics {
   /** LRC text with [mm:ss.xx] times. */
   synced: string | null;
   plain: string | null;
-  source: 'file' | 'LRCLIB';
+  /** 'file', 'LRCLIB', or the name of the lyrics plugin that found them. */
+  source: string;
 }
 
 /** A song you don't have yet, from a free or Creative Commons catalogue. */
@@ -155,6 +161,33 @@ export interface Suggestion {
   has_cover: boolean;
 }
 
+/** One plugin, installed or in the catalog (GET /api/plugins). */
+export interface PluginView {
+  id: string;
+  name: string;
+  by: string;
+  version: string;
+  kind: "Import" | "Source" | "Lyrics";
+  about: string;
+  /** What it may do, in words. */
+  perms: string[];
+  /** Came with FluidMusic and was reviewed. */
+  reviewed: boolean;
+  installed: boolean;
+  on: boolean;
+  crashes: number;
+  error: string | null;
+  settings: {
+    key: string;
+    label: string;
+    secret: boolean;
+    help: string | null;
+    value: string | null;
+    set: boolean;
+  }[];
+  color: string;
+}
+
 export interface Lookup {
   at: number;
   to: string;
@@ -174,7 +207,7 @@ export interface PlayerState {
 export interface RemotePlayer {
   id: string;
   name: string;
-  kind: 'computer' | 'web' | 'phone' | 'tablet' | 'tv';
+  kind: "computer" | "web" | "phone" | "tablet" | "tv";
   state: PlayerState;
   seen_secs_ago: number;
   /** Goes up whenever the player reports; missing on older servers (no long polling then). */
@@ -288,9 +321,9 @@ export interface Video {
 // ---------- admin: backup destinations ----------
 
 export type Destination =
-  | { kind: 'folder'; path: string }
+  | { kind: "folder"; path: string }
   | {
-      kind: 's3';
+      kind: "s3";
       endpoint: string;
       region: string;
       bucket: string;
@@ -299,9 +332,9 @@ export type Destination =
       prefix: string;
       path_style: boolean;
     }
-  | { kind: 'webdav'; url: string; username: string; password: string }
+  | { kind: "webdav"; url: string; username: string; password: string }
   | {
-      kind: 'sftp';
+      kind: "sftp";
       host: string;
       port: number;
       username: string;
@@ -356,10 +389,16 @@ export interface TargetBody {
 }
 
 export type RemoteCommand =
-  | { action: 'load'; track_ids: number[]; index: number; position_ms?: number; play?: boolean }
-  | { action: 'play' | 'pause' | 'next' | 'previous' }
-  | { action: 'seek'; position_ms: number }
-  | { action: 'volume'; volume: number };
+  | {
+      action: "load";
+      track_ids: number[];
+      index: number;
+      position_ms?: number;
+      play?: boolean;
+    }
+  | { action: "play" | "pause" | "next" | "previous" }
+  | { action: "seek"; position_ms: number }
+  | { action: "volume"; volume: number };
 
 /** Turns a suggestion into a playable track (with a negative, stable id). */
 export function suggestionTrack(s: Suggestion): Track {
@@ -376,11 +415,18 @@ export function suggestionTrack(s: Suggestion): Track {
     year: null,
     genre: s.genres[0] ?? null,
     duration_ms: s.duration_ms,
-    codec: 'MP3',
+    codec: "MP3",
     sample_rate: null,
     bit_depth: null,
     bitrate: null,
-    external: { id: s.id, source: s.source, license: s.license, page: s.page, because: s.because, has_cover: s.has_cover },
+    external: {
+      id: s.id,
+      source: s.source,
+      license: s.license,
+      page: s.page,
+      because: s.because,
+      has_cover: s.has_cover,
+    },
   };
 }
 
@@ -439,13 +485,13 @@ export interface Health {
 export interface Me {
   id: number;
   name: string;
-  role: 'admin' | 'listener';
+  role: "admin" | "listener";
 }
 
 export interface TokenInfo {
   id: number;
   name: string;
-  role: 'admin' | 'listener';
+  role: "admin" | "listener";
   created_at: number;
   last_used_at: number | null;
 }
@@ -468,14 +514,14 @@ export interface ServerConn {
   browser?: boolean;
 }
 
-export type StreamQuality = 'Original' | 'High' | 'Normal' | 'Data saver';
+export type StreamQuality = "Original" | "High" | "Normal" | "Data saver";
 
 /** Bitrates (kbit/s, Opus) for each quality; Original streams the file as is. */
 export const QUALITY_KBPS: Record<StreamQuality, number | null> = {
   Original: null,
   High: 256,
   Normal: 160,
-  'Data saver': 96,
+  "Data saver": 96,
 };
 
 /** Parses a JSON body; empty bodies (204, or 201 with nothing) give undefined. */
@@ -496,13 +542,13 @@ export class ApiError extends Error {
 /** Normalises a typed server address: adds http:// and strips trailing slashes. */
 export function normaliseUrl(input: string): string {
   let u = input.trim();
-  if (!u) return '';
-  if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "http://" + u;
   try {
     const parsed = new URL(u);
-    return (parsed.origin + parsed.pathname).replace(/\/+$/, '');
+    return (parsed.origin + parsed.pathname).replace(/\/+$/, "");
   } catch {
-    return '';
+    return "";
   }
 }
 
@@ -512,14 +558,18 @@ export class Api {
     private fetcher: typeof fetch = (...a) => fetch(...a),
   ) {}
 
-  private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async req<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     let resp: Response;
     try {
       resp = await this.fetcher(this.conn.url + path, {
         method,
         headers: {
           Authorization: `Bearer ${this.conn.token}`,
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
@@ -527,10 +577,10 @@ export class Api {
       throw new ApiError(0, "Can't reach the server");
     }
     if (!resp.ok) {
-      let msg = resp.statusText || 'Request failed';
+      let msg = resp.statusText || "Request failed";
       try {
         const j = await resp.json();
-        if (j && typeof j.error === 'string') msg = j.error;
+        if (j && typeof j.error === "string") msg = j.error;
       } catch {
         /* not JSON */
       }
@@ -539,25 +589,46 @@ export class Api {
     return parseBody<T>(resp);
   }
 
-  health = () => this.req<Health>('GET', '/api/health');
-  me = () => this.req<Me>('GET', '/api/me');
-  stats = () => this.req<Stats>('GET', '/api/stats');
-  tracks = (limit = 5000, offset = 0) => this.req<Track[]>('GET', `/api/tracks?limit=${limit}&offset=${offset}`);
-  albums = () => this.req<Album[]>('GET', '/api/albums');
-  album = (id: number) => this.req<AlbumDetail>('GET', `/api/albums/${id}`);
-  artists = () => this.req<Artist[]>('GET', '/api/artists');
-  artist = (id: number) => this.req<ArtistDetail>('GET', `/api/artists/${id}`);
+  health = () => this.req<Health>("GET", "/api/health");
+  me = () => this.req<Me>("GET", "/api/me");
+  stats = () => this.req<Stats>("GET", "/api/stats");
+  tracks = (limit = 5000, offset = 0) =>
+    this.req<Track[]>("GET", `/api/tracks?limit=${limit}&offset=${offset}`);
+  albums = () => this.req<Album[]>("GET", "/api/albums");
+  album = (id: number) => this.req<AlbumDetail>("GET", `/api/albums/${id}`);
+  artists = () => this.req<Artist[]>("GET", "/api/artists");
+  artist = (id: number) => this.req<ArtistDetail>("GET", `/api/artists/${id}`);
   search = (q: string, limit = 30) =>
-    this.req<SearchResults>('GET', `/api/search?q=${encodeURIComponent(q)}&limit=${limit}`);
-  scan = () => this.req<{ libraries: { folder: string; added: number; updated: number; removed: number; failed: number }[] }>('POST', '/api/scan');
-  listTokens = () => this.req<TokenInfo[]>('GET', '/api/tokens');
+    this.req<SearchResults>(
+      "GET",
+      `/api/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+    );
+  scan = () =>
+    this.req<{
+      libraries: {
+        folder: string;
+        added: number;
+        updated: number;
+        removed: number;
+        failed: number;
+      }[];
+    }>("POST", "/api/scan");
+  listTokens = () => this.req<TokenInfo[]>("GET", "/api/tokens");
   createToken = (name: string, admin = false) =>
-    this.req<{ token: string; info: TokenInfo }>('POST', '/api/tokens', { name, admin });
-  revokeToken = (id: number) => this.req<void>('DELETE', `/api/tokens/${id}`);
+    this.req<{ token: string; info: TokenInfo }>("POST", "/api/tokens", {
+      name,
+      admin,
+    });
+  revokeToken = (id: number) => this.req<void>("DELETE", `/api/tokens/${id}`);
 
   // ---------- sync ----------
 
-  private async raw(method: string, path: string, headers: Record<string, string>, body?: BodyInit): Promise<Response> {
+  private async raw(
+    method: string,
+    path: string,
+    headers: Record<string, string>,
+    body?: BodyInit,
+  ): Promise<Response> {
     let resp: Response;
     try {
       resp = await this.fetcher(this.conn.url + path, {
@@ -577,7 +648,7 @@ export class Api {
       let extra: Record<string, unknown> = {};
       try {
         extra = await resp.json();
-        if (typeof extra.error === 'string') msg = extra.error;
+        if (typeof extra.error === "string") msg = extra.error;
       } catch {
         /* not JSON */
       }
@@ -587,65 +658,140 @@ export class Api {
   }
 
   syncCreate = (body: { id: string; data: string; device: SyncDevice }) =>
-    this.req<{ version: number; epoch: number }>('POST', '/api/sync', body);
+    this.req<{ version: number; epoch: number }>("POST", "/api/sync", body);
 
-  async syncGet(id: string, device: string): Promise<{ data: Uint8Array; version: number; epoch: number }> {
-    const r = await this.raw('GET', `/api/sync/${id}`, { 'X-Device': device });
+  async syncGet(
+    id: string,
+    device: string,
+  ): Promise<{ data: Uint8Array; version: number; epoch: number }> {
+    const r = await this.raw("GET", `/api/sync/${id}`, { "X-Device": device });
     if (!r.ok) await this.jsonOrThrow(r);
     return {
       data: new Uint8Array(await r.arrayBuffer()),
-      version: Number(r.headers.get('x-version')),
-      epoch: Number(r.headers.get('x-epoch')),
+      version: Number(r.headers.get("x-version")),
+      epoch: Number(r.headers.get("x-epoch")),
     };
   }
 
-  async syncPut(id: string, device: string, version: number, epoch: number, data: Uint8Array): Promise<{ version: number }> {
+  async syncPut(
+    id: string,
+    device: string,
+    version: number,
+    epoch: number,
+    data: Uint8Array,
+  ): Promise<{ version: number }> {
     const r = await this.raw(
-      'PUT',
+      "PUT",
       `/api/sync/${id}`,
-      { 'X-Device': device, 'X-Version': String(version), 'X-Epoch': String(epoch), 'Content-Type': 'application/octet-stream' },
+      {
+        "X-Device": device,
+        "X-Version": String(version),
+        "X-Epoch": String(epoch),
+        "Content-Type": "application/octet-stream",
+      },
       data as unknown as BodyInit,
     );
     return this.jsonOrThrow(r);
   }
 
-  syncDelete = async (id: string, device: string) => this.jsonOrThrow<void>(await this.raw('DELETE', `/api/sync/${id}`, { 'X-Device': device }));
-  syncDevices = async (id: string, device: string) =>
-    this.jsonOrThrow<{ id: string; name: string; added_at: number; last_seen: number | null }[]>(
-      await this.raw('GET', `/api/sync/${id}/devices`, { 'X-Device': device }),
-    );
-  syncPublicKeys = async (id: string, device: string) =>
-    this.jsonOrThrow<{ id: string; public_key: string }[]>(await this.raw('GET', `/api/sync/${id}/public-keys`, { 'X-Device': device }));
-  syncMyKey = async (id: string, device: string) =>
-    this.jsonOrThrow<{ wrapped_key: string; epoch: number }>(await this.raw('GET', `/api/sync/${id}/key`, { 'X-Device': device }));
-  syncAddDevice = async (id: string, device: string, epoch: number, newDevice: SyncDevice) =>
+  syncDelete = async (id: string, device: string) =>
     this.jsonOrThrow<void>(
-      await this.raw('POST', `/api/sync/${id}/devices`, { 'X-Device': device, 'Content-Type': 'application/json' }, JSON.stringify({ epoch, device: newDevice })),
+      await this.raw("DELETE", `/api/sync/${id}`, { "X-Device": device }),
     );
-  syncRotate = async (id: string, device: string, body: { version: number; revoke: string[]; keys: Record<string, string>; data: string }) =>
+  syncDevices = async (id: string, device: string) =>
+    this.jsonOrThrow<
+      { id: string; name: string; added_at: number; last_seen: number | null }[]
+    >(await this.raw("GET", `/api/sync/${id}/devices`, { "X-Device": device }));
+  syncPublicKeys = async (id: string, device: string) =>
+    this.jsonOrThrow<{ id: string; public_key: string }[]>(
+      await this.raw("GET", `/api/sync/${id}/public-keys`, {
+        "X-Device": device,
+      }),
+    );
+  syncMyKey = async (id: string, device: string) =>
+    this.jsonOrThrow<{ wrapped_key: string; epoch: number }>(
+      await this.raw("GET", `/api/sync/${id}/key`, { "X-Device": device }),
+    );
+  syncAddDevice = async (
+    id: string,
+    device: string,
+    epoch: number,
+    newDevice: SyncDevice,
+  ) =>
+    this.jsonOrThrow<void>(
+      await this.raw(
+        "POST",
+        `/api/sync/${id}/devices`,
+        { "X-Device": device, "Content-Type": "application/json" },
+        JSON.stringify({ epoch, device: newDevice }),
+      ),
+    );
+  syncRotate = async (
+    id: string,
+    device: string,
+    body: {
+      version: number;
+      revoke: string[];
+      keys: Record<string, string>;
+      data: string;
+    },
+  ) =>
     this.jsonOrThrow<{ version: number; epoch: number }>(
-      await this.raw('POST', `/api/sync/${id}/rotate`, { 'X-Device': device, 'Content-Type': 'application/json' }, JSON.stringify(body)),
+      await this.raw(
+        "POST",
+        `/api/sync/${id}/rotate`,
+        { "X-Device": device, "Content-Type": "application/json" },
+        JSON.stringify(body),
+      ),
     );
 
-  pairStart = (public_key: string, name: string) => this.req<{ code: string; expires_in: number }>('POST', '/api/pair', { public_key, name });
-  pairGet = (code: string) => this.req<{ public_key: string; name: string }>('GET', `/api/pair/${encodeURIComponent(code)}`);
-  pairAnswer = (code: string, answer: string) => this.req<void>('POST', `/api/pair/${encodeURIComponent(code)}/answer`, { answer });
+  pairStart = (public_key: string, name: string) =>
+    this.req<{ code: string; expires_in: number }>("POST", "/api/pair", {
+      public_key,
+      name,
+    });
+  pairGet = (code: string) =>
+    this.req<{ public_key: string; name: string }>(
+      "GET",
+      `/api/pair/${encodeURIComponent(code)}`,
+    );
+  pairAnswer = (code: string, answer: string) =>
+    this.req<void>("POST", `/api/pair/${encodeURIComponent(code)}/answer`, {
+      answer,
+    });
   async pairTake(code: string): Promise<string | null> {
-    const r = await this.req<{ answer: string } | undefined>('GET', `/api/pair/${encodeURIComponent(code)}/answer`);
+    const r = await this.req<{ answer: string } | undefined>(
+      "GET",
+      `/api/pair/${encodeURIComponent(code)}/answer`,
+    );
     return r?.answer ?? null;
   }
 
   // ---------- backups ----------
 
-  backupList = (ns: string) => this.req<{ name: string; size: number; created_at: number }[]>('GET', `/api/backups/${ns}`);
-  backupDelete = (ns: string, name: string) => this.req<void>('DELETE', `/api/backups/${ns}/${encodeURIComponent(name)}`);
+  backupList = (ns: string) =>
+    this.req<{ name: string; size: number; created_at: number }[]>(
+      "GET",
+      `/api/backups/${ns}`,
+    );
+  backupDelete = (ns: string, name: string) =>
+    this.req<void>("DELETE", `/api/backups/${ns}/${encodeURIComponent(name)}`);
   async backupPut(ns: string, name: string, data: Uint8Array): Promise<void> {
     await this.jsonOrThrow(
-      await this.raw('PUT', `/api/backups/${ns}/${encodeURIComponent(name)}`, { 'Content-Type': 'application/octet-stream' }, data as unknown as BodyInit),
+      await this.raw(
+        "PUT",
+        `/api/backups/${ns}/${encodeURIComponent(name)}`,
+        { "Content-Type": "application/octet-stream" },
+        data as unknown as BodyInit,
+      ),
     );
   }
   async backupGet(ns: string, name: string): Promise<Uint8Array> {
-    const r = await this.raw('GET', `/api/backups/${ns}/${encodeURIComponent(name)}`, {});
+    const r = await this.raw(
+      "GET",
+      `/api/backups/${ns}/${encodeURIComponent(name)}`,
+      {},
+    );
     if (!r.ok) await this.jsonOrThrow(r);
     return new Uint8Array(await r.arrayBuffer());
   }
@@ -654,103 +800,268 @@ export class Api {
 
   discover = (genres: string[], artists: string[], limit = 12) =>
     this.req<{ suggestions: Suggestion[]; lookups: Lookup[] }>(
-      'GET',
-      `/api/discover?genres=${encodeURIComponent(genres.join(','))}&artists=${encodeURIComponent(artists.join(','))}&limit=${limit}`,
+      "GET",
+      `/api/discover?genres=${encodeURIComponent(genres.join(","))}&artists=${encodeURIComponent(artists.join(","))}&limit=${limit}`,
     );
 
   /** YouTube, Spotify and SoundCloud search through your server (see lib/services.ts). */
-  externalSearch = (r: import('./services').ExternalRequest) =>
-    this.req<{ results: ExternalHit[]; sources: { service: string; found: number; error: string | null }[]; lookups: Lookup[] }>('POST', '/api/external/search', r);
+  externalSearch = (r: import("./services").ExternalRequest) =>
+    this.req<{
+      results: ExternalHit[];
+      sources: { service: string; found: number; error: string | null }[];
+      lookups: Lookup[];
+    }>("POST", "/api/external/search", r);
 
-  track = (id: number) => this.req<Track>('GET', `/api/tracks/${id}`);
+  // ---------- plugins (see lib/plugins.ts) ----------
+
+  plugins = () =>
+    this.req<{ installed: PluginView[]; catalog: PluginView[] }>(
+      "GET",
+      "/api/plugins",
+    );
+  installPlugin = (id: string) =>
+    this.req<{ ok: boolean }>("POST", `/api/plugins/${encodeURIComponent(id)}`);
+  setPlugin = (
+    id: string,
+    body: { on?: boolean; settings?: Record<string, string> },
+  ) =>
+    this.req<{ ok: boolean }>(
+      "PUT",
+      `/api/plugins/${encodeURIComponent(id)}`,
+      body,
+    );
+  removePlugin = (id: string) =>
+    this.req<{ ok: boolean }>(
+      "DELETE",
+      `/api/plugins/${encodeURIComponent(id)}`,
+    );
+  /** Without `confirm` the server only reads the file, so you can see what it asks for. */
+  async pluginFile(
+    bytes: Uint8Array,
+    confirm: boolean,
+  ): Promise<{ installed: boolean; plugin: PluginView }> {
+    const r = await this.raw(
+      "POST",
+      `/api/plugins/file${confirm ? "?confirm=1" : ""}`,
+      { "Content-Type": "application/wasm" },
+      bytes as unknown as BodyInit,
+    );
+    return this.jsonOrThrow(r);
+  }
+  pluginSearch = (q: string) =>
+    this.req<{
+      suggestions: Suggestion[];
+      lookups: Lookup[];
+      problems: { plugin: string; name: string; error: string }[];
+    }>("GET", `/api/plugins/search?q=${encodeURIComponent(q)}`);
+  pluginImport = (b: {
+    url: string;
+    spotify: import("./services").ExternalKey | null;
+    soundcloud: import("./services").ExternalKey | null;
+  }) =>
+    this.req<ImportResult & { lookups: Lookup[] }>(
+      "POST",
+      "/api/plugins/import",
+      b,
+    );
+  pluginLyrics = (title: string, artist: string) =>
+    this.req<{ lyrics: string | null; source?: string; lookups: Lookup[] }>(
+      "GET",
+      `/api/plugins/lyrics?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`,
+    );
+
+  track = (id: number) => this.req<Track>("GET", `/api/tracks/${id}`);
   /** Lyrics from the file, or from LRCLIB through the server when `online`. */
   lyrics = (id: number, online: boolean) =>
-    this.req<{ lyrics: Lyrics | null; lookups: Lookup[] }>('GET', `/api/tracks/${id}/lyrics?online=${online ? 1 : 0}`);
+    this.req<{ lyrics: Lyrics | null; lookups: Lookup[] }>(
+      "GET",
+      `/api/tracks/${id}/lyrics?online=${online ? 1 : 0}`,
+    );
 
   // ---------- radio and podcasts (outside lookups through the server) ----------
 
-  radioSearch(o: { q?: string; tag?: string; country?: string; limit?: number } = {}) {
+  radioSearch(
+    o: { q?: string; tag?: string; country?: string; limit?: number } = {},
+  ) {
     const p = new URLSearchParams();
-    if (o.q) p.set('q', o.q);
-    if (o.tag) p.set('tag', o.tag);
-    if (o.country) p.set('country', o.country);
-    p.set('limit', String(o.limit ?? 40));
-    return this.req<{ stations: Station[]; lookups: Lookup[] }>('GET', `/api/radio/search?${p}`);
+    if (o.q) p.set("q", o.q);
+    if (o.tag) p.set("tag", o.tag);
+    if (o.country) p.set("country", o.country);
+    p.set("limit", String(o.limit ?? 40));
+    return this.req<{ stations: Station[]; lookups: Lookup[] }>(
+      "GET",
+      `/api/radio/search?${p}`,
+    );
   }
-  radioStation = (uuid: string) => this.req<{ station: Station; lookups: Lookup[] }>('GET', `/api/radio/station/${encodeURIComponent(uuid)}`);
-  podcastSearch = (q: string) => this.req<{ podcasts: PodcastHit[]; lookups: Lookup[] }>('GET', `/api/podcasts/search?q=${encodeURIComponent(q)}`);
-  podcastFeed = (url: string) => this.req<{ feed: Feed; lookups: Lookup[] }>('GET', `/api/podcasts/feed?url=${encodeURIComponent(url)}`);
+  radioStation = (uuid: string) =>
+    this.req<{ station: Station; lookups: Lookup[] }>(
+      "GET",
+      `/api/radio/station/${encodeURIComponent(uuid)}`,
+    );
+  podcastSearch = (q: string) =>
+    this.req<{ podcasts: PodcastHit[]; lookups: Lookup[] }>(
+      "GET",
+      `/api/podcasts/search?q=${encodeURIComponent(q)}`,
+    );
+  podcastFeed = (url: string) =>
+    this.req<{ feed: Feed; lookups: Lookup[] }>(
+      "GET",
+      `/api/podcasts/feed?url=${encodeURIComponent(url)}`,
+    );
 
-  players = () => this.req<RemotePlayer[]>('GET', '/api/players');
-  player = (id: string) => this.req<RemotePlayer>('GET', `/api/players/${id}`);
+  players = () => this.req<RemotePlayer[]>("GET", "/api/players");
+  player = (id: string) => this.req<RemotePlayer>("GET", `/api/players/${id}`);
   /** Waits up to `wait` seconds for the player's state to pass `after` (newer servers; older ones answer at once). */
-  playerAfter = (id: string, after: number, wait = 25) => this.req<RemotePlayer>('GET', `/api/players/${id}?after=${after}&wait=${wait}`);
-  registerPlayer = (id: string, name: string, kind: RemotePlayer['kind']) => this.req<void>('POST', '/api/players', { id, name, kind });
-  unregisterPlayer = (id: string) => this.req<void>('DELETE', `/api/players/${id}`);
-  reportPlayer = (id: string, state: PlayerState) => this.req<void>('PUT', `/api/players/${id}/state`, state);
-  sendCommand = (id: string, c: RemoteCommand) => this.req<{ seq: number }>('POST', `/api/players/${id}/commands`, c);
+  playerAfter = (id: string, after: number, wait = 25) =>
+    this.req<RemotePlayer>(
+      "GET",
+      `/api/players/${id}?after=${after}&wait=${wait}`,
+    );
+  registerPlayer = (id: string, name: string, kind: RemotePlayer["kind"]) =>
+    this.req<void>("POST", "/api/players", { id, name, kind });
+  unregisterPlayer = (id: string) =>
+    this.req<void>("DELETE", `/api/players/${id}`);
+  reportPlayer = (id: string, state: PlayerState) =>
+    this.req<void>("PUT", `/api/players/${id}/state`, state);
+  sendCommand = (id: string, c: RemoteCommand) =>
+    this.req<{ seq: number }>("POST", `/api/players/${id}/commands`, c);
   takeCommands = (id: string, after: number, wait = 25) =>
-    this.req<({ seq: number } & RemoteCommand)[]>('GET', `/api/players/${id}/commands?after=${after}&wait=${wait}`);
+    this.req<({ seq: number } & RemoteCommand)[]>(
+      "GET",
+      `/api/players/${id}/commands?after=${after}&wait=${wait}`,
+    );
 
   // ---------- admin: music folders, tags and covers ----------
 
-  libraries = () => this.req<{ libraries: LibraryFolder[]; watching: boolean; scanning?: boolean }>('GET', '/api/libraries');
-  addLibrary = (path: string) => this.req<{ path: string; scanning: boolean }>('POST', '/api/libraries', { path });
+  libraries = () =>
+    this.req<{
+      libraries: LibraryFolder[];
+      watching: boolean;
+      scanning?: boolean;
+    }>("GET", "/api/libraries");
+  addLibrary = (path: string) =>
+    this.req<{ path: string; scanning: boolean }>("POST", "/api/libraries", {
+      path,
+    });
   removeLibrary = (path: string) =>
-    this.req<{ removed_songs: number; files_touched: boolean }>('DELETE', `/api/libraries?path=${encodeURIComponent(path)}`);
-  libraryFile = () => this.req<LibraryFileStatus>('GET', '/api/library-file');
+    this.req<{ removed_songs: number; files_touched: boolean }>(
+      "DELETE",
+      `/api/libraries?path=${encodeURIComponent(path)}`,
+    );
+  libraryFile = () => this.req<LibraryFileStatus>("GET", "/api/library-file");
   /** `null` puts a setting back to its default; leaving a field out keeps it. */
-  setLibraryFile = (b: { location?: string | null; add_to?: string | null }) => this.req<LibraryFileStatus>('PUT', '/api/library-file', b);
+  setLibraryFile = (b: { location?: string | null; add_to?: string | null }) =>
+    this.req<LibraryFileStatus>("PUT", "/api/library-file", b);
   /** Adds a song file: the server files it as Artist/Album/01 Title in a music folder. */
   async addSong(file: Blob, name: string): Promise<AddedSong> {
     return this.jsonOrThrow<AddedSong>(
-      await this.raw('POST', `/api/songs?name=${encodeURIComponent(name)}`, { 'Content-Type': 'application/octet-stream' }, file),
+      await this.raw(
+        "POST",
+        `/api/songs?name=${encodeURIComponent(name)}`,
+        { "Content-Type": "application/octet-stream" },
+        file,
+      ),
     );
   }
-  browse = (path?: string) => this.req<FolderListing>('GET', `/api/fs${path ? `?path=${encodeURIComponent(path)}` : ''}`);
-  editTags = (id: number, edit: TagEdit) => this.req<{ track: Track }>('PUT', `/api/tracks/${id}/tags`, edit);
-  musicbrainz = (id: number) => this.req<{ candidates: TagCandidate[]; lookups: Lookup[] }>('GET', `/api/tracks/${id}/musicbrainz`);
+  browse = (path?: string) =>
+    this.req<FolderListing>(
+      "GET",
+      `/api/fs${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+    );
+  editTags = (id: number, edit: TagEdit) =>
+    this.req<{ track: Track }>("PUT", `/api/tracks/${id}/tags`, edit);
+  musicbrainz = (id: number) =>
+    this.req<{ candidates: TagCandidate[]; lookups: Lookup[] }>(
+      "GET",
+      `/api/tracks/${id}/musicbrainz`,
+    );
   saveCover = (albumId: number, release: string) =>
-    this.req<{ saved: string; lookups: Lookup[] }>('PUT', `/api/albums/${albumId}/cover`, { release });
+    this.req<{ saved: string; lookups: Lookup[] }>(
+      "PUT",
+      `/api/albums/${albumId}/cover`,
+      { release },
+    );
 
   // ---------- imports, ListenBrainz, videos ----------
 
-  importFile = (name: string, text: string) => this.req<ImportResult>('POST', '/api/import', { name, text });
+  importFile = (name: string, text: string) =>
+    this.req<ImportResult>("POST", "/api/import", { name, text });
   listenbrainzCheck = (token: string) =>
-    this.req<{ valid: boolean; user: string | null; lookups: Lookup[] }>('POST', '/api/listenbrainz/submit', { token, check: true, listens: [] });
-  listenbrainzSubmit = (body: { token: string; listens: { listened_at: number; track: string; artist: string; album?: string; duration_ms?: number }[] }) =>
-    this.req<{ sent: number; lookups: Lookup[] }>('POST', '/api/listenbrainz/submit', body);
-  videos = () => this.req<Video[]>('GET', '/api/videos');
+    this.req<{ valid: boolean; user: string | null; lookups: Lookup[] }>(
+      "POST",
+      "/api/listenbrainz/submit",
+      { token, check: true, listens: [] },
+    );
+  listenbrainzSubmit = (body: {
+    token: string;
+    listens: {
+      listened_at: number;
+      track: string;
+      artist: string;
+      album?: string;
+      duration_ms?: number;
+    }[];
+  }) =>
+    this.req<{ sent: number; lookups: Lookup[] }>(
+      "POST",
+      "/api/listenbrainz/submit",
+      body,
+    );
+  videos = () => this.req<Video[]>("GET", "/api/videos");
   videoUrl(id: number): string {
     return `${this.conn.url}/api/videos/${id}/stream?token=${encodeURIComponent(this.conn.token)}`;
   }
 
   // ---------- admin: backup destinations ----------
 
-  targets = () => this.req<{ targets: BackupTarget[] }>('GET', '/api/targets');
-  createTarget = (b: TargetBody) => this.req<BackupTarget>('POST', '/api/targets', b);
-  updateTarget = (id: string, b: TargetBody) => this.req<BackupTarget>('PUT', `/api/targets/${encodeURIComponent(id)}`, b);
-  deleteTarget = (id: string) => this.req<void>('DELETE', `/api/targets/${encodeURIComponent(id)}`);
-  testTarget = (dest: Destination) => this.req<{ ok: boolean; fingerprint: string | null }>('POST', '/api/targets/test', dest);
-  runTarget = (id: string) => this.req<{ run: TargetRun }>('POST', `/api/targets/${encodeURIComponent(id)}/run`);
+  targets = () => this.req<{ targets: BackupTarget[] }>("GET", "/api/targets");
+  createTarget = (b: TargetBody) =>
+    this.req<BackupTarget>("POST", "/api/targets", b);
+  updateTarget = (id: string, b: TargetBody) =>
+    this.req<BackupTarget>("PUT", `/api/targets/${encodeURIComponent(id)}`, b);
+  deleteTarget = (id: string) =>
+    this.req<void>("DELETE", `/api/targets/${encodeURIComponent(id)}`);
+  testTarget = (dest: Destination) =>
+    this.req<{ ok: boolean; fingerprint: string | null }>(
+      "POST",
+      "/api/targets/test",
+      dest,
+    );
+  runTarget = (id: string) =>
+    this.req<{ run: TargetRun }>(
+      "POST",
+      `/api/targets/${encodeURIComponent(id)}/run`,
+    );
 
   /** URL for `<audio src>`; the token goes in the query because media elements can't send headers. */
-  streamUrl(id: number, quality: StreamQuality = 'Original', canTranscode = true, external?: ExternalSong): string {
-    if (external) return `${this.conn.url}/api/discover/stream/${external.id}?token=${encodeURIComponent(this.conn.token)}`;
+  streamUrl(
+    id: number,
+    quality: StreamQuality = "Original",
+    canTranscode = true,
+    external?: ExternalSong,
+  ): string {
+    if (external)
+      return `${this.conn.url}/api/discover/stream/${external.id}?token=${encodeURIComponent(this.conn.token)}`;
     const kbps = QUALITY_KBPS[quality];
     const q = new URLSearchParams({ token: this.conn.token });
     if (kbps && canTranscode) {
-      q.set('format', 'opus');
-      q.set('bitrate', String(kbps));
+      q.set("format", "opus");
+      q.set("bitrate", String(kbps));
     }
     return `${this.conn.url}/api/tracks/${id}/stream?${q}`;
   }
 
   /** What `<audio src>` plays for any track: a song, a suggestion, a station or an episode. */
-  playUrl(t: Track, quality: StreamQuality = 'Original', canTranscode = true): string {
+  playUrl(
+    t: Track,
+    quality: StreamQuality = "Original",
+    canTranscode = true,
+  ): string {
     const tok = `token=${encodeURIComponent(this.conn.token)}`;
-    if (t.radio) return `${this.conn.url}/api/radio/stream/${encodeURIComponent(t.radio.id)}?${tok}`;
-    if (t.podcast) return `${this.conn.url}/api/podcasts/stream/${encodeURIComponent(t.podcast.id)}?${tok}`;
+    if (t.radio)
+      return `${this.conn.url}/api/radio/stream/${encodeURIComponent(t.radio.id)}?${tok}`;
+    if (t.podcast)
+      return `${this.conn.url}/api/podcasts/stream/${encodeURIComponent(t.podcast.id)}?${tok}`;
     return this.streamUrl(t.id, quality, canTranscode, t.external);
   }
 
@@ -764,10 +1075,15 @@ export class Api {
   }
 
   /** Cover for any track, including suggested ones (null if there's none). */
-  coverFor(t: Pick<Track, 'id' | 'external' | 'radio' | 'podcast'>): string | null {
+  coverFor(
+    t: Pick<Track, "id" | "external" | "radio" | "podcast">,
+  ): string | null {
     const img = t.radio?.image ?? t.podcast?.image;
     if (t.radio || t.podcast) return img ? this.mediaImageUrl(img) : null;
-    if (t.external) return t.external.has_cover ? `${this.conn.url}/api/discover/cover/${t.external.id}?token=${encodeURIComponent(this.conn.token)}` : null;
+    if (t.external)
+      return t.external.has_cover
+        ? `${this.conn.url}/api/discover/cover/${t.external.id}?token=${encodeURIComponent(this.conn.token)}`
+        : null;
     return this.coverUrl(t.id);
   }
 }

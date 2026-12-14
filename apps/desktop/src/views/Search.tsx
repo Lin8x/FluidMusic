@@ -1,54 +1,138 @@
 // Search: one box for your library, radio and free music. Each result says
 // what it is and where it's from; kind chips and a Filters panel narrow it by
 // every factor the results have (see lib/searchFilters.ts).
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { AlbumGrid, ArtistGrid, TrackList } from '../components/Lists';
-import { Cover } from '../components/Cover';
-import { suggestionTrack, type Album, type Artist, type ExternalHit, type SearchResults, type Station, type Track } from '../lib/api';
-import { discoveryAllowed } from '../lib/discovery';
-import { filterSearch, visibleAlbums, visibleTracks } from '../lib/library';
-import { internet } from '../lib/net';
-import { playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
-import { api, go, settings } from '../lib/store';
-import { inDecoy } from '../lib/profiles';
-import { logLookups } from '../lib/discovery';
-import { EXTERNAL_NAMES, copyQuery, externalRequest } from '../lib/services';
-import { playExternal } from '../components/EmbedPlayer';
-import { fmtTime, plural } from '../lib/format';
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { AlbumGrid, ArtistGrid, TrackList } from "../components/Lists";
+import { Cover } from "../components/Cover";
 import {
-  FACETS, KIND_PLURAL, LENGTHS, activeChips, applyFilters, facetOptions, kindCounts, qualityOf, toggle,
-  type Facet, type Filters, type Hit, type Length,
-} from '../lib/searchFilters';
+  suggestionTrack,
+  type Album,
+  type Artist,
+  type ExternalHit,
+  type SearchResults,
+  type Station,
+  type Track,
+} from "../lib/api";
+import { discoveryAllowed } from "../lib/discovery";
+import { filterSearch, visibleAlbums, visibleTracks } from "../lib/library";
+import { internet } from "../lib/net";
+import {
+  playStation,
+  radioAllowed,
+  searchStations,
+  stationImages,
+} from "../lib/radio";
+import { api, go, settings } from "../lib/store";
+import { inDecoy } from "../lib/profiles";
+import { logLookups } from "../lib/discovery";
+import { EXTERNAL_NAMES, copyQuery, externalRequest } from "../lib/services";
+import { playExternal } from "../components/EmbedPlayer";
+import { fmtTime, plural } from "../lib/format";
+import {
+  FACETS,
+  KIND_PLURAL,
+  LENGTHS,
+  activeChips,
+  applyFilters,
+  facetOptions,
+  kindCounts,
+  qualityOf,
+  toggle,
+  type Facet,
+  type Filters,
+  type Hit,
+  type Length,
+} from "../lib/searchFilters";
 
-type Ref = { t: 'track'; v: Track } | { t: 'album'; v: Album } | { t: 'artist'; v: Artist } | { t: 'station'; v: Station } | { t: 'ext'; v: ExternalHit };
+type Ref =
+  | { t: "track"; v: Track }
+  | { t: "album"; v: Album }
+  | { t: "artist"; v: Artist }
+  | { t: "station"; v: Station }
+  | { t: "ext"; v: ExternalHit };
 
 const FACET_CAP = 6;
 
 function useCoverForArtist() {
   return useMemo(() => {
     const m = new Map<number, number>();
-    for (const a of visibleAlbums.value) if (a.album_artist_id != null && a.cover_track_id != null && !m.has(a.album_artist_id)) m.set(a.album_artist_id, a.cover_track_id);
-    for (const t of visibleTracks.value) if (t.artist_id != null && !m.has(t.artist_id)) m.set(t.artist_id, t.id);
+    for (const a of visibleAlbums.value)
+      if (
+        a.album_artist_id != null &&
+        a.cover_track_id != null &&
+        !m.has(a.album_artist_id)
+      )
+        m.set(a.album_artist_id, a.cover_track_id);
+    for (const t of visibleTracks.value)
+      if (t.artist_id != null && !m.has(t.artist_id)) m.set(t.artist_id, t.id);
     return (id: number) => m.get(id) ?? null;
   }, [visibleAlbums.value, visibleTracks.value]);
 }
 
-function hitsOf(lib: SearchResults | null, stations: Station[], free: Track[], ext: ExternalHit[]): Hit<Ref>[] {
+function hitsOf(
+  lib: SearchResults | null,
+  stations: Station[],
+  free: Track[],
+  ext: ExternalHit[],
+): Hit<Ref>[] {
   const out: Hit<Ref>[] = [];
   for (const t of lib?.tracks ?? [])
-    out.push({ ref: { t: 'track', v: t }, kind: 'Song', src: 'Your library', keep: 'In your library', quality: qualityOf(t.codec), dur: Math.round(t.duration_ms / 1000), year: t.year ?? undefined, genre: t.genre ?? undefined });
-  for (const a of lib?.albums ?? []) out.push({ ref: { t: 'album', v: a }, kind: 'Album', src: 'Your library', keep: 'In your library', year: a.year ?? undefined });
-  for (const a of lib?.artists ?? []) out.push({ ref: { t: 'artist', v: a }, kind: 'Artist', src: 'Your library' });
-  for (const s of stations) out.push({ ref: { t: 'station', v: s }, kind: 'Station', src: 'Radio', keep: 'Stream only', genre: s.tags[0] });
+    out.push({
+      ref: { t: "track", v: t },
+      kind: "Song",
+      src: "Your library",
+      keep: "In your library",
+      quality: qualityOf(t.codec),
+      dur: Math.round(t.duration_ms / 1000),
+      year: t.year ?? undefined,
+      genre: t.genre ?? undefined,
+    });
+  for (const a of lib?.albums ?? [])
+    out.push({
+      ref: { t: "album", v: a },
+      kind: "Album",
+      src: "Your library",
+      keep: "In your library",
+      year: a.year ?? undefined,
+    });
+  for (const a of lib?.artists ?? [])
+    out.push({
+      ref: { t: "artist", v: a },
+      kind: "Artist",
+      src: "Your library",
+    });
+  for (const s of stations)
+    out.push({
+      ref: { t: "station", v: s },
+      kind: "Station",
+      src: "Radio",
+      keep: "Stream only",
+      genre: s.tags[0],
+    });
   for (const t of free)
-    out.push({ ref: { t: 'track', v: t }, kind: 'Song', src: t.external?.source ?? 'Free music', keep: 'Free download', quality: 'Standard', dur: Math.round(t.duration_ms / 1000), genre: t.genre ?? undefined, license: t.external?.license });
+    out.push({
+      ref: { t: "track", v: t },
+      kind: "Song",
+      src: t.external?.source ?? "Free music",
+      keep: "Free download",
+      quality: "Standard",
+      dur: Math.round(t.duration_ms / 1000),
+      genre: t.genre ?? undefined,
+      license: t.external?.license,
+    });
   for (const h of ext)
-    out.push({ ref: { t: 'ext', v: h }, kind: 'Song', src: EXTERNAL_NAMES[h.service] ?? h.service, keep: 'Stream only', dur: h.duration_ms != null ? Math.round(h.duration_ms / 1000) : undefined });
+    out.push({
+      ref: { t: "ext", v: h },
+      kind: "Song",
+      src: EXTERNAL_NAMES[h.service] ?? h.service,
+      keep: "Stream only",
+      dur: h.duration_ms != null ? Math.round(h.duration_ms / 1000) : undefined,
+    });
   return out;
 }
 
 export function Search({ q }: { q?: string }) {
-  const query = (q ?? '').trim();
+  const query = (q ?? "").trim();
   const [lib, setLib] = useState<SearchResults | null>(null);
   const [stations, setStations] = useState<Station[]>([]);
   const [free, setFree] = useState<Track[]>([]);
@@ -67,21 +151,54 @@ export function Search({ q }: { q?: string }) {
     if (!query) return;
     let live = true;
     const t = setTimeout(() => {
-      api.value?.search(query, 30).then((r) => live && setLib(filterSearch(r)), () => live && setLib({ tracks: [], albums: [], artists: [] }));
-      if (radioAllowed.value && internet.value) searchStations({ q: query }).then((s) => live && setStations(s.slice(0, 12)), () => undefined);
+      api.value?.search(query, 30).then(
+        (r) => live && setLib(filterSearch(r)),
+        () => live && setLib({ tracks: [], albums: [], artists: [] }),
+      );
+      if (radioAllowed.value && internet.value)
+        searchStations({ q: query }).then(
+          (s) => live && setStations(s.slice(0, 12)),
+          () => undefined,
+        );
       const a = api.value;
       if (a && discoveryAllowed.value && internet.value)
-        a.discover([query], [query], 12).then((r) => live && setFree(r.suggestions.map(suggestionTrack)), () => undefined);
+        a.discover([query], [query], 12).then(
+          (r) =>
+            live &&
+            setFree((x) => [...r.suggestions.map(suggestionTrack), ...x]),
+          () => undefined,
+        );
+      // Free music sources from Settings › Plugins (an older server has none).
+      if (a && !inDecoy.value && internet.value)
+        a.pluginSearch(query).then(
+          (r) => {
+            if (!live) return;
+            logLookups(r.lookups ?? [], "your server");
+            setFree((x) => [...x, ...r.suggestions.map(suggestionTrack)]);
+          },
+          () => undefined,
+        );
       const req = inDecoy.value ? null : externalRequest(settings.value, query);
       if (a && req && internet.value)
         a.externalSearch(req).then(
           (r) => {
             if (!live) return;
-            logLookups(r.lookups ?? [], 'your server');
+            logLookups(r.lookups ?? [], "your server");
             setExt(r.results);
-            setExtErr(r.sources.filter((s) => s.error).map((s) => `${EXTERNAL_NAMES[s.service] ?? s.service} ${s.error}.`));
+            setExtErr(
+              r.sources
+                .filter((s) => s.error)
+                .map(
+                  (s) =>
+                    `${EXTERNAL_NAMES[s.service] ?? s.service} ${s.error}.`,
+                ),
+            );
           },
-          () => live && setExtErr(["YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating."]),
+          () =>
+            live &&
+            setExtErr([
+              "YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating.",
+            ]),
         );
     }, 150);
     return () => {
@@ -95,15 +212,26 @@ export function Search({ q }: { q?: string }) {
     return (
       <div class="page">
         <h1>Search</h1>
-        <p class="muted">Find songs, albums and artists in your library, live radio and free music, all at once. Press / to search from anywhere.</p>
+        <p class="muted">
+          Find songs, albums and artists in your library, live radio and free
+          music, all at once. Press / to search from anywhere.
+        </p>
         <div class="sec-h">
           <h2>Browse</h2>
         </div>
         <div class="row-btns">
-          <button class="b btn" onClick={() => go({ name: 'albums' })}>Albums</button>
-          <button class="b btn" onClick={() => go({ name: 'artists' })}>Artists</button>
-          <button class="b btn" onClick={() => go({ name: 'songs' })}>Songs</button>
-          <button class="b btn" onClick={() => go({ name: 'radio' })}>Radio</button>
+          <button class="b btn" onClick={() => go({ name: "albums" })}>
+            Albums
+          </button>
+          <button class="b btn" onClick={() => go({ name: "artists" })}>
+            Artists
+          </button>
+          <button class="b btn" onClick={() => go({ name: "songs" })}>
+            Songs
+          </button>
+          <button class="b btn" onClick={() => go({ name: "radio" })}>
+            Radio
+          </button>
         </div>
       </div>
     );
@@ -114,30 +242,54 @@ export function Search({ q }: { q?: string }) {
   const shown = applyFilters(hits, f);
   const kinds = kindCounts(hits, f);
   const chips = activeChips(f);
-  const of = (t: Ref['t']) => shown.filter((h) => h.ref.t === t);
-  const songs = of('track').filter((h) => h.src === 'Your library').map((h) => h.ref.v as Track);
-  const freeShown = of('track').filter((h) => h.src !== 'Your library').map((h) => h.ref.v as Track);
-  const albums = of('album').map((h) => h.ref.v as Album);
-  const artists = of('artist').map((h) => h.ref.v as Artist);
-  const sts = of('station').map((h) => h.ref.v as Station);
-  const extShown = of('ext').map((h) => h.ref.v as ExternalHit);
+  const of = (t: Ref["t"]) => shown.filter((h) => h.ref.t === t);
+  const songs = of("track")
+    .filter((h) => h.src === "Your library")
+    .map((h) => h.ref.v as Track);
+  const freeShown = of("track")
+    .filter((h) => h.src !== "Your library")
+    .map((h) => h.ref.v as Track);
+  const albums = of("album").map((h) => h.ref.v as Album);
+  const artists = of("artist").map((h) => h.ref.v as Artist);
+  const sts = of("station").map((h) => h.ref.v as Station);
+  const extShown = of("ext").map((h) => h.ref.v as ExternalHit);
   const sources = new Set(hits.map((h) => h.src)).size;
 
   return (
     <div class="page">
       <h1>Results for “{query}”</h1>
       <div class="chips search-bar" role="group" aria-label="Show">
-        <button class={`b chip-b filt-btn${chips.length ? ' on' : ''}`} aria-expanded={panel} onClick={() => setPanel(!panel)}>
-          {chips.length ? `Filters · ${chips.length}` : 'Filters'}
+        <button
+          class={`b chip-b filt-btn${chips.length ? " on" : ""}`}
+          aria-expanded={panel}
+          onClick={() => setPanel(!panel)}
+        >
+          {chips.length ? `Filters · ${chips.length}` : "Filters"}
         </button>
         {kinds.length > 1 &&
-          [['All', hits.filter((h) => applyFilters([h], { ...f, kind: 'All' }).length).length] as const, ...kinds].map(([k, n]) => (
-            <button class={`b chip-b${(f.kind ?? 'All') === k ? ' on' : ''}`} aria-pressed={(f.kind ?? 'All') === k} onClick={() => setF({ ...f, kind: k as Filters['kind'] })}>
-              {k === 'All' ? 'All' : KIND_PLURAL[k]} {n}
+          [
+            [
+              "All",
+              hits.filter(
+                (h) => applyFilters([h], { ...f, kind: "All" }).length,
+              ).length,
+            ] as const,
+            ...kinds,
+          ].map(([k, n]) => (
+            <button
+              class={`b chip-b${(f.kind ?? "All") === k ? " on" : ""}`}
+              aria-pressed={(f.kind ?? "All") === k}
+              onClick={() => setF({ ...f, kind: k as Filters["kind"] })}
+            >
+              {k === "All" ? "All" : KIND_PLURAL[k]} {n}
             </button>
           ))}
         {chips.map((c) => (
-          <button class="b chip-b active-f" aria-label={`Remove filter ${c.label}`} onClick={() => setF(c.clear(f))}>
+          <button
+            class="b chip-b active-f"
+            aria-label={`Remove filter ${c.label}`}
+            onClick={() => setF(c.clear(f))}
+          >
             {c.label} ×
           </button>
         ))}
@@ -153,23 +305,48 @@ export function Search({ q }: { q?: string }) {
             {FACETS.map(({ k, title }) => {
               const all = facetOptions(hits, f, k);
               if (!all.length) return null;
-              const q2 = (find[k] ?? '').trim().toLowerCase();
-              const hit = q2 ? all.filter((o) => o.v.toLowerCase().includes(q2)) : all;
+              const q2 = (find[k] ?? "").trim().toLowerCase();
+              const hit = q2
+                ? all.filter((o) => o.v.toLowerCase().includes(q2))
+                : all;
               const list = q2 || more[k] ? hit : hit.slice(0, FACET_CAP);
               return (
                 <div class="filt-sec">
                   <div class="filt-t">{title}</div>
-                  {all.length > FACET_CAP && <input class="filt-find" placeholder="Find" aria-label={`Find in ${title}`} value={find[k] ?? ''} onInput={(e) => setFind({ ...find, [k]: (e.target as HTMLInputElement).value })} />}
+                  {all.length > FACET_CAP && (
+                    <input
+                      class="filt-find"
+                      placeholder="Find"
+                      aria-label={`Find in ${title}`}
+                      value={find[k] ?? ""}
+                      onInput={(e) =>
+                        setFind({
+                          ...find,
+                          [k]: (e.target as HTMLInputElement).value,
+                        })
+                      }
+                    />
+                  )}
                   {list.map((o) => (
-                    <button class="b filt-o" role="checkbox" aria-checked={o.on} onClick={() => setF(toggle(f, k, o.v))}>
-                      <span class={`filt-box${o.on ? ' on' : ''}`}>{o.on ? '✓' : ''}</span>
+                    <button
+                      class="b filt-o"
+                      role="checkbox"
+                      aria-checked={o.on}
+                      onClick={() => setF(toggle(f, k, o.v))}
+                    >
+                      <span class={`filt-box${o.on ? " on" : ""}`}>
+                        {o.on ? "✓" : ""}
+                      </span>
                       <span class="filt-v">{o.v}</span>
                       <span class="muted">{o.n}</span>
                     </button>
                   ))}
                   {!q2 && hit.length > FACET_CAP && (
-                    <button class="b lnk" onClick={() => setMore({ ...more, [k]: !more[k] })}>
-                      {more[k] ? 'Show fewer' : `Show all ${hit.length}`}
+                    <button
+                      class="b lnk"
+                      onClick={() => setMore({ ...more, [k]: !more[k] })}
+                    >
+                      {more[k] ? "Show fewer" : `Show all ${hit.length}`}
                     </button>
                   )}
                 </div>
@@ -178,8 +355,17 @@ export function Search({ q }: { q?: string }) {
             <div class="filt-sec">
               <div class="filt-t">Length</div>
               {LENGTHS.map((l) => (
-                <button class="b filt-o" role="radio" aria-checked={(f.length ?? 'Any length') === l} onClick={() => setF({ ...f, length: l as Length })}>
-                  <span class={`filt-box round${(f.length ?? 'Any length') === l ? ' on' : ''}`}>{(f.length ?? 'Any length') === l ? '●' : ''}</span>
+                <button
+                  class="b filt-o"
+                  role="radio"
+                  aria-checked={(f.length ?? "Any length") === l}
+                  onClick={() => setF({ ...f, length: l as Length })}
+                >
+                  <span
+                    class={`filt-box round${(f.length ?? "Any length") === l ? " on" : ""}`}
+                  >
+                    {(f.length ?? "Any length") === l ? "●" : ""}
+                  </span>
                   <span class="filt-v">{l}</span>
                 </button>
               ))}
@@ -187,7 +373,7 @@ export function Search({ q }: { q?: string }) {
           </div>
           <div class="filt-foot">
             <span class="muted">
-              {plural(shown.length, 'result')} from {plural(sources, 'source')}
+              {plural(shown.length, "result")} from {plural(sources, "source")}
             </span>
             <button class="b btn primary sm" onClick={() => setPanel(false)}>
               Done
@@ -195,7 +381,12 @@ export function Search({ q }: { q?: string }) {
           </div>
         </div>
       )}
-      {shown.length === 0 && <p class="muted">Nothing matches. Check the spelling, try fewer words, or clear a filter.</p>}
+      {shown.length === 0 && (
+        <p class="muted">
+          Nothing matches. Check the spelling, try fewer words, or clear a
+          filter.
+        </p>
+      )}
       {songs.length > 0 && (
         <section>
           <div class="sec-h">
@@ -229,13 +420,25 @@ export function Search({ q }: { q?: string }) {
           </div>
           <div class="st-grid">
             {sts.map((s) => (
-              <button class="b hv st-row" onClick={() => void playStation(s)} aria-label={`Play ${s.name}`}>
+              <button
+                class="b hv st-row"
+                onClick={() => void playStation(s)}
+                aria-label={`Play ${s.name}`}
+              >
                 <span class="st-art">
-                  <Cover src={stationImages.value[s.uuid] ?? s.image} trackId={null} seed={s.name} radius={8} />
+                  <Cover
+                    src={stationImages.value[s.uuid] ?? s.image}
+                    trackId={null}
+                    seed={s.name}
+                    radius={8}
+                  />
                 </span>
                 <span class="tt">
                   <span class="tn">{s.name}</span>
-                  <span class="ta">Station · {s.tags.slice(0, 2).join(', ') || s.country || 'Live'}</span>
+                  <span class="ta">
+                    Station ·{" "}
+                    {s.tags.slice(0, 2).join(", ") || s.country || "Live"}
+                  </span>
                 </span>
               </button>
             ))}
@@ -254,18 +457,40 @@ export function Search({ q }: { q?: string }) {
           <div class="st-grid">
             {extShown.map((h) => (
               <div class="ext-row">
-                <button class="b hv st-row" onClick={() => playExternal(h)} aria-label={`Play ${h.title} from ${EXTERNAL_NAMES[h.service]}`}>
+                <button
+                  class="b hv st-row"
+                  onClick={() => playExternal(h)}
+                  aria-label={`Play ${h.title} from ${EXTERNAL_NAMES[h.service]}`}
+                >
                   <span class="st-art">
-                    <Cover src={h.image ? api.value?.mediaImageUrl(h.image) ?? null : null} trackId={null} seed={h.title} radius={8} />
+                    <Cover
+                      src={
+                        h.image
+                          ? (api.value?.mediaImageUrl(h.image) ?? null)
+                          : null
+                      }
+                      trackId={null}
+                      seed={h.title}
+                      radius={8}
+                    />
                   </span>
                   <span class="tt">
                     <span class="tn">{h.title}</span>
                     <span class="ta">
-                      {[h.artist, EXTERNAL_NAMES[h.service], h.duration_ms ? fmtTime(h.duration_ms / 1000) : null].filter(Boolean).join(' · ')}
+                      {[
+                        h.artist,
+                        EXTERNAL_NAMES[h.service],
+                        h.duration_ms ? fmtTime(h.duration_ms / 1000) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </span>
                 </button>
-                <button class="b lnk" onClick={() => go({ name: 'search', q: copyQuery(h) })}>
+                <button
+                  class="b lnk"
+                  onClick={() => go({ name: "search", q: copyQuery(h) })}
+                >
                   Find a copy
                 </button>
               </div>
@@ -277,7 +502,9 @@ export function Search({ q }: { q?: string }) {
         <section>
           <div class="sec-h">
             <h2>Free music</h2>
-            <span class="sec-s">Free to play and keep, through your server</span>
+            <span class="sec-s">
+              Free to play and keep, from free catalogues and your plugins
+            </span>
           </div>
           <TrackList list={freeShown} />
         </section>

@@ -137,7 +137,7 @@ async fn stream(
         .catalog
         .url(&id)
         .ok_or_else(|| ApiError::not_found("song"))?;
-    proxy(&s, &url, headers.get(header::RANGE), None).await
+    proxy(&s, &id, &url, headers.get(header::RANGE), None).await
 }
 
 async fn cover(_: Auth, State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
@@ -146,11 +146,12 @@ async fn cover(_: Auth, State(s): State<AppState>, Path(id): Path<String>) -> Ap
         .catalog
         .cover(&id)
         .ok_or_else(|| ApiError::not_found("cover"))?;
-    proxy(&s, &url, None, Some(5 * 1024 * 1024)).await
+    proxy(&s, &id, &url, None, Some(5 * 1024 * 1024)).await
 }
 
 async fn proxy(
     s: &AppState,
+    id: &str,
     url: &str,
     range: Option<&HeaderValue>,
     max_len: Option<u64>,
@@ -158,10 +159,20 @@ async fn proxy(
     // The URL came from this server's own catalogue and its host is allowlisted;
     // check again in case anything changed.
     let parsed = reqwest::Url::parse(url).map_err(|_| ApiError::not_found("song"))?;
-    if parsed.scheme() != "https" || !parsed.host_str().is_some_and(discover::host_allowed) {
+    if !s.inner.catalog.may_fetch(id, &parsed) {
         return Err(ApiError::not_found("song"));
     }
-    let mut req = s.inner.http.get(parsed);
+    // Songs from plugins come from the plugin's own sites (and their CDNs).
+    let (via, auth) = s.inner.catalog.via(id, &parsed);
+    let client = match via {
+        crate::discover::Via::Own => crate::plugins::own_client(),
+        crate::discover::Via::Open => &s.inner.open_http,
+        crate::discover::Via::Allowlist => &s.inner.http,
+    };
+    let mut req = client.get(parsed);
+    if let Some(a) = auth {
+        req = req.header(reqwest::header::AUTHORIZATION, a);
+    }
     if let Some(r) = range {
         req = req.header(reqwest::header::RANGE, r.as_bytes());
     }

@@ -31,6 +31,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.R
 import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.ListenTracker
+import org.fluidmusic.android.data.addEntry
+import org.fluidmusic.android.data.entryFor
+import org.fluidmusic.android.data.setPlayed
 import org.fluidmusic.android.data.ProfileData
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.crossfadeGain
@@ -87,6 +91,20 @@ object Playback {
 
     private val fallbackTried = mutableSetOf<Long>()
 
+    /** Decides when a play counts for listening history and Rewind (same rule as the desktop app). */
+    private val listen = ListenTracker(
+        now = { System.currentTimeMillis() },
+        counted = { t, at, ms -> countPlay(t, at, ms) },
+        played = { id, ms -> state.update { d -> setPlayed(d.history, id, ms)?.let { d.copy(history = it) } ?: d } },
+    )
+
+    private fun countPlay(t: Track, at: Long, ms: Long): String? {
+        if (state.active == null || state.inDecoy) return null
+        val e = entryFor(t, at, ms)
+        state.update { d -> d.copy(history = addEntry(d.history, e, d.history_cleared_at ?: 0)) }
+        return e.id
+    }
+
     @OptIn(UnstableApi::class)
     fun init(ctx: Context, s: AppState) {
         if (::player.isInitialized) return
@@ -114,6 +132,7 @@ object Playback {
                 AudioTap.setPlaying(isPlaying, rate)
                 if (isPlaying) startTicker() else {
                     ticker?.cancel()
+                    listen.pause()
                     // A pause saves an episode's place right away (and syncs it).
                     saveEpisode(done = false, now = true)
                 }
@@ -153,6 +172,7 @@ object Playback {
                 applyRate()
                 applyVolume()
                 cur?.let { discovery?.recordPlay(it) }
+                listen.start(cur)
                 remote?.report()
             }
 
@@ -273,6 +293,11 @@ object Playback {
         ticker = state.scope.launch {
             while (isActive) {
                 applyVolume()
+                if (playing) {
+                    if (!listen.isFor(current)) listen.start(current)
+                    val len = player.duration.takeIf { it > 0 } ?: current?.duration_ms ?: 0
+                    listen.progress(player.currentPosition / 1000.0, len / 1000.0)
+                }
                 if (current?.podcast != null) {
                     lastPos = player.currentPosition
                     player.duration.takeIf { it > 0 }?.let { lastLen = it }

@@ -373,6 +373,10 @@ data class ProfileData(
     val kinds: Map<String, String>? = null,
     /** Every request that left this device or your server for this profile. */
     val log: List<LogEntry>? = null,
+    /** Plays that counted, newest first (at most [HISTORY_MAX]). Never in decoy mode. */
+    val history: List<HistoryEntry>? = null,
+    /** "Delete history everywhere": plays at or before this time (ms) are dropped on every device. */
+    val history_cleared_at: Long? = null,
 )
 
 /** The public part of a stored profile record (the rest is encrypted). */

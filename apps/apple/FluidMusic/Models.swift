@@ -198,11 +198,13 @@ struct Settings: Codable, Equatable {
     var podcastSpeed = 1.0
     /// Look for lyrics on LRCLIB (through your server) when a song has none.
     var lyricsOnline = true
+    /// Settings › Services: your choices per service (see Services.swift).
+    var services: [String: ServicePrefs] = [:]
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline
+        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline, services
     }
 
     init(from decoder: Decoder) throws {
@@ -222,6 +224,7 @@ struct Settings: Codable, Equatable {
         crossfade = Int(c.value(.crossfade, Double(d.crossfade)))
         podcastSpeed = c.value(.podcastSpeed, d.podcastSpeed)
         lyricsOnline = c.value(.lyricsOnline, d.lyricsOnline)
+        services = c.value(.services, d.services)
     }
 }
 
@@ -399,10 +402,14 @@ struct ProfileData: Codable, Equatable {
     var podcasts: [PodcastSub]?
     /// Episode progress by `episodeKey(feed, guid)`.
     var episodes: [String: EpisodeProgress]?
+    /// Plays that counted, newest first (at most `historyMax`). Never in decoy mode.
+    var history: [HistoryEntry]?
+    /// "Delete history everywhere": plays at or before this time (ms) are dropped on every device.
+    var history_cleared_at: Int64?
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log, stations, podcasts, episodes }
+    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log, stations, podcasts, episodes, history, history_cleared_at }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -420,6 +427,8 @@ struct ProfileData: Codable, Equatable {
         stations = (try? c.decodeIfPresent([SavedStation].self, forKey: .stations)) ?? nil
         podcasts = (try? c.decodeIfPresent([PodcastSub].self, forKey: .podcasts)) ?? nil
         episodes = (try? c.decodeIfPresent([String: EpisodeProgress].self, forKey: .episodes)) ?? nil
+        history = (try? c.decodeIfPresent([HistoryEntry].self, forKey: .history)) ?? nil
+        history_cleared_at = ((try? c.decodeIfPresent(Double.self, forKey: .history_cleared_at)) ?? nil).map { Int64($0) }
     }
 }
 

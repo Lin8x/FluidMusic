@@ -180,6 +180,34 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun externalSearch(req: ExternalRequest): ExternalResult =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/search", json.encodeToString(ExternalRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())
 
+    // ---------- plugins (see Plugins.kt) ----------
+
+    suspend fun plugins(): PluginList = get("/api/plugins")
+    suspend fun installPlugin(id: String) { call("POST", "/api/plugins/${enc(id)}") }
+    suspend fun setPlugin(id: String, on: Boolean? = null, settings: Map<String, String>? = null) {
+        val body = buildJsonObject {
+            if (on != null) put("on", on)
+            if (settings != null) put("settings", buildJsonObject { settings.forEach { (k, v) -> put(k, v) } })
+        }
+        call("PUT", "/api/plugins/${enc(id)}", body.toString().toRequestBody(JSON))
+    }
+    suspend fun removePlugin(id: String) { call("DELETE", "/api/plugins/${enc(id)}") }
+
+    /** Without `confirm` the server only reads the file, so you can see what it asks for. */
+    suspend fun pluginFile(bytes: ByteArray, confirm: Boolean): PluginFileResult =
+        json.decodeFromString(
+            Api(conn, slow).call("POST", "/api/plugins/file" + if (confirm) "?confirm=1" else "", bytes.toRequestBody("application/wasm".toMediaType())).second.decodeToString(),
+        )
+
+    suspend fun pluginSearch(q: String): PluginSongs =
+        json.decodeFromString(Api(conn, slow).call("GET", "/api/plugins/search?q=${enc(q)}").second.decodeToString())
+
+    suspend fun pluginImport(req: PluginImportRequest): ImportResult =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/plugins/import", json.encodeToString(PluginImportRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())
+
+    suspend fun pluginLyrics(title: String, artist: String): PluginLyrics =
+        get("/api/plugins/lyrics?title=${enc(title)}&artist=${enc(artist)}")
+
     /** Downloads a found song into your music folder; returns the library song. */
     suspend fun saveFound(id: String): SavedSong =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/discover/save/${enc(id)}").second.decodeToString())

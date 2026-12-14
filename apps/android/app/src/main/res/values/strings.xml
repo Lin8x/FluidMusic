@@ -161,6 +161,7 @@
     <string name="lyrics_from_file">From the file</string>
     <string name="lyrics_synced_lrclib">Synced lyrics from LRCLIB</string>
     <string name="lyrics_plain_lrclib">Lyrics from LRCLIB</string>
+    <string name="lyrics_from_plugin">Lyrics from %1$s</string>
     <string name="lyrics_seek_to">Play from “%1$s”</string>
     <string name="privacy_lyrics">Find lyrics online (LRCLIB)</string>
     <string name="privacy_lyrics_sub">When a song has no lyrics in its file, your server asks LRCLIB using the song\'s title, artist, album and length. Nothing about you is sent.</string>
@@ -337,6 +338,9 @@
     <string name="import_tab">Import</string>
     <string name="import_title">Import from other services</string>
     <string name="import_sub">Playlists and likes from an export file. Your server matches each song to your library; nothing is kept on the server.</string>
+    <string name="import_link_title">Or paste a playlist link</string>
+    <string name="import_link_sub">YouTube, Deezer, Apple Music, Spotify and SoundCloud playlist and album links, read by the Playlist links plugin on your server. Spotify and SoundCloud need their keys in Settings › Services.</string>
+    <string name="import_link_go">Read link</string>
     <string name="import_formats">Works with Spotify account data, Exportify, TuneMyMusic and YouTube Music CSV files, Apple Music Library.xml, M3U and XSPF.</string>
     <string name="import_choose">Choose a file…</string>
     <string name="import_reading">Reading…</string>

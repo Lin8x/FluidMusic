@@ -12,7 +12,7 @@ struct Lyrics: Codable, Equatable {
     /// LRC text with [mm:ss.xx] times.
     var synced: String?
     var plain: String?
-    /// "file" or "LRCLIB".
+    /// "file", "LRCLIB", or the name of the lyrics plugin that found them.
     var source: String?
 }
 
@@ -158,7 +158,16 @@ final class LyricsEngine {
         do {
             let r = try await a.lyrics(t.id, online: online)
             app.logLookups(r.lookups)
-            guard let l = r.lyrics else {
+            var found = r.lyrics
+            // Nothing in the file or on LRCLIB: ask the lyrics plugins.
+            if found == nil, online, let title = t.title, !title.isEmpty, let artist = t.artist, !artist.isEmpty,
+               let p = try? await a.pluginLyrics(title: title, artist: artist) {
+                app.logLookups(p.lookups)
+                if let text = p.lyrics, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    found = Lyrics(synced: nil, plain: text, source: p.source ?? "a plugin")
+                }
+            }
+            guard let l = found else {
                 cache[k] = .missing(online: online)
                 return
             }
@@ -178,6 +187,7 @@ final class LyricsEngine {
     static func source(_ st: LyricsState?) -> String {
         guard let st, case let .ok(l, synced, _) = st else { return "" }
         if l.source == "file" { return "From the file" }
+        if let s = l.source, s != "LRCLIB" { return "Lyrics from \(s)" }
         return synced != nil ? "Synced lyrics from LRCLIB" : "Lyrics from LRCLIB"
     }
 }
@@ -227,8 +237,8 @@ final class RadioEngine {
 
     init(app: AppModel) { self.app = app }
 
-    /// Radio may look things up: connected, a profile is open, and this isn't decoy mode.
-    var allowed: Bool { !app.inDecoy && app.api != nil && app.active != nil }
+    /// Radio may look things up: switched on in Services, connected, a profile is open, and this isn't decoy mode.
+    var allowed: Bool { app.settings.usable(ServiceIds.radio) && !app.inDecoy && app.api != nil && app.active != nil }
 
     /// Your favourite stations (synced), newest first.
     var favourites: [SavedStation] { app.inDecoy ? [] : (app.viewData.stations ?? []) }
@@ -322,7 +332,8 @@ final class PodcastEngine {
 
     init(app: AppModel) { self.app = app }
 
-    var allowed: Bool { !app.inDecoy && app.api != nil && app.active != nil }
+    var allowed: Bool { app.settings.usable(ServiceIds.podcasts) && !app.inDecoy && app.api != nil && app.active != nil }
+    var offText: String { app.inDecoy ? "Podcasts aren’t available in this mode." : "Podcasts are turned off. Turn them on in Settings › Services." }
 
     /// Shows you follow (synced), newest first.
     var subscriptions: [PodcastSub] { app.inDecoy ? [] : (app.viewData.podcasts ?? []) }

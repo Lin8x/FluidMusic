@@ -797,19 +797,26 @@ pub(crate) async fn save_found(
         .song(&id)
         .ok_or_else(|| ApiError::not_found("song (search again)"))?;
     let parsed = reqwest::Url::parse(&url).map_err(|_| ApiError::not_found("song"))?;
-    if parsed.scheme() != "https" || !parsed.host_str().is_some_and(crate::discover::host_allowed) {
+    if !s.inner.catalog.may_fetch(&id, &parsed) {
         return Err(ApiError::not_found("song"));
     }
+    let (via, auth) = s.inner.catalog.via(&id, &parsed);
+    let client = match via {
+        crate::discover::Via::Own => crate::plugins::own_client().clone(),
+        crate::discover::Via::Open => s.inner.open_http.clone(),
+        crate::discover::Via::Allowlist => s.inner.http.clone(),
+    };
     let folder = crate::libfile::add_folder(&s).ok_or_else(|| {
         ApiError::new(
             StatusCode::CONFLICT,
             "add a music folder FluidMusic can save to first",
         )
     })?;
-    let mut up = s
-        .inner
-        .http
-        .get(parsed)
+    let mut req = client.get(parsed);
+    if let Some(a) = auth {
+        req = req.header(reqwest::header::AUTHORIZATION, a);
+    }
+    let mut up = req
         .timeout(std::time::Duration::from_secs(600))
         .send()
         .await

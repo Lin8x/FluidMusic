@@ -13,6 +13,7 @@ struct ImportView: View {
     @State private var result: ImportResult?
     @State private var chosen: Set<Int> = []
     @State private var likes = true
+    @State private var link = ""
 
     var body: some View {
         Form {
@@ -24,6 +25,18 @@ struct ImportView: View {
                     if !err.isEmpty { Text(err).foregroundStyle(.red) }
                 } footer: {
                     Text("Spotify account data (JSON), Exportify, TuneMyMusic or YouTube Music (CSV), Apple Music Library.xml, M3U or XSPF. Your server matches each song to your library; nothing is stored there.")
+                }
+                Section {
+                    TextField("https://", text: $link)
+                        .textContentType(.URL)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                    Button(busy ? "Reading…" : "Read link") { fromLink() }.disabled(busy || !isLink(link))
+                } header: { Text("Or paste a playlist link") } footer: {
+                    Text("YouTube, Deezer, Apple Music, Spotify and SoundCloud playlist and album links, read by the Playlist links plugin on your server. Spotify and SoundCloud need their keys in Settings › Services.")
                 }
                 if let r = result { preview(r) }
             }
@@ -108,6 +121,28 @@ struct ImportView: View {
                 if r.playlists.isEmpty && r.likes.isEmpty { err = "There are no playlists or likes in that file." }
             } catch {
                 err = (error as? ApiError)?.message ?? "Your server couldn’t read that file."
+            }
+        }
+    }
+
+    /// A playlist or album link, read by the Playlist links plugin on your server.
+    private func fromLink() {
+        guard let a = app.api else { return }
+        err = ""
+        result = nil
+        busy = true
+        let req = app.settings.importRequest(link)
+        Task {
+            defer { busy = false }
+            do {
+                let (r, lookups) = try await a.pluginImport(req)
+                app.logLookups(lookups)
+                fileName = r.playlists.first?.name ?? req.url
+                result = r
+                chosen = Set(r.playlists.indices.filter { i in r.playlists[i].items.contains { $0.track_id != nil } })
+                likes = false
+            } catch {
+                err = (error as? ApiError)?.message ?? "Your server couldn’t read that link."
             }
         }
     }

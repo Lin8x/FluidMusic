@@ -40,7 +40,8 @@ final class SyncEngine {
         let p = app.activeProfile
         return SyncedData(settings: d.settings, likes: d.likes, playlists: d.playlists, clock: d.clock ?? Clock(),
                           profile: SyncedProfile(name: p?.name ?? "", color: p?.color ?? "#5E5CE6", photo: p?.photo, t: d.profileT ?? 0),
-                          stations: d.stations ?? [], podcasts: d.podcasts ?? [], episodes: d.episodes ?? [:])
+                          stations: d.stations ?? [], podcasts: d.podcasts ?? [], episodes: d.episodes ?? [:],
+                          history: d.history ?? [], history_cleared_at: d.history_cleared_at ?? 0)
     }
 
     private func setInfo(_ f: (inout SyncInfo) -> Void) {
@@ -90,6 +91,8 @@ final class SyncEngine {
         d.stations = m.stations
         d.podcasts = m.podcasts
         d.episodes = m.episodes
+        d.history = m.history
+        d.history_cleared_at = m.history_cleared_at
         app.replace(d)
     }
 
@@ -208,6 +211,8 @@ final class SyncEngine {
                     d.stations = sd.stations ?? []
                     d.podcasts = sd.podcasts ?? []
                     d.episodes = sd.episodes ?? [:]
+                    d.history = sd.history
+                    d.history_cleared_at = sd.history_cleared_at
                     d.sync = SyncInfo(id: id, key: key, epoch: remote.epoch, device: device, deviceKeys: keys, version: remote.version, lastSynced: app.now())
                     try app.importProfile(name: sd.profile.name, color: sd.profile.color, photo: sd.profile.photo, data: d)
                     return

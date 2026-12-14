@@ -34,6 +34,8 @@ data class SyncedData(
     val stations: List<SavedStation>? = null,
     val podcasts: List<PodcastSub>? = null,
     val episodes: Map<String, EpisodeProgress>? = null,
+    val history: List<HistoryEntry>? = null,
+    val history_cleared_at: Long? = null,
 )
 
 private fun newer(a: Double?, b: Double?) = abs(a ?: 0.0) >= abs(b ?: 0.0)
@@ -168,6 +170,7 @@ fun merge(a: SyncedData, b: SyncedData): SyncedData {
     }
     val st = mergeStations(a.stations ?: emptyList(), b.stations ?: emptyList(), a.clock.stations ?: emptyMap(), b.clock.stations ?: emptyMap())
     val pc = mergePodcasts(a.podcasts ?: emptyList(), b.podcasts ?: emptyList(), a.clock.podcasts ?: emptyMap(), b.clock.podcasts ?: emptyMap())
+    val hist = mergeHistory(a.history, b.history, a.history_cleared_at, b.history_cleared_at)
     return SyncedData(
         settings = if (a.clock.settings >= b.clock.settings) a.settings else b.settings,
         likes = likes,
@@ -177,5 +180,7 @@ fun merge(a: SyncedData, b: SyncedData): SyncedData {
         stations = st.list,
         podcasts = pc.list,
         episodes = mergeEpisodes(a.episodes, b.episodes),
+        history = hist.first,
+        history_cleared_at = hist.second,
     )
 }

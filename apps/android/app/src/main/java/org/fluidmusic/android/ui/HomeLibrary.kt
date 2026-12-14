@@ -304,6 +304,7 @@ fun Home() {
                         val tiles = homeTiles(items, 8)
                         if (tiles.isNotEmpty()) Tiles(app, tiles)
                     }
+                    item { RewindCard() }
                     // Your songs: the ones you play most, then the newest, each with a heart.
                     val yours = songs.sortedWith(compareByDescending<Track> { plays(app, it) }.thenByDescending { it.id }).take(8)
                     item {
