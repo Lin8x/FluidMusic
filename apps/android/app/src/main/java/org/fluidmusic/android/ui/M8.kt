@@ -182,6 +182,23 @@ fun PrivacySection() {
         else "Free music, radio, podcasts, lyrics and song details each have their own switch. Only genre and artist names, or the words you type, are sent. Never what you play or who you are.",
     ) { if (!app.inDecoy) Btn("Open") { Nav.go(Route.Settings("Services")) } }
     if (!app.inDecoy) SetRow(stringResource(R.string.privacy_radio_podcasts), stringResource(R.string.privacy_radio_podcasts_sub))
+    if (!app.inDecoy) {
+        val plays = app.viewData.history?.size ?: 0
+        SetRow(
+            "Listening history",
+            if (plays == 0) "Plays that count (30 seconds, or half a song) are kept here for Rewind. None yet."
+            else "${plays} plays kept, encrypted, for Rewind. They sync with your other devices. Nothing is uploaded anywhere else.",
+        ) {
+            if (plays > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn("Rewind") { RewindUi.open = true }
+                Btn("Delete", danger = true) {
+                    val now = System.currentTimeMillis()
+                    app.update { it.copy(history = emptyList(), history_cleared_at = now) }
+                    app.showToast("History deleted on every device you sync with")
+                }
+            }
+        }
+    }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         T("What left this device", 15.sp, FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (log.isNotEmpty()) Btn("Clear") { d.clearLog() }

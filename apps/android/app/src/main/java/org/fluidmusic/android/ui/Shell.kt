@@ -214,6 +214,7 @@ fun Shell(sync: Sync, backups: Backups) {
     BackHandler(enabled = Nav.stack.size > 1) { Nav.back() }
     UpdateDialog()
     EmbedHost()
+    RewindHost()
     Column(Modifier.fillMaxSize().background(P.pal.bg.color())) {
         if (app.active?.preview == true) {
             Row(
