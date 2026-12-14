@@ -130,7 +130,7 @@ private fun ServiceList(onOpen: (String) -> Unit, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun BackTo(label: String, onBack: () -> Unit) {
+internal fun BackTo(label: String, onBack: () -> Unit) {
     Row(
         Modifier.tappable(RoundedCornerShape(18.dp)) { onBack() }.padding(end = 12.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

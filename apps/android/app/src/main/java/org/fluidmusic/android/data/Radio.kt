@@ -242,7 +242,14 @@ class LyricsStore(private val s: AppState, private val d: Discovery) {
         cache[k] = try {
             val r = a.lyrics(t.id, on)
             d.log(r.lookups)
-            val l = r.lyrics
+            var l = r.lyrics
+            // Nothing in the file or on LRCLIB: ask the lyrics plugins.
+            if (l == null && on && !t.title.isNullOrBlank() && !t.artist.isNullOrBlank()) {
+                runCatching { a.pluginLyrics(t.title!!, t.artist!!) }.getOrNull()?.let { p ->
+                    d.log(p.lookups)
+                    if (!p.lyrics.isNullOrBlank()) l = Lyrics(plain = p.lyrics, source = p.source ?: "a plugin")
+                }
+            }
             val synced = l?.synced?.let(::parseLrc)
             val plain = l?.plain?.let(::plainLines)
             if (l != null && (!synced.isNullOrEmpty() || plain?.any { it.isNotEmpty() } == true)) {

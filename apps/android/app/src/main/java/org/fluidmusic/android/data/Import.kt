@@ -21,7 +21,13 @@ data class ImportItem(
 data class ImportPlaylist(val name: String, val items: List<ImportItem> = emptyList())
 
 @Serializable
-data class ImportResult(val format: String = "", val playlists: List<ImportPlaylist> = emptyList(), val likes: List<ImportItem> = emptyList())
+data class ImportResult(
+    val format: String = "",
+    val playlists: List<ImportPlaylist> = emptyList(),
+    val likes: List<ImportItem> = emptyList(),
+    /** Sites a playlist link plugin reached. */
+    val lookups: List<Lookup> = emptyList(),
+)
 
 /** How many items found a song in this library. */
 fun matched(items: List<ImportItem>) = items.count { it.track_id != null }

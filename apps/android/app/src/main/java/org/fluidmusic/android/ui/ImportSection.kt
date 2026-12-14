@@ -34,7 +34,10 @@ import org.fluidmusic.android.R
 import org.fluidmusic.android.data.ImportResult
 import org.fluidmusic.android.data.SecureBox
 import org.fluidmusic.android.data.applyImport
+import org.fluidmusic.android.data.importRequest
+import org.fluidmusic.android.data.isLink
 import org.fluidmusic.android.data.matched
+import org.fluidmusic.android.playback.Playback
 
 private const val MAX_IMPORT = 64L * 1024 * 1024
 
@@ -54,6 +57,7 @@ fun ImportSection() {
     var result by remember { mutableStateOf<ImportResult?>(null) }
     var chosen by remember { mutableStateOf(setOf<Int>()) }
     var withLikes by remember { mutableStateOf(true) }
+    var link by remember { mutableStateOf("") }
     val tooBig = stringResource(R.string.import_too_big)
     val unreadable = stringResource(R.string.import_unreadable)
     val noPicker = stringResource(R.string.import_no_picker)
@@ -101,6 +105,26 @@ fun ImportSection() {
         }
     }
 
+    // A playlist or album link, read by the Playlist links plugin on your server.
+    fun fromLink() {
+        busy = true
+        err = ""
+        result = null
+        scope.launch {
+            try {
+                val r = app.api!!.pluginImport(app.settings.importRequest(link))
+                Playback.discovery?.log(r.lookups)
+                result = r
+                chosen = r.playlists.indices.filter { matched(r.playlists[it].items) > 0 }.toSet()
+                withLikes = false
+            } catch (e: Exception) {
+                err = e.message ?: unreadable
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) read(uri) }
     SetRow(stringResource(R.string.import_title), stringResource(R.string.import_sub)) {
         Btn(stringResource(if (busy) R.string.import_reading else R.string.import_choose), primary = true, enabled = !busy) {
@@ -108,6 +132,13 @@ fun ImportSection() {
         }
     }
     Muted(stringResource(R.string.import_formats), 12.sp, Modifier.padding(top = 6.dp))
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T(stringResource(R.string.import_link_title), 15.sp, FontWeight.SemiBold)
+        Muted(stringResource(R.string.import_link_sub), 12.sp)
+        if (LocalTv.current) TvTextField(link, { link = it.trim().take(600) }, "https://")
+        else Field(link, { link = it.trim().take(600) }, "https://")
+        Btn(stringResource(if (busy) R.string.import_reading else R.string.import_link_go), enabled = !busy && isLink(link)) { fromLink() }
+    }
     if (err.isNotEmpty()) T(err, 13.sp, color = androidx.compose.ui.graphics.Color(0xFFFF6961), modifier = Modifier.padding(top = 6.dp))
     val r = result ?: return
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).border(1.dp, P.pal.accent.color(), RoundedCornerShape(10.dp)).padding(14.dp)) {
