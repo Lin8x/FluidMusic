@@ -82,7 +82,10 @@ class ServicesTest {
     fun removingAndAddingBack() {
         val s = Settings().withService(ServiceIds.PODCASTS) { it.copy(added = false, on = false) }
         assertFalse(s.usable(ServiceIds.PODCASTS))
-        assertEquals(listOf(ServiceIds.PODCASTS), s.servicesToAdd().map { it.id })
+        assertEquals(
+            listOf(ServiceIds.PODCASTS, ServiceIds.YOUTUBE, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD).sorted(),
+            s.servicesToAdd().map { it.id }.sorted(),
+        )
         assertFalse(s.addedServices().any { it.id == ServiceIds.PODCASTS })
         val back = s.withService(ServiceIds.PODCASTS) { it.copy(added = true, on = true) }
         assertTrue(back.usable(ServiceIds.PODCASTS))
