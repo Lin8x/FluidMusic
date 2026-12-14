@@ -1,6 +1,14 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.16.0] - 2026-12-14
+
+### Added
+- The rest of the mockup (Rewind, Apple parity, plugins) (#24)
+- **apps:** Free Music Archive, SoundCloud free downloads and Nextcloud in Services
+
+### Maintenance
+- Keep cargo fmt from reading a rustfmt.toml above the repo (#25)
 ## [0.15.0] - 2026-12-14
 
 ### Added
