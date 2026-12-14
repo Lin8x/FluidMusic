@@ -3,7 +3,7 @@
 // every factor the results have (see lib/searchFilters.ts).
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { AlbumGrid, ArtistGrid, TrackList } from "../components/Lists";
-import { Cover } from "../components/Cover";
+import { Cover, TrackCover } from "../components/Cover";
 import {
   suggestionTrack,
   type Album,
@@ -28,6 +28,9 @@ import { logLookups } from "../lib/discovery";
 import { EXTERNAL_NAMES, copyQuery, externalRequest } from "../lib/services";
 import { playExternal } from "../components/EmbedPlayer";
 import { fmtTime, plural } from "../lib/format";
+import { CLOSE, matchScore } from "../lib/matchScore";
+import { playTracks } from "../lib/player";
+import { Icon } from "../components/Icon";
 import {
   FACETS,
   KIND_PLURAL,
@@ -142,12 +145,14 @@ export function Search({ q }: { q?: string }) {
   const [panel, setPanel] = useState(false);
   const [more, setMore] = useState<Partial<Record<Facet, boolean>>>({});
   const [find, setFind] = useState<Partial<Record<Facet, string>>>({});
+  const [loose, setLoose] = useState(false);
   useEffect(() => {
     setLib(null);
     setStations([]);
     setFree([]);
     setExt([]);
     setExtErr([]);
+    setLoose(false);
     if (!query) return;
     let live = true;
     const t = setTimeout(() => {
@@ -252,7 +257,35 @@ export function Search({ q }: { q?: string }) {
   const albums = of("album").map((h) => h.ref.v as Album);
   const artists = of("artist").map((h) => h.ref.v as Artist);
   const sts = of("station").map((h) => h.ref.v as Station);
-  const extShown = of("ext").map((h) => h.ref.v as ExternalHit);
+  // Best first, across every source; loose matches fold away (see matchScore.ts).
+  const score = (title: string | null | undefined, artist?: string | null) =>
+    matchScore(query, title, artist);
+  const byScore = <T,>(list: T[], sc: (x: T) => number) =>
+    list
+      .map((v) => ({ v, n: sc(v) }))
+      .sort((a, b) => b.n - a.n);
+  const extRanked = byScore(of("ext").map((h) => h.ref.v as ExternalHit), (h) =>
+    score(h.title, h.artist),
+  );
+  const freeRanked = byScore(freeShown, (t) => score(t.title, t.artist));
+  const extClose = extRanked.filter((x) => x.n >= CLOSE).map((x) => x.v);
+  const freeClose = freeRanked.filter((x) => x.n >= CLOSE).map((x) => x.v);
+  const looseCount =
+    extRanked.length - extClose.length + (freeRanked.length - freeClose.length);
+  const extShown = loose ? extRanked.map((x) => x.v) : extClose;
+  const freeList = loose ? freeRanked.map((x) => x.v) : freeClose;
+  type Best =
+    | { t: "track"; v: Track; src: string; n: number }
+    | { t: "ext"; v: ExternalHit; src: string; n: number };
+  const bests: Best[] = [
+    // Your own copy wins a tie.
+    ...songs.map((v) => ({ t: "track" as const, v, src: "Your library", n: score(v.title, v.artist) + 0.05 })),
+    ...extRanked.map((x) => ({ t: "ext" as const, v: x.v, src: EXTERNAL_NAMES[x.v.service] ?? x.v.service, n: x.n })),
+    ...freeRanked.map((x) => ({ t: "track" as const, v: x.v, src: x.v.external?.source ?? "Free music", n: x.n })),
+  ];
+  const best = (f.kind ?? "All") === "All" || f.kind === "Song"
+    ? bests.filter((b) => b.n >= CLOSE).sort((a, b) => b.n - a.n)[0]
+    : undefined;
   const sources = new Set(hits.map((h) => h.src)).size;
 
   return (
@@ -387,6 +420,45 @@ export function Search({ q }: { q?: string }) {
           filter.
         </p>
       )}
+      {best && (
+        <section>
+          <div class="sec-h">
+            <h2>Best match</h2>
+          </div>
+          <div class="best-hit">
+            <span class="best-art">
+              {best.t === "track" ? (
+                <TrackCover t={best.v} size={72} radius={8} />
+              ) : (
+                <Cover
+                  src={best.v.image ? (api.value?.mediaImageUrl(best.v.image) ?? null) : null}
+                  trackId={null}
+                  seed={best.v.title}
+                  size={72}
+                  radius={8}
+                />
+              )}
+            </span>
+            <span class="tt">
+              <span class="tn">{best.v.title}</span>
+              <span class="ta">
+                {[best.v.artist, best.src, best.v.duration_ms ? fmtTime(best.v.duration_ms / 1000) : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <button
+              class="b best-play"
+              aria-label={`Play ${best.v.title}`}
+              onClick={() =>
+                best.t === "ext" ? playExternal(best.v) : playTracks([best.v])
+              }
+            >
+              <Icon name="play" size={18} fill />
+            </button>
+          </div>
+        </section>
+      )}
       {songs.length > 0 && (
         <section>
           <div class="sec-h">
@@ -498,7 +570,20 @@ export function Search({ q }: { q?: string }) {
           </div>
         </section>
       )}
-      {freeShown.length > 0 && (
+      {looseCount > 0 && (
+        <p class="loose-note">
+          {extClose.length + freeClose.length === 0
+            ? "No close match on other services or free music. "
+            : ""}
+          {loose
+            ? `Showing ${plural(looseCount, "loose match", "loose matches")} too. `
+            : `${plural(looseCount, "loose match", "loose matches")} hidden. `}
+          <button class="b lnk" onClick={() => setLoose(!loose)}>
+            {loose ? "Hide them" : "Show them"}
+          </button>
+        </p>
+      )}
+      {freeList.length > 0 && (
         <section>
           <div class="sec-h">
             <h2>Free music</h2>
@@ -506,7 +591,7 @@ export function Search({ q }: { q?: string }) {
               Free to play and keep, from free catalogues and your plugins
             </span>
           </div>
-          <TrackList list={freeShown} />
+          <TrackList list={freeList} />
         </section>
       )}
     </div>

@@ -1,0 +1,137 @@
+package org.fluidmusic.android.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.Track
+import org.fluidmusic.android.playback.Playback
+
+/** What "Hide or move out of music" offers, with the words on each line. */
+val MOVE_OUT = listOf(
+    "podcast" to "It's a podcast episode",
+    "audiobook" to "It's an audiobook",
+    "memo" to "It's a voice memo",
+    "sound" to "It's a sound or ringtone",
+)
+
+/** Moves a song out of your music as [kind] ("podcast", "memo", …), or hides its file for "hide". */
+fun moveOutOfMusic(app: AppState, t: Track, kind: String) {
+    if (kind != "hide") {
+        app.setKind(t, kind)
+        val label = org.fluidmusic.android.data.FILE_KINDS.firstOrNull { it.first == kind }?.second?.lowercase() ?: kind
+        app.showToast("${t.displayTitle} is now a $label. Find it in Your Library › Hidden.")
+        return
+    }
+    app.scope.launch {
+        try {
+            app.api!!.hide(t.id)
+            app.refreshLibrary()
+            app.showToast("Hid ${t.displayTitle}. Find it in Your Library › Hidden.")
+        } catch (e: Exception) {
+            app.showToast(e.message ?: "Couldn't hide it")
+        }
+    }
+}
+
+/**
+ * A song's menu, one level at a time: the menu itself (about ten lines at
+ * most), the playlists, or "Hide or move out of music".
+ */
+@Composable
+fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit)? = null) {
+    val app = LocalApp.current
+    var level by remember(open) { mutableStateOf("menu") }
+    val close = { level = "menu"; onClose() }
+    val mine = app.active?.preview != true && t.isLibrary
+    val d = Playback.discovery
+    DropdownMenu(open, close, Modifier.widthIn(min = 240.dp)) {
+        when (level) {
+            "playlist" -> {
+                Back("Add to playlist") { level = "menu" }
+                DropdownMenuItem({ Text("New playlist with this song") }, { close(); app.createPlaylist("New playlist", listOf(t)) })
+                app.viewData.playlists.forEach { p ->
+                    DropdownMenuItem({ Text(p.name) }, { close(); app.addToPlaylist(p.id, listOf(t)); app.showToast("Added to ${p.name}") })
+                }
+            }
+            "hide" -> {
+                Back("${t.displayTitle} isn't a song?") { level = "menu" }
+                Muted(
+                    "It leaves Home, mixes and your music, and goes to Your Library › Hidden. Nothing is deleted.",
+                    12.sp,
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).widthIn(max = 280.dp),
+                )
+                MOVE_OUT.forEach { (k, words) ->
+                    DropdownMenuItem({ Text(words) }, { close(); moveOutOfMusic(app, t, k) })
+                }
+                if (canManage(app)) {
+                    HorizontalDivider()
+                    DropdownMenuItem({ Text("Just hide it", color = BAD) }, { close(); moveOutOfMusic(app, t, "hide") })
+                }
+            }
+            else -> {
+                if (t.external != null && d != null && d.canSave) {
+                    DropdownMenuItem({ Text(if (t.external.id in d.saved) "Saved to your library" else "Download to your library") }, { close(); d.save(t) })
+                }
+                DropdownMenuItem({ Text("Play next") }, { close(); Playback.playNext(t) })
+                DropdownMenuItem({ Text("Add to queue") }, { close(); Playback.addToQueue(t) })
+                if (app.active?.preview != true && t.external == null) {
+                    DropdownMenuItem({ Text("Add to playlist") }, { level = "playlist" }, trailingIcon = { Arrow() })
+                }
+                DropdownMenuItem({ Text("Start a mix from this song") }, {
+                    close()
+                    if (d != null) app.scope.launch { Playback.playTracks(d.songMix(t)); app.showToast("Playing a mix from ${t.displayTitle}") }
+                })
+                if (onRemove != null) DropdownMenuItem({ Text("Remove from this playlist") }, { close(); onRemove() })
+                HorizontalDivider()
+                t.artist_id?.let { id -> DropdownMenuItem({ Text("Go to artist") }, { close(); Nav.go(Route.Artist(id)) }) }
+                t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { close(); Nav.go(Route.Album(id)) }) }
+                DropdownMenuItem({ Text(if (t.isLibrary && canManage(app)) "Song info and edit" else "Song info") }, { close(); Nav.go(Route.SongInfo(t.id)) })
+                if (mine) {
+                    HorizontalDivider()
+                    if (app.kindOf(t) != "song") {
+                        DropdownMenuItem({ Text("It's a song: put it back in my music") }, {
+                            close()
+                            app.setKind(t, "song")
+                            app.showToast("${t.displayTitle} is back in your music")
+                        })
+                    } else {
+                        DropdownMenuItem({ Text("Hide or move out of music") }, { level = "hide" }, trailingIcon = { Arrow() })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Back(title: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        { Text(title, fontWeight = FontWeight.Bold, maxLines = 2) },
+        onClick,
+        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") },
+    )
+}
+
+@Composable
+private fun Arrow() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.pal.muted.color())
+
+private val BAD = Color(0xFFFF6961)

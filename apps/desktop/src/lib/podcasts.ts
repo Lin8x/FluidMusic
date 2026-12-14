@@ -53,6 +53,43 @@ export async function searchPodcasts(q: string): Promise<PodcastHit[]> {
   return r.podcasts;
 }
 
+/** Browse categories: Apple's podcast genre ids, the same list as the server's. */
+export const PODCAST_GENRES: [number, string][] = [
+  [1303, 'Comedy'],
+  [1489, 'News'],
+  [1488, 'True crime'],
+  [1324, 'Society and culture'],
+  [1318, 'Technology'],
+  [1533, 'Science'],
+  [1487, 'History'],
+  [1310, 'Music'],
+  [1545, 'Sports'],
+  [1321, 'Business'],
+  [1512, 'Health and fitness'],
+  [1304, 'Education'],
+  [1301, 'Arts'],
+  [1309, 'TV and film'],
+  [1483, 'Fiction'],
+  [1305, 'Kids and family'],
+  [1502, 'Leisure'],
+  [1314, 'Religion and spirituality'],
+];
+
+/** Top free shows, overall (no genre) or in one category. Falls back to a search on older servers. */
+export async function topPodcasts(genre?: number): Promise<PodcastHit[]> {
+  const a = api.value;
+  if (!a || !podcastsAllowed.value) return [];
+  try {
+    const r = await a.podcastTop(genre);
+    logLookups(r.lookups, 'your server');
+    return r.podcasts;
+  } catch (e) {
+    if ((e as { status?: number }).status !== 404) throw e;
+    const name = PODCAST_GENRES.find(([g]) => g === genre)?.[1] ?? 'podcast';
+    return searchPodcasts(name);
+  }
+}
+
 /** Follows a show. Without a title (a pasted link), the feed is read first to check it. */
 export async function follow(feedUrl: string, known?: { title: string; author: string | null }): Promise<boolean> {
   if (inDecoy.value) return false;

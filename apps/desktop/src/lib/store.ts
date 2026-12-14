@@ -212,6 +212,7 @@ export type Route =
   | { name: 'artists' }
   | { name: 'artist'; id: number }
   | { name: 'songs' }
+  | { name: 'hidden' }
   | { name: 'queue' }
   | { name: 'liked' }
   | { name: 'playlist'; id: string }

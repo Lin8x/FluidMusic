@@ -144,6 +144,20 @@ class Podcasts(private val s: AppState, private val d: Discovery) {
         return r.podcasts
     }
 
+    /** Top free shows, overall (no genre) or in one category. Falls back to a search on older servers. */
+    suspend fun top(genre: Int?): List<PodcastHit> {
+        val a = s.api ?: return emptyList()
+        if (!allowed) return emptyList()
+        return try {
+            val r = a.podcastTop(genre)
+            d.log(r.lookups)
+            r.podcasts
+        } catch (e: ApiException) {
+            if (e.status != 404) throw e
+            search(PODCAST_GENRES.firstOrNull { it.first == genre }?.second ?: "podcast")
+        }
+    }
+
     /** Follows a show. Without a title (a pasted link), the feed is read first to check it. */
     suspend fun follow(feedUrl: String, title: String? = null, author: String? = null): Boolean {
         if (s.inDecoy) return false
@@ -262,3 +276,25 @@ class LyricsStore(private val s: AppState, private val d: Discovery) {
 
     var open by mutableStateOf(false)
 }
+
+/** Browse categories: Apple's podcast genre ids, the same list as the server's. */
+val PODCAST_GENRES = listOf(
+    1303 to "Comedy",
+    1489 to "News",
+    1488 to "True crime",
+    1324 to "Society and culture",
+    1318 to "Technology",
+    1533 to "Science",
+    1487 to "History",
+    1310 to "Music",
+    1545 to "Sports",
+    1321 to "Business",
+    1512 to "Health and fitness",
+    1304 to "Education",
+    1301 to "Arts",
+    1309 to "TV and film",
+    1483 to "Fiction",
+    1305 to "Kids and family",
+    1502 to "Leisure",
+    1314 to "Religion and spirituality",
+)

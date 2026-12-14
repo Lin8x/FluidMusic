@@ -251,6 +251,17 @@ export interface LibraryFileStatus {
   folders: string[];
 }
 
+/** A file kept out of the library (see `GET /api/hidden`). */
+export interface HiddenFile {
+  path: string;
+  name: string;
+  folder: string | null;
+  title: string | null;
+  artist: string | null;
+  hidden_at: number;
+  exists: boolean;
+}
+
 export interface AddedSong {
   track: Track | null;
   /** The music folder it went to, and its path inside it. */
@@ -903,6 +914,12 @@ export class Api {
       "GET",
       `/api/podcasts/search?q=${encodeURIComponent(q)}`,
     );
+  /** Top shows, overall or in one genre (newer servers). */
+  podcastTop = (genre?: number) =>
+    this.req<{ podcasts: PodcastHit[]; lookups: Lookup[] }>(
+      "GET",
+      `/api/podcasts/top${genre ? `?genre=${genre}` : ""}`,
+    );
   podcastFeed = (url: string) =>
     this.req<{ feed: Feed; lookups: Lookup[] }>(
       "GET",
@@ -963,6 +980,17 @@ export class Api {
       ),
     );
   }
+  /** Files kept out of the library (admin). The files themselves stay on disk. */
+  hidden = () => this.req<{ hidden: HiddenFile[] }>("GET", "/api/hidden");
+  hide = (trackId: number) =>
+    this.req<{ hidden: HiddenFile }>("POST", "/api/hidden", {
+      track_id: trackId,
+    });
+  unhide = (path: string) =>
+    this.req<{ unhidden: boolean }>(
+      "DELETE",
+      `/api/hidden?path=${encodeURIComponent(path)}`,
+    );
   browse = (path?: string) =>
     this.req<FolderListing>(
       "GET",

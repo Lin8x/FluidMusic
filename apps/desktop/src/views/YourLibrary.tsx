@@ -1,6 +1,6 @@
 // Your Library: every playlist, album, artist and loose song in one list, with
 // filter chips, a search box, a sort and three ways to show it.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { ItemCard, ItemRow, libItems } from '../components/LibItems';
@@ -12,6 +12,7 @@ import { active, createPlaylist, inDecoy } from '../lib/profiles';
 import { SORT_LABELS, availableFilters, filterItems, sortItems, sortSongs, type LibFilter, type LibSort } from '../lib/shelves';
 import { loadJson, saveJson } from '../lib/storage';
 import { go, libraryLoaded } from '../lib/store';
+import { hiddenCount, loadHidden } from '../lib/hidden';
 import { EmptyDecoy, EmptyLibrary, Loading } from './Library';
 
 type View = 'list' | 'compact' | 'grid';
@@ -44,6 +45,9 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
     setPrefsState(next);
     saveJson('fm.libraryView', next);
   };
+  useEffect(() => {
+    void loadHidden();
+  }, []);
   if (!libraryLoaded.value) return <Loading />;
   const songs = visibleTracks.value;
   const all = libItems.value;
@@ -51,7 +55,9 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
 
   const chips = availableFilters(all, songs.length);
   const f = filter !== 'all' && !chips.includes(filter) ? 'all' : filter;
-  const shown = f === 'songs' ? [] : sortItems(filterItems(all, f, q), prefs.sort);
+  // Liked songs, All songs and Hidden sit in their own row while nothing is filtered.
+  const pinRow = f === 'all' && !q.trim();
+  const shown = f === 'songs' ? [] : sortItems(filterItems(all, f, q), prefs.sort).filter((x) => !(pinRow && x.kind === 'liked'));
   const shownSongs = f === 'songs' ? sortSongs(songs, prefs.sort, history.value, q) : [];
   const count = f === 'songs' ? shownSongs.length : shown.length;
 
@@ -87,6 +93,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
             ))}
         </div>
       )}
+      {pinRow && <Pinned liked={all.find((x) => x.kind === 'liked')?.count ?? null} songs={songs.length} />}
       <div class="lib-tools">
         <label class="lib-find">
           <Icon name="search" size={14} stroke={2.2} />
@@ -172,5 +179,28 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
         </section>
       )}
     </div>
+  );
+}
+
+function Pinned({ liked, songs }: { liked: number | null; songs: number }) {
+  const hidden = hiddenCount.value;
+  const pins: { title: string; sub: string; icon: 'heart' | 'songs' | 'eye'; color: string; go: () => void }[] = [];
+  if (liked !== null) pins.push({ title: 'Liked songs', sub: plural(liked, 'song'), icon: 'heart', color: 'var(--accent)', go: () => go({ name: 'liked' }) });
+  pins.push({ title: 'All songs', sub: plural(songs, 'song'), icon: 'songs', color: '#2F6A7A', go: () => go({ name: 'songs' }) });
+  if (hidden > 0) pins.push({ title: 'Hidden', sub: plural(hidden, 'file'), icon: 'eye', color: '#4A4A52', go: () => go({ name: 'hidden' }) });
+  return (
+    <nav class="lib-pinned" aria-label="Pinned">
+      {pins.map((p) => (
+        <button class="b pin" onClick={p.go}>
+          <span class="pin-ic" style={{ background: p.color }} aria-hidden="true">
+            <Icon name={p.icon} size={18} fill={p.icon === 'heart'} />
+          </span>
+          <span class="tt">
+            <span class="tn">{p.title}</span>
+            <span class="ta">{p.sub}</span>
+          </span>
+        </button>
+      ))}
+    </nav>
   );
 }

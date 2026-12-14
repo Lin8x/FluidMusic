@@ -258,7 +258,7 @@ export function Songs() {
   return (
     <div class="page">
       <div class="page-h">
-        <h1>Songs</h1>
+        <h1>All songs</h1>
         <div class="row-btns">
           <button class="b btn primary" onClick={() => playTracks(list)} disabled={!list.length}>
             <Icon name="play" size={15} fill /> Play
