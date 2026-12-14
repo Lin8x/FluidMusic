@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { EmbedPlayer } from './components/EmbedPlayer';
 import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar, TopBar } from './components/Shell';
@@ -171,6 +172,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       {ov === 'addmusic' && <AddMusic />}
       {infoTrack.value && <InfoPanel />}
       <VideoPlayer />
+      <EmbedPlayer />
       <Toast />
     </div>
   );

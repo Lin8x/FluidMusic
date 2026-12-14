@@ -6,10 +6,11 @@ import { logLookups } from './discovery';
 import { t } from './i18n';
 import { playTracks } from './player';
 import { active, inDecoy, updateData, viewData, type SavedStation } from './profiles';
-import { api, showToast } from './store';
+import { api, settings, showToast } from './store';
+import { usable } from './services';
 
 /** Radio may look things up: connected, a profile is open, and this isn't decoy mode. */
-export const radioAllowed = computed(() => !inDecoy.value && !!api.value && !!active.value);
+export const radioAllowed = computed(() => !inDecoy.value && !!api.value && !!active.value && usable(settings.value, 'radio'));
 
 /** Your favourite stations (synced), newest first. */
 export const favourites = computed<SavedStation[]>(() => (inDecoy.value ? [] : (viewData.value.stations ?? [])));

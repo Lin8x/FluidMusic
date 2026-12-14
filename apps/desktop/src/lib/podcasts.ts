@@ -7,9 +7,10 @@ import { logLookups } from './discovery';
 import { t } from './i18n';
 import { playTracks } from './player';
 import { active, episodeKey, inDecoy, updateData, viewData, type EpisodeProgress, type PodcastSub } from './profiles';
-import { api, showToast } from './store';
+import { api, settings, showToast } from './store';
+import { usable } from './services';
 
-export const podcastsAllowed = computed(() => !inDecoy.value && !!api.value && !!active.value);
+export const podcastsAllowed = computed(() => !inDecoy.value && !!api.value && !!active.value && usable(settings.value, 'podcasts'));
 
 /** Shows you follow (synced), newest first. */
 export const subscriptions = computed<PodcastSub[]>(() => (inDecoy.value ? [] : (viewData.value.podcasts ?? [])));
