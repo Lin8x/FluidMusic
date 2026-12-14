@@ -1,0 +1,2 @@
+# FluidMusic uses rustfmt's defaults. This file is here so that cargo fmt
+# stops looking and never picks up a rustfmt.toml from a folder above the repo.
