@@ -213,12 +213,12 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
             }
         }
 
-        // Look it up online, when Song details is on in Settings › Services.
+        // Look it up online, when Song details is on in Settings › Sources.
         if (!lookups) item {
             Section("Find details online") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Muted("Song details is turned off in Settings › Services, so nothing is looked up.", 13.sp)
-                    Btn("Open Services") { Nav.go(Route.Settings("Services")) }
+                    Muted("Song details is turned off in Settings › Sources, so nothing is looked up.", 13.sp)
+                    Btn("Open Sources") { Nav.go(Route.Settings("Services")) }
                 }
             }
         }

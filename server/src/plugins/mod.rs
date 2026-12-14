@@ -194,6 +194,31 @@ struct Saved {
     /// Set once the defaults were installed, so removing them sticks.
     #[serde(default)]
     seeded: bool,
+    /// The last seed round applied (see `builtin::LATER_DEFAULTS`).
+    #[serde(default)]
+    seed: u32,
+}
+
+/// Installs the built-in defaults a server has not had yet. Each one is added
+/// once only, so removing it sticks.
+fn seed_defaults(saved: &mut Saved) {
+    let add: Vec<&str> = if !saved.seeded {
+        builtin::DEFAULTS.to_vec()
+    } else {
+        builtin::LATER_DEFAULTS
+            .iter()
+            .filter(|(round, _)| *round > saved.seed.max(1))
+            .map(|(_, id)| *id)
+            .collect()
+    };
+    for id in add {
+        saved.installed.entry(id.to_owned()).or_insert(Installed {
+            on: true,
+            ..Default::default()
+        });
+    }
+    saved.seeded = true;
+    saved.seed = builtin::SEED;
 }
 
 /// A plugin installed from a file: what it says it is, and its code.
@@ -213,18 +238,7 @@ impl Plugins {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        if !saved.seeded {
-            for id in builtin::DEFAULTS {
-                saved
-                    .installed
-                    .entry((*id).to_owned())
-                    .or_insert(Installed {
-                        on: true,
-                        ..Default::default()
-                    });
-            }
-            saved.seeded = true;
-        }
+        seed_defaults(&mut saved);
         let mut files = BTreeMap::new();
         for (id, i) in &saved.installed {
             if i.file
@@ -906,6 +920,36 @@ async fn lyrics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_servers_get_the_new_defaults_once() {
+        // A server that started before the free sources were defaults.
+        let mut saved = Saved {
+            seeded: true,
+            ..Default::default()
+        };
+        saved.installed.insert(
+            "links".into(),
+            Installed {
+                on: true,
+                ..Default::default()
+            },
+        );
+        seed_defaults(&mut saved);
+        assert!(saved.installed["audius"].on);
+        assert!(saved.installed["fma"].on);
+        assert!(!saved.installed.contains_key("archive"));
+        // Removing one afterwards sticks.
+        saved.installed.remove("audius");
+        seed_defaults(&mut saved);
+        assert!(!saved.installed.contains_key("audius"));
+
+        let mut fresh = Saved::default();
+        seed_defaults(&mut fresh);
+        for id in builtin::DEFAULTS {
+            assert!(fresh.installed[*id].on);
+        }
+    }
 
     fn m() -> Manifest {
         Manifest {

@@ -1,20 +1,14 @@
-// Settings › Plugins: what's installed, the catalog, and plugins from a file.
+// A plugin's row parts, its own page and Install from a file, for
+// Settings › Sources (SourcesSettings.tsx).
 // Your server runs them in a sandbox; only an admin can add or change them.
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { Row, Toggle } from "../components/SettingsUi";
 import { errText } from "../components/InfoPanel";
 import type { PluginView } from "../lib/api";
-import {
-  KIND_LABEL,
-  loadPlugins,
-  pluginList,
-  pluginsError,
-  pluginStatus,
-} from "../lib/plugins";
-import { inDecoy } from "../lib/profiles";
-import { api, conn, me, showToast } from "../lib/store";
+import { KIND_LABEL, loadPlugins, pluginStatus } from "../lib/plugins";
+import { api, showToast } from "../lib/store";
 
-function Tile({ p, big }: { p: PluginView; big?: boolean }) {
+export function PluginTile({ p, big }: { p: PluginView; big?: boolean }) {
   const size = big ? 44 : 32;
   return (
     <span
@@ -41,7 +35,7 @@ function Perms({ p }: { p: PluginView }) {
   );
 }
 
-async function act(f: () => Promise<unknown>, done?: string) {
+export async function act(f: () => Promise<unknown>, done?: string) {
   try {
     await f();
     if (done) showToast(done);
@@ -122,11 +116,11 @@ function Fields({ p, admin }: { p: PluginView; admin: boolean }) {
   );
 }
 
-function PluginPage({
+export function PluginPage({
   p,
   admin,
   back,
-  backTo = "Plugins",
+  backTo = "Sources",
 }: {
   p: PluginView;
   admin: boolean;
@@ -140,7 +134,7 @@ function PluginPage({
         ‹ {backTo}
       </button>
       <div class="svc-row">
-        <Tile p={p} big />
+        <PluginTile p={p} big />
         <div class="svc-l">
           <div class="set-t">{p.name}</div>
           <div class="set-s">
@@ -224,7 +218,7 @@ function PluginPage({
   );
 }
 
-function FromFile({ back }: { back: () => void }) {
+export function FromFile({ back, backTo = "Sources" }: { back: () => void; backTo?: string }) {
   const [file, setFile] = useState<{
     bytes: Uint8Array;
     plugin: PluginView;
@@ -248,7 +242,7 @@ function FromFile({ back }: { back: () => void }) {
   return (
     <>
       <button class="b lnk" onClick={back}>
-        ‹ Plugins
+        ‹ {backTo}
       </button>
       <div class="set-block">
         <div class="set-t">Install a plugin from a file</div>
@@ -285,7 +279,7 @@ function FromFile({ back }: { back: () => void }) {
           aria-label={`Install ${file.plugin.name}?`}
         >
           <div class="svc-row">
-            <Tile p={file.plugin} big />
+            <PluginTile p={file.plugin} big />
             <div class="svc-l">
               <div class="set-t">Install {file.plugin.name}?</div>
               <div class="set-s">
@@ -320,266 +314,6 @@ function FromFile({ back }: { back: () => void }) {
           </div>
         </div>
       )}
-    </>
-  );
-}
-
-export function PluginsSection() {
-  const [open, setOpen] = useState<string | null>(null);
-  const [page, setPage] = useState<"list" | "browse" | "file">("list");
-  useEffect(() => {
-    if (!inDecoy.value) void loadPlugins(api.value);
-  }, [api.value]);
-  if (inDecoy.value)
-    return <p class="muted">Plugins aren't used in this mode.</p>;
-  const admin = !!conn.value?.local || me.value?.role === "admin";
-  const list = pluginList.value;
-  if (!list) {
-    const old = pluginsError.value && /not found|404/i.test(pluginsError.value);
-    return (
-      <p class="muted">
-        {pluginsError.value
-          ? old
-            ? "Your server needs updating to use plugins."
-            : pluginsError.value
-          : "Loading plugins…"}
-      </p>
-    );
-  }
-  const cur = open ? list.installed.find((p) => p.id === open) : undefined;
-  if (cur)
-    return <PluginPage p={cur} admin={admin} back={() => setOpen(null)} />;
-  if (page === "file") return <FromFile back={() => setPage("list")} />;
-  if (page === "browse")
-    return (
-      <>
-        <button class="b lnk" onClick={() => setPage("list")}>
-          ‹ Plugins
-        </button>
-        <p class="set-s">
-          Plugins that come with FluidMusic. Each was reviewed, and works
-          without an account.
-        </p>
-        {list.catalog.length === 0 && <p class="muted">You have them all.</p>}
-        {list.catalog.map((p) => (
-          <div class="set-block">
-            <div class="svc-row">
-              <Tile p={p} />
-              <div class="svc-l">
-                <div class="set-t">{p.name}</div>
-                <div class="set-s">{p.about}</div>
-              </div>
-              {admin && (
-                <button
-                  class="b btn primary"
-                  onClick={() =>
-                    void act(
-                      () => api.value!.installPlugin(p.id),
-                      `${p.name} added`,
-                    )
-                  }
-                >
-                  Add
-                </button>
-              )}
-            </div>
-            <Perms p={p} />
-          </div>
-        ))}
-      </>
-    );
-  return (
-    <>
-      <p class="set-s">
-        Plugins add import tools, free music sources and lyrics sites. Your
-        server runs them in a sandbox, each one can only reach the sites it
-        lists, and every lookup is listed in Privacy.
-        {admin ? "" : " Only an admin of this server can add or change them."}
-      </p>
-      {list.installed.length === 0 && <p class="muted">No plugins yet.</p>}
-      {list.installed.map((p) => {
-        const st = pluginStatus(p);
-        return (
-          <div class="svc-row">
-            <Tile p={p} />
-            <button
-              class="b svc-l"
-              style={{ textAlign: "left" }}
-              onClick={() => setOpen(p.id)}
-              aria-label={`${p.name} details`}
-            >
-              <div class="set-t">{p.name}</div>
-              <div class="set-s">
-                {KIND_LABEL[p.kind]} · {p.perms.join(" · ")}
-              </div>
-              <div
-                class={
-                  st.kind === "ok"
-                    ? "svc-ok"
-                    : st.kind === "off"
-                      ? "muted"
-                      : "svc-wait"
-                }
-              >
-                {st.text}
-              </div>
-            </button>
-            <Toggle
-              on={p.on}
-              label={`Use ${p.name}`}
-              onFlip={() =>
-                admin &&
-                void act(() => api.value!.setPlugin(p.id, { on: !p.on }))
-              }
-            />
-            {st.kind === "err" && admin && (
-              <button
-                class="b btn sm"
-                onClick={() =>
-                  void act(
-                    () => api.value!.setPlugin(p.id, { on: true }),
-                    `${p.name} is on again`,
-                  )
-                }
-              >
-                Try again
-              </button>
-            )}
-          </div>
-        );
-      })}
-      {admin && (
-        <div class="row-btns" style={{ marginTop: "14px" }}>
-          <button class="b btn primary" onClick={() => setPage("browse")}>
-            Browse plugins
-          </button>
-          <button class="b btn" onClick={() => setPage("file")}>
-            Install from a file…
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-/** Free download sources run as plugins on your server, shown in Settings › Services. */
-export const FREE_DOWNLOADS = ["fma", "soundcloud-free", "nextcloud"];
-
-const isAdmin = () => !!conn.value?.local || me.value?.role === "admin";
-
-/**
- * Free Music Archive, SoundCloud free downloads and Nextcloud in Settings ›
- * Services: added from here, set up on the plugin's own page. Shows nothing
- * on a server without plugins.
- */
-export function FreeDownloads({
-  open,
-  setOpen,
-}: {
-  open: string | null;
-  setOpen: (id: string | null) => void;
-}) {
-  useEffect(() => {
-    void loadPlugins(api.value);
-  }, [api.value]);
-  const list = pluginList.value;
-  if (!list) return null;
-  const admin = isAdmin();
-  const cur = open ? list.installed.find((p) => p.id === open) : undefined;
-  if (open && !cur) setTimeout(() => setOpen(null));
-  if (cur)
-    return (
-      <PluginPage
-        p={cur}
-        admin={admin}
-        back={() => setOpen(null)}
-        backTo="Services"
-      />
-    );
-  const mine = FREE_DOWNLOADS.map((id) =>
-    list.installed.find((p) => p.id === id),
-  ).filter((p): p is PluginView => !!p);
-  const more = FREE_DOWNLOADS.map((id) =>
-    list.catalog.find((p) => p.id === id),
-  ).filter((p): p is PluginView => !!p);
-  if (!mine.length && !more.length) return null;
-  return (
-    <>
-      <div class="set-t" style={{ marginTop: "18px" }}>
-        Free downloads
-      </div>
-      <p class="set-s">
-        Songs you can play and keep: free and Creative Commons music, SoundCloud
-        tracks whose artist allows downloads, and the music in your own
-        Nextcloud. They run as plugins on your server and show up in Search.
-      </p>
-      {mine.map((p) => {
-        const st = pluginStatus(p);
-        return (
-          <div class="svc-row">
-            <Tile p={p} />
-            <button
-              class="b svc-l"
-              style={{ textAlign: "left" }}
-              onClick={() => setOpen(p.id)}
-              aria-label={`${p.name} settings`}
-            >
-              <div class="set-t">{p.name}</div>
-              <div
-                class={
-                  st.kind === "ok"
-                    ? "svc-ok"
-                    : st.kind === "off"
-                      ? "muted"
-                      : "svc-wait"
-                }
-              >
-                {st.text}
-              </div>
-            </button>
-            <Toggle
-              on={p.on}
-              label={`Use ${p.name}`}
-              onFlip={() =>
-                admin &&
-                void act(() => api.value!.setPlugin(p.id, { on: !p.on }))
-              }
-            />
-            <button class="b btn sm" onClick={() => setOpen(p.id)}>
-              Settings
-            </button>
-          </div>
-        );
-      })}
-      {more.map((p) => (
-        <div class="svc-row">
-          <Tile p={p} />
-          <div class="svc-l">
-            <div class="set-t">{p.name}</div>
-            <div class="set-s">{p.about}</div>
-          </div>
-          {admin ? (
-            <button
-              class="b btn primary"
-              onClick={() =>
-                void act(
-                  () => api.value!.installPlugin(p.id),
-                  `${p.name} added`,
-                ).then(() => {
-                  const added = pluginList.value?.installed.some(
-                    (x) => x.id === p.id,
-                  );
-                  if (added && p.settings.length) setOpen(p.id);
-                })
-              }
-            >
-              Add
-            </button>
-          ) : (
-            <span class="muted">Ask an admin</span>
-          )}
-        </div>
-      ))}
     </>
   );
 }

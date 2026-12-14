@@ -12,7 +12,15 @@ use crate::external::Key;
 use crate::state::AppState;
 
 /// Installed and on the first time a server starts.
-pub const DEFAULTS: &[&str] = &["links", "archive"];
+pub const DEFAULTS: &[&str] = &["links", "archive", "jamendo", "ccmixter", "audius", "fma"];
+
+/// Defaults added after the first release, with the seed round that added
+/// them, so servers that started earlier get them once too.
+pub const LATER_DEFAULTS: &[(u32, &str)] =
+    &[(2, "jamendo"), (2, "ccmixter"), (2, "audius"), (2, "fma")];
+
+/// The newest seed round.
+pub const SEED: u32 = 2;
 
 pub const DEEZER_API: &str = "https://api.deezer.com";
 pub const AUDIUS_API: &str = "https://api.audius.co";

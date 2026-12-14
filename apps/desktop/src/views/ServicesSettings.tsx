@@ -1,13 +1,11 @@
-// Settings › Services: every outside service with its own switch, a page of
-// settings for each, and Add a service. Same rules as the Android app.
+// One service's row parts and its own page, for Settings › Sources
+// (SourcesSettings.tsx). Same rules as the Android app.
 import { useState } from 'preact/hooks';
 import { Row, Toggle } from '../components/SettingsUi';
-import { inDecoy } from '../lib/profiles';
-import { conn, go, health, settings, showToast } from '../lib/store';
-import { FreeDownloads } from './PluginsSettings';
-import { addedServices, hasKey, prefs, servicesToAdd, serviceOf, setService, type Service, type ServicePrefs } from '../lib/services';
+import { go, settings, showToast } from '../lib/store';
+import { hasKey, prefs, setService, type Service, type ServicePrefs } from '../lib/services';
 
-function Tile({ s, big }: { s: Service; big?: boolean }) {
+export function Tile({ s, big }: { s: Service; big?: boolean }) {
   const size = big ? 44 : 32;
   return (
     <span class="svc-tile" style={{ background: s.color, width: `${size}px`, height: `${size}px` }} aria-hidden="true">
@@ -23,7 +21,7 @@ function status(s: Service): [string, 'ok' | 'wait' | 'off'] {
   return ['Ready', 'ok'];
 }
 
-function Status({ s }: { s: Service }) {
+export function Status({ s }: { s: Service }) {
   const [text, kind] = status(s);
   return <div class={kind === 'ok' ? 'svc-ok' : kind === 'wait' ? 'svc-wait' : 'muted'}>{text}</div>;
 }
@@ -69,13 +67,13 @@ function Keys({ s, p }: { s: Service; p: ServicePrefs }) {
   );
 }
 
-function ServicePage({ s, back }: { s: Service; back: () => void }) {
+export function ServicePage({ s, back, backTo = 'Sources' }: { s: Service; back: () => void; backTo?: string }) {
   const p = prefs(settings.value, s.id);
   const set = (f: (x: ServicePrefs) => ServicePrefs) => setService(s.id, f);
   return (
     <>
       <button class="b lnk" onClick={back}>
-        ‹ Services
+        ‹ {backTo}
       </button>
       <div class="svc-row">
         <Tile s={s} big />
@@ -112,7 +110,7 @@ function ServicePage({ s, back }: { s: Service; back: () => void }) {
           </button>
         </Row>
       )}
-      <Row title="Remove from your list" sub="Turns it off and hides it here. Add it back with Add a service.">
+      <Row title="Remove from your list" sub="Turns it off and moves it to the bottom of its group, where you can add it back.">
         <button
           class="b btn danger"
           onClick={() => {
@@ -124,88 +122,6 @@ function ServicePage({ s, back }: { s: Service; back: () => void }) {
           Remove
         </button>
       </Row>
-    </>
-  );
-}
-
-export function ServicesSection() {
-  const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [plugin, setPlugin] = useState<string | null>(null);
-  if (inDecoy.value) return <p class="muted">Services aren't used in this mode.</p>;
-  const st = settings.value;
-  const svc = open ? serviceOf(open) : undefined;
-  if (svc) return <ServicePage s={svc} back={() => setOpen(null)} />;
-  if (plugin) return <FreeDownloads open={plugin} setOpen={setPlugin} />;
-  if (adding)
-    return (
-      <>
-        <button class="b lnk" onClick={() => setAdding(false)}>
-          ‹ Services
-        </button>
-        <p class="set-s">YouTube works straight away. Spotify and SoundCloud need a free client ID and secret from their developer sites, which you paste in after adding them.</p>
-        {servicesToAdd(st).map((s) => (
-          <div class="svc-row">
-            <Tile s={s} />
-            <div class="svc-l">
-              <div class="set-t">{s.name}</div>
-              <div class="set-s">
-                {s.line} · {s.caps.join(', ')}
-              </div>
-            </div>
-            <button
-              class="b btn primary"
-              onClick={() => {
-                setService(s.id, (x) => ({ ...x, added: true, on: true }));
-                showToast(`${s.name} added`);
-                setAdding(false);
-                setOpen(s.id);
-              }}
-            >
-              Add
-            </button>
-          </div>
-        ))}
-      </>
-    );
-  return (
-    <>
-      <p class="set-s">What your server can use besides your own music. Each one goes through your server, and every lookup is listed in Privacy.</p>
-      <div class="svc-row">
-        <span class="svc-tile" style={{ background: 'var(--accent)' }}>F</span>
-        <div class="svc-l">
-          <div class="set-t">{conn.value?.local ? 'Music on this computer' : health.value?.name ?? 'Your server'}</div>
-          <div class="set-s">Your library · Play, Search, Sync</div>
-        </div>
-        <span class="muted">Always on</span>
-      </div>
-      {addedServices(st).map((s) => (
-        <div class="svc-row">
-          <Tile s={s} />
-          <button class="b svc-l" style={{ textAlign: 'left' }} onClick={() => setOpen(s.id)} aria-label={`${s.name} settings`}>
-            <div class="set-t">{s.name}</div>
-            <div class="set-s">
-              {s.line} · {s.caps.join(', ')}
-            </div>
-            <Status s={s} />
-          </button>
-          <Toggle on={prefs(st, s.id).on} label={`Use ${s.name}`} onFlip={() => setService(s.id, (x) => ({ ...x, on: !x.on }))} />
-          <button class="b btn sm" onClick={() => setOpen(s.id)}>
-            Settings
-          </button>
-        </div>
-      ))}
-      <div class="row-btns" style={{ marginTop: '14px' }}>
-        {servicesToAdd(st).length > 0 ? (
-          <button class="b btn primary" onClick={() => setAdding(true)}>
-            Add a service
-          </button>
-        ) : (
-          <span class="muted">Every service FluidMusic offers is in your list.</span>
-        )}
-      </div>
-      <FreeDownloads open={null} setOpen={setPlugin} />
-      <p class="set-s">Playlists and likes from Spotify, YouTube, Apple Music and others come in through Settings › Library and import.</p>
     </>
   );
 }

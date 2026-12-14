@@ -137,9 +137,9 @@ describe('Add music', () => {
   });
 });
 
-describe('Free downloads in Services', () => {
-  it('lists the added sources and offers the rest', async () => {
-    const { FreeDownloads } = await import('./PluginsSettings');
+describe('Settings › Sources', () => {
+  it('groups services and plugins by what they do, and offers the rest', async () => {
+    const { SourcesSection } = await import('./SourcesSettings');
     const { pluginList } = await import('../lib/plugins');
     conn.value = { url: 'http://localhost:8920', token: 't', local: true } as never;
     const p = (id: string, name: string, extra: object = {}) => ({
@@ -147,16 +147,19 @@ describe('Free downloads in Services', () => {
       perms: [], reviewed: true, installed: false, on: false, crashes: 0, error: null, settings: [], color: '#000', ...extra,
     });
     pluginList.value = {
-      installed: [p('fma', 'Free Music Archive', { installed: true, on: true })],
+      installed: [p('fma', 'Free Music Archive', { installed: true, on: true }), p('made-up', 'Made-up plugin', { installed: true, reviewed: false })],
       catalog: [p('soundcloud-free', 'SoundCloud free downloads'), p('nextcloud', 'Nextcloud'), p('audius', 'Audius')],
     };
-    const root = mount(<FreeDownloads open={null} setOpen={() => {}} />);
-    const text = root.textContent ?? '';
-    expect(text).toContain('Free Music Archive');
-    expect(text).toContain('SoundCloud free downloads');
-    expect(text).toContain('Nextcloud');
-    expect(text).not.toContain('Audius');
-    expect([...root.querySelectorAll('button')].filter((b) => b.textContent === 'Add')).toHaveLength(2);
+    const root = mount(<SourcesSection />);
+    const groups = [...root.querySelectorAll('.src-group')].map((g) => g.getAttribute('aria-label'));
+    expect(groups).toEqual(['Search and play online', 'Free music you can keep', 'Lyrics and song details', 'Your own servers', 'Added from a file']);
+    const free = root.querySelector('[aria-label="Free music you can keep"]')!.textContent ?? '';
+    expect(free).toContain('Free Music Archive');
+    expect(free).toContain('Audius');
+    expect(free).toContain('SoundCloud free downloads');
+    expect(root.querySelector('[aria-label="Added from a file"]')!.textContent).toContain('Made-up plugin');
+    // YouTube, Spotify and SoundCloud are opt-in: offered with Add, in their group.
+    expect(root.querySelector('[aria-label="Search and play online"]')!.textContent).toContain('YouTube');
     pluginList.value = null;
   });
 });
