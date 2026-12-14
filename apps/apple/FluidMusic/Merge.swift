@@ -32,6 +32,8 @@ struct SyncedData: Codable, Equatable {
     var stations: [SavedStation]?
     var podcasts: [PodcastSub]?
     var episodes: [String: EpisodeProgress]?
+    var history: [HistoryEntry]?
+    var history_cleared_at: Int64?
 }
 
 private func newer(_ a: Double?, _ b: Double?) -> Bool { abs(a ?? 0) >= abs(b ?? 0) }
@@ -216,6 +218,7 @@ func merge(_ a: SyncedData, _ b: SyncedData) -> SyncedData {
     }
     let st = mergeKeyed(a.stations ?? [], b.stations ?? [], a.clock.stations, b.clock.stations)
     let pc = mergeKeyed(a.podcasts ?? [], b.podcasts ?? [], a.clock.podcasts, b.clock.podcasts)
+    let hist = mergeHistory(a.history, b.history, a.history_cleared_at, b.history_cleared_at)
     return SyncedData(
         settings: a.clock.settings >= b.clock.settings ? a.settings : b.settings,
         likes: likes,
@@ -225,6 +228,8 @@ func merge(_ a: SyncedData, _ b: SyncedData) -> SyncedData {
         profile: a.profile.t >= b.profile.t ? a.profile : b.profile,
         stations: st.list,
         podcasts: pc.list,
-        episodes: mergeEpisodes(a.episodes, b.episodes)
+        episodes: mergeEpisodes(a.episodes, b.episodes),
+        history: hist.list,
+        history_cleared_at: hist.cleared
     )
 }

@@ -51,6 +51,19 @@ final class Player {
     @ObservationIgnored private var fadeInLength: Double = 0
     @ObservationIgnored private var lastProgressKey = ""
     @ObservationIgnored private var lastProgressAt = Date.distantPast
+    /// Decides when a play counts for listening history and Rewind (same rule as the other apps).
+    @ObservationIgnored private lazy var listen = ListenTracker(
+        now: { Int64(Date().timeIntervalSince1970 * 1000) },
+        counted: { [weak self] t, at, ms in self?.countPlay(t, at: at, ms: ms) },
+        played: { [weak self] id, ms in
+            self?.app?.update { d in
+                guard let l = setPlayed(d.history, id, ms) else { return d }
+                var c = d
+                c.history = l
+                return c
+            }
+        }
+    )
 
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
     /// Live radio: no seeking, no next song ahead.
@@ -79,10 +92,28 @@ final class Player {
         setUpRemoteCommands()
     }
 
+    private func countPlay(_ t: Track, at: Int64, ms: Int64) -> String? {
+        guard let app, app.active != nil, !app.inDecoy else { return nil }
+        let e = entryFor(t, at: at, msPlayed: ms)
+        app.update { d in
+            var c = d
+            c.history = addEntry(d.history, e, clearedAt: d.history_cleared_at ?? 0)
+            return c
+        }
+        return e.id
+    }
+
     private func tick(_ t: CMTime) {
         position = t.seconds.isFinite ? t.seconds : 0
         if !isLive, let d = curItem?.duration.seconds, d.isFinite, d > 0 { duration = d }
+        let was = playing
         playing = player.rate > 0
+        if playing {
+            if !listen.isFor(current) { listen.start(current) }
+            listen.progress(position, duration)
+        } else if was {
+            listen.pause()
+        }
         buffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
         applyVolume()
         applyRate()
@@ -144,6 +175,7 @@ final class Player {
         applyVolume()
         applyRate()
         discovery?.recordPlay(t)
+        listen.start(t)
         remote?.report()
         updateCommands()
         updateNowPlaying()

@@ -167,6 +167,7 @@ struct PlayingOnBar: View {
 struct PrivacySettings: View {
     @Environment(AppModel.self) private var app
     @Environment(DiscoveryEngine.self) private var discovery
+    @State private var showRewind = false
 
     var body: some View {
         Form {
@@ -190,6 +191,28 @@ struct PrivacySettings: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 } header: { Text("Radio and podcasts") }
             }
+            if !app.inDecoy {
+                let plays = app.viewData.history?.count ?? 0
+                Section {
+                    if plays > 0 {
+                        Button("Play my Rewind") { showRewind = true }
+                        Button("Delete history everywhere", role: .destructive) {
+                            let now = Int64(Date().timeIntervalSince1970 * 1000)
+                            app.update { d in
+                                var c = d
+                                c.history = []
+                                c.history_cleared_at = now
+                                return c
+                            }
+                        }
+                    } else {
+                        Text("None yet.").foregroundStyle(.secondary)
+                    }
+                } header: { Text("Listening history") } footer: {
+                    Text(plays == 0 ? "Plays that count (30 seconds, or half a song) are kept here for Rewind."
+                        : "\(plays) plays kept, encrypted, for Rewind. They sync with your other devices. Nothing is uploaded anywhere else.")
+                }
+            }
             Section {
                 let log = app.viewData.log ?? []
                 if log.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
@@ -206,5 +229,6 @@ struct PrivacySettings: View {
             }
         }
         .navigationTitle("Privacy")
+        .fullScreenCover(isPresented: $showRewind) { RewindStories() }
     }
 }

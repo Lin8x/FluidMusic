@@ -315,6 +315,7 @@ struct HomeView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+                        RewindCard()
                         DiscoverySections()
                         Text("Recently added").font(.title2.bold())
                         AlbumGrid(albums: Array(recent.prefix(12)))
