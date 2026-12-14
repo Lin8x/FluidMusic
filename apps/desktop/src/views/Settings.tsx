@@ -41,8 +41,9 @@ import {
   type Settings as S,
 } from '../lib/store';
 import { APPEARANCES, THEMES, THEME_PARTS, contrast, hexToHsl, hslToHex, isHex, themeColors, type ThemePart } from '../lib/theme';
+import { ServicesSection } from './ServicesSettings';
 
-type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'server' | 'keys' | 'about';
+type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'services' | 'server' | 'keys' | 'about';
 
 type SectionDef = {
   id: SectionId;
@@ -135,6 +136,14 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         icon: 'shield',
         tile: '#64D2FF',
         words: 'private session suggestions discovery lyrics listenbrainz history export delete log',
+      },
+      {
+        id: 'services',
+        label: 'Services',
+        sub: 'Radio, podcasts, free music, lyrics, YouTube, Spotify and SoundCloud: turn each on or off.',
+        icon: 'sparkle',
+        tile: '#AF52DE',
+        words: 'services radio podcasts free music lyrics youtube spotify soundcloud search add remove',
       },
     ],
   },
@@ -708,7 +717,7 @@ const KEYS: [string, string][] = [
 ];
 
 /** Sections that don't apply in decoy mode are left out of the list. */
-const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups');
+const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services');
 
 const matches = (d: SectionDef, q: string) => !q || `${d.label} ${d.sub} ${d.words}`.toLowerCase().includes(q);
 
@@ -801,6 +810,7 @@ export function SettingsPage({ section }: { section?: string }) {
             )}
             {cur === 'server' && <Server />}
             {cur === 'privacy' && <Privacy />}
+            {cur === 'services' && <ServicesSection />}
             {cur === 'keys' && (
               <div class="set-block">
                 {KEYS.map(([k, d]) => (

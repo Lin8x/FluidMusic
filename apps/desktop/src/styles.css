@@ -6817,3 +6817,77 @@ kbd {
   justify-content: flex-end;
   gap: 10px;
 }
+
+/* ---------- YouTube, Spotify and SoundCloud players ---------- */
+
+.embed-modal {
+  width: min(760px, calc(100% - 32px));
+}
+
+.embed-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 10px;
+  background: #000;
+}
+
+.embed-frame.tall {
+  aspect-ratio: auto;
+  height: 166px;
+}
+
+.embed-note {
+  font-size: 12px;
+}
+
+.svc-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  flex: none;
+}
+
+.svc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.svc-row .svc-l {
+  flex: 1;
+  min-width: 0;
+}
+
+.svc-ok {
+  color: var(--ok, #30d158);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.svc-wait {
+  color: var(--warn, #ffb340);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.svc-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.svc-caps span {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--ctl);
+}

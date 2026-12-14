@@ -4,19 +4,23 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { AlbumGrid, ArtistGrid, TrackList } from '../components/Lists';
 import { Cover } from '../components/Cover';
-import { suggestionTrack, type Album, type Artist, type SearchResults, type Station, type Track } from '../lib/api';
+import { suggestionTrack, type Album, type Artist, type ExternalHit, type SearchResults, type Station, type Track } from '../lib/api';
 import { discoveryAllowed } from '../lib/discovery';
 import { filterSearch, visibleAlbums, visibleTracks } from '../lib/library';
 import { internet } from '../lib/net';
 import { playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
-import { api, go } from '../lib/store';
-import { plural } from '../lib/format';
+import { api, go, settings } from '../lib/store';
+import { inDecoy } from '../lib/profiles';
+import { logLookups } from '../lib/discovery';
+import { EXTERNAL_NAMES, copyQuery, externalRequest } from '../lib/services';
+import { playExternal } from '../components/EmbedPlayer';
+import { fmtTime, plural } from '../lib/format';
 import {
   FACETS, KIND_PLURAL, LENGTHS, activeChips, applyFilters, facetOptions, kindCounts, qualityOf, toggle,
   type Facet, type Filters, type Hit, type Length,
 } from '../lib/searchFilters';
 
-type Ref = { t: 'track'; v: Track } | { t: 'album'; v: Album } | { t: 'artist'; v: Artist } | { t: 'station'; v: Station };
+type Ref = { t: 'track'; v: Track } | { t: 'album'; v: Album } | { t: 'artist'; v: Artist } | { t: 'station'; v: Station } | { t: 'ext'; v: ExternalHit };
 
 const FACET_CAP = 6;
 
@@ -29,7 +33,7 @@ function useCoverForArtist() {
   }, [visibleAlbums.value, visibleTracks.value]);
 }
 
-function hitsOf(lib: SearchResults | null, stations: Station[], free: Track[]): Hit<Ref>[] {
+function hitsOf(lib: SearchResults | null, stations: Station[], free: Track[], ext: ExternalHit[]): Hit<Ref>[] {
   const out: Hit<Ref>[] = [];
   for (const t of lib?.tracks ?? [])
     out.push({ ref: { t: 'track', v: t }, kind: 'Song', src: 'Your library', keep: 'In your library', quality: qualityOf(t.codec), dur: Math.round(t.duration_ms / 1000), year: t.year ?? undefined, genre: t.genre ?? undefined });
@@ -38,6 +42,8 @@ function hitsOf(lib: SearchResults | null, stations: Station[], free: Track[]): 
   for (const s of stations) out.push({ ref: { t: 'station', v: s }, kind: 'Station', src: 'Radio', keep: 'Stream only', genre: s.tags[0] });
   for (const t of free)
     out.push({ ref: { t: 'track', v: t }, kind: 'Song', src: t.external?.source ?? 'Free music', keep: 'Free download', quality: 'Standard', dur: Math.round(t.duration_ms / 1000), genre: t.genre ?? undefined, license: t.external?.license });
+  for (const h of ext)
+    out.push({ ref: { t: 'ext', v: h }, kind: 'Song', src: EXTERNAL_NAMES[h.service] ?? h.service, keep: 'Stream only', dur: h.duration_ms != null ? Math.round(h.duration_ms / 1000) : undefined });
   return out;
 }
 
@@ -46,6 +52,8 @@ export function Search({ q }: { q?: string }) {
   const [lib, setLib] = useState<SearchResults | null>(null);
   const [stations, setStations] = useState<Station[]>([]);
   const [free, setFree] = useState<Track[]>([]);
+  const [ext, setExt] = useState<ExternalHit[]>([]);
+  const [extErr, setExtErr] = useState<string[]>([]);
   const [f, setF] = useState<Filters>({});
   const [panel, setPanel] = useState(false);
   const [more, setMore] = useState<Partial<Record<Facet, boolean>>>({});
@@ -54,6 +62,8 @@ export function Search({ q }: { q?: string }) {
     setLib(null);
     setStations([]);
     setFree([]);
+    setExt([]);
+    setExtErr([]);
     if (!query) return;
     let live = true;
     const t = setTimeout(() => {
@@ -62,6 +72,17 @@ export function Search({ q }: { q?: string }) {
       const a = api.value;
       if (a && discoveryAllowed.value && internet.value)
         a.discover([query], [query], 12).then((r) => live && setFree(r.suggestions.map(suggestionTrack)), () => undefined);
+      const req = inDecoy.value ? null : externalRequest(settings.value, query);
+      if (a && req && internet.value)
+        a.externalSearch(req).then(
+          (r) => {
+            if (!live) return;
+            logLookups(r.lookups ?? [], 'your server');
+            setExt(r.results);
+            setExtErr(r.sources.filter((s) => s.error).map((s) => `${EXTERNAL_NAMES[s.service] ?? s.service} ${s.error}.`));
+          },
+          () => live && setExtErr(["YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating."]),
+        );
     }, 150);
     return () => {
       live = false;
@@ -89,7 +110,7 @@ export function Search({ q }: { q?: string }) {
   }
   if (!lib) return <div class="page muted">Searching…</div>;
 
-  const hits = hitsOf(lib, stations, free);
+  const hits = hitsOf(lib, stations, free, ext);
   const shown = applyFilters(hits, f);
   const kinds = kindCounts(hits, f);
   const chips = activeChips(f);
@@ -99,6 +120,7 @@ export function Search({ q }: { q?: string }) {
   const albums = of('album').map((h) => h.ref.v as Album);
   const artists = of('artist').map((h) => h.ref.v as Artist);
   const sts = of('station').map((h) => h.ref.v as Station);
+  const extShown = of('ext').map((h) => h.ref.v as ExternalHit);
   const sources = new Set(hits.map((h) => h.src)).size;
 
   return (
@@ -216,6 +238,37 @@ export function Search({ q }: { q?: string }) {
                   <span class="ta">Station · {s.tags.slice(0, 2).join(', ') || s.country || 'Live'}</span>
                 </span>
               </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {(extShown.length > 0 || extErr.length > 0) && (
+        <section>
+          <div class="sec-h">
+            <h2>On other services</h2>
+            <span class="sec-s">Plays in each service's own player</span>
+          </div>
+          {extErr.map((e) => (
+            <p class="muted">{e}</p>
+          ))}
+          <div class="st-grid">
+            {extShown.map((h) => (
+              <div class="ext-row">
+                <button class="b hv st-row" onClick={() => playExternal(h)} aria-label={`Play ${h.title} from ${EXTERNAL_NAMES[h.service]}`}>
+                  <span class="st-art">
+                    <Cover src={h.image ? api.value?.mediaImageUrl(h.image) ?? null : null} trackId={null} seed={h.title} radius={8} />
+                  </span>
+                  <span class="tt">
+                    <span class="tn">{h.title}</span>
+                    <span class="ta">
+                      {[h.artist, EXTERNAL_NAMES[h.service], h.duration_ms ? fmtTime(h.duration_ms / 1000) : null].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                </button>
+                <button class="b lnk" onClick={() => go({ name: 'search', q: copyQuery(h) })}>
+                  Find a copy
+                </button>
+              </div>
             ))}
           </div>
         </section>

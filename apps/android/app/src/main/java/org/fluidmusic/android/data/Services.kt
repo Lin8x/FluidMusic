@@ -17,6 +17,9 @@ data class ServicePrefs(
     val search: Boolean = true,
     /** Let it fill shelves on Home. */
     val home: Boolean = true,
+    /** A developer app's client ID and secret, for services that need one (Spotify, SoundCloud). */
+    val clientId: String = "",
+    val clientSecret: String = "",
 )
 
 /** A service FluidMusic can use. */
@@ -35,6 +38,10 @@ data class Service(
     val searchable: Boolean = false,
     /** Has a "Suggestions on Home" switch. */
     val homeShelves: Boolean = false,
+    /** Needs a client ID and secret: where to get one, or null. */
+    val keyHelp: String? = null,
+    /** Off and out of your list until you add it. */
+    val optIn: Boolean = false,
 )
 
 object ServiceIds {
@@ -43,6 +50,9 @@ object ServiceIds {
     const val PODCASTS = "podcasts"
     const val LYRICS = "lyrics"
     const val DETAILS = "details"
+    const val YOUTUBE = "youtube"
+    const val SPOTIFY = "spotify"
+    const val SOUNDCLOUD = "soundcloud"
 }
 
 val SERVICES = listOf(
@@ -76,13 +86,33 @@ val SERVICES = listOf(
         "The artist and title you search for, only when you tap Search.",
         listOf("Metadata"), 0xFF30D158,
     ),
+    Service(
+        ServiceIds.YOUTUBE, "YouTube", "Songs, live sessions and covers",
+        "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
+        "The words you type in Search.",
+        listOf("Search", "Play"), 0xFFFF453A, searchable = true, optIn = true,
+    ),
+    Service(
+        ServiceIds.SPOTIFY, "Spotify", "Spotify's catalogue",
+        "Finds songs on Spotify with its official search. Play the preview in Spotify's player, or let FluidMusic find a copy in your library or free music. Audio isn't downloaded.",
+        "The words you type in Search, with your app's client ID.",
+        listOf("Search", "Preview"), 0xFF1DB954, searchable = true, optIn = true,
+        keyHelp = "Make a free app at developer.spotify.com/dashboard (any name, any redirect address), then copy its Client ID and Client secret here. No Spotify Premium needed.",
+    ),
+    Service(
+        ServiceIds.SOUNDCLOUD, "SoundCloud", "Tracks artists share publicly",
+        "Finds tracks on SoundCloud with its official search. They play in SoundCloud's own player inside FluidMusic.",
+        "The words you type in Search, with your app's client ID.",
+        listOf("Search", "Play"), 0xFFFF7700, searchable = true, optIn = true,
+        keyHelp = "Register an app at soundcloud.com/you/apps, then copy its Client ID and Client secret here.",
+    ),
 )
 
 fun serviceOf(id: String): Service? = SERVICES.firstOrNull { it.id == id }
 
 /** Your choices for [id]. Free music and lyrics keep their older switches, so they stay in sync with other devices. */
 fun Settings.prefs(id: String): ServicePrefs {
-    val p = services[id] ?: ServicePrefs()
+    val p = services[id] ?: if (serviceOf(id)?.optIn == true) ServicePrefs(added = false, on = false) else ServicePrefs()
     return when (id) {
         ServiceIds.FREE -> p.copy(on = discover)
         ServiceIds.LYRICS -> p.copy(on = lyricsOnline)
@@ -90,8 +120,10 @@ fun Settings.prefs(id: String): ServicePrefs {
     }
 }
 
-/** The service is in your list and switched on. */
-fun Settings.usable(id: String): Boolean = prefs(id).let { it.added && it.on }
+/** The service is in your list, switched on, and has its key if it needs one. */
+fun Settings.usable(id: String): Boolean = prefs(id).let { it.added && it.on && (serviceOf(id)?.keyHelp == null || it.hasKey) }
+
+val ServicePrefs.hasKey: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
 
 /** Search may use it. */
 fun Settings.inSearch(id: String): Boolean = usable(id) && prefs(id).search

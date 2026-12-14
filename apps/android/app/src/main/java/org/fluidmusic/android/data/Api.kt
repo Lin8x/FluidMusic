@@ -176,6 +176,10 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun searchFree(q: String, limit: Int = 24): DiscoveryResult =
         get("/api/discover/search?q=${enc(q)}&limit=$limit")
 
+    /** Searches YouTube, Spotify and SoundCloud through your library (see ExternalSearch.kt). */
+    suspend fun externalSearch(req: ExternalRequest): ExternalResult =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/external/search", json.encodeToString(ExternalRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())
+
     /** Downloads a found song into your music folder; returns the library song. */
     suspend fun saveFound(id: String): SavedSong =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/discover/save/${enc(id)}").second.decodeToString())

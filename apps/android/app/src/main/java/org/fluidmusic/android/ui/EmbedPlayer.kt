@@ -1,0 +1,110 @@
+package org.fluidmusic.android.ui
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import org.fluidmusic.android.data.EXTERNAL_NAMES
+import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.copyQuery
+import org.fluidmusic.android.playback.Playback
+
+// YouTube, Spotify and SoundCloud results play in the service's own embedded
+// player. Nothing is downloaded or saved.
+
+object Embed {
+    var open by mutableStateOf<ExternalHit?>(null)
+
+    fun play(h: ExternalHit) {
+        if (Playback.playing) Playback.toggle()
+        open = h
+    }
+}
+
+/** Only the service's own player and its media hosts load inside the frame; links open outside. */
+private fun embedHtml(src: String): String {
+    val safe = src.replace("&", "&amp;").replace("\"", "&quot;")
+    return """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style></head>
+<body><iframe src="$safe" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>"""
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun EmbedHost() {
+    val h = Embed.open ?: return
+    val ctx = LocalContext.current
+    val src = h.embed ?: return
+    val name = EXTERNAL_NAMES[h.service] ?: h.service
+    var web by remember { mutableStateOf<WebView?>(null) }
+    DisposableEffect(h.id) { onDispose { web?.destroy(); web = null } }
+    Dialog(onDismissRequest = { Embed.open = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(18.dp)).background(P.pal.card.color()).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            T(h.title, 17.sp, FontWeight.Bold, maxLines = 2)
+            Muted(listOfNotNull(h.artist, name).joinToString(" · "), 13.sp, maxLines = 1)
+            val tall = h.service == "soundcloud"
+            Box(Modifier.fillMaxWidth().then(if (tall) Modifier.height(170.dp) else Modifier.aspectRatio(16f / 9f)).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color.Black)) {
+                AndroidView(factory = { c ->
+                    WebView(c).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            // A tap on a link inside the player opens the service's app or the browser.
+                            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                                if (!req.isForMainFrame) return false
+                                runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, req.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                return true
+                            }
+                        }
+                        loadDataWithBaseURL("https://io.github.lin8x.fluidmusic/", embedHtml(src), "text/html", "utf-8", null)
+                        web = this
+                    }
+                }, modifier = Modifier.matchParentSize())
+            }
+            if (h.service == "spotify") Muted("Spotify plays a short preview here unless you're signed in to Spotify in this phone's browser.", 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Btn("Find a copy") {
+                    Embed.open = null
+                    Nav.go(Route.Search(h.copyQuery()))
+                }
+                Btn("Open in $name") { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(h.url))) } }
+                Btn("Close", primary = true) { Embed.open = null }
+            }
+        }
+    }
+}

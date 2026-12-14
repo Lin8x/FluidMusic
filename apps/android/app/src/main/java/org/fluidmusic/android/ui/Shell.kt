@@ -213,6 +213,7 @@ fun Shell(sync: Sync, backups: Backups) {
     val tv = LocalTv.current
     BackHandler(enabled = Nav.stack.size > 1) { Nav.back() }
     UpdateDialog()
+    EmbedHost()
     Column(Modifier.fillMaxSize().background(P.pal.bg.color())) {
         if (app.active?.preview == true) {
             Row(

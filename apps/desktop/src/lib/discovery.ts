@@ -7,13 +7,14 @@ import { suggestionTrack, type Lookup, type Suggestion, type Track } from './api
 import { visibleTracks } from './library';
 import { active, inDecoy, trackKey, updateData, viewData } from './profiles';
 import { api, settings } from './store';
+import { usable } from './services';
 
 export const suggestions = signal<Suggestion[]>([]);
 export const suggestionsAt = signal(0);
 const busy = signal(false);
 
 /** Discovery may run: it's on, the server answers, and this isn't decoy mode. */
-export const discoveryAllowed = computed(() => settings.value.discover && !inDecoy.value && !!api.value && !!active.value);
+export const discoveryAllowed = computed(() => usable(settings.value, 'free') && !inDecoy.value && !!api.value && !!active.value);
 
 export function logLookups(lookups: Lookup[], via: string): void {
   if (!lookups.length) return;

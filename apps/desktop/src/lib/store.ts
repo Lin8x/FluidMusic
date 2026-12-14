@@ -36,6 +36,8 @@ export interface Settings {
   discoverLevel: DiscoverLevel;
   /** ListenBrainz user token ('' = don't send listens). Sent only to your server, which passes it on. */
   listenbrainzToken: string;
+  /** Settings › Services, by service id (see services.ts). Missing ones use the defaults. */
+  services: Record<string, Partial<import('./services').ServicePrefs>>;
 }
 
 export const DISCOVER_LEVELS = ['Off', 'A little', 'Balanced', 'Lots'] as const;
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   discover: true,
   discoverLevel: 'Balanced',
   listenbrainzToken: '',
+  services: {},
 };
 
 /**

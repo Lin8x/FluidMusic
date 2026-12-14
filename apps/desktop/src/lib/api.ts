@@ -1,5 +1,19 @@
 // Client for the fluidmusic-server HTTP API.
 
+/** A song found on YouTube, Spotify or SoundCloud. */
+export interface ExternalHit {
+  service: string;
+  id: string;
+  title: string;
+  artist: string | null;
+  duration_ms: number | null;
+  /** Image id for mediaImageUrl. */
+  image: string | null;
+  url: string;
+  /** The service's own embedded player. */
+  embed: string | null;
+}
+
 export interface Track {
   id: number;
   album_id: number | null;
@@ -643,6 +657,10 @@ export class Api {
       'GET',
       `/api/discover?genres=${encodeURIComponent(genres.join(','))}&artists=${encodeURIComponent(artists.join(','))}&limit=${limit}`,
     );
+
+  /** YouTube, Spotify and SoundCloud search through your server (see lib/services.ts). */
+  externalSearch = (r: import('./services').ExternalRequest) =>
+    this.req<{ results: ExternalHit[]; sources: { service: string; found: number; error: string | null }[]; lookups: Lookup[] }>('POST', '/api/external/search', r);
 
   track = (id: number) => this.req<Track>('GET', `/api/tracks/${id}`);
   /** Lyrics from the file, or from LRCLIB through the server when `online`. */

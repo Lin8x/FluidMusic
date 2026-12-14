@@ -1,6 +1,11 @@
 package org.fluidmusic.android
 
 import org.fluidmusic.android.data.Blocked
+import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.ExternalKey
+import org.fluidmusic.android.data.ExternalRequest
+import org.fluidmusic.android.data.copyQuery
+import org.fluidmusic.android.data.externalRequest
 import org.fluidmusic.android.data.NetState
 import org.fluidmusic.android.data.RadioRef
 import org.fluidmusic.android.data.ServiceIds
@@ -31,7 +36,25 @@ class ServicesTest {
             assertTrue(id, s.inSearch(id))
             assertTrue(id, s.onHome(id))
         }
-        assertTrue(s.servicesToAdd().isEmpty())
+        // YouTube, Spotify and SoundCloud wait until you add them.
+        assertEquals(listOf(ServiceIds.YOUTUBE, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD), s.servicesToAdd().map { it.id })
+        assertNull(s.externalRequest("harbor lights"))
+    }
+
+    @Test
+    fun youtubeSpotifyAndSoundcloud() {
+        val yt = Settings().withService(ServiceIds.YOUTUBE) { it.copy(added = true, on = true) }
+        assertEquals(ExternalRequest("harbor lights", youtube = true), yt.externalRequest(" harbor lights "))
+        assertNull(yt.externalRequest("h"))
+        // Spotify needs its client ID and secret before it's used.
+        val sp = yt.withService(ServiceIds.SPOTIFY) { it.copy(added = true, on = true) }
+        assertFalse(sp.usable(ServiceIds.SPOTIFY))
+        assertNull(sp.externalRequest("harbor")!!.spotify)
+        val keyed = sp.withService(ServiceIds.SPOTIFY) { it.copy(clientId = "id", clientSecret = "secret") }
+        assertEquals(ExternalKey("id", "secret"), keyed.externalRequest("harbor")!!.spotify)
+        assertNull(keyed.withService(ServiceIds.SPOTIFY) { it.copy(search = false) }.externalRequest("harbor")!!.spotify)
+        val hit = ExternalHit("spotify", "abc", "Low Tide (Live) [2024]", "Harbor Lights, Mira Okafor", url = "https://open.spotify.com/track/abc")
+        assertEquals("Harbor Lights Low Tide", hit.copyQuery())
     }
 
     @Test
@@ -59,7 +82,10 @@ class ServicesTest {
     fun removingAndAddingBack() {
         val s = Settings().withService(ServiceIds.PODCASTS) { it.copy(added = false, on = false) }
         assertFalse(s.usable(ServiceIds.PODCASTS))
-        assertEquals(listOf(ServiceIds.PODCASTS), s.servicesToAdd().map { it.id })
+        assertEquals(
+            listOf(ServiceIds.PODCASTS, ServiceIds.YOUTUBE, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD).sorted(),
+            s.servicesToAdd().map { it.id }.sorted(),
+        )
         assertFalse(s.addedServices().any { it.id == ServiceIds.PODCASTS })
         val back = s.withService(ServiceIds.PODCASTS) { it.copy(added = true, on = true) }
         assertTrue(back.usable(ServiceIds.PODCASTS))

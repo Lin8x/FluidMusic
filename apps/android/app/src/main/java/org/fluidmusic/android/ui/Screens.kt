@@ -1,5 +1,12 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.material.icons.filled.Search
+import org.fluidmusic.android.data.EXTERNAL_NAMES
+import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.ExternalResult
+import org.fluidmusic.android.data.ExternalSource
+import org.fluidmusic.android.data.copyQuery
+import org.fluidmusic.android.data.externalRequest
 import androidx.compose.material.icons.outlined.Info
 import org.fluidmusic.android.data.Filters
 import org.fluidmusic.android.data.Facet
@@ -338,6 +345,23 @@ fun Search(initial: String) {
         delay(500)
         stations = runCatching { radio.search(q.trim(), null).take(12) }.getOrDefault(emptyList())
     }
+    // YouTube, Spotify and SoundCloud, when they're on in Settings › Services.
+    var ext by remember { mutableStateOf<ExternalResult?>(null) }
+    var extBusy by remember { mutableStateOf(false) }
+    val extReq = app.settings.externalRequest(q).takeIf { !app.inDecoy && app.api != null }
+    LaunchedEffect(extReq) {
+        ext = null
+        val req = extReq ?: return@LaunchedEffect
+        delay(700)
+        extBusy = true
+        try {
+            ext = app.api!!.externalSearch(req).also { disc?.log(it.lookups) }
+        } catch (e: Exception) {
+            ext = ExternalResult(sources = listOf(ExternalSource("all", 0, if (e is org.fluidmusic.android.data.ApiException && (e.status == 403 || e.status == 404)) "your server doesn't offer this search yet" else "couldn't be reached")))
+        } finally {
+            extBusy = false
+        }
+    }
     var f by remember(q) { mutableStateOf(Filters()) }
     var panel by remember { mutableStateOf(false) }
     val r = res
@@ -347,13 +371,15 @@ fun Search(initial: String) {
         r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library")) }
         stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull())) }
         found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license)) }
+        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000))) }
     }
     val shown = hits.filtered(f)
     val songs = shown.filter { it.kind == Kind.Song && it.src == "Your library" }.map { it.ref as Track }
     val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
     val artists = shown.filter { it.kind == Kind.Artist }.map { it.ref as Artist }
     val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
-    val freeShown = shown.filter { it.kind == Kind.Song && it.src != "Your library" }.map { it.ref as Track }
+    val freeShown = shown.filter { it.kind == Kind.Song && it.src != "Your library" && it.ref is Track }.map { it.ref as Track }
+    val extShown = shown.mapNotNull { it.ref as? ExternalHit }
     val scope = rememberCoroutineScope()
     Page {
         item {
@@ -425,6 +451,22 @@ fun Search(initial: String) {
             }
             itemsIndexed(freeShown) { i, _ -> FoundRow(freeShown, i) }
         }
+        val extNames = ext?.sources.orEmpty().filter { it.service != "all" }.map { EXTERNAL_NAMES[it.service] ?: it.service }
+        if (q.trim().length >= 2 && extReq != null) {
+            item {
+                Section("On other services", extNames.joinToString(", ").ifEmpty { null }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (extBusy) Muted("Searching…")
+                        ext?.sources.orEmpty().filter { it.error != null }.forEach { s ->
+                            Muted("${EXTERNAL_NAMES[s.service] ?: "This search"} ${s.error}.", 13.sp)
+                        }
+                        if (ext != null && !extBusy && ext!!.results.isNotEmpty() && extShown.isEmpty()) Muted("None of these match your filters.")
+                        if (ext != null && !extBusy && ext!!.results.isNotEmpty()) Muted("They play in each service's own player. Find a copy looks for the same song in your library and free music.", 12.sp)
+                    }
+                }
+            }
+            items(extShown.size) { i -> ExtRow(extShown[i]) }
+        }
     }
 }
 
@@ -465,6 +507,28 @@ private fun FilterPanel(hits: List<Hit<Any>>, f: Filters, set: (Filters) -> Unit
             Muted("${hits.filtered(f).size} results", 13.sp, Modifier.weight(1f))
             Btn("Done") { done() }
         }
+    }
+}
+
+/** A song on YouTube, Spotify or SoundCloud: tap to play it in the service's player. */
+@Composable
+private fun ExtRow(h: ExternalHit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val name = EXTERNAL_NAMES[h.service] ?: h.service
+    val open = {
+        if (h.embed != null) Embed.play(h)
+        else runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(h.url))) }
+        Unit
+    }
+    Row(Modifier.fillMaxWidth().tappable { open() }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        MediaArt(h.image, h.title, 44.dp, 4.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(h.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
+            Muted(listOfNotNull(h.artist, name).joinToString(" · "), maxLines = 1)
+        }
+        h.duration_ms?.let { Muted(formatTime(it / 1000)) }
+        IconButton(onClick = { Nav.go(Route.Search(h.copyQuery())) }) { Icon(Icons.Filled.Search, "Find a copy of ${h.title}", tint = P.pal.ink2.color()) }
     }
 }
 

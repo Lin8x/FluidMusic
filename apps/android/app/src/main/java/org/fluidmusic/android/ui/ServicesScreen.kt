@@ -36,6 +36,7 @@ import org.fluidmusic.android.data.ServiceIds
 import org.fluidmusic.android.data.ServicePrefs
 import org.fluidmusic.android.data.addedServices
 import org.fluidmusic.android.data.blockedText
+import org.fluidmusic.android.data.hasKey
 import org.fluidmusic.android.data.prefs
 import org.fluidmusic.android.data.serviceOf
 import org.fluidmusic.android.data.servicesToAdd
@@ -57,6 +58,8 @@ private fun ServiceTile(s: Service, size: androidx.compose.ui.unit.Dp = 36.dp) {
 /** "Ready", or why the service can't answer right now. */
 @Composable
 private fun statusOf(s: Service): Pair<String, Color> {
+    val p = LocalApp.current.settings.prefs(s.id)
+    if (p.added && p.on && s.keyHelp != null && !p.hasKey) return "Needs its client ID and secret" to WAIT
     val b = serviceBlocked(s.id) ?: return "Ready" to READY
     return when (b) {
         Blocked.Off -> "Off" to P.pal.muted.color()
@@ -166,11 +169,13 @@ private fun ServicePage(s: Service, onBack: () -> Unit) {
         "Suggestions on Home",
         if (s.id == ServiceIds.RADIO) "Your favourite and popular stations on Home" else "New to you, and new songs in your mixes",
     ) { Toggle(p.home, "Suggestions on Home") { set { it.copy(home = !it.home) } } }
+    if (s.keyHelp != null) KeyFields(s, p) { id, secret -> set { it.copy(clientId = id, clientSecret = secret) } }
     SetRow("What it sends", s.sends + " It goes through your library, never straight from this app.")
     when (s.id) {
         ServiceIds.FREE -> SetRow("Try it", "Search free songs") { Btn("Search") { Nav.go(Route.Search()) } }
         ServiceIds.RADIO -> SetRow("Try it", "Browse stations") { Btn("Open Radio") { Nav.tab(Route.Radio) } }
         ServiceIds.PODCASTS -> SetRow("Try it", "Find a show") { Btn("Open Podcasts") { Nav.tab(Route.Podcasts) } }
+        ServiceIds.YOUTUBE, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD -> SetRow("Try it", "Search for a song") { Btn("Search") { Nav.go(Route.Search()) } }
     }
     SetRow("Remove from your list", "Turns it off and hides it here. Add it back with Add a service.", divider = false) {
         Btn("Remove", danger = true) {
@@ -181,12 +186,37 @@ private fun ServicePage(s: Service, onBack: () -> Unit) {
     }
 }
 
+/** Client ID and secret, kept in your profile (encrypted, and synced like your other settings). */
+@Composable
+private fun KeyFields(s: Service, p: ServicePrefs, save: (String, String) -> Unit) {
+    var id by remember(s.id) { mutableStateOf(p.clientId) }
+    var secret by remember(s.id) { mutableStateOf(p.clientSecret) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T("Client ID and secret", 15.sp, FontWeight.SemiBold)
+        Muted(s.keyHelp ?: "", 13.sp)
+        if (LocalTv.current) {
+            TvTextField(id, { id = it.trim().take(200) }, "Client ID")
+            TvTextField(secret, { secret = it.trim().take(200) }, "Client secret")
+        } else {
+            Field(id, { id = it.trim().take(200) }, "Client ID")
+            Field(secret, { secret = it.trim().take(200) }, "Client secret", password = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Btn("Save", primary = true, enabled = id != p.clientId || secret != p.clientSecret) { save(id, secret) }
+            if (p.hasKey) Btn("Clear") { id = ""; secret = ""; save("", "") }
+        }
+        Muted("Kept in your profile, encrypted, and synced to your other devices like your other settings. Sent only to your library, which uses it to search.", 12.sp)
+    }
+    HorizontalDivider(color = P.pal.line.color())
+}
+
 /** The services you removed, to add back. */
 @Composable
 private fun AddService(onDone: (String?) -> Unit) {
     val app = LocalApp.current
     BackTo("Services") { onDone(null) }
     T("Add a service", 20.sp, FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 10.dp))
+    Muted("YouTube works straight away. Spotify and SoundCloud need a free client ID and secret from their developer sites, which you paste in after adding them.", 13.sp, Modifier.padding(bottom = 6.dp))
     app.settings.servicesToAdd().forEach { s ->
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             ServiceTile(s)
