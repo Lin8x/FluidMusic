@@ -1,6 +1,12 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.17.0] - 2026-12-15
+
+### Added
+- Simpler song menu, Hidden and All songs in Library, podcast Browse, best-match search (#28)
+- One Sources page instead of Services and Plugins (#29)
+- Download songs and videos with yt-dlp (fetched on demand) (#30)
 ## [0.16.0] - 2026-12-14
 
 ### Added
