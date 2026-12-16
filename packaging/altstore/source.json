@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.17.0",
+          "buildVersion": "17000",
+          "date": "2026-12-16",
+          "localizedDescription": "### Added\n- Simpler song menu, Hidden and All songs in Library, podcast Browse, best-match search (#28)\n- One Sources page instead of Services and Plugins (#29)\n- Download songs and videos with yt-dlp (fetched on demand) (#30)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.17.0/FluidMusic-iOS.ipa",
+          "size": 13744191,
+          "minOSVersion": "17.0",
+          "sha256": "57546567e38453cc6495a1619f49569ebc8a925f9d6bf9e4958fb04b39926f32"
+        },
+        {
           "version": "0.16.0",
           "buildVersion": "16000",
           "date": "2026-12-14",
