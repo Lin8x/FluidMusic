@@ -15,6 +15,7 @@
 # 7. GitHub Actions (release.yml) then builds every platform, signs everything, writes SHA256SUMS
 #    and the update metadata, publishes the release, the container image and package manifests
 # 8. runs scripts/status.sh
+# 9. trims local build output (scripts/trim.sh) so the disk doesn't fill up
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
@@ -24,7 +25,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run|--dry) dry=1 ;;
     --bump) bump="$2"; shift ;;
     --skip-checks) checks=0 ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "Unknown option: $1" ;;
     *) target="$1" ;;
   esac
@@ -84,3 +85,4 @@ else
   echo "  https://github.com/Lin8x/FluidMusic/actions/workflows/release.yml"
 fi
 "$ROOT/scripts/status.sh" ${dry:+--no-fetch} || true
+if (( ! dry )); then "$ROOT/scripts/trim.sh" || true; fi

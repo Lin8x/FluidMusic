@@ -16,6 +16,7 @@
 | `scripts/mockup-status.sh` | Which design mockups are current or stale |
 | `scripts/status.sh` | Local, `main` on GitHub and the latest release, side by side |
 | `scripts/clean.sh` | Removes build output and the demo folder |
+| `scripts/trim.sh` | Keeps build output under 20 GB (run by `check.sh` and `release.sh`) |
 
 ## Requirements
 

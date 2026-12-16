@@ -9,4 +9,5 @@ scripts/test.sh
 scripts/build.sh web
 if android_sdk; then scripts/build.sh android; fi
 scripts/mockup-status.sh >/dev/null || echo "(warning: a mockup is stale; run scripts/mockup-status.sh)"
+scripts/trim.sh || true
 echo; echo "All checks passed. (The iPhone and iPad app needs a Mac with Xcode; see apps/apple/README.md.)"
