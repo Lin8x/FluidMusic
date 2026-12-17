@@ -397,9 +397,10 @@ pub async fn ytdlp_info(s: &AppState, url: &str) -> Result<SourceInfo, String> {
         argv.push("--proxy".into());
         argv.push(format!("socks5h://{p}"));
     }
+    argv.extend(d.common_args());
     argv.push("--".into());
     argv.push(url.trim().to_owned());
-    let run = tokio::process::Command::new(&tool)
+    let run = crate::host::command(&tool)
         .args(&argv)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true)

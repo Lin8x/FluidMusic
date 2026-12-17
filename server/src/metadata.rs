@@ -370,7 +370,7 @@ pub fn parse_acoustid(body: &[u8]) -> Vec<Found> {
 async fn fingerprint(ffmpeg: &Path, file: &Path, secs: u64) -> Option<(String, u64)> {
     let out = tokio::time::timeout(
         Duration::from_secs(20),
-        tokio::process::Command::new(ffmpeg)
+        crate::host::command(ffmpeg)
             .args(["-v", "error", "-t", "120", "-i"])
             .arg(file)
             .args(["-f", "chromaprint", "-fp_format", "base64", "-"])

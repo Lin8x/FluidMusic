@@ -8,6 +8,12 @@
 //! because sites change and an old yt-dlp stops working. Turning it off
 //! deletes it.
 //!
+//! YouTube only hands out most videos to a yt-dlp that can solve its
+//! JavaScript checks, which needs a JavaScript runtime. yt-dlp is told about
+//! Deno, Node.js or QuickJS when the computer has one. When it has none,
+//! turning downloads on also fetches Deno from its GitHub releases, checked
+//! against its published SHA-256 sum, and keeps it next to yt-dlp.
+//!
 //! Songs are saved as M4A (no ffmpeg needed) and filed like any other added
 //! song. Videos go to the "Music videos" folder; above 360p they need ffmpeg
 //! to join the picture and the sound, which the server uses when it has one.
@@ -33,6 +39,8 @@ use crate::state::AppState;
 /// yt-dlp's releases. `/latest` redirects to the newest one's tag, which
 /// needs no GitHub API (and so no API rate limit).
 pub const RELEASES: &str = "https://github.com/yt-dlp/yt-dlp/releases";
+/// Deno's releases, for a computer with no JavaScript runtime.
+pub const DENO_RELEASES: &str = "https://github.com/denoland/deno/releases";
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_TOOL: usize = 200 * 1024 * 1024;
 const KEEP_JOBS: usize = 30;
@@ -56,6 +64,56 @@ pub fn asset() -> Option<&'static str> {
     }
 }
 
+/// Deno's release file for this computer, or None where there's none
+/// (Deno is only built for glibc on Linux).
+pub fn deno_asset() -> Option<&'static str> {
+    if cfg!(any(
+        target_os = "android",
+        target_os = "ios",
+        target_env = "musl"
+    )) {
+        return None;
+    }
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Some("deno-x86_64-pc-windows-msvc.zip"),
+        ("windows", "aarch64") => Some("deno-aarch64-pc-windows-msvc.zip"),
+        ("macos", "x86_64") => Some("deno-x86_64-apple-darwin.zip"),
+        ("macos", "aarch64") => Some("deno-aarch64-apple-darwin.zip"),
+        ("linux", "x86_64") => Some("deno-x86_64-unknown-linux-gnu.zip"),
+        ("linux", "aarch64") => Some("deno-aarch64-unknown-linux-gnu.zip"),
+        _ => None,
+    }
+}
+
+/// The SHA-256 in a single-file sums file: `shasum` output, or PowerShell's
+/// `Get-FileHash | Format-List` (which Deno's Windows builds publish).
+pub fn only_sum(text: &str) -> Option<String> {
+    text.split(|c: char| c.is_whitespace() || c == ':')
+        .find(|t| t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase)
+}
+
+/// The program `name` from a zip file, at most `max` bytes.
+pub fn unzip_one(zip: &[u8], name: &str, max: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let mut a = zip::ZipArchive::new(std::io::Cursor::new(zip))
+        .map_err(|e| format!("the Deno download isn't a zip file: {e}"))?;
+    let f = a
+        .by_name(name)
+        .map_err(|_| format!("the Deno download has no {name}"))?;
+    if f.size() > max {
+        return Err("the Deno download is too big".into());
+    }
+    let mut out = Vec::with_capacity(f.size() as usize);
+    f.take(max + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| format!("couldn't unpack Deno: {e}"))?;
+    if out.len() as u64 > max {
+        return Err("the Deno download is too big".into());
+    }
+    Ok(out)
+}
+
 /// The SHA-256 of `name` in a GNU-style sums file.
 pub fn sum_for(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|l| {
@@ -67,9 +125,15 @@ pub fn sum_for(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-/// True when release tag `a` (like 2026.10.21 or 2026.10.21.1) is newer than `b`.
+/// True when release tag `a` (like 2026.10.21, 2026.10.21.1 or v2.6.5) is
+/// newer than `b`.
 pub fn newer(a: &str, b: &str) -> bool {
-    let nums = |s: &str| -> Vec<u64> { s.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
+    let nums = |s: &str| -> Vec<u64> {
+        s.trim_start_matches('v')
+            .split('.')
+            .map(|p| p.parse().unwrap_or(0))
+            .collect()
+    };
     nums(a) > nums(b)
 }
 
@@ -91,6 +155,9 @@ struct Saved {
     checked: u64,
     #[serde(default)]
     error: Option<String>,
+    /// The Deno fetched for a computer with no JavaScript runtime.
+    #[serde(default)]
+    deno: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,6 +235,32 @@ impl Downloader {
         Some(self.dir.join(format!("yt-dlp{ext}")))
     }
 
+    /// Where a fetched Deno is kept.
+    fn deno_path(&self) -> PathBuf {
+        self.dir
+            .join(format!("deno{}", std::env::consts::EXE_SUFFIX))
+    }
+
+    /// The JavaScript runtime yt-dlp should use for YouTube's checks: the
+    /// computer's own Deno, Node.js or QuickJS, else the fetched Deno.
+    pub fn js_runtime(&self) -> Option<(&'static str, PathBuf)> {
+        host_js_runtime().or_else(|| {
+            let p = self.deno_path();
+            p.is_file().then_some(("deno", p))
+        })
+    }
+
+    /// Arguments every yt-dlp run gets: the JavaScript runtime to use.
+    pub fn common_args(&self) -> Vec<String> {
+        match self.js_runtime() {
+            Some((name, path)) => vec![
+                "--js-runtimes".into(),
+                format!("{name}:{}", path.to_string_lossy()),
+            ],
+            None => Vec::new(),
+        }
+    }
+
     /// On, and yt-dlp is there to run.
     pub fn ready(&self) -> bool {
         self.saved().on && self.tool_path().is_some_and(|p| p.exists())
@@ -184,6 +277,7 @@ impl Downloader {
             "checked": s.checked,
             "error": s.error,
             "ffmpeg": ffmpeg,
+            "js_runtime": self.js_runtime().map(|(n, _)| n),
         })
     }
 
@@ -202,6 +296,23 @@ impl Downloader {
     /// Returns the version now installed.
     pub async fn install(&self, releases: &str) -> Result<String, String> {
         let _held = self.installing.lock().await;
+        let tag = self.install_ytdlp(releases).await?;
+        if host_js_runtime().is_none() {
+            // Downloads still work for some videos without it, so a failure
+            // here is noted but doesn't turn them off.
+            if let Err(e) = self.install_deno(DENO_RELEASES).await {
+                tracing::warn!("couldn't get Deno: {e}");
+                self.save(|s| {
+                    s.error = Some(format!(
+                        "couldn't get Deno, so some YouTube videos may fail: {e}"
+                    ))
+                });
+            }
+        }
+        Ok(tag)
+    }
+
+    async fn install_ytdlp(&self, releases: &str) -> Result<String, String> {
         let name = asset().ok_or("yt-dlp doesn't run on this computer")?;
         let dest = self
             .tool_path()
@@ -244,6 +355,49 @@ impl Downloader {
         });
         tracing::info!("yt-dlp {tag} installed");
         Ok(tag)
+    }
+
+    /// Fetches the newest Deno if it's missing or older, checking its sum.
+    async fn install_deno(&self, releases: &str) -> Result<(), String> {
+        let Some(name) = deno_asset() else {
+            return Ok(());
+        };
+        let dest = self.deno_path();
+        let tag = self.latest_tag(releases).await?;
+        let have = self.saved().deno;
+        if dest.exists() && have.as_deref().is_some_and(|h| !newer(&tag, h)) {
+            return Ok(());
+        }
+        let sums = self
+            .fetch(
+                &format!("{releases}/download/{tag}/{name}.sha256sum"),
+                64 * 1024,
+            )
+            .await?;
+        let want = only_sum(&String::from_utf8_lossy(&sums))
+            .ok_or("the Deno release has no checksum for this computer")?;
+        let zip = self
+            .fetch(&format!("{releases}/download/{tag}/{name}"), MAX_TOOL)
+            .await?;
+        if hex::encode(Sha256::digest(&zip)) != want {
+            return Err(
+                "the Deno download didn't match its published checksum, so it wasn't used".into(),
+            );
+        }
+        let exe = format!("deno{}", std::env::consts::EXE_SUFFIX);
+        let bytes = unzip_one(&zip, &exe, MAX_TOOL as u64)?;
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let tmp = self.dir.join(format!("{exe}.download"));
+        std::fs::write(&tmp, &bytes).map_err(|e| format!("couldn't save Deno: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
+        }
+        std::fs::rename(&tmp, &dest).map_err(|e| format!("couldn't save Deno: {e}"))?;
+        self.save(|s| s.deno = Some(tag.clone()));
+        tracing::info!("Deno {tag} installed for yt-dlp");
+        Ok(())
     }
 
     /// The newest release's tag, from where `/latest` redirects to.
@@ -291,10 +445,12 @@ impl Downloader {
                 s.on = false;
                 s.version = None;
                 s.error = None;
+                s.deno = None;
             });
             if let Some(p) = self.tool_path() {
                 let _ = std::fs::remove_file(p);
             }
+            let _ = std::fs::remove_file(self.deno_path());
             let _ = std::fs::remove_dir_all(self.dir.join("yt-dlp-cache"));
             return Ok(());
         }
@@ -322,6 +478,15 @@ impl Downloader {
             self.save(|s| s.error = Some(e));
         }
     }
+}
+
+/// A JavaScript runtime on this computer that yt-dlp can use, in yt-dlp's
+/// order of preference. (Bun is left out: yt-dlp only supports a few of
+/// its versions.)
+fn host_js_runtime() -> Option<(&'static str, PathBuf)> {
+    [("deno", "deno"), ("node", "node"), ("quickjs", "qjs")]
+        .into_iter()
+        .find_map(|(name, exe)| crate::host::find(exe).map(|p| (name, p)))
 }
 
 /// The tag in a release page address, like `.../releases/tag/2026.10.21`.
@@ -380,6 +545,7 @@ pub fn link_ok(url: &str) -> bool {
 }
 
 /// yt-dlp's arguments for one download into `out_dir`.
+#[allow(clippy::too_many_arguments)]
 pub fn args(
     url: &str,
     video: bool,
@@ -388,6 +554,7 @@ pub fn args(
     cache: &Path,
     ffmpeg: Option<&Path>,
     socks: Option<std::net::SocketAddr>,
+    common: &[String],
 ) -> Vec<String> {
     let mut a: Vec<String> = vec![
         "--ignore-config".into(),
@@ -435,6 +602,7 @@ pub fn args(
         a.push("--proxy".into());
         a.push(format!("socks5h://{p}"));
     }
+    a.extend(common.iter().cloned());
     a.push("--".into());
     a.push(url.trim().to_owned());
     a
@@ -592,8 +760,6 @@ async fn start(
 /// Runs one download and files the result. Returns where it went, and
 /// whether it was already there.
 async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
-    use tokio::io::AsyncBufReadExt as _;
-
     let d = &s.inner.downloader;
     let job = d
         .jobs()
@@ -616,8 +782,9 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
         &cache,
         s.inner.ffmpeg.as_deref(),
         s.inner.config.tor.socks_proxy,
+        &d.common_args(),
     );
-    let mut child = tokio::process::Command::new(&tool)
+    let mut child = crate::host::command(&tool)
         .args(&argv)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -629,8 +796,8 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
     let err_task = tokio::spawn(async move {
         let mut last = String::new();
         if let Some(e) = stderr {
-            let mut lines = tokio::io::BufReader::new(e).lines();
-            while let Ok(Some(l)) = lines.next_line().await {
+            let mut r = tokio::io::BufReader::new(e);
+            while let Some(l) = next_line(&mut r).await {
                 if l.starts_with("ERROR:") {
                     last = l;
                 }
@@ -640,8 +807,8 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
     });
     let mut done = None;
     if let Some(out) = child.stdout.take() {
-        let mut lines = tokio::io::BufReader::new(out).lines();
-        while let Ok(Some(l)) = lines.next_line().await {
+        let mut r = tokio::io::BufReader::new(out);
+        while let Some(l) = next_line(&mut r).await {
             match parse_line(&l) {
                 Line::Progress(p) => d.job(id, |j| j.progress = p.clamp(0.0, 99.0)),
                 Line::Done(x) => {
@@ -728,6 +895,22 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
     ))
 }
 
+/// The next line of a program's output. Bytes that aren't UTF-8 (yt-dlp on
+/// Windows writes titles in the system's code page) are replaced rather than
+/// ending the reading, which would leave yt-dlp stuck on a full pipe.
+async fn next_line<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R) -> Option<String> {
+    use tokio::io::AsyncBufReadExt as _;
+    let mut buf = Vec::new();
+    match r.read_until(b'\n', &mut buf).await {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(
+            String::from_utf8_lossy(&buf)
+                .trim_end_matches(['\r', '\n'])
+                .to_owned(),
+        ),
+    }
+}
+
 /// Moves a video into the music folder's "Music videos" folder as `name`,
 /// and scans so it shows up. Returns where it went, from the music folder.
 pub(crate) async fn file_video(
@@ -767,6 +950,8 @@ pub(crate) fn friendly(e: &str) -> String {
         "that's protected (DRM), so it can't be downloaded".into()
     } else if l.contains("geo") || l.contains("not available in your country") {
         "that isn't available where this server is".into()
+    } else if l.contains("http error 403") {
+        "the site refused the download (HTTP 403); try again in a while".into()
     } else if l.contains("requested format is not available") {
         "that site didn't offer a format FluidMusic can save".into()
     } else {
@@ -862,6 +1047,8 @@ mod tests {
         assert!(newer("2026.10.21.1", "2026.10.21"));
         assert!(!newer("2026.10.21", "2026.10.21"));
         assert!(!newer("2025.12.01", "2026.01.01"));
+        assert!(newer("v2.6.10", "v2.6.9"));
+        assert!(!newer("v2.6.5", "v2.6.5"));
     }
 
     #[test]
@@ -890,11 +1077,16 @@ mod tests {
             Path::new("/c"),
             None,
             None,
+            &["--js-runtimes".into(), "node:/usr/bin/node".into()],
         );
         let n = a.len();
         assert_eq!(a[n - 2], "--");
         assert_eq!(a[n - 1], "https://x.example/v");
         assert!(a.iter().any(|x| x.starts_with("bestaudio[ext=m4a]")));
+        assert!(
+            a.windows(2)
+                .any(|w| w[0] == "--js-runtimes" && w[1] == "node:/usr/bin/node")
+        );
         let v = args(
             "https://x.example/v",
             true,
@@ -903,8 +1095,44 @@ mod tests {
             Path::new("/c"),
             Some(Path::new("/usr/bin/ffmpeg")),
             None,
+            &[],
         );
         assert!(v.iter().any(|x| x == "--merge-output-format"));
+    }
+
+    #[test]
+    fn reads_denos_sums() {
+        let h = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            only_sum(&format!("{h}  deno-x86_64-unknown-linux-gnu.zip\n")).as_deref(),
+            Some(h)
+        );
+        // PowerShell's Get-FileHash | Format-List, on Windows builds.
+        let ps = format!(
+            "\r\n\r\nAlgorithm : SHA256\r\nHash      : {}\r\nPath      : D:\\a\\deno\\deno.zip\r\n",
+            h.to_ascii_uppercase()
+        );
+        assert_eq!(only_sum(&ps).as_deref(), Some(h));
+        assert_eq!(only_sum("no sum here"), None);
+    }
+
+    #[test]
+    fn unpacks_deno() {
+        use std::io::Write as _;
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let o = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            w.start_file("deno", o).unwrap();
+            w.write_all(&[7u8; 5000]).unwrap();
+            w.finish().unwrap();
+        }
+        let z = buf.into_inner();
+        assert_eq!(unzip_one(&z, "deno", 10_000).unwrap(), vec![7u8; 5000]);
+        assert!(unzip_one(&z, "deno", 100).is_err());
+        assert!(unzip_one(&z, "deno.exe", 10_000).is_err());
+        assert!(unzip_one(b"not a zip", "deno", 10).is_err());
     }
 
     #[test]

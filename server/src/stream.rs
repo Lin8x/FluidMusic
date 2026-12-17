@@ -196,10 +196,7 @@ pub fn find_ffmpeg(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = configured {
         return p.is_file().then(|| p.to_path_buf());
     }
-    let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths)
-        .map(|dir| dir.join("ffmpeg"))
-        .find(|p| p.is_file())
+    crate::host::find("ffmpeg")
 }
 
 /// Streams `path` transcoded by ffmpeg. The ffmpeg process is killed if the
@@ -210,7 +207,7 @@ pub async fn transcode(
     format: TranscodeFormat,
     kbps: u32,
 ) -> ApiResult<Response> {
-    let mut child = tokio::process::Command::new(ffmpeg)
+    let mut child = crate::host::command(ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
         .arg(path)
         .args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"])
