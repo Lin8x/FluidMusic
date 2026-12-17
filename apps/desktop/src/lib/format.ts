@@ -57,3 +57,35 @@ export function formatAgo(when: number, now = Date.now()): string {
   const d = Math.round(h / 24);
   return `${plural(d, 'day')} ago`;
 }
+
+const SITES: [string, string][] = [
+  ['youtube.com', 'YouTube'],
+  ['youtu.be', 'YouTube'],
+  ['soundcloud.com', 'SoundCloud'],
+  ['snd.sc', 'SoundCloud'],
+  ['bandcamp.com', 'Bandcamp'],
+  ['vimeo.com', 'Vimeo'],
+  ['mixcloud.com', 'Mixcloud'],
+  ['audiomack.com', 'Audiomack'],
+  ['archive.org', 'Internet Archive'],
+  ['jamendo.com', 'Jamendo'],
+  ['freemusicarchive.org', 'Free Music Archive'],
+  ['nicovideo.jp', 'Niconico'],
+  ['bilibili.com', 'Bilibili'],
+  ['tiktok.com', 'TikTok'],
+  ['twitch.tv', 'Twitch'],
+];
+
+/** The site a song's source link is on ("YouTube", "SoundCloud"…, or its host name), as the server names it. */
+export function sourceName(url: string): string {
+  let host = '';
+  try {
+    host = new URL(url.trim()).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+  host = host.replace(/^www\./, '').replace(/^m\./, '');
+  if (host.startsWith('music.youtube.')) return 'YouTube Music';
+  const hit = SITES.find(([d]) => host === d || host.endsWith('.' + d));
+  return hit ? hit[1] : host;
+}

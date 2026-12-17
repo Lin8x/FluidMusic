@@ -49,6 +49,7 @@ import org.fluidmusic.android.data.usable
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatTime
 import org.fluidmusic.android.data.friendlyPath
+import org.fluidmusic.android.data.sourceName
 
 // Editing a song's details (with a search on every music service the
 // library can ask), and the files kept out of the library.
@@ -66,16 +67,35 @@ data class SongFields(
     val year: String = "",
     val trackNo: String = "",
     val discNo: String = "",
+    /** The page the song came from. */
+    val source: String = "",
 ) {
     companion object {
         fun of(t: Track) = SongFields(
             t.title.orEmpty(), t.artist.orEmpty(), t.album.orEmpty(), t.album_artist.orEmpty(), t.genre.orEmpty(),
             t.year?.toString().orEmpty(), t.track_no?.toString().orEmpty(), t.disc_no?.toString().orEmpty(),
+            t.source.orEmpty(),
         )
+
+        /**
+         * Every value the services found for one field (read by [of]), each
+         * once with who found it, most found first, leaving out [current].
+         */
+        fun choices(found: List<FoundSong>, current: String, of: (FoundSong) -> Any?): List<Pair<String, List<String>>> {
+            val out = mutableListOf<Pair<String, MutableList<String>>>()
+            for (r in found) {
+                val v = of(r)?.toString()?.trim().orEmpty()
+                if (v.isEmpty() || v.equals(current.trim(), ignoreCase = true)) continue
+                val same = out.firstOrNull { it.first.equals(v, ignoreCase = true) }
+                if (same != null) { if (r.source !in same.second) same.second.add(r.source) } else out.add(v to mutableListOf(r.source))
+            }
+            return out.sortedByDescending { it.second.size }.take(6)
+        }
     }
 
     /** Fills in what [f] knows, keeping what it doesn't. */
     fun with(f: FoundSong) = copy(
+        source = f.link ?: source,
         title = f.title,
         artist = f.artist ?: artist,
         album = f.album ?: album,
@@ -102,15 +122,46 @@ data class SongFields(
         number("year", year, before.year)
         number("track_no", trackNo, before.trackNo)
         number("disc_no", discNo, before.discNo)
+        text("source", source, before.source)
     }
 }
 
 @Composable
-private fun LabeledField(label: String, value: String, digits: Boolean = false, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+private fun LabeledField(
+    label: String,
+    value: String,
+    digits: Boolean = false,
+    modifier: Modifier = Modifier,
+    max: Int = 200,
+    was: String? = null,
+    choices: List<Pair<String, List<String>>> = emptyList(),
+    onChange: (String) -> Unit,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Muted(label, 12.sp)
         if (LocalTv.current) TvTextField(value, onChange, label)
-        else Field(value, { onChange(if (digits) it.filter(Char::isDigit).take(4) else it.take(200)) }, label)
+        else Field(value, { onChange(if (digits) it.filter(Char::isDigit).take(4) else it.take(max)) }, label)
+        // What the services found for this field: tap one to use it.
+        val back = was?.takeIf { it.trim() != value.trim() }
+        if (choices.isNotEmpty() || back != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (back != null) Choice(back.ifEmpty { "(empty)" }, "current") { onChange(back) }
+                choices.forEach { (v, from) -> Choice(v, from.joinToString(", ")) { onChange(v) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choice(value: String, from: String, onPick: () -> Unit) {
+    val pal = P.pal
+    Row(
+        Modifier.tappable(RoundedCornerShape(50), onPick)
+            .background(pal.ctl.color(), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        T(value, 12.sp, FontWeight.SemiBold, pal.ink2.color(), maxLines = 1)
+        T(" · $from", 11.sp, color = pal.muted.color(), maxLines = 1)
     }
 }
 
@@ -139,6 +190,10 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
     var found by remember(id) { mutableStateOf<SongLookup?>(null) }
     var picked by remember(id) { mutableIntStateOf(-1) }
     var confirmHide by remember { mutableStateOf(false) }
+    /** A picture from the search, saved as the cover with the details. */
+    var cover by remember(id) { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    val site = track.source?.let(::sourceName).orEmpty()
 
     val search: () -> Unit = {
         if (!searching) {
@@ -172,32 +227,90 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
             }
             Spacer(Modifier.height(16.dp))
         }
+        // Where it came from, and its details from there again.
+        if (track.source != null) item {
+            Section("Source", "Downloaded from $site") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Muted(track.source, 12.sp, maxLines = 2)
+                    Btn(if (refreshing) "Refreshing…" else "Refresh from $site", enabled = !refreshing) {
+                        refreshing = true
+                        err = ""
+                        scope.launch {
+                            try {
+                                val r = app.api!!.refreshFromSource(id)
+                                app.refreshLibrary()
+                                r.track?.let { f = SongFields.of(it) }
+                                app.showToast("Updated from ${r.from}")
+                            } catch (e: Exception) {
+                                err = e.message ?: "Couldn't refresh."
+                            } finally {
+                                refreshing = false
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         item {
+            val res = found?.results.orEmpty()
+            fun ch(current: String, of: (FoundSong) -> Any?) = SongFields.choices(res, current, of)
             Column(
                 Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(16.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                LabeledField("Title", f.title) { f = f.copy(title = it) }
-                LabeledField("Artist", f.artist) { f = f.copy(artist = it) }
-                LabeledField("Album", f.album) { f = f.copy(album = it) }
-                LabeledField("Album artist", f.albumArtist) { f = f.copy(albumArtist = it) }
-                LabeledField("Genre", f.genre) { f = f.copy(genre = it) }
+                if (res.isNotEmpty()) Muted("Tap what was found under a field to use it, or a result below to use all of it.", 12.sp)
+                LabeledField("Title", f.title, was = original.title, choices = ch(f.title) { it.title }) { f = f.copy(title = it) }
+                LabeledField("Artist", f.artist, was = original.artist, choices = ch(f.artist) { it.artist }) { f = f.copy(artist = it) }
+                LabeledField("Album", f.album, was = original.album, choices = ch(f.album) { it.album }) { f = f.copy(album = it) }
+                LabeledField("Album artist", f.albumArtist, was = original.albumArtist, choices = ch(f.albumArtist) { it.album_artist }) { f = f.copy(albumArtist = it) }
+                LabeledField("Genre", f.genre, was = original.genre, choices = ch(f.genre) { it.genre }) { f = f.copy(genre = it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     LabeledField("Year", f.year, digits = true, modifier = Modifier.weight(1f)) { f = f.copy(year = it) }
                     LabeledField("Track", f.trackNo, digits = true, modifier = Modifier.weight(1f)) { f = f.copy(trackNo = it) }
                     LabeledField("Disc", f.discNo, digits = true, modifier = Modifier.weight(1f)) { f = f.copy(discNo = it) }
                 }
+                val numbers = ch(f.year) { it.year }.map { "Year ${it.first}" to it.second } +
+                    ch(f.trackNo) { it.track_no }.map { "Track ${it.first}" to it.second } +
+                    ch(f.discNo) { it.disc_no }.map { "Disc ${it.first}" to it.second }
+                if (numbers.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    numbers.forEach { (label, from) ->
+                        Choice(label, from.joinToString(", ")) {
+                            val n = label.substringAfter(' ')
+                            f = when {
+                                label.startsWith("Year") -> f.copy(year = n)
+                                label.startsWith("Track") -> f.copy(trackNo = n)
+                                else -> f.copy(discNo = n)
+                            }
+                        }
+                    }
+                }
+                LabeledField("Source link", f.source, max = 2000, was = original.source, choices = ch(f.source) { it.link }) { f = f.copy(source = it.trim()) }
+                val covers = res.filter { it.cover != null }.distinctBy { it.cover }
+                val api = app.api
+                if (covers.isNotEmpty() && api != null) {
+                    Muted("Cover", 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CoverChoice(cover == null, "current", { cover = null }) { TrackCover(track, 64.dp, 8.dp) }
+                        covers.forEach { r ->
+                            CoverChoice(cover == r.cover, r.source, { cover = r.cover }) {
+                                AsyncImage(model = api.mediaImageUrl(r.cover!!), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
+                            }
+                        }
+                    }
+                }
                 if (err.isNotEmpty()) T(err, 13.sp, color = Color(0xFFFF6961))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Btn(if (saving) "Saving…" else "Save", primary = true, enabled = changes.isNotEmpty() && !saving) {
+                    Btn(if (saving) "Saving…" else "Save", primary = true, enabled = (changes.isNotEmpty() || cover != null) && !saving) {
                         saving = true
                         err = ""
                         scope.launch {
                             try {
-                                val r = app.api!!.editTags(id, changes)
+                                val r = if (changes.isNotEmpty()) app.api!!.editTags(id, changes) else null
+                                cover?.let { app.api!!.setPicture(id, it) }
                                 app.refreshLibrary()
                                 app.showToast(
-                                    if (r.saved_in == "library") "Saved. Android doesn't let apps change this file, so FluidMusic keeps the details."
+                                    if (r?.saved_in == "library") "Saved. Android doesn't let apps change this file, so FluidMusic keeps the details."
                                     else "Saved into the song file",
                                 )
                                 Nav.back()
@@ -208,7 +321,7 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
                             }
                         }
                     }
-                    if (changes.isNotEmpty()) Btn("Undo changes") { f = original; picked = -1 }
+                    if (changes.isNotEmpty() || cover != null) Btn("Undo changes") { f = original; picked = -1; cover = null }
                 }
             }
         }
@@ -255,6 +368,7 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
             FoundRow(r, picked == i) {
                 picked = i
                 f = f.with(r)
+                if (r.cover != null) cover = r.cover
                 app.showToast("Filled in from ${r.source}. Check it, then Save.")
             }
         }
@@ -300,6 +414,21 @@ internal fun Back() {
 }
 
 @Composable
+private fun CoverChoice(on: Boolean, label: String, onPick: () -> Unit, picture: @Composable () -> Unit) {
+    val pal = P.pal
+    Column(
+        Modifier.tappable(RoundedCornerShape(10.dp), onPick)
+            .border(2.dp, if (on) pal.accent.color() else Color.Transparent, RoundedCornerShape(10.dp))
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        picture()
+        Muted(label, 11.sp, maxLines = 1)
+    }
+}
+
+@Composable
 private fun FoundRow(r: FoundSong, picked: Boolean, onPick: () -> Unit) {
     val app = LocalApp.current
     val pal = P.pal
@@ -329,7 +458,7 @@ private fun FoundRow(r: FoundSong, picked: Boolean, onPick: () -> Unit) {
         }
         Column(horizontalAlignment = Alignment.End) {
             T(r.source, 11.sp, FontWeight.Bold, pal.accentInk.color())
-            Muted("${r.score}% match", 11.sp)
+            Muted(if (r.from_source) "this song's source" else "${r.score}% match", 11.sp)
         }
     }
 }

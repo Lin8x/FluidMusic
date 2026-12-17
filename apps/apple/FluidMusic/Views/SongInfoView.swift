@@ -17,8 +17,14 @@ struct FoundSong: Codable, Identifiable {
     var disc_no: Int?
     var genre: String?
     var cover: String?
+    /// The song's page on that service.
+    var link: String?
+    /// From the song's own source (the page it was downloaded from).
+    var from_source: Bool?
     var id: String { [source, title, artist ?? "", album ?? "", year.map(String.init) ?? ""].joined(separator: "|") }
 }
+
+struct Refreshed: Codable { var track: Track?; var from: String?; var cover: Bool? }
 
 struct LookupSource: Codable { var source: String; var found: Int?; var error: String? }
 struct SongLookup: Codable { var query: String?; var results: [FoundSong]; var sources: [LookupSource]? }
@@ -38,6 +44,36 @@ extension Api {
             let msg = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? String
             throw ApiError(status: code, message: msg ?? "Couldn't save (\(code))")
         }
+        return try JSONDecoder().decode(TagSaved.self, from: data)
+    }
+
+    private func songCall(_ method: String, _ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval = 60) async throws -> Data {
+        var req = URLRequest(url: URL(string: "\(conn.url)\(path)")!)
+        req.httpMethod = method
+        req.timeoutInterval = timeout
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        req.setValue("Bearer \(conn.token)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            let msg = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? String
+            throw ApiError(status: code, message: msg ?? "That didn't work (\(code))")
+        }
+        return data
+    }
+
+    /// Fetches the song's details from its source (the page it was downloaded from) again and saves them, cover included.
+    func refreshFromSource(_ id: Int64) async throws -> Refreshed {
+        let data = try await songCall("POST", "/api/tracks/\(id)/refresh", timeout: 120)
+        return try JSONDecoder().decode(Refreshed.self, from: data)
+    }
+
+    /// Saves a picture from a lookup (`FoundSong.cover`) into the song's file as its cover.
+    func setPicture(_ id: Int64, _ image: String) async throws -> TagSaved {
+        let data = try await songCall("PUT", "/api/tracks/\(id)/picture", ["image": image])
         return try JSONDecoder().decode(TagSaved.self, from: data)
     }
 
@@ -71,6 +107,7 @@ enum SongInfoRows {
             ("Title", t.displayTitle), ("Artist", t.displayArtist), t.album.map { ("Album", $0) }, t.album_artist.map { ("Album artist", $0) },
             t.genre.map { ("Genre", $0) }, t.year.map { ("Year", String($0)) }, t.track_no.map { ("Track", String($0)) }, t.disc_no.map { ("Disc", String($0)) },
             t.external.map { ("From", $0.source) }, t.external.map { ("License", $0.license) },
+            t.source.map { ("Source", "\(sourceName($0)) · \($0)") },
         ]
         return rows.compactMap { $0 }
     }
@@ -95,6 +132,8 @@ enum SongInfoRows {
 /// The editable details of a song, as text in the form.
 struct SongFields: Equatable {
     var title = "", artist = "", album = "", albumArtist = "", genre = "", year = "", trackNo = "", discNo = ""
+    /// The page the song came from.
+    var source = ""
 
     init() {}
 
@@ -107,6 +146,26 @@ struct SongFields: Equatable {
         year = t.year.map(String.init) ?? ""
         trackNo = t.track_no.map(String.init) ?? ""
         discNo = t.disc_no.map(String.init) ?? ""
+        source = t.source ?? ""
+    }
+
+    /// Every value the services found for one field (read by `of`), each once with who
+    /// found it, most found first, leaving out `current`.
+    static func choices(_ found: [FoundSong], current: String, _ of: (FoundSong) -> String?) -> [(value: String, from: [String])] {
+        var out: [(value: String, from: [String])] = []
+        let cur = current.trimmingCharacters(in: .whitespaces).lowercased()
+        for r in found {
+            let v = (of(r) ?? "").trimmingCharacters(in: .whitespaces)
+            if v.isEmpty || v.lowercased() == cur { continue }
+            if let i = out.firstIndex(where: { $0.value.lowercased() == v.lowercased() }) {
+                if !out[i].from.contains(r.source) { out[i].from.append(r.source) }
+            } else {
+                out.append((value: v, from: [r.source]))
+            }
+        }
+        return Array(out.enumerated().sorted { a, b in
+            a.element.from.count != b.element.from.count ? a.element.from.count > b.element.from.count : a.offset < b.offset
+        }.map(\.element).prefix(6))
     }
 
     /// Fills in what `f` knows, keeping what it doesn't.
@@ -120,6 +179,7 @@ struct SongFields: Equatable {
         c.year = f.year.map(String.init) ?? year
         c.trackNo = f.track_no.map(String.init) ?? trackNo
         c.discNo = f.disc_no.map(String.init) ?? discNo
+        c.source = f.link ?? source
         return c
     }
 
@@ -142,6 +202,7 @@ struct SongFields: Equatable {
         number("year", year, before.year)
         number("track_no", trackNo, before.trackNo)
         number("disc_no", discNo, before.discNo)
+        text("source", source, before.source)
         return out
     }
 }
@@ -218,37 +279,54 @@ struct SongInfoView: View {
     }
 }
 
-/// The song's details as a form you can save, with Find details online.
+/// The song's details as a form you can save, with Find details online: pick
+/// each field (and the cover) from what any service found, or use all of one.
 private struct SongEditorSections: View {
     @Environment(AppModel.self) private var app
     let track: Track
     @State private var f = SongFields()
     @State private var original = SongFields()
     @State private var saving = false
+    @State private var refreshing = false
     @State private var err = ""
     @State private var query = ""
     @State private var searching = false
     @State private var found: SongLookup?
+    /// A picture from the search, saved as the cover with the details.
+    @State private var cover: String?
+
+    private var results: [FoundSong] { found?.results ?? [] }
 
     var body: some View {
         Group {
+            if let src = track.source {
+                let site = sourceName(src)
+                Section {
+                    if let u = URL(string: src) { Link(src, destination: u).font(.footnote).lineLimit(2) }
+                    Button(refreshing ? "Refreshing…" : "Refresh from \(site)") { Task { await refresh() } }.disabled(refreshing)
+                } header: { Text("Downloaded from \(site)") } footer: {
+                    Text("Gets the title, artist, date and cover from there again.")
+                }
+            }
             Section {
-                field("Title", $f.title)
-                field("Artist", $f.artist)
-                field("Album", $f.album)
-                field("Album artist", $f.albumArtist)
-                field("Genre", $f.genre)
-                field("Year", $f.year, digits: true)
-                field("Track", $f.trackNo, digits: true)
-                field("Disc", $f.discNo, digits: true)
+                field("Title", $f.title, was: original.title) { $0.title }
+                field("Artist", $f.artist, was: original.artist) { $0.artist }
+                field("Album", $f.album, was: original.album) { $0.album }
+                field("Album artist", $f.albumArtist, was: original.albumArtist) { $0.album_artist }
+                field("Genre", $f.genre, was: original.genre) { $0.genre }
+                field("Year", $f.year, was: original.year, digits: true) { $0.year.map(String.init) }
+                field("Track", $f.trackNo, was: original.trackNo, digits: true) { $0.track_no.map(String.init) }
+                field("Disc", $f.discNo, was: original.discNo, digits: true) { $0.disc_no.map(String.init) }
+                field("Source link", $f.source, was: original.source, url: true) { $0.link }
+                covers
             } header: { Text("Details and tags") } footer: {
                 Text(err.isEmpty ? "Saved into the file's own tags when it can be, so other players see them too." : err)
                     .foregroundStyle(err.isEmpty ? Color.secondary : Color.red)
             }
             Section {
                 Button(saving ? "Saving…" : "Save") { Task { await save() } }
-                    .disabled(saving || f == original)
-                if f != original { Button("Undo changes") { f = original } }
+                    .disabled(saving || (f == original && cover == nil))
+                if f != original || cover != nil { Button("Undo changes") { f = original; cover = nil } }
             }
             if app.settings.usable(ServiceIds.details) {
                 Section {
@@ -257,17 +335,20 @@ private struct SongEditorSections: View {
                     if let r = found {
                         if r.results.isEmpty { Text("Nothing found. Try other words.").foregroundStyle(.secondary) }
                         ForEach(r.results.prefix(8)) { x in
-                            Button { f = f.with(x) } label: {
+                            Button {
+                                f = f.with(x)
+                                if let c = x.cover { cover = c }
+                            } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(x.title).foregroundStyle(.primary)
-                                    Text([x.artist, x.album, x.year.map(String.init), x.source].compactMap { $0 }.joined(separator: " · "))
+                                    Text([x.artist, x.album, x.year.map(String.init), x.from_source == true ? "\(x.source), this song's source" : x.source].compactMap { $0 }.joined(separator: " · "))
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }
                 } header: { Text("Find details online") } footer: {
-                    Text("Asks MusicBrainz, iTunes, Deezer and others through your server, using only the words above. Tap a result to fill in the form, then Save.")
+                    Text("Asks MusicBrainz, iTunes, Deezer and others through your server, using only the words above. Tap what was found under a field to use it, or a result to use all of it, then Save.")
                 }
             }
         }
@@ -278,12 +359,87 @@ private struct SongEditorSections: View {
         }
     }
 
-    private func field(_ label: String, _ v: Binding<String>, digits: Bool = false) -> some View {
+    /// The pictures the services found, to pick one as the cover.
+    @ViewBuilder
+    private var covers: some View {
+        let list = results.filter { $0.cover != nil }.reduce(into: [FoundSong]()) { acc, r in
+            if !acc.contains(where: { $0.cover == r.cover }) { acc.append(r) }
+        }
+        if !list.isEmpty, let api = app.api {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Cover").font(.footnote).foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        coverChoice(cover == nil, "current") { cover = nil } picture: { TrackCoverView(t: track, size: 64) }
+                        ForEach(list) { r in
+                            coverChoice(cover == r.cover, r.source) { cover = r.cover } picture: {
+                                AsyncImage(url: api.mediaImageURL(r.cover!)) { img in img.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
+                                    .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func coverChoice<P: View>(_ on: Bool, _ label: String, _ pick: @escaping () -> Void, @ViewBuilder picture: () -> P) -> some View {
+        Button(action: pick) {
+            VStack(spacing: 3) {
+                picture()
+                Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(3)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.accentColor : Color.clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func field(_ label: String, _ v: Binding<String>, was: String, digits: Bool = false, url: Bool = false, _ of: @escaping (FoundSong) -> String?) -> some View {
         LabeledContent(label) {
             TextField(label, text: v)
                 .multilineTextAlignment(.trailing)
-                .keyboardType(digits ? .numberPad : .default)
+                .keyboardType(digits ? .numberPad : url ? .URL : .default)
+                .textInputAutocapitalization(url ? .never : nil)
                 .autocorrectionDisabled()
+        }
+        let choices = SongFields.choices(results, current: v.wrappedValue, of)
+        let changed = v.wrappedValue.trimmingCharacters(in: .whitespaces) != was.trimmingCharacters(in: .whitespaces)
+        if !choices.isEmpty || (changed && found != nil) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if changed { chip(was.isEmpty ? "(empty)" : was, "current") { v.wrappedValue = was } }
+                    ForEach(Array(choices.enumerated()), id: \.offset) { _, c in
+                        chip(c.value, c.from.joined(separator: ", ")) { v.wrappedValue = c.value }
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(_ value: String, _ from: String, _ pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            (Text(value).foregroundStyle(.primary) + Text(" · \(from)").foregroundStyle(.secondary))
+                .font(.caption).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(Color.secondary.opacity(0.15)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func refresh() async {
+        guard let api = app.api else { return }
+        refreshing = true
+        err = ""
+        defer { refreshing = false }
+        do {
+            let r = try await api.refreshFromSource(track.id)
+            if let nt = r.track, let i = app.tracks.firstIndex(where: { $0.id == nt.id }) { app.tracks[i] = nt }
+            if let nt = r.track { original = SongFields(nt); f = original }
+            app.showToast("Updated from \(r.from ?? "its source")")
+        } catch {
+            err = (error as? ApiError)?.message ?? error.localizedDescription
         }
     }
 
@@ -293,7 +449,14 @@ private struct SongEditorSections: View {
         err = ""
         defer { saving = false }
         do {
-            let r = try await api.editTags(track.id, f.changes(original))
+            let changes = f.changes(original)
+            var r = TagSaved(track: nil, saved_in: nil)
+            if !changes.isEmpty { r = try await api.editTags(track.id, changes) }
+            if let c = cover {
+                let p = try await api.setPicture(track.id, c)
+                if p.track != nil { r.track = p.track }
+                cover = nil
+            }
             if let nt = r.track, let i = app.tracks.firstIndex(where: { $0.id == nt.id }) { app.tracks[i] = nt }
             original = f
             app.showToast(r.saved_in == "file" || r.saved_in == nil ? "Saved into the file" : "Saved in the library")

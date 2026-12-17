@@ -83,12 +83,18 @@ object YtDlp {
         (u.scheme == "https" || u.scheme == "http") && !u.host.isNullOrEmpty()
     }.getOrDefault(false)
 
-    /** Song title and artist from what yt-dlp found, preferring the site's music details. */
+    /**
+     * Song title and artist from what yt-dlp found: the site's music details
+     * when it has them, otherwise whoever put it up (the YouTube channel), as
+     * the server does (server/src/source.rs). A title that starts with that
+     * name ("Name - Song") loses it.
+     */
     fun titleArtist(d: Found): Pair<String, String> {
-        val title = d.track ?: d.title ?: ""
-        val artist = d.artist ?: d.creator ?: d.uploader?.removeSuffix(" - Topic") ?: ""
-        if (d.track == null && d.artist == null && " - " in title) {
-            return title.substringAfter(" - ").trim() to title.substringBefore(" - ").trim()
+        val artist = (d.artist ?: d.creator ?: d.uploader?.trim()?.removeSuffix(" - Topic"))?.trim().orEmpty()
+        if (d.track != null) return d.track to artist
+        val title = d.title?.trim().orEmpty()
+        if (artist.isNotEmpty() && title.startsWith("$artist - ", ignoreCase = true) && title.length > artist.length + 3) {
+            return title.substring(artist.length + 3).trim() to artist
         }
         return title to artist
     }
@@ -113,6 +119,8 @@ data class Found(
     val extractor_key: String? = null,
     val file: String? = null,
     val audio: String? = null,
+    /** The song's details for the library (server/src/source.rs, SourceInfo). */
+    val info: kotlinx.serialization.json.JsonObject? = null,
 )
 
 /** One download, on this phone or on your server (same shape). */
@@ -298,7 +306,10 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
             if (!okExt) throw IllegalStateException("That site only offered a format FluidMusic can't keep without ffmpeg")
             // Named "Artist - Title": a file with no tags is read by its name.
             val name = YtDlp.safeName(if (artist.isEmpty()) title else "$artist - $title", if (job.video) "Video" else "Song") + ".$ext"
-            val dup = api.addSong(file.asRequestBody("application/octet-stream".toMediaType()), name)
+            // The page and what the site said about it: the library tags the
+            // song from them (cover included) and keeps the page as its source.
+            val from = found.webpage_url?.takeIf { YtDlp.isLink(it) } ?: job.url
+            val dup = api.addSong(file.asRequestBody("application/octet-stream".toMediaType()), name, from, found.info?.toString())
             return (if (job.video) "Music videos/$name" else name) to dup
         } finally {
             work.deleteRecursively()

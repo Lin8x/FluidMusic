@@ -3729,6 +3729,103 @@ kbd {
   margin-top: 8px;
 }
 
+.info-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.info-source a,
+.info-dl a {
+  color: var(--accent-ink);
+}
+
+.info-field label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.info-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.info-choices .chip {
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--fg, inherit);
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.info-choices .chip small {
+  color: var(--muted);
+}
+
+.info-choices .chip:hover {
+  border-color: var(--accent);
+}
+
+.info-covers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.info-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.info-cover img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.info-cover.on {
+  border-color: var(--accent);
+}
+
+.info-search {
+  display: flex;
+  gap: 6px;
+}
+
+.info-search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line2);
+  background: var(--line);
+  outline: none;
+  font-size: 13px;
+}
+
+.info-cand.src {
+  border-color: var(--accent-ink);
+}
+
 .info-cands > .lnk {
   align-self: flex-start;
   color: var(--accent-ink);

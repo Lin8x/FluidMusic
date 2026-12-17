@@ -53,6 +53,7 @@ pub const EDIT_FIELDS: &[&str] = &[
     "track_no",
     "disc_no",
     "year",
+    "source",
 ];
 
 /// Background visuals a song can be set to play with (see [`Song::visual`]):
@@ -444,6 +445,7 @@ pub fn apply_edits(edits: &BTreeMap<String, Value>, t: &mut Track) -> bool {
             "track_no" => t.track_no = n.and_then(|n| u32::try_from(n).ok()),
             "disc_no" => t.disc_no = n.and_then(|n| u32::try_from(n).ok()),
             "year" => t.year = n.and_then(|n| u16::try_from(n).ok()),
+            "source" => t.source = s.filter(|u| crate::tags::source_ok(u)),
             _ => {}
         }
     }

@@ -107,9 +107,17 @@ pub struct SongMeta {
     pub title: String,
     pub artist: String,
     pub genre: Option<String>,
+    /// The site, as shown to people ("YouTube", "Jamendo"…).
     pub source: String,
     pub license: String,
+    /// The song's page on that site: kept with the song as its source.
     pub page: Option<String>,
+    pub album: Option<String>,
+    pub year: Option<u16>,
+    pub track_no: Option<u32>,
+    /// Pictures that could be its cover, best first (the first that loads
+    /// is kept in the file).
+    pub covers: Vec<String>,
 }
 
 impl SongMeta {
@@ -121,6 +129,7 @@ impl SongMeta {
             source: s.source.clone(),
             license: s.license.clone(),
             page: s.page.clone(),
+            ..Self::default()
         }
     }
 }
@@ -239,9 +248,15 @@ impl Catalog {
     /// The song's URL and what it is, for saving it to the library.
     pub fn song(&self, id: &str) -> Option<(String, Option<SongMeta>)> {
         let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
-        m.get(id)
-            .filter(|v| v.added.elapsed() < KEEP)
-            .map(|v| (v.url.clone(), v.meta.clone()))
+        m.get(id).filter(|v| v.added.elapsed() < KEEP).map(|v| {
+            let meta = v.meta.clone().map(|mut m| {
+                if m.covers.is_empty() {
+                    m.covers.extend(v.cover.clone());
+                }
+                m
+            });
+            (v.url.clone(), meta)
+        })
     }
 
     /// Whether the song `id` may be fetched from `url` (the built-in

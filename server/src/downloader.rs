@@ -157,6 +157,11 @@ impl Downloader {
         }
     }
 
+    /// yt-dlp's cache (it keeps what it learned about sites there).
+    pub fn cache_dir(&self) -> PathBuf {
+        self.dir.join("yt-dlp-cache")
+    }
+
     pub fn tool_path(&self) -> Option<PathBuf> {
         let name = asset()?;
         let ext = if name.ends_with(".exe") { ".exe" } else { "" };
@@ -393,7 +398,7 @@ pub fn args(
         "--progress-template".into(),
         "download:FMPROG %(progress._percent_str)s".into(),
         "--print".into(),
-        "after_move:FMDONE %(.{filepath,title,track,artist,creator,uploader,album,genre,webpage_url,extractor_key})j".into(),
+        "after_move:FMDONE %(.{filepath,id,title,track,artist,artists,creator,creators,album,album_artist,genre,genres,track_number,disc_number,channel,uploader,release_year,release_date,upload_date,thumbnail,thumbnails,webpage_url,extractor_key})j".into(),
         "--max-filesize".into(),
         "4G".into(),
         "--cache-dir".into(),
@@ -439,43 +444,14 @@ pub fn args(
 #[derive(Debug, Default, Deserialize, PartialEq)]
 pub struct Done {
     pub filepath: Option<String>,
-    pub title: Option<String>,
-    pub track: Option<String>,
-    pub artist: Option<String>,
-    pub creator: Option<String>,
-    pub uploader: Option<String>,
-    pub album: Option<String>,
-    pub genre: Option<String>,
-    pub webpage_url: Option<String>,
-    pub extractor_key: Option<String>,
+    #[serde(flatten)]
+    pub info: crate::source::SourceInfo,
 }
 
 impl Done {
-    /// Song title and artist, preferring the site's music details.
+    /// Song title and artist (see [`crate::source::SourceInfo::title_artist`]).
     pub fn title_artist(&self) -> (String, String) {
-        let title = self
-            .track
-            .clone()
-            .or_else(|| self.title.clone())
-            .unwrap_or_default();
-        let artist = self
-            .artist
-            .clone()
-            .or_else(|| self.creator.clone())
-            .or_else(|| {
-                self.uploader
-                    .as_ref()
-                    .map(|u| u.trim_end_matches(" - Topic").to_owned())
-            })
-            .unwrap_or_default();
-        // "Artist - Title" uploads with no music details.
-        if self.track.is_none()
-            && self.artist.is_none()
-            && let Some((a, t)) = title.split_once(" - ")
-        {
-            return (t.trim().to_owned(), a.trim().to_owned());
-        }
-        (title, artist)
+        self.info.title_artist()
     }
 }
 
@@ -631,7 +607,7 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
     tokio::fs::create_dir_all(&incoming)
         .await
         .map_err(|e| e.to_string())?;
-    let cache = d.dir.join("yt-dlp-cache");
+    let cache = d.cache_dir();
     let argv = args(
         &job.url,
         job.video,
@@ -728,14 +704,7 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
             "that site only offered a sound format FluidMusic can't keep without ffmpeg".into(),
         );
     }
-    let meta = crate::discover::SongMeta {
-        title: title.clone(),
-        artist,
-        genre: done.genre.clone(),
-        source: done.extractor_key.clone().unwrap_or_else(|| "Web".into()),
-        license: String::new(),
-        page: done.webpage_url.clone(),
-    };
+    let meta = done.info.meta(&job.url);
     // Named by its title: a file with no title tag is read by its name.
     let name = format!("{}.{ext}", crate::libfile::safe_name(&title, "Song"));
     let named_dir = incoming.join(id);
@@ -788,7 +757,7 @@ pub(crate) async fn file_video(
 }
 
 /// yt-dlp's error, said plainly where it's a common one.
-fn friendly(e: &str) -> String {
+pub(crate) fn friendly(e: &str) -> String {
     let l = e.to_ascii_lowercase();
     if l.contains("unsupported url") {
         "yt-dlp doesn't know that site".into()
@@ -954,9 +923,12 @@ mod tests {
             ("One More Time".to_owned(), "Daft Punk".to_owned())
         );
         let d = Done {
-            title: Some("Song".into()),
-            track: Some("Song".into()),
-            artist: Some("Band".into()),
+            info: crate::source::SourceInfo {
+                title: Some("Song".into()),
+                track: Some("Song".into()),
+                artist: Some("Band".into()),
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert_eq!(d.title_artist(), ("Song".to_owned(), "Band".to_owned()));

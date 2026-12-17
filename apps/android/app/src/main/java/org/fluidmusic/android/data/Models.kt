@@ -31,6 +31,8 @@ data class Track(
     /** ReplayGain in hundredths of a dB, or null when the file has none. */
     val gain_track: Int? = null,
     val gain_album: Int? = null,
+    /** The page the song came from (a YouTube video, a SoundCloud track…), or null for files that were added. */
+    val source: String? = null,
     /** Set for songs suggested by discovery (not in your library). */
     val external: ExternalSong? = null,
     /** Set for a live radio station played through your server. */
@@ -419,3 +421,18 @@ fun greeting(hour: Int) = when {
 
 /** "What is this?": a file can be a song or something else; only songs are music. */
 val FILE_KINDS = listOf("song" to "Song", "podcast" to "Podcast episode", "audiobook" to "Audiobook", "memo" to "Voice memo", "sound" to "Sound or other")
+
+private val SITES = listOf(
+    "youtube.com" to "YouTube", "youtu.be" to "YouTube", "soundcloud.com" to "SoundCloud", "snd.sc" to "SoundCloud",
+    "bandcamp.com" to "Bandcamp", "vimeo.com" to "Vimeo", "mixcloud.com" to "Mixcloud", "audiomack.com" to "Audiomack",
+    "archive.org" to "Internet Archive", "jamendo.com" to "Jamendo", "freemusicarchive.org" to "Free Music Archive",
+    "nicovideo.jp" to "Niconico", "bilibili.com" to "Bilibili", "tiktok.com" to "TikTok", "twitch.tv" to "Twitch",
+)
+
+/** The site a song's source link is on ("YouTube", "SoundCloud"…, or its host name), as the server names it. */
+fun sourceName(url: String): String {
+    val host = runCatching { java.net.URI(url.trim()).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.")
+        ?: return ""
+    if (host.startsWith("music.youtube.")) return "YouTube Music"
+    return SITES.firstOrNull { (d, _) -> host == d || host.endsWith(".$d") }?.second ?: host
+}

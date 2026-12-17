@@ -85,6 +85,11 @@ const MIGRATIONS: &[&str] = &[
     );
     UPDATE tracks SET mtime_ns = 0;
     "#,
+    // 5: where a song came from (the page it was downloaded from), so its
+    // details can be fetched from there again.
+    r#"
+    ALTER TABLE tracks ADD COLUMN source TEXT;
+    "#,
 ];
 
 /// A file kept out of the library.
@@ -225,7 +230,7 @@ pub struct LibraryStats {
 const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name, al.title, aa.name,
         t.track_no, t.disc_no, t.year, t.genre, t.duration_ms,
         t.codec, t.sample_rate, t.bit_depth, t.bitrate, t.album_id, t.artist_id,
-        t.gain_track, t.gain_album
+        t.gain_track, t.gain_album, t.source
      FROM tracks t
      LEFT JOIN artists ar ON ar.id = t.artist_id
      LEFT JOIN albums al ON al.id = t.album_id
@@ -256,6 +261,7 @@ fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
             bitrate: r.get(14)?,
             gain_track: r.get(17)?,
             gain_album: r.get(18)?,
+            source: r.get(19)?,
         },
     })
 }
@@ -891,8 +897,8 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
     tx.execute(
         "INSERT INTO tracks(path, mtime_ns, size, title, artist_id, album_id, track_no, disc_no,
                             year, genre, duration_ms, codec, sample_rate, bit_depth, bitrate,
-                            gain_track, gain_album)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                            gain_track, gain_album, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
          ON CONFLICT(path) DO UPDATE SET
             mtime_ns = excluded.mtime_ns, size = excluded.size, title = excluded.title,
             artist_id = excluded.artist_id, album_id = excluded.album_id,
@@ -900,7 +906,7 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
             genre = excluded.genre, duration_ms = excluded.duration_ms, codec = excluded.codec,
             sample_rate = excluded.sample_rate, bit_depth = excluded.bit_depth,
             bitrate = excluded.bitrate, gain_track = excluded.gain_track,
-            gain_album = excluded.gain_album",
+            gain_album = excluded.gain_album, source = excluded.source",
         params![
             path,
             file.mtime_ns,
@@ -919,6 +925,7 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
             track.bitrate,
             track.gain_track,
             track.gain_album,
+            track.source,
         ],
     )?;
     Ok(())
