@@ -760,7 +760,6 @@ async fn start(
 /// Runs one download and files the result. Returns where it went, and
 /// whether it was already there.
 async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
-
     let d = &s.inner.downloader;
     let job = d
         .jobs()
