@@ -1,7 +1,17 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
-## [0.17.0] - 2026-12-15
+## [0.18.0] - 2026-12-17
+
+### Added
+- Remember where songs came from, full YouTube/SoundCloud details, pick metadata field by field (#33)
+
+### Fixed
+- YouTube downloads on desktop (JS runtime for yt-dlp, AppImage env) (#34)
+
+### Maintenance
+- **scripts:** Trim local build output after checks and releases
+## [0.17.0] - 2026-12-16
 
 ### Added
 - Simpler song menu, Hidden and All songs in Library, podcast Browse, best-match search (#28)
