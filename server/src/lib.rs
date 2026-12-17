@@ -23,6 +23,7 @@ pub mod ops;
 pub mod players;
 pub mod plugins;
 pub mod ratelimit;
+pub mod source;
 pub mod state;
 pub mod stream;
 pub mod sync;

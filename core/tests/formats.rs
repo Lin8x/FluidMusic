@@ -5,7 +5,7 @@ mod common;
 
 use common::*;
 use fluidmusic_core::decode::decode_first_second;
-use fluidmusic_core::tags::{Track, read_track, write_track};
+use fluidmusic_core::tags::{Track, read_cover, read_track, write_cover, write_track};
 
 fn assert_duration(fmt: &Format, t: &Track) {
     let expected = u64::from(SECONDS) * 1000;
@@ -64,6 +64,7 @@ fn tag_fields(t: &Track) -> impl PartialEq + std::fmt::Debug {
         t.disc_no,
         t.year,
         t.genre.clone(),
+        t.source.clone(),
     )
 }
 
@@ -84,6 +85,7 @@ fn tag_round_trip() {
             disc_no: Some(2),
             year: Some(1999),
             genre: None, // removes the genre
+            source: Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into()),
             ..before.clone()
         };
         write_track(&wanted).unwrap_or_else(|e| panic!("{}: write: {e}", fmt.name));
@@ -102,6 +104,7 @@ fn tag_round_trip() {
             title: Some("Ünïcödé ✓".into()),
             genre: Some("Ambient".into()),
             track_no: None,
+            source: None,
             ..wanted
         };
         write_track(&again).unwrap();
@@ -111,6 +114,24 @@ fn tag_round_trip() {
             "{}: second write",
             fmt.name
         );
+
+        // A cover goes in, and replaces the one before.
+        let png = |b: u8| {
+            let mut p = b"\x89PNG\r\n\x1a\n".to_vec();
+            p.extend([b; 32]);
+            p
+        };
+        if write_cover(&path, &png(1)).is_ok() {
+            write_cover(&path, &png(2)).unwrap();
+            let c = read_cover(&path).unwrap().expect("a cover");
+            assert_eq!(c.data, png(2), "{}: cover", fmt.name);
+            assert_eq!(
+                tag_fields(&read_track(&path).unwrap()),
+                tag_fields(&again),
+                "{}: tags after the cover",
+                fmt.name
+            );
+        }
 
         // Audio still decodes after tag writes.
         if fmt.decoder.is_some() {

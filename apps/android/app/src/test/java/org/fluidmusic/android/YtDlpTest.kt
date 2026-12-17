@@ -41,6 +41,8 @@ class YtDlpTest {
     fun songTitleAndArtist() {
         assertEquals("One More Time" to "Daft Punk", YtDlp.titleArtist(Found(title = "Daft Punk - One More Time", uploader = "Daft Punk - Topic")))
         assertEquals("Song" to "Band", YtDlp.titleArtist(Found(title = "Song (Official Video)", track = "Song", artist = "Band")))
+        // The channel is the artist; someone else's name in the title stays.
+        assertEquals("Daft Punk - Around the World" to "Some Uploader", YtDlp.titleArtist(Found(title = "Daft Punk - Around the World", uploader = "Some Uploader")))
         assertEquals("AC_DC_ Live_", YtDlp.safeName("AC/DC: Live?", "x"))
         assertEquals("Song", YtDlp.safeName("  ..  ", "Song"))
     }

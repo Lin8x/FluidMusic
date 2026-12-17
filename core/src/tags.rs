@@ -38,6 +38,82 @@ pub struct Track {
     pub gain_track: Option<i32>,
     /// ReplayGain album gain in hundredths of a dB.
     pub gain_album: Option<i32>,
+    /// Where the song came from: the page it was downloaded from (a YouTube
+    /// video, a SoundCloud track…), so its details can be fetched again.
+    /// `None` for songs that were added as files.
+    pub source: Option<String>,
+}
+
+/// A web page address worth keeping as a song's source: http(s), with a
+/// host, on one line and not too long.
+pub fn source_ok(url: &str) -> bool {
+    let u = url.trim();
+    (u.starts_with("https://") || u.starts_with("http://"))
+        && u.len() <= 2000
+        && u.len() > "https://".len()
+        && !u.chars().any(char::is_whitespace)
+}
+
+/// The name of the site a source address is on, as shown to people:
+/// "YouTube", "SoundCloud", "Bandcamp"…, or the site's own host name.
+pub fn source_name(url: &str) -> String {
+    let host = url
+        .trim()
+        .split("://")
+        .nth(1)
+        .unwrap_or("")
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .rsplit('@')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let host = host.trim_start_matches("www.").trim_start_matches("m.");
+    let is = |d: &str| host == d || host.ends_with(&format!(".{d}"));
+    let known = [
+        ("youtube.com", "YouTube"),
+        ("youtu.be", "YouTube"),
+        ("soundcloud.com", "SoundCloud"),
+        ("snd.sc", "SoundCloud"),
+        ("bandcamp.com", "Bandcamp"),
+        ("vimeo.com", "Vimeo"),
+        ("mixcloud.com", "Mixcloud"),
+        ("audiomack.com", "Audiomack"),
+        ("archive.org", "Internet Archive"),
+        ("jamendo.com", "Jamendo"),
+        ("freemusicarchive.org", "Free Music Archive"),
+        ("nicovideo.jp", "Niconico"),
+        ("bilibili.com", "Bilibili"),
+        ("tiktok.com", "TikTok"),
+        ("twitch.tv", "Twitch"),
+    ];
+    if host.starts_with("music.youtube.") {
+        return "YouTube Music".into();
+    }
+    known
+        .iter()
+        .find(|(d, _)| is(d))
+        .map(|(_, n)| (*n).to_owned())
+        .unwrap_or_else(|| host.to_owned())
+}
+
+/// The source address kept in a tag: the ID3 "official audio source" frame,
+/// or a comment that is nothing but a web address (as yt-dlp writes it).
+fn source_from(tag: &Tag) -> Option<String> {
+    if let Some(u) = tag
+        .get_string(ItemKey::AudioSourceUrl)
+        .map(str::trim)
+        .filter(|u| source_ok(u))
+    {
+        return Some(u.to_owned());
+    }
+    let c = tag.comment()?;
+    let c = c.trim();
+    source_ok(c).then(|| c.to_owned())
 }
 
 /// Parses a ReplayGain value such as `-7.32 dB` into hundredths of a dB.
@@ -187,6 +263,7 @@ fn read_tagged(path: &Path, tagged: &lofty::file::TaggedFile) -> Result<Track> {
         track.artist = non_empty(tag.artist());
         track.album = non_empty(tag.album());
         track.genre = non_empty(tag.genre());
+        track.source = source_from(tag);
         track.album_artist = tag
             .get_string(ItemKey::AlbumArtist)
             .map(|s| s.trim().to_owned())
@@ -299,6 +376,77 @@ pub fn write_track(track: &Track) -> Result<()> {
         None => tag.remove_date(),
     }
 
+    // The source: in a comment that holds only the address (which every
+    // format has, and is where yt-dlp puts it too), never over a real
+    // comment; ID3 also has a frame for it.
+    let comment_is_source = tag.comment().is_none_or(|c| {
+        let c = c.trim();
+        c.is_empty() || source_ok(c)
+    });
+    match track
+        .source
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| source_ok(u))
+    {
+        Some(u) => {
+            if tag_type == lofty::tag::TagType::Id3v2 {
+                tag.insert_text(ItemKey::AudioSourceUrl, u.to_owned());
+            }
+            if comment_is_source {
+                tag.set_comment(u.to_owned());
+            }
+        }
+        None => {
+            tag.remove_key(ItemKey::AudioSourceUrl);
+            if comment_is_source {
+                tag.remove_comment();
+            }
+        }
+    }
+
+    tag.save_to_path(path, WriteOptions::default())?;
+    Ok(())
+}
+
+/// Puts `data` (a JPEG or PNG) into the file as its front cover, in place of
+/// any front cover it had.
+pub fn write_cover(path: &Path, data: &[u8]) -> Result<()> {
+    use lofty::picture::{MimeType, Picture};
+    let mime = if data.starts_with(&[0xFF, 0xD8]) {
+        MimeType::Jpeg
+    } else if data.starts_with(b"\x89PNG") {
+        MimeType::Png
+    } else {
+        return Err(Error::Unsupported {
+            path: path.to_path_buf(),
+            reason: "a cover has to be a JPEG or PNG picture".into(),
+        });
+    };
+    let mut tagged = lofty::read_from_path(path)?;
+    let tag_type = tagged.primary_tag_type();
+    if tagged.primary_tag().is_none() {
+        tagged.insert_tag(Tag::new(tag_type));
+    }
+    let tag = tagged.primary_tag_mut().ok_or_else(|| Error::Unsupported {
+        path: path.to_path_buf(),
+        reason: "file format does not support tags".into(),
+    })?;
+    tag.remove_picture_type(PictureType::CoverFront);
+    // Some formats keep untyped pictures; a new cover replaces those too.
+    while let Some(i) = tag
+        .pictures()
+        .iter()
+        .position(|p| p.pic_type() == PictureType::Other)
+    {
+        tag.remove_picture(i);
+    }
+    tag.push_picture(
+        Picture::unchecked(data.to_vec())
+            .pic_type(PictureType::CoverFront)
+            .mime_type(mime)
+            .build(),
+    );
     tag.save_to_path(path, WriteOptions::default())?;
     Ok(())
 }

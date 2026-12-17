@@ -62,6 +62,8 @@ export interface Track {
   /** ReplayGain in hundredths of a dB, or null when the file has none. */
   gain_track?: number | null;
   gain_album?: number | null;
+  /** The page the song came from (a YouTube video, a SoundCloud track…), or null for files that were added. */
+  source?: string | null;
   /** Set for songs suggested by discovery (not in your library). */
   external?: ExternalSong;
   /** Set for a live radio station played through your server. */
@@ -308,6 +310,8 @@ export interface FolderListing {
 /** Tag changes: only the fields that changed. `null` clears a number. */
 export interface TagEdit {
   title?: string;
+  /** The page the song came from; empty removes it. */
+  source?: string;
   artist?: string;
   album?: string;
   album_artist?: string;
@@ -315,6 +319,34 @@ export interface TagEdit {
   track_no?: number | null;
   disc_no?: number | null;
   year?: number | null;
+}
+
+/** One possible set of details for a song, from a service (GET /api/tracks/{id}/lookup). */
+export interface FoundSong {
+  source: string;
+  title: string;
+  artist: string | null;
+  album: string | null;
+  album_artist: string | null;
+  year: number | null;
+  track_no: number | null;
+  disc_no: number | null;
+  genre: string | null;
+  duration_ms: number | null;
+  /** Picture id for mediaImageUrl(). */
+  cover: string | null;
+  link: string | null;
+  release: string | null;
+  score: number;
+  /** From the song's own source (the page it was downloaded from). */
+  from_source?: boolean;
+}
+
+export interface SongLookup {
+  query: string;
+  results: FoundSong[];
+  sources: { source: string; found: number; error: string | null }[];
+  lookups: Lookup[];
 }
 
 export interface TagCandidate {
@@ -1034,6 +1066,14 @@ export class Api {
       "GET",
       `/api/fs${path ? `?path=${encodeURIComponent(path)}` : ""}`,
     );
+  lookupSong = (id: number, q?: string) =>
+    this.req<SongLookup>("GET", `/api/tracks/${id}/lookup${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+  /** Fetches the song"s details from its source again and saves them, cover included. */
+  refreshFromSource = (id: number) =>
+    this.req<{ track: Track; from: string; cover: boolean; lookups: Lookup[] }>("POST", `/api/tracks/${id}/refresh`);
+  /** Saves a picture from a lookup into the song"s file as its cover. */
+  setPicture = (id: number, image: string) =>
+    this.req<{ track: Track; lookups: Lookup[] }>("PUT", `/api/tracks/${id}/picture`, { image });
   editTags = (id: number, edit: TagEdit) =>
     this.req<{ track: Track }>("PUT", `/api/tracks/${id}/tags`, edit);
   musicbrainz = (id: number) =>

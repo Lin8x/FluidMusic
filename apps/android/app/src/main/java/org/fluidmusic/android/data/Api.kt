@@ -69,7 +69,13 @@ data class FoundSong(
     val cover: String? = null,
     val link: String? = null,
     val score: Int = 0,
+    /** From the song's own source (the page it was downloaded from). */
+    val from_source: Boolean = false,
 )
+
+/** What "Refresh from source" saved. */
+@Serializable
+data class Refreshed(val track: Track? = null, val from: String = "", val cover: Boolean = false)
 
 @Serializable
 data class LookupSource(val source: String, val found: Int = 0, val error: String? = null)
@@ -352,11 +358,20 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun lookupSong(id: Long, q: String?): SongLookup =
         Api(conn, slow).get("/api/tracks/$id/lookup" + (q?.takeIf { it.isNotBlank() }?.let { "?q=${enc(it)}" } ?: ""))
 
+    /** Fetches the song's details from its source (the page it was downloaded from) again and saves them, cover included. */
+    suspend fun refreshFromSource(id: Long): Refreshed =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/tracks/$id/refresh").second.decodeToString())
+
+    /** Saves a picture from a lookup ([FoundSong.cover]) into the song's file as its cover. */
+    suspend fun setPicture(id: Long, image: String): TagSaved =
+        json.decodeFromString(call("PUT", "/api/tracks/$id/picture", buildJsonObject { put("image", image) }.toString().toRequestBody(JSON)).second.decodeToString())
+
     suspend fun hidden(): List<HiddenFile> = get<HiddenList>("/api/hidden").hidden
 
     /** Copies a song file into a music folder, filed as Artist/Album/01 Title. True when the same file was already there. */
-    suspend fun addSong(body: RequestBody, name: String): Boolean {
-        val bytes = call("POST", "/api/songs?name=${enc(name)}", body).second
+    suspend fun addSong(body: RequestBody, name: String, from: String? = null, info: String? = null): Boolean {
+        val src = (from?.let { "&from=${enc(it)}" } ?: "") + (info?.let { "&info=${enc(it)}" } ?: "")
+        val bytes = call("POST", "/api/songs?name=${enc(name)}$src", body).second
         return runCatching { json.parseToJsonElement(bytes.decodeToString()).jsonObject["duplicate"]?.jsonPrimitive?.content == "true" }.getOrDefault(false)
     }
 

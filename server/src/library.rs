@@ -202,6 +202,8 @@ pub struct TagEdit {
     pub disc_no: Option<Option<u32>>,
     #[serde(default, deserialize_with = "some")]
     pub year: Option<Option<u16>>,
+    /// The page the song came from; empty removes it.
+    pub source: Option<String>,
 }
 
 /// Tells "missing" (leave as is) from `null` (remove).
@@ -226,6 +228,7 @@ impl TagEdit {
         set(self.album, &mut t.album);
         set(self.album_artist, &mut t.album_artist);
         set(self.genre, &mut t.genre);
+        set(self.source, &mut t.source);
         if let Some(v) = self.track_no {
             t.track_no = v;
         }
@@ -244,6 +247,10 @@ impl TagEdit {
             && short(&self.album)
             && short(&self.album_artist)
             && short(&self.genre)
+            && self
+                .source
+                .as_deref()
+                .is_none_or(|u| u.trim().is_empty() || fluidmusic_core::tags::source_ok(u))
     }
 }
 

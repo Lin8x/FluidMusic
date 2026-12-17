@@ -2,14 +2,15 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { TrackCover } from './Cover';
 import { LyricsPanel } from './Lyrics';
-import { ApiError, isLibraryTrack, type TagCandidate, type TagEdit, type Track } from '../lib/api';
-import { fmtFormat, fmtTime, plural, trackArtist, trackTitle } from '../lib/format';
+import { ApiError, isLibraryTrack, type FoundSong, type TagEdit, type Track } from '../lib/api';
+import { fmtFormat, fmtTime, plural, sourceName, trackArtist, trackTitle } from '../lib/format';
 import { t } from '../lib/i18n';
 import { infoTab, infoTrack, type InfoTab } from '../lib/info';
 import { history } from '../lib/listening';
 import { logLookups } from '../lib/discovery';
 import { inDecoy, isLiked, trackKey, viewData } from '../lib/profiles';
-import { api, coverVersion, me, privateSession, refreshLibrary, showToast } from '../lib/store';
+import { usable } from '../lib/services';
+import { api, coverVersion, me, privateSession, refreshLibrary, settings, showToast } from '../lib/store';
 
 const close = () => (infoTrack.value = null);
 
@@ -30,6 +31,7 @@ const FIELDS = [
   ['disc_no', 'info.f.disc'],
   ['year', 'info.f.year'],
   ['genre', 'info.f.genre'],
+  ['source', 'info.f.source'],
 ] as const;
 type Field = (typeof FIELDS)[number][0];
 const NUMBERS: Field[] = ['track_no', 'disc_no', 'year'];
@@ -46,6 +48,7 @@ export function draftOf(tr: Track): Draft {
     disc_no: s(tr.disc_no),
     year: s(tr.year),
     genre: s(tr.genre),
+    source: s(tr.source),
   };
 }
 
@@ -64,33 +67,56 @@ export function tagEdit(base: Draft, draft: Draft): TagEdit {
   return out as TagEdit;
 }
 
-function candidateDraft(c: TagCandidate, d: Draft): Draft {
-  const s = (v: string | number | null) => (v == null ? undefined : String(v));
-  return {
-    ...d,
-    title: c.title || d.title,
-    artist: s(c.artist) ?? d.artist,
-    album: s(c.album) ?? d.album,
-    album_artist: s(c.album_artist) ?? d.album_artist,
-    year: s(c.year) ?? d.year,
-    track_no: s(c.track_no) ?? d.track_no,
-    disc_no: s(c.disc_no) ?? d.disc_no,
-  };
+/** A found song's value for a field, as the field's text ('' when it has none). */
+function foundValue(c: FoundSong, k: Field): string {
+  const v = k === 'source' ? c.link : c[k];
+  return v == null ? '' : String(v).trim();
+}
+
+/** Every value the services found for a field, with who found it, most found first. Leaves out the current one. */
+export function choicesFor(found: FoundSong[], k: Field, current: string): { value: string; from: string[] }[] {
+  const out: { value: string; from: string[] }[] = [];
+  for (const c of found) {
+    const v = foundValue(c, k);
+    if (!v || v.toLowerCase() === current.trim().toLowerCase()) continue;
+    const same = out.find((o) => o.value.toLowerCase() === v.toLowerCase());
+    if (same) {
+      if (!same.from.includes(c.source)) same.from.push(c.source);
+    } else out.push({ value: v, from: [c.source] });
+  }
+  return out.sort((a, b) => b.from.length - a.from.length).slice(0, 6);
+}
+
+/** Every field from one found song, keeping what it doesn't have. */
+export function candidateDraft(c: FoundSong, d: Draft): Draft {
+  const out = { ...d };
+  for (const [k] of FIELDS) {
+    const v = foundValue(c, k);
+    if (v) out[k] = v;
+  }
+  return out;
 }
 
 function Details({ tr }: { tr: Track }) {
   const admin = me.value?.role === 'admin' && !inDecoy.value && isLibraryTrack(tr);
   const base = draftOf(tr);
   const [draft, setDraft] = useState<Draft>(base);
-  const [busy, setBusy] = useState<'' | 'save' | 'mb' | 'cover'>('');
+  const [busy, setBusy] = useState<'' | 'save' | 'look' | 'cover' | 'refresh'>('');
   const [err, setErr] = useState('');
-  const [found, setFound] = useState<TagCandidate[] | null>(null);
+  const [found, setFound] = useState<FoundSong[] | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  /** A picture id from the lookup, saved as the cover with the tags. */
+  const [cover, setCover] = useState<string | null>(null);
   useEffect(() => {
     setDraft(draftOf(tr));
     setFound(null);
+    setCover(null);
     setErr('');
   }, [tr.id]);
-  const dirty = FIELDS.some(([k]) => draft[k].trim() !== base[k].trim());
+  const dirty = FIELDS.some(([k]) => draft[k].trim() !== base[k].trim()) || cover != null;
+  const site = tr.source ? sourceName(tr.source) : '';
+  const online = usable(settings.value, 'details');
 
   if (!admin) {
     return (
@@ -98,7 +124,15 @@ function Details({ tr }: { tr: Track }) {
         {FIELDS.map(([k, label]) => (
           <>
             <dt>{t(label)}</dt>
-            <dd>{base[k] || '—'}</dd>
+            <dd>
+              {k === 'source' && base.source ? (
+                <a href={base.source} target="_blank" rel="noreferrer noopener">
+                  {site || base.source}
+                </a>
+              ) : (
+                base[k] || '—'
+              )}
+            </dd>
           </>
         ))}
         {isLibraryTrack(tr) && !inDecoy.value && (
@@ -116,11 +150,22 @@ function Details({ tr }: { tr: Track }) {
     } catch (e) {
       return setErr((e as Error).message);
     }
-    if (!Object.keys(edit).length) return;
+    if (!Object.keys(edit).length && cover == null) return;
     setBusy('save');
     try {
-      const r = await api.value!.editTags(tr.id, edit);
-      if (r?.track) infoTrack.value = { ...tr, ...r.track };
+      let now = tr;
+      if (Object.keys(edit).length) {
+        const r = await api.value!.editTags(tr.id, edit);
+        if (r?.track) now = { ...now, ...r.track };
+      }
+      if (cover != null) {
+        const r = await api.value!.setPicture(tr.id, cover);
+        logLookups(r.lookups ?? [], 'your server');
+        if (r?.track) now = { ...now, ...r.track };
+        coverVersion.value = Date.now();
+        setCover(null);
+      }
+      infoTrack.value = now;
       showToast(t('info.saved'));
       await refreshLibrary();
     } catch (e) {
@@ -132,11 +177,12 @@ function Details({ tr }: { tr: Track }) {
 
   const lookup = async () => {
     setErr('');
-    setBusy('mb');
+    setBusy('look');
     try {
-      const r = await api.value!.musicbrainz(tr.id);
+      const r = await api.value!.lookupSong(tr.id, query.trim() || undefined);
       logLookups(r.lookups ?? [], 'your server');
-      setFound(r.candidates);
+      setFound(r.results);
+      setFailed(r.sources.filter((x) => x.error).map((x) => x.source));
     } catch (e) {
       setErr(errText(e));
     } finally {
@@ -144,7 +190,24 @@ function Details({ tr }: { tr: Track }) {
     }
   };
 
-  const saveCover = async (release: string) => {
+  const refresh = async () => {
+    setErr('');
+    setBusy('refresh');
+    try {
+      const r = await api.value!.refreshFromSource(tr.id);
+      logLookups(r.lookups ?? [], 'your server');
+      if (r?.track) infoTrack.value = { ...tr, ...r.track };
+      if (r.cover) coverVersion.value = Date.now();
+      showToast(t('info.refreshed', { site: r.from }));
+      await refreshLibrary();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveAlbumCover = async (release: string) => {
     if (tr.album_id == null) return;
     setErr('');
     setBusy('cover');
@@ -160,63 +223,139 @@ function Details({ tr }: { tr: Track }) {
     }
   };
 
+  const covers = (found ?? []).filter((c, i, all) => c.cover && all.findIndex((o) => o.cover === c.cover) === i);
+
   return (
     <div class="info-form">
-      {FIELDS.map(([k, label]) => (
-        <label class={`info-field${draft[k].trim() !== base[k].trim() ? ' changed' : ''}`}>
-          <span>{t(label)}</span>
-          <input
-            value={draft[k]}
-            inputMode={NUMBERS.includes(k) ? 'numeric' : undefined}
-            maxLength={NUMBERS.includes(k) ? 4 : 300}
-            onInput={(e) => setDraft({ ...draft, [k]: (e.target as HTMLInputElement).value })}
-          />
-        </label>
-      ))}
+      {tr.source && (
+        <div class="info-source">
+          <span class="muted">
+            {t('info.from')}{' '}
+            <a href={tr.source} target="_blank" rel="noreferrer noopener">
+              {site}
+            </a>
+          </span>
+          <button class="b btn sm" onClick={refresh} disabled={!!busy}>
+            {busy === 'refresh' ? t('info.refreshing') : t('info.refresh', { site })}
+          </button>
+        </div>
+      )}
+      {FIELDS.map(([k, label]) => {
+        const choices = found ? choicesFor(found, k, draft[k]) : [];
+        const changed = draft[k].trim() !== base[k].trim();
+        return (
+          <div class={`info-field${changed ? ' changed' : ''}`}>
+            <label>
+              <span>{t(label)}</span>
+              <input
+                value={draft[k]}
+                inputMode={NUMBERS.includes(k) ? 'numeric' : k === 'source' ? 'url' : undefined}
+                maxLength={NUMBERS.includes(k) ? 4 : k === 'source' ? 2000 : 300}
+                placeholder={k === 'source' ? t('info.sourceNone') : undefined}
+                onInput={(e) => setDraft({ ...draft, [k]: (e.target as HTMLInputElement).value })}
+              />
+            </label>
+            {(choices.length > 0 || (found && changed)) && (
+              <div class="info-choices" role="group" aria-label={t('info.choicesFor', { field: t(label) })}>
+                {changed && (
+                  <button class="b chip" title={t('info.current')} onClick={() => setDraft({ ...draft, [k]: base[k] })}>
+                    {base[k] || t('info.empty')} <small>· {t('info.current')}</small>
+                  </button>
+                )}
+                {choices.map((c) => (
+                  <button class="b chip" title={c.from.join(', ')} onClick={() => setDraft({ ...draft, [k]: c.value })}>
+                    {c.value} <small>· {c.from.join(', ')}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {covers.length > 0 && (
+        <div class="info-field">
+          <span>{t('info.cover')}</span>
+          <div class="info-covers" role="radiogroup" aria-label={t('info.cover')}>
+            <button role="radio" aria-checked={cover == null} class={`b info-cover${cover == null ? ' on' : ''}`} title={t('info.current')} onClick={() => setCover(null)}>
+              <TrackCover t={tr} size={64} radius={8} />
+              <small>{t('info.current')}</small>
+            </button>
+            {covers.map((c) => (
+              <button role="radio" aria-checked={cover === c.cover} class={`b info-cover${cover === c.cover ? ' on' : ''}`} title={c.source} onClick={() => setCover(c.cover)}>
+                <img src={api.value!.mediaImageUrl(c.cover!)} alt="" width={64} height={64} loading="lazy" />
+                <small>{c.source}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {err && (
         <p class="err" role="alert">
           {err}
         </p>
       )}
-      {busy === 'mb' ? (
+      {busy === 'look' ? (
         <div class="muted info-busy">
-          <span class="spin" /> {t('info.mbLooking')}
+          <span class="spin" /> {t('info.looking')}
         </div>
+      ) : !online ? (
+        <p class="set-s">{t('info.lookupOff')}</p>
       ) : (
         !found && (
-          <button class="b btn" onClick={lookup} disabled={!!busy}>
-            {t('info.mbFind')}
-          </button>
+          <div class="info-search">
+            <input
+              value={query}
+              placeholder={t('info.searchHint')}
+              maxLength={200}
+              onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => e.key === 'Enter' && void lookup()}
+            />
+            <button class="b btn" onClick={lookup} disabled={!!busy}>
+              {t('info.find')}
+            </button>
+          </div>
         )
       )}
       {found && (
         <div class="info-cands">
-          <div class="info-h">{found.length ? t('info.mbFound') : t('info.mbNone')}</div>
+          <div class="info-h">{found.length ? t('info.foundPick') : t('info.foundNone')}</div>
+          {failed.length > 0 && <div class="muted info-cand-s">{t('info.someFailed', { list: failed.join(', ') })}</div>}
           {found.map((c) => (
-            <div class="info-cand">
+            <div class={`info-cand${c.from_source ? ' src' : ''}`}>
               <div class="info-cand-h">
                 <b>{c.title}</b>
-                <span class="ok-t">{c.score}%</span>
+                <span class={c.from_source ? 'muted' : 'ok-t'}>{c.from_source ? t('info.thisSource') : `${c.score}%`}</span>
               </div>
               <div class="muted info-cand-s">
-                {[c.artist, c.album, c.year, c.track_no ? t('info.trackN', { n: c.track_no }) : null, c.disc_no ? t('info.discN', { n: c.disc_no }) : null]
+                {[c.source, c.artist, c.album, c.year, c.track_no ? t('info.trackN', { n: c.track_no }) : null, c.disc_no ? t('info.discN', { n: c.disc_no }) : null, c.genre]
                   .filter(Boolean)
                   .join(' · ')}
               </div>
               <div class="row-btns tight">
-                <button class="b btn sm primary" onClick={() => setDraft(candidateDraft(c, draft))}>
-                  {t('info.useThese')}
+                <button
+                  class="b btn sm primary"
+                  onClick={() => {
+                    setDraft(candidateDraft(c, draft));
+                    if (c.cover) setCover(c.cover);
+                  }}
+                >
+                  {t('info.useAll')}
                 </button>
                 {c.release && tr.album_id != null && (
-                  <button class="b btn sm" disabled={!!busy} onClick={() => void saveCover(c.release!)}>
+                  <button class="b btn sm" disabled={!!busy} onClick={() => void saveAlbumCover(c.release!)}>
                     {busy === 'cover' ? t('info.savingCover') : t('info.saveCover')}
                   </button>
+                )}
+                {c.link && (
+                  <a class="b btn sm" href={c.link} target="_blank" rel="noreferrer noopener">
+                    {t('info.openPage')}
+                  </a>
                 )}
               </div>
             </div>
           ))}
           <button class="b lnk" onClick={() => setFound(null)}>
-            {t('info.noneOfThese')}
+            {t('info.searchAgain')}
           </button>
         </div>
       )}
@@ -226,7 +365,14 @@ function Details({ tr }: { tr: Track }) {
           <button class="b btn primary" onClick={save} disabled={!!busy}>
             {busy === 'save' ? t('info.saving') : t('info.save')}
           </button>
-          <button class="b btn" onClick={() => setDraft(base)} disabled={!!busy}>
+          <button
+            class="b btn"
+            onClick={() => {
+              setDraft(base);
+              setCover(null);
+            }}
+            disabled={!!busy}
+          >
             {t('info.revert')}
           </button>
         </div>
@@ -248,6 +394,7 @@ function FileTab({ tr }: { tr: Track }) {
     [t('info.length'), fmtTime(tr.duration_ms / 1000)],
     [t('info.gainTrack'), gain(tr.gain_track)],
     [t('info.gainAlbum'), gain(tr.gain_album)],
+    [t('info.f.source'), tr.source ? `${sourceName(tr.source)} · ${tr.source}` : isLibraryTrack(tr) ? t('info.sourceLocal') : null],
   ];
   return (
     <dl class="info-dl">

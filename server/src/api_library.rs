@@ -22,6 +22,11 @@ pub fn router() -> Router<AppState> {
         .route("/tracks/{id}/tags", put(edit_tags))
         .route("/tracks/{id}/musicbrainz", get(musicbrainz))
         .route("/tracks/{id}/lookup", get(crate::metadata::lookup_route))
+        .route(
+            "/tracks/{id}/refresh",
+            axum::routing::post(crate::source::refresh_route),
+        )
+        .route("/tracks/{id}/picture", put(crate::source::cover_route))
         .route("/hidden", get(hidden_list).post(hide).delete(unhide))
         .route("/tracks/{id}/visual", put(set_visual))
         .route("/visuals", get(visuals))
@@ -230,10 +235,24 @@ async fn edit_tags(
     Path(id): Path<i64>,
     Json(raw): Json<Value>,
 ) -> ApiResult<Json<Value>> {
+    let (updated, saved_in) = save_edit(&s, id, raw).await?;
+    Ok(Json(json!({ "track": updated, "saved_in": saved_in })))
+}
+
+/// Saves a tag edit (fields as in [`TagEdit`]) to song `id`. Returns the
+/// song as it is now, and where the edit went: "file", or "library" when the
+/// file can't be written.
+pub(crate) async fn save_edit(
+    s: &AppState,
+    id: i64,
+    raw: Value,
+) -> ApiResult<(Option<fluidmusic_core::db::TrackRow>, &'static str)> {
     let edit: TagEdit = serde_json::from_value(raw.clone())
         .map_err(|e| ApiError::bad_request(format!("bad tag edit: {e}")))?;
     if !edit.valid() {
-        return Err(ApiError::bad_request("a field is too long"));
+        return Err(ApiError::bad_request(
+            "a field is too long, or the source isn't a web address",
+        ));
     }
     let row = s
         .with_library(move |l| l.track(id))
@@ -263,11 +282,11 @@ async fn edit_tags(
     };
     s.with_library(move |l| l.refresh_file(&path)).await?;
     // Kept in the library file, so the edit comes back with the song.
-    if let Err(e) = crate::libfile::record_edit(&s, id, raw).await {
+    if let Err(e) = crate::libfile::record_edit(s, id, raw).await {
         tracing::warn!("can't record the edit in the library file: {}", e.message);
     }
     let updated = s.with_library(move |l| l.track(id)).await?;
-    Ok(Json(json!({ "track": updated, "saved_in": saved_in })))
+    Ok((updated, saved_in))
 }
 
 fn hidden_json(h: &fluidmusic_core::db::HiddenFile, roots: &[PathBuf]) -> Value {
@@ -599,6 +618,14 @@ async fn set_library_file(
 struct SongQuery {
     /// The file's name, for its type and a title when it has none.
     name: String,
+    /// For a song downloaded by the app itself (Android runs yt-dlp on the
+    /// phone): the page it came from…
+    #[serde(default)]
+    from: Option<String>,
+    /// …and what the site said about it, as JSON (see
+    /// [`crate::source::SourceInfo`]), to tag it and keep its source.
+    #[serde(default)]
+    info: Option<String>,
 }
 
 /// Adds a song: the request body is the audio file. It's filed in a music
@@ -673,7 +700,19 @@ async fn add_song(
         let _ = tokio::fs::remove_dir_all(&own_dir).await;
         return Err(e);
     }
-    let r = file_upload(&s, &folder, &incoming, &name, video).await;
+    let meta = q
+        .from
+        .as_deref()
+        .filter(|f| fluidmusic_core::tags::source_ok(f))
+        .map(|from| {
+            let info: crate::source::SourceInfo = q
+                .info
+                .as_deref()
+                .and_then(|i| serde_json::from_str(i).ok())
+                .unwrap_or_default();
+            info.meta(from)
+        });
+    let r = file_upload(&s, &folder, &incoming, &name, video, meta).await;
     let _ = tokio::fs::remove_dir_all(&own_dir).await;
     r
 }
@@ -685,6 +724,7 @@ async fn file_upload(
     incoming: &std::path::Path,
     name: &str,
     video: bool,
+    meta: Option<crate::discover::SongMeta>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     if video {
         // Music videos go in their own folder, named as they were sent.
@@ -702,7 +742,7 @@ async fn file_upload(
             ),
         ));
     }
-    file_added(s, folder, incoming, name, None).await
+    file_added(s, folder, incoming, name, meta).await
 }
 
 /// Files a song saved at `incoming` into `folder`, filling in tags it lacks
@@ -719,12 +759,33 @@ pub(crate) async fn file_added(
         incoming.to_path_buf(),
         name.to_owned(),
     );
+    // The cover, fetched before the song is filed.
+    let cover = match &meta {
+        Some(m) if !m.covers.is_empty() => {
+            let mut lookups = Vec::new();
+            let c = crate::source::fetch_cover(s, &m.covers, &mut lookups).await;
+            for l in &lookups {
+                tracing::info!(to = %l.to, what = %l.what, "outside lookup");
+            }
+            c.map(|(_, data)| data)
+        }
+        _ => None,
+    };
     let _scan = s.inner.scan_lock.lock().await;
     let added = tokio::task::spawn_blocking({
         let (folder, incoming, name) = (folder.clone(), incoming.clone(), name.clone());
         move || {
             if let Some(m) = &meta {
                 fill_tags(&incoming, m);
+            }
+            if let Some(data) = cover {
+                let has = fluidmusic_core::tags::read_cover(&incoming)
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !has && let Err(e) = fluidmusic_core::tags::write_cover(&incoming, &data) {
+                    tracing::warn!(error = %e, "couldn't put the cover in a downloaded song");
+                }
             }
             crate::libfile::file_song(&folder, &incoming, &name)
         }
@@ -762,25 +823,45 @@ pub(crate) async fn file_added(
     ))
 }
 
-/// Writes the title, artist, album and genre a downloaded song is missing.
+/// Writes the details a downloaded song is missing (title, artist, album,
+/// year, track number, genre) and where it came from. A title or artist read
+/// only from the file's name counts as missing.
 fn fill_tags(path: &std::path::Path, m: &crate::discover::SongMeta) {
     let Ok(mut t) = fluidmusic_core::tags::read_track(path) else {
         return;
     };
     let before = t.clone();
+    let (name_title, name_artist) = fluidmusic_core::tags::name_parts(path);
     let blank = |v: &Option<String>| v.as_deref().is_none_or(|x| x.trim().is_empty());
-    if blank(&t.title) {
+    let from_name_title = t.title.is_some() && t.title == name_title;
+    let from_name_artist = t.artist.is_some() && t.artist == name_artist;
+    if (blank(&t.title) || from_name_title) && !m.title.trim().is_empty() {
         t.title = Some(m.title.clone());
     }
-    if blank(&t.artist) {
+    if (blank(&t.artist) || from_name_artist) && !m.artist.trim().is_empty() {
         t.artist = Some(m.artist.clone());
     }
     if blank(&t.album) {
         // A single: its own title as the album, like the stores do.
-        t.album = Some(t.title.clone().unwrap_or_else(|| m.title.clone()));
+        t.album = m
+            .album
+            .clone()
+            .or_else(|| Some(t.title.clone().unwrap_or_else(|| m.title.clone())));
     }
     if blank(&t.genre) {
         t.genre = m.genre.clone();
+    }
+    if t.year.is_none() {
+        t.year = m.year;
+    }
+    if t.track_no.is_none() {
+        t.track_no = m.track_no;
+    }
+    if t.source.is_none() {
+        t.source = m
+            .page
+            .clone()
+            .filter(|p| fluidmusic_core::tags::source_ok(p));
     }
     if t != before {
         t.path = path.to_path_buf();

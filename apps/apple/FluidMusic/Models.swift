@@ -25,6 +25,8 @@ struct Track: Codable, Identifiable, Hashable {
     /// ReplayGain in hundredths of a dB, or nil when the file has none.
     var gain_track: Double?
     var gain_album: Double?
+    /// The page the song came from (a YouTube video, a SoundCloud track…), or nil for files that were added.
+    var source: String?
     /// Set for a live radio station played through your server.
     var radio: RadioRef?
     /// Set for a podcast episode played through your server.
@@ -484,4 +486,19 @@ func greeting(_ hour: Int) -> String {
     case ..<18: return "Good afternoon"
     default: return "Good evening"
     }
+}
+
+/// The site a song's source link is on ("YouTube", "SoundCloud"…, or its host name), as the server names it.
+func sourceName(_ url: String) -> String {
+    guard var host = URL(string: url.trimmingCharacters(in: .whitespaces))?.host?.lowercased() else { return "" }
+    if host.hasPrefix("www.") { host.removeFirst(4) }
+    if host.hasPrefix("m.") { host.removeFirst(2) }
+    if host.hasPrefix("music.youtube.") { return "YouTube Music" }
+    let sites: [(String, String)] = [
+        ("youtube.com", "YouTube"), ("youtu.be", "YouTube"), ("soundcloud.com", "SoundCloud"), ("snd.sc", "SoundCloud"),
+        ("bandcamp.com", "Bandcamp"), ("vimeo.com", "Vimeo"), ("mixcloud.com", "Mixcloud"), ("audiomack.com", "Audiomack"),
+        ("archive.org", "Internet Archive"), ("jamendo.com", "Jamendo"), ("freemusicarchive.org", "Free Music Archive"),
+        ("nicovideo.jp", "Niconico"), ("bilibili.com", "Bilibili"), ("tiktok.com", "TikTok"), ("twitch.tv", "Twitch"),
+    ]
+    return sites.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1 ?? host
 }

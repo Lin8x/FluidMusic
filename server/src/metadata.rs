@@ -50,6 +50,9 @@ pub struct Found {
     pub release: Option<String>,
     /// How well it matches what was searched for, 0–100.
     pub score: u32,
+    /// From the song's own source (the page it was downloaded from).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub from_source: bool,
 }
 
 /// What each service said.
@@ -711,12 +714,48 @@ pub async fn lookup_route(
         return Err(ApiError::bad_request("type something to search for"));
     }
     let mut lookups = Vec::new();
-    let asked = ask_all(&s, &search, &t.path, t.duration_ms, &mut lookups).await;
+    // The song's own source is asked too (unless a search was typed), and
+    // listed first.
+    let from_source = async {
+        let page = t.source.clone().filter(|_| !search.typed)?;
+        let mut l = Vec::new();
+        let r = crate::source::info_for(&s, &page, &mut l).await;
+        Some((page, r, l))
+    };
+    let (asked, from_source) = tokio::join!(
+        ask_all(&s, &search, &t.path, t.duration_ms, &mut lookups),
+        from_source
+    );
     for l in &lookups {
         tracing::info!(to = %l.to, what = %l.what, "outside lookup");
     }
-    let (mut found, sources) =
+    let (mut found, mut sources) =
         combine(asked, &search.title, search.artist.as_deref(), &search.text);
+    if let Some((page, r, l)) = from_source {
+        lookups.extend(l);
+        let site = fluidmusic_core::tags::source_name(&page);
+        match r {
+            Ok(info) => {
+                let meta = info.meta(&page);
+                // The first picture that loads (YouTube's full-size one isn't
+                // there for every video).
+                let cover = crate::source::fetch_cover(&s, &meta.covers, &mut lookups)
+                    .await
+                    .map(|(u, _)| u);
+                found.insert(0, crate::source::found_of(&meta, cover));
+                sources.push(SourceStatus {
+                    source: site,
+                    found: 1,
+                    error: None,
+                });
+            }
+            Err(e) => sources.push(SourceStatus {
+                source: site,
+                found: 0,
+                error: Some(e),
+            }),
+        }
+    }
     // Covers are shown through this server (/api/media/image/{id}), so the
     // device never contacts the services itself.
     for f in &mut found {
