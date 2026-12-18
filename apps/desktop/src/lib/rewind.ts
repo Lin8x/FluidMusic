@@ -39,6 +39,16 @@ export interface Rewind {
   style: ListeningStyle;
   /** Share of plays (0-1) in that part of the day. */
   styleShare: number;
+  /** Plays in each hour of the day, midnight first. */
+  hours: number[];
+  /** The hour (0-23) with the most plays, or -1 with no plays. */
+  peakHour: number;
+  /** Days with at least one play. */
+  activeDays: number;
+  /** Most days in a row with a play. */
+  streak: number;
+  /** Songs played this year that you had never played before. */
+  newSongs: number;
 }
 
 /** Years that have plays, newest first (local time). */
@@ -64,6 +74,24 @@ export function partOfDay(hour: number): ListeningStyle {
   return 'evening';
 }
 
+function songKey(e: HistoryEntry): string {
+  const title = e.title?.trim() || 'Unknown song';
+  const artist = e.artist?.trim() || 'Unknown artist';
+  return e.track_id != null ? `#${e.track_id}` : `${title.toLowerCase()}|${artist.toLowerCase()}`;
+}
+
+/** Most days in a row, from day numbers. */
+export function longestStreak(days: Iterable<number>): number {
+  const l = [...new Set(days)].sort((a, b) => a - b);
+  let best = 0;
+  let run = 0;
+  for (let i = 0; i < l.length; i++) {
+    run = i > 0 && l[i] - l[i - 1] === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
 /** Builds the year's summary. `library` gives genres (history doesn't store them). */
 export function buildRewind(history: HistoryEntry[], year: number, library: Pick<Track, 'id' | 'genre'>[] = [], n = 5): Rewind {
   const genreOf = new Map(library.map((t) => [t.id, firstGenre(t.genre)]));
@@ -74,16 +102,20 @@ export function buildRewind(history: HistoryEntry[], year: number, library: Pick
   const albums = new Map<string, RewindCount & { artist: string }>();
   const genres = new Map<string, RewindCount>();
   const parts: Record<ListeningStyle, number> = { night: 0, morning: 0, daytime: 0, evening: 0 };
+  const hours = Array(24).fill(0) as number[];
+  const days = new Set<number>();
   let ms = 0;
   for (const e of plays) {
     const d = new Date(e.at);
+    hours[d.getHours()]++;
+    days.add(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
     const min = e.ms_played / 60000;
     ms += e.ms_played;
     months[d.getMonth()] += min;
     parts[partOfDay(d.getHours())]++;
     const title = e.title?.trim() || 'Unknown song';
     const artist = e.artist?.trim() || 'Unknown artist';
-    const sk = e.track_id != null ? `#${e.track_id}` : `${title.toLowerCase()}|${artist.toLowerCase()}`;
+    const sk = songKey(e);
     const s = songs.get(sk) ?? { title, artist, track_id: e.track_id, plays: 0, minutes: 0 };
     s.plays++;
     s.minutes += min;
@@ -113,6 +145,8 @@ export function buildRewind(history: HistoryEntry[], year: number, library: Pick
   }
   const round = <T extends { minutes: number }>(l: T[]) => l.map((x) => ({ ...x, minutes: Math.round(x.minutes) }));
   const peak = plays.length ? months.indexOf(Math.max(...months)) : -1;
+  const before = new Set(history.filter((e) => new Date(e.at).getFullYear() < year).map(songKey));
+  const newSongs = [...songs.keys()].filter((k) => !before.has(k)).length;
   const style = (Object.entries(parts) as [ListeningStyle, number][]).sort((a, b) => b[1] - a[1])[0];
   return {
     year,
@@ -128,5 +162,10 @@ export function buildRewind(history: HistoryEntry[], year: number, library: Pick
     peakMonth: peak,
     style: style[0],
     styleShare: plays.length ? style[1] / plays.length : 0,
+    hours,
+    peakHour: plays.length ? hours.indexOf(Math.max(...hours)) : -1,
+    activeDays: days.size,
+    streak: longestStreak(days),
+    newSongs,
   };
 }

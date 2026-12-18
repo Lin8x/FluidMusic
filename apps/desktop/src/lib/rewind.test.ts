@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRewind, partOfDay, rewindYears } from './rewind';
+import { buildRewind, longestStreak, partOfDay, rewindYears } from './rewind';
 import type { HistoryEntry } from './history';
 
 const at = (y: number, m: number, d: number, h: number) => new Date(y, m, d, h, 0, 0).getTime();
@@ -71,10 +71,27 @@ describe('Rewind', () => {
     expect(partOfDay(19)).toBe('evening');
   });
 
+  it('counts hours, days, streaks and first-time songs', () => {
+    const r = buildRewind(history, 2026, library);
+    expect(r.hours).toHaveLength(24);
+    expect(r.hours[22]).toBe(2);
+    expect(r.hours[9]).toBe(1);
+    expect(r.peakHour).toBe(22);
+    // Jan 3, Jan 4, Jun 1, Nov 9, Nov 10.
+    expect(r.activeDays).toBe(5);
+    expect(r.streak).toBe(2);
+    // Low Tide Letters was already played in 2025.
+    expect(r.newSongs).toBe(3);
+    expect(longestStreak([5, 1, 2, 3, 3, 9])).toBe(3);
+    expect(longestStreak([])).toBe(0);
+  });
+
   it('is empty for a year without plays', () => {
     const r = buildRewind(history, 2024, library);
     expect(r.plays).toBe(0);
     expect(r.peakMonth).toBe(-1);
     expect(r.topSongs).toEqual([]);
+    expect(r.peakHour).toBe(-1);
+    expect(r.streak).toBe(0);
   });
 });

@@ -185,12 +185,15 @@ export function Shelf({
   onAll,
   children,
   round = false,
+  acts,
 }: {
   title: string;
   sub?: string;
   onAll?: () => void;
   children: ComponentChildren;
   round?: boolean;
+  /** Extra header buttons, before Show all (Refresh, Manage). */
+  acts?: ComponentChildren;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   // One row that fills the page, never a sideways scroll: what doesn't fit is
@@ -216,6 +219,7 @@ export function Shelf({
           {sub && <span class="sec-s">{sub}</span>}
         </span>
         <span class="shelf-nav">
+          {acts}
           {onAll ? (
             <button class="b lnk see" onClick={onAll}>
               Show all
