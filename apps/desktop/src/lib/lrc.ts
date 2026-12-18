@@ -61,3 +61,55 @@ export function activeLine(lines: LrcLine[], pos: number): number {
 export function plainLines(text: string): string[] {
   return text.replace(/\r/g, '').split('\n').map((l) => l.trim());
 }
+
+/** A line in the lyrics editor: its time in seconds, or null before it's timed. */
+export interface EditLine {
+  t: number | null;
+  text: string;
+}
+
+const TIME = /^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/;
+const TAG = /^\[[a-z#]+:.*\]$/i;
+
+/**
+ * Lyrics text (plain or LRC) as editor lines: one per line of words, with
+ * its first time if it has one. Blank lines and tags like [ar:...] are left
+ * out; a timed line with no words (a break) is kept as "".
+ */
+export function toEditLines(text: string): EditLine[] {
+  const out: EditLine[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (!line || TAG.test(line)) continue;
+    let t: number | null = null;
+    for (;;) {
+      const m = TIME.exec(line);
+      if (!m) break;
+      const frac = m[3] ? Number(m[3]) / Math.pow(10, m[3].length) : 0;
+      if (t === null) t = Number(m[1]) * 60 + Number(m[2]) + frac;
+      line = line.slice(m[0].length);
+    }
+    const words = line.replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, '').replace(/\s+/g, ' ').trim();
+    if (!words && t === null) continue;
+    out.push({ t, text: words });
+  }
+  return out;
+}
+
+/** Seconds as an LRC time: "[01:02.35]". */
+export function lrcTime(sec: number): string {
+  const cs = Math.max(0, Math.round(sec * 100));
+  const m = Math.floor(cs / 6000);
+  const s = Math.floor(cs / 100) % 60;
+  const c = cs % 100;
+  return `[${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}]`;
+}
+
+/** Editor lines back to text: LRC when any line is timed, plain otherwise. */
+export function fromEditLines(lines: EditLine[]): string {
+  const timed = lines.some((l) => l.t !== null);
+  return lines
+    .filter((l) => l.text || l.t !== null)
+    .map((l) => (timed && l.t !== null ? `${lrcTime(l.t)}${l.text}` : l.text))
+    .join('\n');
+}

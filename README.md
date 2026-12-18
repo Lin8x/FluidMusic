@@ -57,6 +57,12 @@ The design follows the [approved mockup](mockups/fluidmusic) (open its `index.ht
 - Streams the original files with seeking, or transcodes to Opus, MP3 or
   AAC on the server (with `ffmpeg`) for slow connections, and automatically
   for formats a device can't play.
+- **Lyrics** that follow the song. **Find lyrics** shows what LRCLIB, your
+  lyrics plugins and the song's page (a YouTube description or captions)
+  have, to pick from; **Listen to the song** has Whisper (when it's
+  installed where your library runs) write down the words it hears, with
+  their times; or type or paste them yourself and tap along to time each
+  line. They're saved into the song's file.
 
 ### Profiles, locks and decoy mode
 - Everyone who listens gets their own profile with their own likes,

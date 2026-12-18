@@ -329,6 +329,27 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
 
     suspend fun lyrics(id: Long, online: Boolean): LyricsResult = get("/api/tracks/$id/lyrics?online=${if (online) 1 else 0}")
 
+    /** Lyrics to choose from: LRCLIB, lyrics plugins and the song's page (YouTube description and captions). */
+    suspend fun findLyrics(id: Long, title: String? = null, artist: String? = null): FindLyricsResult {
+        val q = listOfNotNull(
+            title?.takeIf { it.isNotBlank() }?.let { "title=${enc(it.trim())}" },
+            artist?.takeIf { it.isNotBlank() }?.let { "artist=${enc(it.trim())}" },
+        ).joinToString("&")
+        val path = "/api/tracks/$id/lyrics/find" + if (q.isEmpty()) "" else "?$q"
+        return json.decodeFromString(Api(conn, slow).call("GET", path).second.decodeToString())
+    }
+
+    /** Saves lyrics (plain or LRC) into the song's file; empty text removes them. */
+    suspend fun saveLyrics(id: Long, text: String): LyricsSaved = json.decodeFromString(
+        call("PUT", "/api/tracks/$id/lyrics", buildJsonObject { put("text", text) }.toString().toRequestBody(JSON)).second.decodeToString(),
+    )
+
+    /** Starts listening to the song for its lyrics (Whisper on the library's computer). */
+    suspend fun transcribe(id: Long): TranscribeJob =
+        json.decodeFromString(call("POST", "/api/tracks/$id/lyrics/transcribe").second.decodeToString())
+
+    suspend fun transcribeStatus(id: Long): TranscribeJob = get("/api/tracks/$id/lyrics/transcribe")
+
     suspend fun radioSearch(q: String? = null, tag: String? = null, limit: Int = 48): StationList {
         val p = StringBuilder()
         if (!q.isNullOrBlank()) p.append("q=${enc(q)}&")

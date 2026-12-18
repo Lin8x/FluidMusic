@@ -888,12 +888,26 @@ async fn lyrics(
     if title.is_empty() || artist.is_empty() || title.len() > 200 || artist.len() > 200 {
         return Err(ApiError::bad_request("give a title and an artist"));
     }
+    let (found, lookups) = plugin_lyrics(&s, &title, &artist).await;
+    Ok(Json(match found {
+        Some((t, name)) => json!({ "lyrics": t, "source": name, "lookups": lookups }),
+        None => json!({ "lyrics": null, "lookups": lookups }),
+    }))
+}
+
+/// Lyrics from the first running lyrics plugin that has them, with the
+/// plugin's name, and the lookups the plugins made.
+pub async fn plugin_lyrics(
+    s: &AppState,
+    title: &str,
+    artist: &str,
+) -> (Option<(String, String)>, Vec<crate::discover::Lookup>) {
     let mut lookups = Vec::new();
     for (m, i) in s.inner.plugins.running(Kind::Lyrics) {
         let r = if builtin::manifest(&m.id).is_some() {
-            builtin::lyrics(&s, &m, &title, &artist).await
+            builtin::lyrics(s, &m, title, artist).await
         } else {
-            run_file(&s, &m, &i, json!({ "title": title, "artist": artist }))
+            run_file(s, &m, &i, json!({ "title": title, "artist": artist }))
                 .await
                 .map(|(v, l)| {
                     (
@@ -908,13 +922,11 @@ async fn lyrics(
         if let Ok((text, l)) = r {
             lookups.extend(l);
             if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
-                return Ok(Json(
-                    json!({ "lyrics": t, "source": m.name, "lookups": lookups }),
-                ));
+                return (Some((t, m.name.clone())), lookups);
             }
         }
     }
-    Ok(Json(json!({ "lyrics": null, "lookups": lookups })))
+    (None, lookups)
 }
 
 #[cfg(test)]

@@ -633,3 +633,70 @@ async fn adding_folders_explains_unreadable_ones() {
     assert!(v["scanning"].is_boolean(), "{v}");
     assert_eq!(v["libraries"][0]["readable"], true, "{v}");
 }
+
+#[tokio::test]
+async fn saves_lyrics_into_the_file() {
+    let f = scanned().await;
+    let (_, tracks) = json(&f, "GET", "/api/tracks", Some(&f.listener)).await;
+    let id = &tracks[0]["id"];
+    let uri = format!("/api/tracks/{id}/lyrics?online=0");
+    let (_, v) = json(&f, "GET", &uri, Some(&f.listener)).await;
+    assert_eq!(v["lyrics"], Value::Null);
+
+    let text = "[00:00.50]A made-up line\n[00:01.00]Another made-up line";
+    let put = |token: String| {
+        let f = &f;
+        let uri = format!("/api/tracks/{id}/lyrics");
+        async move {
+            call(
+                f,
+                "PUT",
+                &uri,
+                Some(&token),
+                &[],
+                Some(serde_json::json!({ "text": text })),
+            )
+            .await
+        }
+    };
+    // Only admins change songs.
+    let (s, _, _) = put(f.listener.clone()).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _, b) = put(f.admin.clone()).await;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(v["saved_in"], "file");
+
+    let (_, v) = json(&f, "GET", &uri, Some(&f.listener)).await;
+    assert_eq!(v["lyrics"]["source"], "file");
+    assert_eq!(v["lyrics"]["synced"], text);
+    assert_eq!(v["lyrics"]["plain"], "A made-up line\nAnother made-up line");
+    // The song's tags are kept.
+    let (_, t) = json(&f, "GET", &format!("/api/tracks/{id}"), Some(&f.listener)).await;
+    assert_eq!(t["title"], tracks[0]["title"]);
+
+    // Empty text removes them.
+    let (s, _, _) = call(
+        &f,
+        "PUT",
+        &format!("/api/tracks/{id}/lyrics"),
+        Some(&f.admin),
+        &[],
+        Some(serde_json::json!({ "text": "" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, v) = json(&f, "GET", &uri, Some(&f.listener)).await;
+    assert_eq!(v["lyrics"], Value::Null);
+
+    // Nothing to transcribe with here: it says so.
+    let (s, v) = json(
+        &f,
+        "GET",
+        &format!("/api/tracks/{id}/lyrics/transcribe"),
+        Some(&f.listener),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["state"], "idle");
+}

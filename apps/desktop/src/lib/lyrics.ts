@@ -7,7 +7,7 @@ import { isLibraryTrack, type Lyrics, type Track } from "./api";
 import { logLookups } from "./discovery";
 import { parseLrc, plainLines, type LrcLine } from "./lrc";
 import { inDecoy } from "./profiles";
-import { api, settings } from "./store";
+import { api, conn, me, settings } from "./store";
 
 export type LyricsState =
   | { status: "loading" }
@@ -70,6 +70,20 @@ export async function loadLyrics(t: Track): Promise<void> {
   }
   cache.value = { ...cache.value, [key]: st };
 }
+
+/** Forgets the lyrics loaded for a track (after they're saved), and loads them again. */
+export function reloadLyrics(t: Track): Promise<void> {
+  const prefix = `${api.value?.conn.url ?? ""}|${t.id}|`;
+  const next = { ...cache.value };
+  for (const k of Object.keys(next)) if (k.startsWith(prefix)) delete next[k];
+  cache.value = next;
+  return loadLyrics(t);
+}
+
+/** This person can save lyrics into songs (an admin, or the library on this device). */
+export const canEditLyrics = computed(
+  () => !inDecoy.value && !conn.value?.browser && (!!conn.value?.local || me.value?.role === "admin"),
+);
 
 /** The lyrics panel on Now playing is open. */
 export const lyricsOpen = signal(false);

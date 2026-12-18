@@ -16,7 +16,7 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/tracks/{id}/lyrics", get(lyrics))
+        .route("/tracks/{id}/lyrics", get(lyrics).put(crate::lyrics::save))
         .route("/radio/search", get(radio_search))
         .route("/radio/station/{uuid}", get(radio_station))
         .route("/radio/stream/{id}", get(radio_stream))
@@ -64,6 +64,12 @@ async fn lyrics(
         .await?
         .ok_or_else(|| ApiError::not_found("track"))?;
     let path = row.track.path.clone();
+    // Lyrics saved in the app for a file that can't be written come first.
+    if let Some(text) = crate::lyrics::kept(&s, &path) {
+        return Ok(Json(
+            json!({ "lyrics": Lyrics::from_text(&text, "file"), "lookups": [] }),
+        ));
+    }
     let embedded = tokio::task::spawn_blocking(move || fluidmusic_core::tags::read_lyrics(&path))
         .await?
         .ok()

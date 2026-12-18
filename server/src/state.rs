@@ -47,6 +47,8 @@ pub struct Inner {
     /// Stations, episodes and images handed out to the apps.
     pub media_catalog: crate::media::Catalog,
     pub lyrics_cache: crate::media::LyricsCache,
+    /// Songs being transcribed (see `lyrics.rs`).
+    pub lyric_jobs: crate::lyrics::Jobs,
     /// Music folders added from the apps.
     pub folders: crate::library::Folders,
     /// Bumped to retire the folder watcher when folders change.
@@ -123,6 +125,7 @@ impl AppState {
                 open_http,
                 media_catalog: Default::default(),
                 lyrics_cache: Default::default(),
+                lyric_jobs: Default::default(),
                 folders,
                 watch_generation: Default::default(),
                 targets,
