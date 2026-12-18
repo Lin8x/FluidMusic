@@ -1,6 +1,16 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.21.0] - 2026-12-18
+
+### Added
+- Recommend songs from YouTube on Home (#44)
+- Merge artists that come in under two names, and edit an artist's details (#48)
+- Search: find playlists, better YouTube artist results, smooth results (#46)
+- **desktop:** Match Home shelves and rebuild Rewind with animations (#47)
+
+### Fixed
+- Stream YouTube videos to watch them, and keep podcasts playing (#45)
 ## [0.20.0] - 2026-12-18
 
 ### Added
