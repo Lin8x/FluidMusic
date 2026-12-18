@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
         .route("/podcasts/stream/{id}", get(podcast_stream))
         .route("/media/image/{id}", get(image))
         .route("/external/search", axum::routing::post(external_search))
+        .route("/external/similar", axum::routing::post(external_similar))
         .route(
             "/listenbrainz/submit",
             axum::routing::post(listenbrainz_submit),
@@ -120,6 +121,35 @@ struct RadioQuery {
 }
 
 /// YouTube, Spotify and SoundCloud search (see `external.rs`).
+#[derive(Deserialize)]
+struct SimilarRequest {
+    artists: Vec<String>,
+    /// Artists you already have, left out of the answer.
+    #[serde(default)]
+    skip: Vec<String>,
+}
+
+/// Artists that sound like yours, for "Recommended from YouTube".
+async fn external_similar(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<SimilarRequest>,
+) -> ApiResult<Json<crate::external::Similar>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let skip: Vec<String> = req.skip.into_iter().take(2000).collect();
+    let r = crate::external::similar(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &req.artists,
+        &skip,
+    )
+    .await;
+    log(&r.lookups);
+    Ok(Json(r))
+}
+
 async fn external_search(
     _: Auth,
     State(s): State<AppState>,
@@ -506,8 +536,12 @@ async fn relay(
     if let Some(r) = range {
         req = req.header(reqwest::header::RANGE, r.as_bytes());
     }
-    if !live {
-        req = req.timeout(std::time::Duration::from_secs(60 * 60));
+    // Pictures get a time limit. Streams don't: the player pauses its download
+    // once it has enough buffered and carries on later on the same
+    // connection, so a long episode can keep one open for hours, and cutting
+    // it showed "Can't play" partway through.
+    if max_len.is_some() {
+        req = req.timeout(std::time::Duration::from_secs(60));
     }
     let up = req
         .send()
@@ -523,8 +557,34 @@ async fn relay(
         return Err(ApiError::new(StatusCode::BAD_GATEWAY, "too large"));
     }
     let mut out = Response::builder().status(status);
+    // Many podcast hosts label episodes "application/octet-stream" (or not at
+    // all), which some players refuse: name the type from the file's name.
+    let labelled = up
+        .headers()
+        .get(header::CONTENT_TYPE.as_str())
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.to_ascii_lowercase());
+    let vague = labelled.as_deref().is_none_or(|v| {
+        !(v.starts_with("audio/")
+            || v.starts_with("video/")
+            || v.starts_with("image/")
+            || v.contains("mpegurl"))
+    });
+    if let Some(t) = max_len
+        .is_none()
+        .then(|| media::audio_type(url))
+        .flatten()
+        .filter(|_| vague)
+    {
+        out = out.header(header::CONTENT_TYPE, t);
+    } else if let Some(v) = up
+        .headers()
+        .get(header::CONTENT_TYPE.as_str())
+        .and_then(|v| HeaderValue::from_bytes(v.as_bytes()).ok())
+    {
+        out = out.header(header::CONTENT_TYPE, v);
+    }
     for h in [
-        header::CONTENT_TYPE,
         header::CONTENT_LENGTH,
         header::CONTENT_RANGE,
         header::ACCEPT_RANGES,

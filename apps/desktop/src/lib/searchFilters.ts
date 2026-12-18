@@ -5,8 +5,8 @@
 // in the results (with counts), so the panel stays short however many sources
 // there are. Kept free of the UI so it can be tested.
 
-export type Kind = 'Song' | 'Album' | 'Artist' | 'Station';
-export const KIND_PLURAL: Record<Kind, string> = { Song: 'Songs', Album: 'Albums', Artist: 'Artists', Station: 'Stations' };
+export type Kind = 'Song' | 'Album' | 'Artist' | 'Playlist' | 'Station';
+export const KIND_PLURAL: Record<Kind, string> = { Song: 'Songs', Album: 'Albums', Artist: 'Artists', Playlist: 'Playlists', Station: 'Stations' };
 
 /** One result, described by every factor that can be filtered. */
 export interface Hit<T = unknown> {
@@ -109,7 +109,7 @@ export function applyFilters<T>(hits: Hit<T>[], f: Filters): Hit<T>[] {
 /** The kinds there are (with counts), in a fixed order. */
 export function kindCounts(hits: Hit[], f: Filters): [Kind, number][] {
   const base = hits.filter((h) => passes(h, f, 'kind'));
-  return (['Song', 'Album', 'Artist', 'Station'] as Kind[]).map((k) => [k, base.filter((h) => h.kind === k).length] as [Kind, number]).filter(([, n]) => n > 0);
+  return (['Song', 'Album', 'Artist', 'Playlist', 'Station'] as Kind[]).map((k) => [k, base.filter((h) => h.kind === k).length] as [Kind, number]).filter(([, n]) => n > 0);
 }
 
 /** A facet's options: only values in the results that match the other filters, with counts. */
@@ -145,6 +145,13 @@ export function activeChips(f: Filters): { label: string; clear: (f: Filters) =>
 export function withinCounts(hits: Hit[], f: Filters): [Within, number][] {
   const base = hits.filter((h) => passes(h, f, 'within'));
   return WITHIN.map((w) => [w, base.filter((h) => matchesWithin(h, w, f.q)).length] as [Within, number]);
+}
+
+/** Whether every typed word is in a name (any case, accents ignored). */
+export function nameMatches(name: string, q: string): boolean {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const n = fold(name);
+  return words.length > 0 && words.every((w) => n.includes(w));
 }
 
 /** Quality from a codec name. */

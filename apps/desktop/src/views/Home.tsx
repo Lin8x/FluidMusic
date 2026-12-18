@@ -10,6 +10,7 @@ import { TrackList } from '../components/Lists';
 import { MusicSources } from '../components/MusicSources';
 import { RewindCard } from '../components/Rewind';
 import { FreeCard, NewFromFollowed } from '../components/Follow';
+import { RecommendedFromYouTube } from '../components/Recommended';
 import { suggestionTrack, type Station } from '../lib/api';
 import { STARTER_GENRES, discoveryAllowed, genreMix, loadSuggestions, mixes, suggestions } from '../lib/discovery';
 import { greeting, plural } from '../lib/format';
@@ -217,6 +218,7 @@ function Shelves() {
         </Shelf>
       )}
       <MadeForYou />
+      <RecommendedFromYouTube />
       {added.length > 0 && (
         <Shelf title="Recently added" onAll={() => go({ name: 'library' })}>
           {added.map((x) => (

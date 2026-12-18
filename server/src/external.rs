@@ -23,10 +23,12 @@ use crate::discover::Lookup;
 use crate::media::{Catalog, lookup};
 
 pub const YOUTUBE: &str = "https://www.youtube.com";
+pub const YOUTUBE_MUSIC: &str = "https://music.youtube.com";
 pub const SPOTIFY_API: &str = "https://api.spotify.com";
 pub const SPOTIFY_ACCOUNTS: &str = "https://accounts.spotify.com";
 pub const SOUNDCLOUD_API: &str = "https://api.soundcloud.com";
 pub const SOUNDCLOUD_AUTH: &str = "https://secure.soundcloud.com";
+pub const DEEZER_API: &str = "https://api.deezer.com";
 
 pub(crate) const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
@@ -34,20 +36,25 @@ pub(crate) const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 
 #[derive(Debug, Clone)]
 pub struct Endpoints {
     pub youtube: String,
+    pub youtube_music: String,
     pub spotify_api: String,
     pub spotify_accounts: String,
     pub soundcloud_api: String,
     pub soundcloud_auth: String,
+    /// Deezer's open API, for artists that sound alike (no key needed).
+    pub deezer: String,
 }
 
 impl Default for Endpoints {
     fn default() -> Self {
         Self {
             youtube: YOUTUBE.into(),
+            youtube_music: YOUTUBE_MUSIC.into(),
             spotify_api: SPOTIFY_API.into(),
             spotify_accounts: SPOTIFY_ACCOUNTS.into(),
             soundcloud_api: SOUNDCLOUD_API.into(),
             soundcloud_auth: SOUNDCLOUD_AUTH.into(),
+            deezer: DEEZER_API.into(),
         }
     }
 }
@@ -70,6 +77,9 @@ pub struct Request {
     /// How many results to ask each service for (12 when not given, at most 40).
     #[serde(default)]
     pub limit: Option<usize>,
+    /// Look for playlists too (in `Response::playlists`). Older apps don't ask.
+    #[serde(default)]
+    pub playlists: bool,
 }
 
 /// Results per service when the app doesn't say.
@@ -102,11 +112,58 @@ pub struct Source {
     pub error: Option<String>,
 }
 
+/// One playlist found on a service.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PlaylistHit {
+    /// youtube, spotify or soundcloud.
+    pub service: &'static str,
+    pub id: String,
+    pub title: String,
+    /// Who made it.
+    pub owner: Option<String>,
+    /// How many songs it has, when the service says.
+    pub count: Option<u32>,
+    /// Image id for /api/media/image/{id}.
+    pub image: Option<String>,
+    /// The playlist's page on the service (yt-dlp can save it from here).
+    pub url: String,
+    /// The service's own embedded player for the whole playlist.
+    pub embed: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Response {
     pub results: Vec<Hit>,
+    /// Playlists, when the request asked for them.
+    pub playlists: Vec<PlaylistHit>,
     pub sources: Vec<Source>,
     pub lookups: Vec<Lookup>,
+}
+
+/// A YouTube uploader's name as the artist: "Velvet Comet - Topic" is Velvet Comet.
+fn yt_artist(owner: String) -> String {
+    match owner.strip_suffix(" - Topic") {
+        Some(a) if !a.trim().is_empty() => a.trim().to_owned(),
+        _ => owner,
+    }
+}
+
+fn safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The first number in "25 videos" or "1,204 songs".
+fn count_in(s: &str) -> Option<u32> {
+    let digits: String = s
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+        .filter(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
 }
 
 /// "5:59" or "1:02:03" in milliseconds.
@@ -122,7 +179,7 @@ pub fn parse_length(s: &str) -> Option<u64> {
     Some(total * 1000)
 }
 
-fn text(v: &Value) -> Option<String> {
+pub(crate) fn text(v: &Value) -> Option<String> {
     v.get("simpleText")
         .and_then(Value::as_str)
         .map(str::to_owned)
@@ -196,7 +253,7 @@ pub fn youtube_hits(html: &str, catalog: &Catalog, limit: usize) -> Vec<Hit> {
                 service: "youtube",
                 id: id.to_owned(),
                 title,
-                artist: v.get("ownerText").and_then(text),
+                artist: v.get("ownerText").and_then(text).map(yt_artist),
                 duration_ms: v
                     .get("lengthText")
                     .and_then(text)
@@ -213,6 +270,414 @@ pub fn youtube_hits(html: &str, catalog: &Catalog, limit: usize) -> Vec<Hit> {
         }
     }
     out
+}
+
+/// The items of every results section in a YouTube results page.
+fn yt_items(data: &Value) -> Vec<Value> {
+    data.pointer(
+        "/contents/twoColumnSearchResultsRenderer/primaryContents/sectionListRenderer/contents",
+    )
+    .and_then(Value::as_array)
+    .into_iter()
+    .flatten()
+    .filter_map(|sec| {
+        sec.pointer("/itemSectionRenderer/contents")
+            .and_then(Value::as_array)
+    })
+    .flatten()
+    .cloned()
+    .collect()
+}
+
+fn yt_playlist(
+    id: &str,
+    title: String,
+    owner: Option<String>,
+    count: Option<u32>,
+    thumb: Option<&str>,
+    catalog: &Catalog,
+) -> Option<PlaylistHit> {
+    if !safe_id(id) {
+        return None;
+    }
+    // A mix ("RD…") is made up for each viewer and can't be saved.
+    if id.starts_with("RD") {
+        return None;
+    }
+    Some(PlaylistHit {
+        service: "youtube",
+        id: id.to_owned(),
+        title,
+        owner: owner.map(yt_artist),
+        count,
+        image: thumb
+            .filter(|u| u.starts_with("https://"))
+            .map(|u| catalog.put(u.split('?').next().unwrap_or(u))),
+        url: format!("https://www.youtube.com/playlist?list={id}"),
+        embed: Some(format!(
+            "https://www.youtube-nocookie.com/embed/videoseries?list={id}&autoplay=1"
+        )),
+    })
+}
+
+/// Playlists in a YouTube results page, in both the older `playlistRenderer`
+/// shape and the newer `lockupViewModel` one.
+pub fn youtube_playlists(html: &str, catalog: &Catalog, limit: usize) -> Vec<PlaylistHit> {
+    let Some(data) = yt_initial_data(html) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PlaylistHit> = Vec::new();
+    for it in yt_items(&data) {
+        let hit = if let Some(p) = it.get("playlistRenderer") {
+            let Some(id) = p.get("playlistId").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(title) = p.get("title").and_then(text) else {
+                continue;
+            };
+            let owner = p
+                .get("shortBylineText")
+                .or_else(|| p.get("longBylineText"))
+                .and_then(text);
+            let count = p
+                .get("videoCount")
+                .and_then(|c| {
+                    c.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| c.as_u64().map(|n| n.to_string()))
+                })
+                .and_then(|c| count_in(&c));
+            let thumb = p
+                .pointer("/thumbnails/0/thumbnails")
+                .and_then(Value::as_array)
+                .and_then(|t| t.last())
+                .and_then(|t| t.get("url"))
+                .and_then(Value::as_str);
+            yt_playlist(id, title, owner, count, thumb, catalog)
+        } else if let Some(l) = it.get("lockupViewModel") {
+            let kind = l.get("contentType").and_then(Value::as_str).unwrap_or("");
+            if kind != "LOCKUP_CONTENT_TYPE_PLAYLIST" && kind != "LOCKUP_CONTENT_TYPE_ALBUM" {
+                continue;
+            }
+            let Some(id) = l.get("contentId").and_then(Value::as_str) else {
+                continue;
+            };
+            let meta = l.pointer("/metadata/lockupMetadataViewModel");
+            let Some(title) = meta
+                .and_then(|m| m.pointer("/title/content"))
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            // The first metadata row is who made it ("Velvet Comet • Playlist").
+            let owner = meta
+                .and_then(|m| {
+                    m.pointer("/metadata/contentMetadataViewModel/metadataRows/0/metadataParts/0/text/content")
+                })
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty() && s != "Playlist");
+            let thumb_vm = l.pointer(
+                "/contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel",
+            );
+            let thumb = thumb_vm
+                .and_then(|t| t.pointer("/image/sources"))
+                .and_then(Value::as_array)
+                .and_then(|s| s.last())
+                .and_then(|s| s.get("url"))
+                .and_then(Value::as_str);
+            // "25 videos" sits on a badge over the picture.
+            let count = thumb_vm
+                .and_then(|t| t.get("overlays"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|o| {
+                    o.pointer("/thumbnailOverlayBadgeViewModel/thumbnailBadges")
+                        .and_then(Value::as_array)
+                })
+                .flatten()
+                .filter_map(|b| {
+                    b.pointer("/thumbnailBadgeViewModel/text")
+                        .and_then(Value::as_str)
+                })
+                .find_map(count_in);
+            yt_playlist(id, title, owner, count, thumb, catalog)
+        } else {
+            None
+        };
+        if let Some(h) = hit
+            && !out.iter().any(|x| x.id == h.id)
+        {
+            out.push(h);
+            if out.len() >= limit {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The text of a YouTube Music list item's column.
+fn ytm_runs(item: &Value, col: usize) -> Vec<Value> {
+    item.pointer(&format!(
+        "/flexColumns/{col}/musicResponsiveListItemFlexColumnRenderer/text/runs"
+    ))
+    .and_then(Value::as_array)
+    .cloned()
+    .unwrap_or_default()
+}
+
+fn run_text(r: &Value) -> &str {
+    r.get("text").and_then(Value::as_str).unwrap_or("")
+}
+
+fn page_type(r: &Value) -> &str {
+    r.pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+/// Songs in a YouTube Music search answer. YouTube Music knows which artist a
+/// song is by, so these are the official tracks (from "Artist - Topic"
+/// channels), not whoever uploaded a video named after the artist.
+pub fn youtube_music_songs(v: &Value, catalog: &Catalog, limit: usize) -> Vec<Hit> {
+    let mut items: Vec<&Value> = Vec::new();
+    for tab in v
+        .pointer("/contents/tabbedSearchResultsRenderer/tabs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        for sec in tab
+            .pointer("/tabRenderer/content/sectionListRenderer/contents")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for it in sec
+                .pointer("/musicShelfRenderer/contents")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(r) = it.get("musicResponsiveListItemRenderer") {
+                    items.push(r);
+                }
+            }
+        }
+    }
+    let mut out: Vec<Hit> = Vec::new();
+    for it in items {
+        let title_runs = ytm_runs(it, 0);
+        let id = it
+            .pointer("/playlistItemData/videoId")
+            .or_else(|| {
+                title_runs
+                    .first()
+                    .and_then(|r| r.pointer("/navigationEndpoint/watchEndpoint/videoId"))
+            })
+            .or_else(|| {
+                it.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId")
+            })
+            .and_then(Value::as_str);
+        let Some(id) = id.filter(|i| safe_id(i)) else {
+            continue;
+        };
+        let title: String = title_runs
+            .iter()
+            .map(run_text)
+            .collect::<String>()
+            .trim()
+            .to_owned();
+        if title.is_empty() {
+            continue;
+        }
+        // "Velvet Comet & Mira Okafor • Glass Weather • 6:09", split at the dots.
+        let mut parts: Vec<Vec<&Value>> = vec![Vec::new()];
+        let info = ytm_runs(it, 1);
+        for r in &info {
+            if run_text(r).trim() == "•" {
+                parts.push(Vec::new());
+            } else if let Some(p) = parts.last_mut() {
+                p.push(r);
+            }
+        }
+        let joined = |p: &Vec<&Value>| {
+            p.iter()
+                .map(|r| run_text(r))
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        };
+        let is_artist = |r: &&Value| {
+            matches!(
+                page_type(r),
+                "MUSIC_PAGE_TYPE_ARTIST" | "MUSIC_PAGE_TYPE_USER_CHANNEL"
+            )
+        };
+        let artist = parts
+            .iter()
+            .find(|p| p.iter().any(is_artist))
+            .map(joined)
+            .or_else(|| {
+                parts.iter().map(joined).find(|s| {
+                    !s.is_empty()
+                        && !matches!(s.as_str(), "Song" | "Video")
+                        && parse_length(s).is_none()
+                })
+            })
+            .filter(|s| !s.is_empty());
+        let duration_ms = parts
+            .iter()
+            .rev()
+            .map(joined)
+            .find_map(|s| parse_length(&s))
+            .or_else(|| {
+                it.pointer("/fixedColumns/0/musicResponsiveListItemFixedColumnRenderer/text")
+                    .and_then(text)
+                    .and_then(|s| parse_length(&s))
+            });
+        let thumb = it
+            .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+            .and_then(Value::as_array)
+            .and_then(|t| t.last())
+            .and_then(|t| t.get("url"))
+            .and_then(Value::as_str)
+            .filter(|u| u.starts_with("https://"))
+            .map(|u| match u.rfind("=w") {
+                // Album art at a size worth looking at.
+                Some(i) if u.starts_with("https://lh3.googleusercontent.com/") => {
+                    format!("{}=w544-h544-l90-rj", &u[..i])
+                }
+                _ => u.to_owned(),
+            })
+            .unwrap_or_else(|| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"));
+        if out.iter().any(|h| h.id == id) {
+            continue;
+        }
+        out.push(Hit {
+            service: "youtube",
+            id: id.to_owned(),
+            title,
+            artist,
+            duration_ms,
+            image: Some(catalog.put(&thumb)),
+            url: format!("https://www.youtube.com/watch?v={id}"),
+            embed: Some(format!(
+                "https://www.youtube-nocookie.com/embed/{id}?autoplay=1"
+            )),
+        });
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out
+}
+
+/// YouTube Music's songs first (the artist's own tracks), then the YouTube
+/// videos that aren't the same song, `limit` in all. A few videos always make
+/// it in, so live versions and music videos still show.
+pub fn merge_youtube(music: Vec<Hit>, web: Vec<Hit>, limit: usize) -> Vec<Hit> {
+    let web: Vec<Hit> = web
+        .into_iter()
+        .filter(|w| !music.iter().any(|m| m.id == w.id))
+        .collect();
+    let keep_music = music
+        .len()
+        .min(limit.saturating_sub(web.len()).max(limit * 2 / 3));
+    let mut out: Vec<Hit> = music.into_iter().take(keep_music).collect();
+    let room = limit.saturating_sub(out.len());
+    out.extend(web.into_iter().take(room));
+    out
+}
+
+/// Playlists in a Spotify Web API search answer (Spotify leaves gaps as null).
+pub fn spotify_playlists(v: &Value, catalog: &Catalog, limit: usize) -> Vec<PlaylistHit> {
+    v.pointer("/playlists/items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let id = p.get("id")?.as_str()?.to_owned();
+            if !id.chars().all(|c| c.is_ascii_alphanumeric()) || id.is_empty() {
+                return None;
+            }
+            Some(PlaylistHit {
+                service: "spotify",
+                title: p.get("name")?.as_str()?.trim().to_owned(),
+                owner: p
+                    .pointer("/owner/display_name")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                count: p
+                    .pointer("/tracks/total")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok()),
+                image: p
+                    .pointer("/images/0/url")
+                    .and_then(Value::as_str)
+                    .filter(|u| u.starts_with("https://"))
+                    .map(|u| catalog.put(u)),
+                url: format!("https://open.spotify.com/playlist/{id}"),
+                embed: Some(format!("https://open.spotify.com/embed/playlist/{id}")),
+                id,
+            })
+        })
+        .take(limit)
+        .collect()
+}
+
+/// Playlists ("sets") in a SoundCloud API search answer.
+pub fn soundcloud_playlists(v: &Value, catalog: &Catalog, limit: usize) -> Vec<PlaylistHit> {
+    let list = v
+        .as_array()
+        .or_else(|| v.get("collection").and_then(Value::as_array))
+        .cloned()
+        .unwrap_or_default();
+    list.iter()
+        .filter_map(|p| {
+            let id = p.get("id").and_then(|i| {
+                i.as_u64()
+                    .map(|n| n.to_string())
+                    .or_else(|| i.as_str().map(str::to_owned))
+            })?;
+            let page = p.get("permalink_url")?.as_str()?;
+            if !page.starts_with("https://soundcloud.com/") {
+                return None;
+            }
+            let embed = reqwest::Url::parse_with_params(
+                "https://w.soundcloud.com/player/",
+                &[("url", page), ("auto_play", "true")],
+            )
+            .ok()
+            .map(String::from);
+            Some(PlaylistHit {
+                service: "soundcloud",
+                id,
+                title: p.get("title")?.as_str()?.trim().to_owned(),
+                owner: p
+                    .pointer("/user/username")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                count: p
+                    .get("track_count")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok()),
+                image: p
+                    .get("artwork_url")
+                    .and_then(Value::as_str)
+                    .or_else(|| p.pointer("/user/avatar_url").and_then(Value::as_str))
+                    .filter(|u| u.starts_with("https://"))
+                    .map(|u| catalog.put(&u.replace("-large.", "-t500x500."))),
+                url: page.to_owned(),
+                embed,
+            })
+        })
+        .take(limit)
+        .collect()
 }
 
 /// Tracks in a Spotify Web API search answer.
@@ -394,16 +859,18 @@ async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, String> {
         .map_err(|_| "sent something unexpected".to_owned())
 }
 
-async fn youtube(
+async fn youtube_page(
     http: &reqwest::Client,
     ep: &Endpoints,
     q: &str,
-    catalog: &Catalog,
-    limit: usize,
-) -> Result<Vec<Hit>, String> {
-    let url =
-        reqwest::Url::parse_with_params(&format!("{}/results", ep.youtube), &[("search_query", q)])
-            .map_err(|_| "bad address".to_owned())?;
+    filter: Option<&str>,
+) -> Result<String, String> {
+    let mut params = vec![("search_query", q)];
+    if let Some(f) = filter {
+        params.push(("sp", f));
+    }
+    let url = reqwest::Url::parse_with_params(&format!("{}/results", ep.youtube), &params)
+        .map_err(|_| "bad address".to_owned())?;
     let r = http
         .get(url)
         .header(reqwest::header::USER_AGENT, UA)
@@ -426,7 +893,86 @@ async fn youtube(
             "changed its search page, so results can't be read. An update will fix it".into(),
         );
     }
-    Ok(youtube_hits(&html, catalog, limit))
+    Ok(html)
+}
+
+/// YouTube Music's web client version, which it wants to be recent: today's date.
+fn ytm_client_version() -> String {
+    format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d"))
+}
+
+/// YouTube Music's "Songs" search filter.
+const YTM_SONGS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+
+/// Songs from YouTube Music's own search (no account or key, like the web page).
+async fn youtube_music(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    q: &str,
+    catalog: &Catalog,
+    limit: usize,
+) -> Result<Vec<Hit>, String> {
+    let body = serde_json::json!({
+        "context": {"client": {
+            "clientName": "WEB_REMIX",
+            "clientVersion": ytm_client_version(),
+            "hl": "en",
+        }},
+        "query": q,
+        "params": YTM_SONGS,
+    });
+    let v = get_json(
+        http.post(format!(
+            "{}/youtubei/v1/search?prettyPrint=false",
+            ep.youtube_music
+        ))
+        .header(reqwest::header::USER_AGENT, UA)
+        .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+        .header(reqwest::header::ORIGIN, ep.youtube_music.as_str())
+        .header(reqwest::header::REFERER, format!("{}/", ep.youtube_music))
+        .header(reqwest::header::COOKIE, "SOCS=CAI")
+        .json(&body),
+    )
+    .await?;
+    Ok(youtube_music_songs(&v, catalog, limit))
+}
+
+/// Songs from YouTube: YouTube Music's songs and the regular search page's
+/// videos, together. Either one alone is enough.
+async fn youtube(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    q: &str,
+    catalog: &Catalog,
+    limit: usize,
+) -> Result<Vec<Hit>, String> {
+    let (music, web) = tokio::join!(youtube_music(http, ep, q, catalog, limit), async {
+        youtube_page(http, ep, q, None)
+            .await
+            .map(|html| youtube_hits(&html, catalog, limit))
+    },);
+    match (music, web) {
+        (Err(_), Err(e)) => Err(e),
+        (m, w) => Ok(merge_youtube(
+            m.unwrap_or_default(),
+            w.unwrap_or_default(),
+            limit,
+        )),
+    }
+}
+
+/// YouTube's "Playlist" search filter.
+const YT_PLAYLISTS: &str = "EgIQAw==";
+
+async fn youtube_lists(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    q: &str,
+    catalog: &Catalog,
+    limit: usize,
+) -> Result<Vec<PlaylistHit>, String> {
+    let html = youtube_page(http, ep, q, Some(YT_PLAYLISTS)).await?;
+    Ok(youtube_playlists(&html, catalog, limit))
 }
 
 async fn spotify(
@@ -436,16 +982,21 @@ async fn spotify(
     key: &Key,
     catalog: &Catalog,
     limit: usize,
-) -> Result<Vec<Hit>, String> {
+    lists: bool,
+) -> Result<(Vec<Hit>, Vec<PlaylistHit>), String> {
     let t = token(http, &format!("{}/api/token", ep.spotify_accounts), key).await?;
     let n = limit.to_string();
+    let kinds = if lists { "track,playlist" } else { "track" };
     let url = reqwest::Url::parse_with_params(
         &format!("{}/v1/search", ep.spotify_api),
-        &[("q", q), ("type", "track"), ("limit", n.as_str())],
+        &[("q", q), ("type", kinds), ("limit", n.as_str())],
     )
     .map_err(|_| "bad address".to_owned())?;
     let v = get_json(http.get(url).bearer_auth(t)).await?;
-    Ok(spotify_hits(&v, catalog, limit))
+    Ok((
+        spotify_hits(&v, catalog, limit),
+        spotify_playlists(&v, catalog, limit),
+    ))
 }
 
 async fn soundcloud(
@@ -455,42 +1006,63 @@ async fn soundcloud(
     key: &Key,
     catalog: &Catalog,
     limit: usize,
-) -> Result<Vec<Hit>, String> {
+    lists: bool,
+) -> Result<(Vec<Hit>, Vec<PlaylistHit>), String> {
     let t = token(http, &format!("{}/oauth/token", ep.soundcloud_auth), key).await?;
     let n = limit.to_string();
-    let url = reqwest::Url::parse_with_params(
-        &format!("{}/tracks", ep.soundcloud_api),
-        &[
-            ("q", q),
-            ("limit", n.as_str()),
-            ("linked_partitioning", "true"),
-            ("access", "playable,preview"),
-        ],
-    )
-    .map_err(|_| "bad address".to_owned())?;
-    let v = get_json(
-        http.get(url)
-            .header(reqwest::header::AUTHORIZATION, format!("OAuth {t}"))
-            .header(reqwest::header::ACCEPT, "application/json"),
-    )
-    .await?;
-    Ok(soundcloud_hits(&v, catalog, limit))
+    let get = |path: &str| {
+        let url = reqwest::Url::parse_with_params(
+            &format!("{}/{path}", ep.soundcloud_api),
+            &[
+                ("q", q),
+                ("limit", n.as_str()),
+                ("linked_partitioning", "true"),
+                ("access", "playable,preview"),
+            ],
+        );
+        let t = t.clone();
+        async move {
+            let url = url.map_err(|_| "bad address".to_owned())?;
+            get_json(
+                http.get(url)
+                    .header(reqwest::header::AUTHORIZATION, format!("OAuth {t}"))
+                    .header(reqwest::header::ACCEPT, "application/json"),
+            )
+            .await
+        }
+    };
+    let (tracks, sets) = tokio::join!(get("tracks"), async {
+        if lists {
+            Some(get("playlists").await)
+        } else {
+            None
+        }
+    });
+    let tracks = soundcloud_hits(&tracks?, catalog, limit);
+    // Playlists are extra: a failure there doesn't hide the songs.
+    let sets = match sets {
+        Some(Ok(v)) => soundcloud_playlists(&v, catalog, limit),
+        _ => Vec::new(),
+    };
+    Ok((tracks, sets))
 }
 
 fn done(
     service: &'static str,
-    r: Result<Vec<Hit>, String>,
+    r: Result<(Vec<Hit>, Vec<PlaylistHit>), String>,
     results: &mut Vec<Hit>,
+    playlists: &mut Vec<PlaylistHit>,
     sources: &mut Vec<Source>,
 ) {
     match r {
-        Ok(h) => {
+        Ok((h, p)) => {
             sources.push(Source {
                 service,
                 found: h.len(),
                 error: None,
             });
             results.extend(h);
+            playlists.extend(p);
         }
         Err(e) => sources.push(Source {
             service,
@@ -516,9 +1088,13 @@ pub async fn search(
         .trim()
         .to_owned();
     let limit = req.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    // Fewer playlists than songs: a search is mostly for songs.
+    let list_limit = limit.min(12);
+    let lists = req.playlists;
     let mut lookups = Vec::new();
     if req.youtube {
         lookups.push(lookup("youtube.com", format!("search: {q}")));
+        lookups.push(lookup("music.youtube.com", format!("search: {q}")));
     }
     let sp = req
         .spotify
@@ -537,33 +1113,46 @@ pub async fn search(
     let (yt, spr, scr) = tokio::join!(
         async {
             if req.youtube && !q.is_empty() {
-                Some(youtube(http, ep, &q, catalog, limit).await)
+                let (songs, pl) = tokio::join!(youtube(http, ep, &q, catalog, limit), async {
+                    if lists {
+                        youtube_lists(http, ep, &q, catalog, list_limit)
+                            .await
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    }
+                });
+                Some(songs.map(|s| (s, pl)))
             } else {
                 None
             }
         },
         async {
             match sp {
-                Some(k) if !q.is_empty() => Some(spotify(http, ep, &q, k, catalog, limit).await),
+                Some(k) if !q.is_empty() => {
+                    Some(spotify(http, ep, &q, k, catalog, limit, lists).await)
+                }
                 _ => None,
             }
         },
         async {
             match sc {
-                Some(k) if !q.is_empty() => Some(soundcloud(http, ep, &q, k, catalog, limit).await),
+                Some(k) if !q.is_empty() => {
+                    Some(soundcloud(http, ep, &q, k, catalog, limit, lists).await)
+                }
                 _ => None,
             }
         },
     );
-    let (mut results, mut sources) = (Vec::new(), Vec::new());
+    let (mut results, mut playlists, mut sources) = (Vec::new(), Vec::new(), Vec::new());
     if let Some(r) = yt {
-        done("youtube", r, &mut results, &mut sources);
+        done("youtube", r, &mut results, &mut playlists, &mut sources);
     }
     if let Some(r) = spr {
-        done("spotify", r, &mut results, &mut sources);
+        done("spotify", r, &mut results, &mut playlists, &mut sources);
     }
     if let Some(r) = scr {
-        done("soundcloud", r, &mut results, &mut sources);
+        done("soundcloud", r, &mut results, &mut playlists, &mut sources);
     }
     if req.spotify.is_some() && sp.is_none() {
         sources.push(Source {
@@ -581,9 +1170,174 @@ pub async fn search(
     }
     Response {
         results,
+        playlists,
         sources,
         lookups,
     }
+}
+
+/// Artists that sound like the given ones, for recommendations.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SimilarArtist {
+    pub name: String,
+    /// The artist of yours it sounds like.
+    pub like: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Similar {
+    pub artists: Vec<SimilarArtist>,
+    pub lookups: Vec<Lookup>,
+}
+
+/// The most artists asked about at once, and the most alike ones per artist.
+pub const MAX_SIMILAR_SEEDS: usize = 8;
+const SIMILAR_PER_SEED: usize = 6;
+
+fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The id of the Deezer artist best matching `name`: an exact name match, or
+/// none (a near miss would recommend some other artist's sound).
+pub fn deezer_artist_id(v: &Value, name: &str) -> Option<u64> {
+    let want = norm(name);
+    v.get("data")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("name").and_then(Value::as_str).map(norm).as_deref() == Some(&want))
+        .and_then(|a| a.get("id")?.as_u64())
+}
+
+/// Names from Deezer's related-artists answer.
+pub fn deezer_related(v: &Value, limit: usize) -> Vec<String> {
+    v.get("data")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.get("name").and_then(Value::as_str))
+                .map(|n| n.trim().to_owned())
+                .filter(|n| !n.is_empty())
+                .take(limit)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn related(http: &reqwest::Client, ep: &Endpoints, name: &str) -> Vec<String> {
+    let Ok(url) = reqwest::Url::parse_with_params(
+        &format!("{}/search/artist", ep.deezer),
+        &[("q", name), ("limit", "5")],
+    ) else {
+        return Vec::new();
+    };
+    let Ok(v) = get_json(http.get(url)).await else {
+        return Vec::new();
+    };
+    let Some(id) = deezer_artist_id(&v, name) else {
+        return Vec::new();
+    };
+    match get_json(http.get(format!("{}/artist/{id}/related?limit=20", ep.deezer))).await {
+        Ok(v) => deezer_related(&v, SIMILAR_PER_SEED * 2),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Artists like the given ones (Deezer's related artists), leaving out the
+/// given ones and anyone in `skip` (artists you already have). Only the
+/// artist names are sent.
+pub async fn similar(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    artists: &[String],
+    skip: &[String],
+) -> Similar {
+    let seeds: Vec<String> = artists
+        .iter()
+        .map(|a| {
+            a.chars()
+                .filter(|c| !c.is_control())
+                .take(80)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .filter(|a| !a.is_empty())
+        .take(MAX_SIMILAR_SEEDS)
+        .collect();
+    let lookups = seeds
+        .iter()
+        .map(|a| lookup("api.deezer.com", format!("artists like: {a}")))
+        .collect();
+    let found = futures_join_all(seeds.iter().map(|a| related(http, ep, a))).await;
+    let mut taken: std::collections::HashSet<String> =
+        seeds.iter().chain(skip.iter()).map(|a| norm(a)).collect();
+    // One from each artist in turn, so every one of yours gets a say.
+    let mut out = Vec::new();
+    for round in 0..SIMILAR_PER_SEED * 2 {
+        for (seed, names) in seeds.iter().zip(&found) {
+            let Some(n) = names.get(round) else { continue };
+            if out
+                .iter()
+                .filter(|s: &&SimilarArtist| &s.like == seed)
+                .count()
+                >= SIMILAR_PER_SEED
+            {
+                continue;
+            }
+            if taken.insert(norm(n)) {
+                out.push(SimilarArtist {
+                    name: n.clone(),
+                    like: seed.clone(),
+                });
+            }
+        }
+    }
+    Similar {
+        artists: out,
+        lookups,
+    }
+}
+
+async fn futures_join_all<F: std::future::Future>(fs: impl Iterator<Item = F>) -> Vec<F::Output> {
+    let mut set = Vec::new();
+    for f in fs {
+        set.push(f);
+    }
+    let mut out = Vec::with_capacity(set.len());
+    // A few at a time is plenty for a handful of artists.
+    let mut it = set.into_iter();
+    loop {
+        let (a, b, c) = (it.next(), it.next(), it.next());
+        if a.is_none() {
+            break;
+        }
+        let (ra, rb, rc) = tokio::join!(
+            async {
+                match a {
+                    Some(f) => Some(f.await),
+                    None => None,
+                }
+            },
+            async {
+                match b {
+                    Some(f) => Some(f.await),
+                    None => None,
+                }
+            },
+            async {
+                match c {
+                    Some(f) => Some(f.await),
+                    None => None,
+                }
+            },
+        );
+        out.extend([ra, rb, rc].into_iter().flatten());
+    }
+    out
 }
 
 #[cfg(test)]
@@ -656,6 +1410,203 @@ mod tests {
         assert!(h.iter().all(|x| x.artist.is_some()));
     }
 
+    fn ytm_item(id: &str, title: &str, info: Value) -> Value {
+        json!({"musicResponsiveListItemRenderer": {
+            "playlistItemData": {"videoId": id},
+            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                {"url": "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"},
+                {"url": "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"}
+            ]}}},
+            "flexColumns": [
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                    {"text": title, "navigationEndpoint": {"watchEndpoint": {"videoId": id}}}
+                ]}}},
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": info}}}
+            ]
+        }})
+    }
+
+    fn artist_run(name: &str) -> Value {
+        json!({"text": name, "navigationEndpoint": {"browseEndpoint": {"browseId": "UC1",
+            "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}})
+    }
+
+    fn ytm_data() -> Value {
+        json!({"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+            {"musicShelfRenderer": {"contents": [
+                ytm_item("ytmSong001", "Neon Static", json!([
+                    artist_run("Velvet Comet"), {"text": " • "}, {"text": "Night Arcade"}, {"text": " • "}, {"text": "3:45"}
+                ])),
+                ytm_item("ytmSong002", "Paper Moons", json!([
+                    artist_run("Velvet Comet"), {"text": " & "}, artist_run("Mira Okafor"),
+                    {"text": " • "}, {"text": "Glass Weather"}, {"text": " • "}, {"text": "6:09"}
+                ])),
+                // No artist link: the first part that isn't the kind or the length.
+                ytm_item("ytmSong003", "Second Sunrise", json!([
+                    {"text": "Song"}, {"text": " • "}, {"text": "Velvet Comet"}, {"text": " • "}, {"text": "5:20"}
+                ])),
+                ytm_item("bad id!", "x", json!([])),
+                ytm_item("ytmSong001", "Duplicate", json!([]))
+            ]}}
+        ]}}}}]}}})
+    }
+
+    #[test]
+    fn reads_youtube_music_songs() {
+        let c = Catalog::default();
+        let h = youtube_music_songs(&ytm_data(), &c, 10);
+        assert_eq!(h.len(), 3);
+        assert_eq!(h[0].id, "ytmSong001");
+        assert_eq!(h[0].service, "youtube");
+        assert_eq!(h[0].artist.as_deref(), Some("Velvet Comet"));
+        assert_eq!(h[0].duration_ms, Some(225_000));
+        assert_eq!(h[0].url, "https://www.youtube.com/watch?v=ytmSong001");
+        assert_eq!(
+            c.url(h[0].image.as_deref().unwrap()).as_deref(),
+            Some("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj")
+        );
+        assert_eq!(h[1].artist.as_deref(), Some("Velvet Comet & Mira Okafor"));
+        assert_eq!(h[1].duration_ms, Some(369_000));
+        assert_eq!(h[2].artist.as_deref(), Some("Velvet Comet"));
+        assert_eq!(youtube_music_songs(&ytm_data(), &c, 1).len(), 1);
+        assert!(youtube_music_songs(&json!({}), &c, 10).is_empty());
+    }
+
+    fn hit(id: &str) -> Hit {
+        Hit {
+            service: "youtube",
+            id: id.into(),
+            title: id.into(),
+            artist: None,
+            duration_ms: None,
+            image: None,
+            url: String::new(),
+            embed: None,
+        }
+    }
+
+    #[test]
+    fn youtube_music_songs_come_first() {
+        let ids = |v: Vec<Hit>| v.into_iter().map(|h| h.id).collect::<Vec<_>>();
+        let m = |n: usize| (0..n).map(|i| hit(&format!("m{i}"))).collect::<Vec<_>>();
+        let w = |n: usize| (0..n).map(|i| hit(&format!("w{i}"))).collect::<Vec<_>>();
+        // Room for everything.
+        assert_eq!(ids(merge_youtube(m(2), w(2), 10)), ["m0", "m1", "w0", "w1"]);
+        // Too many: two thirds songs, the rest videos.
+        let r = ids(merge_youtube(m(20), w(20), 9));
+        assert_eq!(r.len(), 9);
+        assert_eq!(r.iter().filter(|x| x.starts_with('w')).count(), 3);
+        // Few videos: songs fill the room.
+        assert_eq!(merge_youtube(m(20), w(1), 9).len(), 9);
+        // A video that is also a song shows once.
+        assert_eq!(
+            ids(merge_youtube(vec![hit("a")], vec![hit("a"), hit("b")], 10)),
+            ["a", "b"]
+        );
+        // Only videos.
+        assert_eq!(merge_youtube(Vec::new(), w(5), 3).len(), 3);
+    }
+
+    #[test]
+    fn topic_channels_are_the_artist() {
+        assert_eq!(yt_artist("Velvet Comet - Topic".into()), "Velvet Comet");
+        assert_eq!(yt_artist("VelvetCometVEVO".into()), "VelvetCometVEVO");
+        assert_eq!(yt_artist(" - Topic".into()), " - Topic");
+    }
+
+    fn yt_playlist_data() -> Value {
+        json!({"contents": {"twoColumnSearchResultsRenderer": {"primaryContents": {"sectionListRenderer": {"contents": [
+            {"itemSectionRenderer": {"contents": [
+                {"lockupViewModel": {
+                    "contentId": "PLnewShape01",
+                    "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                    "contentImage": {"collectionThumbnailViewModel": {"primaryThumbnail": {"thumbnailViewModel": {
+                        "image": {"sources": [{"url": "https://i.ytimg.com/vi/x1/hqdefault.jpg?sqp=abc"}]},
+                        "overlays": [{"thumbnailOverlayBadgeViewModel": {"thumbnailBadges": [
+                            {"thumbnailBadgeViewModel": {"text": "1,204 videos"}}
+                        ]}}]
+                    }}}},
+                    "metadata": {"lockupMetadataViewModel": {
+                        "title": {"content": "Velvet Comet Essentials"},
+                        "metadata": {"contentMetadataViewModel": {"metadataRows": [
+                            {"metadataParts": [{"text": {"content": "Velvet Comet - Topic"}}]},
+                            {"metadataParts": [{"text": {"content": "View full playlist"}}]}
+                        ]}}
+                    }}
+                }},
+                {"lockupViewModel": {"contentId": "vid1", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"}},
+                {"lockupViewModel": {"contentId": "RDmix", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                    "metadata": {"lockupMetadataViewModel": {"title": {"content": "Mix - Velvet Comet"}}}}},
+                {"playlistRenderer": {
+                    "playlistId": "PLoldShape02",
+                    "title": {"simpleText": "Best of Velvet Comet"},
+                    "videoCount": "25",
+                    "shortBylineText": {"runs": [{"text": "Robot Fan"}]},
+                    "thumbnails": [{"thumbnails": [{"url": "https://i.ytimg.com/vi/x2/hqdefault.jpg"}]}]
+                }},
+                {"playlistRenderer": {"playlistId": "bad id!", "title": {"simpleText": "x"}}}
+            ]}}
+        ]}}}}})
+    }
+
+    #[test]
+    fn reads_youtube_playlists() {
+        let c = Catalog::default();
+        let p = youtube_playlists(&page(&yt_playlist_data()), &c, 10);
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[0].id, "PLnewShape01");
+        assert_eq!(p[0].title, "Velvet Comet Essentials");
+        assert_eq!(p[0].owner.as_deref(), Some("Velvet Comet"));
+        assert_eq!(p[0].count, Some(1204));
+        assert_eq!(
+            p[0].url,
+            "https://www.youtube.com/playlist?list=PLnewShape01"
+        );
+        assert_eq!(
+            p[0].embed.as_deref(),
+            Some("https://www.youtube-nocookie.com/embed/videoseries?list=PLnewShape01&autoplay=1")
+        );
+        assert_eq!(
+            c.url(p[0].image.as_deref().unwrap()).as_deref(),
+            Some("https://i.ytimg.com/vi/x1/hqdefault.jpg")
+        );
+        assert_eq!(p[1].id, "PLoldShape02");
+        assert_eq!(p[1].owner.as_deref(), Some("Robot Fan"));
+        assert_eq!(p[1].count, Some(25));
+        assert_eq!(
+            youtube_playlists(&page(&yt_playlist_data()), &c, 1).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn reads_spotify_and_soundcloud_playlists() {
+        let c = Catalog::default();
+        let v = json!({"playlists": {"items": [
+            null,
+            {"id": "37i9dQZF1DZ06evO1IPOOk", "name": "This Is Velvet Comet", "owner": {"display_name": "Spotify"},
+             "tracks": {"total": 50}, "images": [{"url": "https://i.scdn.co/image/x"}]},
+            {"id": "../evil", "name": "x"}
+        ]}});
+        let p = spotify_playlists(&v, &c, 10);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].owner.as_deref(), Some("Spotify"));
+        assert_eq!(p[0].count, Some(50));
+        assert_eq!(
+            p[0].embed.as_deref(),
+            Some("https://open.spotify.com/embed/playlist/37i9dQZF1DZ06evO1IPOOk")
+        );
+        let v = json!({"collection": [
+            {"id": 9, "title": "night drives", "permalink_url": "https://soundcloud.com/okon/sets/night-drives",
+             "track_count": 12, "user": {"username": "Okon"}},
+            {"id": 10, "title": "elsewhere", "permalink_url": "https://evil.example/sets/x"}
+        ]});
+        let p = soundcloud_playlists(&v, &c, 10);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].count, Some(12));
+        assert_eq!(p[0].url, "https://soundcloud.com/okon/sets/night-drives");
+    }
+
     #[test]
     fn lengths() {
         assert_eq!(parse_length("5:59"), Some(359_000));
@@ -720,9 +1671,14 @@ mod tests {
         use axum::routing::{get, post};
         let data = yt_data();
         let app = axum::Router::new()
-            .route("/results", get(move || {
-                let d = data.clone();
+            .route("/results", get(move |q: axum::extract::Query<HashMap<String, String>>| {
+                let d = if q.contains_key("sp") { yt_playlist_data() } else { data.clone() };
                 async move { axum::response::Html(page(&d)) }
+            }))
+            .route("/youtubei/v1/search", post(|b: axum::Json<Value>| async move {
+                assert_eq!(b["query"], "harbor lights");
+                assert_eq!(b["context"]["client"]["clientName"], "WEB_REMIX");
+                axum::Json(ytm_data())
             }))
             .route("/api/token", post(|h: axum::http::HeaderMap| async move {
                 // Basic "id:secret".
@@ -733,24 +1689,33 @@ mod tests {
                     (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"error": "invalid_client"})))
                 }
             }))
-            .route("/v1/search", get(|h: axum::http::HeaderMap| async move {
+            .route("/v1/search", get(|h: axum::http::HeaderMap, q: axum::extract::Query<HashMap<String, String>>| async move {
                 assert_eq!(h.get("authorization").unwrap(), "Bearer tok");
-                axum::Json(json!({"tracks": {"items": [{"id": "abc", "name": "Low Tide", "artists": [{"name": "Harbor Lights"}], "duration_ms": 1000}]}}))
+                let mut v = json!({"tracks": {"items": [{"id": "abc", "name": "Low Tide", "artists": [{"name": "Harbor Lights"}], "duration_ms": 1000}]}});
+                if q["type"].contains("playlist") {
+                    v["playlists"] = json!({"items": [{"id": "pl1", "name": "Harbor mix"}]});
+                }
+                axum::Json(v)
             }))
             .route("/oauth/token", post(|| async { axum::Json(json!({"access_token": "sc", "expires_in": 3600})) }))
             .route("/tracks", get(|h: axum::http::HeaderMap| async move {
                 assert_eq!(h.get("authorization").unwrap(), "OAuth sc");
                 axum::Json(json!({"collection": [{"id": 1, "title": "harbor demo", "permalink_url": "https://soundcloud.com/a/b", "user": {"username": "Okon"}}]}))
+            }))
+            .route("/playlists", get(|| async {
+                axum::Json(json!({"collection": [{"id": 7, "title": "harbor set", "permalink_url": "https://soundcloud.com/a/sets/b"}]}))
             }));
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
         let ep = Endpoints {
             youtube: base.clone(),
+            youtube_music: base.clone(),
             spotify_api: base.clone(),
             spotify_accounts: base.clone(),
             soundcloud_api: base.clone(),
             soundcloud_auth: base.clone(),
+            deezer: base.clone(),
         };
         let http = reqwest::Client::new();
         let c = Catalog::default();
@@ -766,6 +1731,7 @@ mod tests {
             spotify: key("secret"),
             soundcloud: key("secret"),
             limit: None,
+            playlists: false,
         };
         let r = search(&http, &ep, &c, &req).await;
         assert_eq!(
@@ -773,10 +1739,37 @@ mod tests {
                 .iter()
                 .map(|s| (s.service, s.found))
                 .collect::<Vec<_>>(),
-            vec![("youtube", 2), ("spotify", 1), ("soundcloud", 1)]
+            vec![("youtube", 5), ("spotify", 1), ("soundcloud", 1)]
         );
-        assert_eq!(r.results.len(), 4);
-        assert_eq!(r.lookups.len(), 3);
+        assert_eq!(r.results.len(), 7);
+        // YouTube Music's songs come before the videos.
+        assert_eq!(r.results[0].id, "ytmSong001");
+        assert!(r.playlists.is_empty(), "not asked for");
+        assert_eq!(r.lookups.len(), 4);
+
+        // Playlists when asked for.
+        let r = search(
+            &http,
+            &ep,
+            &c,
+            &Request {
+                playlists: true,
+                ..req.clone()
+            },
+        )
+        .await;
+        assert_eq!(
+            r.playlists
+                .iter()
+                .map(|p| (p.service, p.id.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                ("youtube", "PLnewShape01"),
+                ("youtube", "PLoldShape02"),
+                ("spotify", "pl1"),
+                ("soundcloud", "7"),
+            ]
+        );
 
         // A wrong secret says so instead of failing the whole search.
         let other = Endpoints {
@@ -792,6 +1785,7 @@ mod tests {
             }),
             soundcloud: key(""),
             limit: None,
+            playlists: false,
         };
         let r = search(&http, &other, &c, &bad).await;
         assert_eq!(
@@ -803,5 +1797,67 @@ mod tests {
             Some("needs a client ID and secret")
         );
         assert!(r.results.is_empty());
+    }
+
+    #[test]
+    fn reads_deezer_artists() {
+        let v = json!({"data": [{"id": 9, "name": "Harbor Lights Tribute"}, {"id": 4, "name": "Harbor  Lights"}]});
+        assert_eq!(deezer_artist_id(&v, "harbor lights"), Some(4));
+        assert_eq!(deezer_artist_id(&v, "Okon"), None);
+        assert_eq!(deezer_artist_id(&json!({}), "x"), None);
+        let r = json!({"data": [{"name": "Okon"}, {"name": " "}, {"name": "Tide Pool"}]});
+        assert_eq!(deezer_related(&r, 5), vec!["Okon", "Tide Pool"]);
+        assert_eq!(deezer_related(&r, 1), vec!["Okon"]);
+    }
+
+    #[tokio::test]
+    async fn finds_similar_artists() {
+        use axum::{Router, extract::Query, routing::get};
+        let app = Router::new()
+            .route(
+                "/search/artist",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    let id = match q["q"].as_str() {
+                        "Harbor Lights" => 1,
+                        "Okon" => 2,
+                        _ => 3,
+                    };
+                    axum::Json(json!({"data": [{"id": id, "name": q["q"]}]}))
+                }),
+            )
+            .route(
+                "/artist/{id}/related",
+                get(|axum::extract::Path(id): axum::extract::Path<u64>| async move {
+                    let names: &[&str] = match id {
+                        1 => &["Okon", "Tide Pool", "Salt Flats"],
+                        2 => &["Tide Pool", "Mirror Lake"],
+                        _ => &[],
+                    };
+                    axum::Json(json!({"data": names.iter().map(|n| json!({"name": n})).collect::<Vec<_>>()}))
+                }),
+            );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let ep = Endpoints {
+            deezer: base,
+            ..Endpoints::default()
+        };
+        let r = similar(
+            &reqwest::Client::new(),
+            &ep,
+            &["Harbor Lights".into(), "Okon".into(), "Nobody".into()],
+            &["salt flats".into()],
+        )
+        .await;
+        // Your own artists and ones you have are left out; each name once.
+        assert_eq!(
+            r.artists
+                .iter()
+                .map(|a| (a.name.as_str(), a.like.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("Tide Pool", "Okon"), ("Mirror Lake", "Okon")]
+        );
+        assert_eq!(r.lookups.len(), 3);
     }
 }

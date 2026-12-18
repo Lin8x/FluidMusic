@@ -700,3 +700,105 @@ async fn saves_lyrics_into_the_file() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["state"], "idle");
 }
+
+#[tokio::test]
+async fn merges_and_edits_artists() {
+    let f = scanned().await;
+    let (admin, listener) = (Some(f.admin.as_str()), Some(f.listener.as_str()));
+    let (_, artists) = json(&f, "GET", "/api/artists", listener).await;
+    let id = |name: &str| {
+        artists
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == name)
+            .unwrap()["id"]
+            .as_i64()
+            .unwrap()
+    };
+    let (harbor, mira) = (id("Harbor Lights"), id("Mira Okafor"));
+    assert_eq!(artists[0]["has_picture"], false);
+
+    // Only admins change artists or see suggestions.
+    assert_eq!(
+        json(&f, "GET", "/api/artists/same", listener).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (s, same) = json(&f, "GET", "/api/artists/same", admin).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(same["same"].as_array().unwrap().len(), 0);
+    let merge_uri = format!("/api/artists/{mira}/merge");
+    let merge = |token, into: i64| {
+        call(
+            &f,
+            "POST",
+            &merge_uri,
+            token,
+            &[],
+            Some(serde_json::json!({ "into": into })),
+        )
+    };
+    assert_eq!(merge(listener, harbor).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(merge(admin, mira).await.0, StatusCode::BAD_REQUEST);
+    let (s, _, b) = merge(admin, harbor).await;
+    assert_eq!(s, StatusCode::OK);
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(v["artist"]["tracks"].as_array().unwrap().len(), 3);
+    assert_eq!(v["artist"]["aliases"][0], "Mira Okafor");
+
+    // A new name and details; the files keep theirs.
+    let (s, _, b) = call(
+        &f,
+        "PUT",
+        &format!("/api/artists/{harbor}"),
+        admin,
+        &[],
+        Some(serde_json::json!({
+            "name": "Harbour Lights",
+            "info": { "genre": "Indie", "links": ["https://example.com/hl", "nope"] }
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(v["artist"]["artist"]["name"], "Harbour Lights");
+    assert_eq!(v["artist"]["info"]["genre"], "Indie");
+    assert_eq!(
+        v["artist"]["info"]["links"],
+        serde_json::json!(["https://example.com/hl"])
+    );
+    let (_, r) = json(&f, "GET", "/api/search?q=okafor", listener).await;
+    assert_eq!(r["artists"][0]["name"], "Harbour Lights");
+    assert_eq!(
+        json(
+            &f,
+            "GET",
+            &format!("/api/artists/{harbor}/picture"),
+            listener
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Separating puts Mira Okafor's song back under her name after a scan.
+    let (s, _, _) = call(
+        &f,
+        "DELETE",
+        &format!("/api/artists/{harbor}/aliases?name=Mira%20Okafor"),
+        admin,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let (_, _) = json(&f, "POST", "/api/scan", admin).await;
+    let (_, artists) = json(&f, "GET", "/api/artists", listener).await;
+    let names: Vec<&str> = artists
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["Harbour Lights", "Mira Okafor"]);
+}

@@ -704,6 +704,9 @@ span.cover {
 
 .hero-art.round {
   border-radius: 50%;
+  /* Not the 32px round button (.round): the picture's full size. */
+  height: auto;
+  display: block;
 }
 
 .hero-info {
@@ -8119,6 +8122,41 @@ kbd {
   font-size: 12px;
 }
 
+/* Same size as the player it turns into, so nothing jumps when it loads. */
+.embed-wait {
+  display: grid;
+  place-items: end start;
+  background-size: cover;
+  background-position: center;
+}
+
+.embed-wait-l {
+  margin: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.6);
+  animation: embed-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes embed-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .embed-wait-l {
+    animation: none;
+  }
+}
+
+/* Sound only: the cover stays up while it plays. */
+.embed-frame.embed-audio {
+  object-fit: cover;
+}
+
 .svc-tile {
   width: 32px;
   height: 32px;
@@ -8312,6 +8350,55 @@ kbd {
 
 .pod-genres {
   margin-bottom: 18px;
+}
+
+/* Search results arrive together and ease in, instead of popping in source by
+   source. While a new search runs, the last results stay, dimmed. */
+
+.search-res > section,
+.search-res > .loose-note {
+  animation: fmIn 0.28s ease both;
+}
+
+.search-res > section:nth-of-type(2) {
+  animation-delay: 40ms;
+}
+
+.search-res > section:nth-of-type(3) {
+  animation-delay: 80ms;
+}
+
+.search-res > section:nth-of-type(n + 4) {
+  animation-delay: 120ms;
+}
+
+.search-res {
+  transition: opacity 0.2s ease;
+}
+
+.search-res.stale {
+  opacity: 0.55;
+}
+
+.search-wait .best-skel {
+  max-width: 560px;
+  height: 100px;
+  border-radius: 14px;
+  margin: 18px 0 22px;
+}
+
+.search-wait .row-skel {
+  height: 52px;
+  margin-bottom: 8px;
+  max-width: 720px;
+}
+
+.st-art.pl-mini {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
 }
 
 /* Search: the best match across every source, and loose matches folded away. */
@@ -8627,4 +8714,173 @@ kbd {
 .info-lyrics-row .muted {
   flex: 1;
   font-size: 13px;
+}
+
+/* Artists › "Same artist?" (two names that look like one artist) */
+.same-artists {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.same-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--card);
+  animation: fmIn 0.25s ease-out both;
+}
+.same-arts {
+  display: flex;
+  flex: none;
+}
+.same-arts > * + * {
+  margin-left: -12px;
+  box-shadow: 0 0 0 2px var(--card);
+  border-radius: 50%;
+}
+.same-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.same-t .muted {
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (max-width: 640px) {
+  .same-card {
+    flex-wrap: wrap;
+  }
+}
+
+/* Artist page › Edit artist */
+.artist-edit {
+  width: min(640px, calc(100% - 32px));
+}
+.artist-edit .seg {
+  align-self: flex-start;
+}
+.info-field textarea {
+  padding: 8px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line2);
+  background: var(--line);
+  outline: none;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.info-field textarea:focus {
+  border-color: var(--accent);
+}
+.ae-search {
+  display: flex;
+  gap: 8px;
+}
+.ae-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line2);
+  background: var(--line);
+  outline: none;
+  font-size: 13px;
+}
+.ae-search input:focus {
+  border-color: var(--accent);
+}
+.ae-found {
+  max-height: 40vh;
+  overflow-y: auto;
+  animation: fmIn 0.2s ease-out both;
+}
+.ae-cand {
+  display: flex;
+  gap: 12px;
+}
+.ae-cand > img,
+.ae-noimg {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--line);
+}
+.ae-cand-b {
+  flex: 1;
+  min-width: 0;
+}
+.ae-bio {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ae-row {
+  display: flex;
+  gap: 10px;
+}
+.ae-row > * {
+  flex: 1;
+  min-width: 0;
+}
+.ae-row > .ae-year {
+  flex: 0 0 90px;
+}
+.artist-edit .info-cover :is(img, .cover) {
+  border-radius: 50%;
+}
+.ae-aliases {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ae-alias {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ae-keep {
+  animation: fmIn 0.2s ease-out both;
+}
+
+/* Artist page › About */
+.artist-about .about-facts {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.artist-about .about-bio {
+  margin: 0 0 12px;
+  max-width: 72ch;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.about-aka {
+  font-size: 12px;
+}
+.about-links a.btn,
+.artist-edit a.btn {
+  text-decoration: none;
 }
