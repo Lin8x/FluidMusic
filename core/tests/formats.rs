@@ -277,3 +277,32 @@ fn reads_replaygain_and_lyrics() {
     let lyrics = fluidmusic_core::tags::read_lyrics(&out).unwrap().unwrap();
     assert!(lyrics.contains("[00:02.50]Made-up line two"), "{lyrics}");
 }
+
+#[test]
+fn lyrics_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    for (i, fmt) in FORMATS.iter().enumerate() {
+        let Some(path) = generate(dir.path(), fmt, &format!("lyr{i}")) else {
+            continue;
+        };
+        let text = "[00:01.00]Made-up first line\n[00:02.50]Made-up second line";
+        fluidmusic_core::tags::write_lyrics(&path, Some(text))
+            .unwrap_or_else(|e| panic!("{}: write: {e}", fmt.name));
+        let got = fluidmusic_core::tags::read_lyrics(&path).unwrap();
+        assert_eq!(got.as_deref(), Some(text), "{}", fmt.name);
+        // Tags other than the lyrics are kept.
+        assert_eq!(
+            read_track(&path).unwrap().title.as_deref(),
+            Some(TITLE),
+            "{}",
+            fmt.name
+        );
+        fluidmusic_core::tags::write_lyrics(&path, None).unwrap();
+        assert_eq!(
+            fluidmusic_core::tags::read_lyrics(&path).unwrap(),
+            None,
+            "{}",
+            fmt.name
+        );
+    }
+}

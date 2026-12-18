@@ -62,3 +62,47 @@ fun activeLine(lines: List<LrcLine>, pos: Double): Int {
 
 /** Plain lyrics as lines (blank lines kept as stanza breaks). */
 fun plainLines(text: String): List<String> = text.replace("\r", "").split("\n").map { it.trim() }
+
+/** A line in the lyrics editor: its time in seconds, or null before it's timed. */
+data class EditLine(val t: Double?, val text: String)
+
+private val TAG = Regex("""^\[[a-zA-Z#]+:.*]$""")
+
+/**
+ * Lyrics text (plain or LRC) as editor lines: one per line of words, with its
+ * first time if it has one. Blank lines and tags like [ar:...] are left out;
+ * a timed line with no words (a break) is kept as "". Same as toEditLines in
+ * apps/desktop/src/lib/lrc.ts.
+ */
+fun toEditLines(text: String): List<EditLine> {
+    val out = mutableListOf<EditLine>()
+    for (raw in text.split(Regex("\r?\n"))) {
+        var line = raw.trim()
+        if (line.isEmpty() || TAG.matches(line)) continue
+        var t: Double? = null
+        while (true) {
+            val m = TIME.find(line) ?: break
+            val f = m.groupValues[3]
+            val frac = if (f.isNotEmpty()) f.toDouble() / Math.pow(10.0, f.length.toDouble()) else 0.0
+            if (t == null) t = m.groupValues[1].toDouble() * 60 + m.groupValues[2].toDouble() + frac
+            line = line.substring(m.value.length)
+        }
+        val words = line.replace(WORD_TIME, "").replace(SPACES, " ").trim()
+        if (words.isEmpty() && t == null) continue
+        out += EditLine(t, words)
+    }
+    return out
+}
+
+/** Seconds as an LRC time: "[01:02.35]". */
+fun lrcTime(sec: Double): String {
+    val cs = maxOf(0L, Math.round(sec * 100))
+    return String.format(java.util.Locale.ROOT, "[%02d:%02d.%02d]", cs / 6000, (cs / 100) % 60, cs % 100)
+}
+
+/** Editor lines back to text: LRC when any line is timed, plain otherwise. */
+fun fromEditLines(lines: List<EditLine>): String {
+    val timed = lines.any { it.t != null }
+    return lines.filter { it.text.isNotEmpty() || it.t != null }
+        .joinToString("\n") { if (timed && it.t != null) lrcTime(it.t) + it.text else it.text }
+}

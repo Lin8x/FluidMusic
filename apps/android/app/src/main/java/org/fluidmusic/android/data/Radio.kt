@@ -274,6 +274,13 @@ class LyricsStore(private val s: AppState, private val d: Discovery) {
         }
     }
 
+    /** Forgets the lyrics loaded for a track (after they're saved), and loads them again. */
+    suspend fun reload(t: Track) {
+        val prefix = "${s.api?.conn?.url ?: ""}|${t.id}|"
+        cache.keys.filter { it.startsWith(prefix) }.forEach { cache.remove(it) }
+        load(t)
+    }
+
     var open by mutableStateOf(false)
 }
 

@@ -17,6 +17,7 @@ pub mod external;
 pub mod host;
 pub mod libfile;
 pub mod library;
+pub mod lyrics;
 pub mod media;
 pub mod metadata;
 pub mod mirror;
@@ -50,6 +51,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_sync::router())
                 .merge(api_m8::router())
                 .merge(api_media::router())
+                .merge(lyrics::router())
                 .merge(api_library::router())
                 .merge(api_targets::router())
                 .merge(plugins::router())

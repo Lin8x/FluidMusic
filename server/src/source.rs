@@ -10,6 +10,7 @@
 //! title, channel and picture), which needs nothing installed, so it works in
 //! every app.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axum::Json;
@@ -71,6 +72,22 @@ pub struct SourceInfo {
     pub upload_date: Option<String>,
     pub thumbnail: Option<String>,
     pub thumbnails: Option<Vec<Thumb>>,
+    /// The page's description (where uploaders often put the lyrics).
+    pub description: Option<String>,
+    /// The language the video is in, when the site says.
+    pub language: Option<String>,
+    /// Captions people wrote, by language.
+    pub subtitles: Option<BTreeMap<String, Vec<SubFile>>>,
+    /// Captions the site made with speech recognition, by language.
+    pub automatic_captions: Option<BTreeMap<String, Vec<SubFile>>>,
+}
+
+/// One format of a page's captions.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SubFile {
+    pub ext: Option<String>,
+    pub url: Option<String>,
 }
 
 fn some(s: &Option<String>) -> Option<String> {

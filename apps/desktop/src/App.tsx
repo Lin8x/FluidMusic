@@ -4,6 +4,7 @@ import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
+import { LyricsTools } from './components/LyricsTools';
 import { UpdateNotice } from './components/UpdateNotice';
 import { BrowserAccess } from './components/BrowserLibrary';
 import { AddMusic } from './views/AddMusic';
@@ -176,6 +177,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       {infoTrack.value && <InfoPanel />}
       <VideoPlayer />
       <EmbedPlayer />
+      <LyricsTools />
       <Toast />
     </div>
   );

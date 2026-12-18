@@ -167,6 +167,27 @@ export interface Lyrics {
   source: string;
 }
 
+/** Lyrics found online for a song, to choose from. */
+export interface FoundLyrics {
+  /** "LRCLIB", a plugin's name, "YouTube description", "YouTube captions"… */
+  source: string;
+  /** What was found there, like "Artist – Title · Album · 3:45". */
+  detail: string;
+  synced: string | null;
+  plain: string | null;
+}
+
+/** Listening to a song for its lyrics, on the computer the library runs on. */
+export type TranscribeJob = (
+  | { state: "idle" }
+  | { state: "running"; step: string; started: number }
+  | { state: "done"; lyrics: Lyrics }
+  | { state: "failed"; error: string }
+) & {
+  /** The speech-to-text program there ("Whisper", "whisper.cpp"…), or null. */
+  transcriber: string | null;
+};
+
 /** A song you don't have yet, from a free or Creative Commons catalogue. */
 export interface ExternalSong {
   /** Id for /api/discover/stream/{id}. */
@@ -971,6 +992,23 @@ export class Api {
       "GET",
       `/api/tracks/${id}/lyrics?online=${online ? 1 : 0}`,
     );
+  /** Lyrics to choose from: LRCLIB, lyrics plugins and the song's page (YouTube description and captions). */
+  findLyrics = (id: number, title?: string, artist?: string) => {
+    const q = new URLSearchParams();
+    if (title) q.set("title", title);
+    if (artist) q.set("artist", artist);
+    const qs = q.toString();
+    return this.req<{ found: FoundLyrics[]; lookups: Lookup[]; transcriber: string | null }>(
+      "GET",
+      `/api/tracks/${id}/lyrics/find${qs ? `?${qs}` : ""}`,
+    );
+  };
+  /** Saves lyrics (plain or LRC) into the song's file; empty text removes them. */
+  saveLyrics = (id: number, text: string) =>
+    this.req<{ lyrics: Lyrics | null; saved_in: "file" | "library" }>("PUT", `/api/tracks/${id}/lyrics`, { text });
+  /** Starts listening to the song for its lyrics (Whisper on the library's computer). */
+  transcribe = (id: number) => this.req<TranscribeJob>("POST", `/api/tracks/${id}/lyrics/transcribe`);
+  transcribeStatus = (id: number) => this.req<TranscribeJob>("GET", `/api/tracks/${id}/lyrics/transcribe`);
 
   // ---------- radio and podcasts (outside lookups through the server) ----------
 

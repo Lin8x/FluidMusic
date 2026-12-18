@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Track } from '../lib/api';
 import { t } from '../lib/i18n';
 import { activeLine } from '../lib/lrc';
-import { loadLyrics, lyricsState, type LyricsState } from '../lib/lyrics';
+import { canEditLyrics, loadLyrics, lyricsState, type LyricsState } from '../lib/lyrics';
 import { position, seek } from '../lib/player';
+import { openEditLyrics, openFindLyrics } from './LyricsTools';
 import { useMotionAllowed } from './Visualiser';
 
 export function lyricsSource(st: LyricsState | null): string {
@@ -69,7 +70,33 @@ export function LyricsPanel({ tr }: { tr: Track }) {
       <div ref={box} class="lyr-box scr" onWheel={onUser} onTouchMove={onUser}>
         {body}
       </div>
-      {st?.status === 'ok' && <div class="lyr-src">{lyricsSource(st)}</div>}
+      {st?.status === 'none' && (
+        <div class="lyr-empty-btns">
+          <button class="btn sm primary" onClick={() => openFindLyrics(tr)}>
+            {t('lyrics.find')}
+          </button>
+          {canEditLyrics.value && (
+            <button class="btn sm" onClick={() => openEditLyrics(tr, '')}>
+              {t('lyrics.writeYourself')}
+            </button>
+          )}
+        </div>
+      )}
+      <div class="lyr-src">
+        <span>{st?.status === 'ok' ? lyricsSource(st) : ''}</span>
+        {(st?.status === 'ok' || st?.status === 'error') && (
+          <span class="lyr-acts">
+            <button class="b hv" onClick={() => openFindLyrics(tr)}>
+              {t('lyrics.find')}
+            </button>
+            {canEditLyrics.value && st.status === 'ok' && (
+              <button class="b hv" onClick={() => openEditLyrics(tr, st.lyrics.synced ?? st.lyrics.plain ?? '')}>
+                {t('lyrics.edit')}
+              </button>
+            )}
+          </span>
+        )}
+      </div>
     </section>
   );
 }

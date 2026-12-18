@@ -17,6 +17,8 @@ sealed interface Route {
     data object Hidden : Route
     data class EditSong(val id: Long) : Route
     data class SongInfo(val id: Long) : Route
+    /** Finding, writing and timing a song's lyrics. */
+    data class Lyrics(val id: Long, val edit: Boolean = false) : Route
     data object Liked : Route
     data class Playlist(val id: String) : Route
     data object Queue : Route

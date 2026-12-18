@@ -821,6 +821,16 @@ private fun NpChip(label: String, on: Boolean, onClick: () -> Unit) {
     ) { T(label, 13.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink2.color()) }
 }
 
+/** Find lyrics, and write or edit them where this device may change the library. */
+@Composable
+private fun LyricsActions(t: Track, has: Boolean) {
+    val app = LocalApp.current
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NpChip(stringResource(R.string.lyrics_find), false) { Nav.go(Route.Lyrics(t.id)) }
+        if (has && canManage(app)) NpChip(stringResource(R.string.lyrics_edit), false) { Nav.go(Route.Lyrics(t.id, edit = true)) }
+    }
+}
+
 @Composable
 fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
     val store = lyricsStore()
@@ -838,8 +848,14 @@ fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
     Column(modifier) {
         when (st) {
             null, LyricsState.Loading -> Muted(stringResource(R.string.lyrics_loading), 15.sp)
-            LyricsState.Error -> Muted(stringResource(R.string.lyrics_error), 15.sp)
-            is LyricsState.None -> Muted(stringResource(if (st.online) R.string.lyrics_none else R.string.lyrics_none_offline), 15.sp)
+            LyricsState.Error -> {
+                Muted(stringResource(R.string.lyrics_error), 15.sp)
+                LyricsActions(t, has = false)
+            }
+            is LyricsState.None -> {
+                Muted(stringResource(if (st.online) R.string.lyrics_none else R.string.lyrics_none_offline), 15.sp)
+                LyricsActions(t, has = false)
+            }
             is LyricsState.Ok -> {
                 val synced = st.synced
                 val listState = rememberLazyListState()
@@ -873,6 +889,7 @@ fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
                     },
                     12.sp, Modifier.padding(top = 8.dp),
                 )
+                LyricsActions(t, has = true)
             }
         }
     }

@@ -329,6 +329,41 @@ data class Lyrics(val synced: String? = null, val plain: String? = null, val sou
 @Serializable
 data class LyricsResult(val lyrics: Lyrics? = null, val lookups: List<Lookup> = emptyList())
 
+/** Lyrics found online for a song, to choose from. */
+@Serializable
+data class FoundLyrics(
+    /** "LRCLIB", a plugin's name, "YouTube description", "YouTube captions"… */
+    val source: String,
+    /** What was found there, like "Artist – Title · Album · 3:45". */
+    val detail: String = "",
+    val synced: String? = null,
+    val plain: String? = null,
+) {
+    val text get() = synced ?: plain.orEmpty()
+}
+
+@Serializable
+data class FindLyricsResult(
+    val found: List<FoundLyrics> = emptyList(),
+    val lookups: List<Lookup> = emptyList(),
+    /** The speech-to-text program on the library's computer, or null. */
+    val transcriber: String? = null,
+)
+
+@Serializable
+data class LyricsSaved(val lyrics: Lyrics? = null, val saved_in: String = "file")
+
+/** Listening to a song for its lyrics, on the computer the library runs on. */
+@Serializable
+data class TranscribeJob(
+    /** idle, running, done or failed. */
+    val state: String = "idle",
+    val step: String? = null,
+    val lyrics: Lyrics? = null,
+    val error: String? = null,
+    val transcriber: String? = null,
+)
+
 @Serializable
 data class SyncInfo(
     val id: String,

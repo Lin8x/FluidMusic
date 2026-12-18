@@ -3259,6 +3259,265 @@ kbd {
   color: var(--muted);
   font-size: 12px;
   padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+}
+
+.lyr-src > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.lyr-acts {
+  display: flex;
+  gap: 4px;
+}
+
+.lyr-acts .b {
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--ink2);
+  font-weight: 600;
+}
+
+.lyr-empty-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 0 8px;
+}
+
+/* ---------- finding, writing and timing lyrics ---------- */
+
+.lyr-scrim {
+  z-index: 49;
+}
+
+.lyr-modal {
+  z-index: 50;
+  width: min(640px, calc(100% - 32px));
+}
+
+.lyr-q {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lyr-in {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line2);
+  background: var(--ctl);
+  outline: none;
+  font-size: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lyr-in:focus {
+  border-color: var(--accent);
+}
+
+.lyr-err {
+  color: var(--bad);
+  font-size: 13px;
+  margin: 0;
+}
+
+.lyr-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lyr-hit {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.lyr-hit.on {
+  border-color: var(--line2);
+}
+
+.lyr-hit-h {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.lyr-hit-h:hover {
+  background: var(--ctl);
+}
+
+.lyr-hit-src {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.lyr-hit-d {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.lyr-prev {
+  margin: 0 12px;
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
+.lyr-hit-btns {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.lyr-listen {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lyr-listen p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.lyr-listen .row-btns {
+  margin-top: 0;
+  align-items: center;
+}
+
+.lyr-listen > .btn {
+  align-self: flex-start;
+}
+
+.lyr-listen-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lyr-seg {
+  align-self: flex-start;
+}
+
+.lyr-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+.lyr-text {
+  flex: none;
+  height: 46vh;
+  padding: 10px 12px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.lyr-timing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  outline: none;
+}
+
+.lyr-ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lyr-pos {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 64px;
+}
+
+.lyr-rows {
+  max-height: 42vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lyr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.lyr-row.on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.lyr-t {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 64px;
+  text-align: left;
+}
+
+.lyr-row.on .lyr-t {
+  color: var(--ink);
+}
+
+.lyr-nudge {
+  display: flex;
+  gap: 2px;
+}
+
+.lyr-nudge .b {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ctl);
+  font-weight: 700;
+}
+
+.lyr-row-text {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 14px;
+  padding: 4px 0;
+}
+
+.lyr-row-text:focus {
+  border-bottom: 1px solid var(--accent);
+}
+
+.lyr-done {
+  font-size: 13px;
+  padding: 8px 6px;
+  margin: 0;
 }
 
 .seek.live {

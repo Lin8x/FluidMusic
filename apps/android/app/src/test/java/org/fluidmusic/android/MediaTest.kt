@@ -5,6 +5,7 @@ import org.fluidmusic.android.data.EpisodeProgress
 import org.fluidmusic.android.data.ImportItem
 import org.fluidmusic.android.data.ImportPlaylist
 import org.fluidmusic.android.data.ImportResult
+import org.fluidmusic.android.data.EditLine
 import org.fluidmusic.android.data.LrcLine
 import org.fluidmusic.android.data.Playlist
 import org.fluidmusic.android.data.PodcastSub
@@ -30,7 +31,10 @@ import org.fluidmusic.android.data.merge
 import org.fluidmusic.android.data.mergeEpisodes
 import org.fluidmusic.android.data.negId
 import org.fluidmusic.android.data.nextSpeed
+import org.fluidmusic.android.data.fromEditLines
+import org.fluidmusic.android.data.lrcTime
 import org.fluidmusic.android.data.parseLrc
+import org.fluidmusic.android.data.toEditLines
 import org.fluidmusic.android.data.plainLines
 import org.fluidmusic.android.data.planTransition
 import org.fluidmusic.android.data.progressEntry
@@ -326,6 +330,19 @@ class MediaTest {
         assertEquals(listOf(LrcLine(0.0, "Zero"), LrcLine(1.5, "First")), l)
         assertEquals(emptyList<LrcLine>(), parseLrc(""))
         assertEquals(emptyList<LrcLine>(), parseLrc("just plain words"))
+    }
+
+    @Test
+    fun lyricsEditorLines() {
+        val text = "[ar:Made Up]\n[00:01.50]First line\n[00:05.20][00:20.00]Second <00:05.30>line\n[00:14]\n\nNot timed"
+        assertEquals(
+            listOf(EditLine(1.5, "First line"), EditLine(5.2, "Second line"), EditLine(14.0, ""), EditLine(null, "Not timed")),
+            toEditLines(text),
+        )
+        assertEquals("[01:02.35]", lrcTime(62.345))
+        assertEquals("[00:00.00]", lrcTime(0.0))
+        assertEquals("[00:01.50]First line\n[00:05.20]Second line\n[00:14.00]\nNot timed", fromEditLines(toEditLines(text)))
+        assertEquals("One\nTwo", fromEditLines(listOf(EditLine(null, "One"), EditLine(null, "Two"))))
     }
 
     @Test

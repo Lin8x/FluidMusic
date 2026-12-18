@@ -293,8 +293,47 @@ pub fn read_lyrics(path: &Path) -> Result<Option<String>> {
     Ok(tagged
         .tags()
         .iter()
-        .find_map(|t| t.get_string(ItemKey::Lyrics).map(|s| s.trim().to_owned()))
+        .find_map(|t| {
+            // ID3v2 keeps lyrics in USLT, which lofty calls UnsyncLyrics.
+            t.get_string(ItemKey::Lyrics)
+                .or_else(|| t.get_string(ItemKey::UnsyncLyrics))
+                .map(|s| s.trim().to_owned())
+        })
         .filter(|s| !s.is_empty()))
+}
+
+/// Puts `text` (plain or LRC-timed lyrics) into the file, in place of any
+/// lyrics it had. `None` or empty text removes them.
+pub fn write_lyrics(path: &Path, text: Option<&str>) -> Result<()> {
+    let mut tagged = lofty::read_from_path(path)?;
+    let tag_type = tagged.primary_tag_type();
+    if tagged.primary_tag().is_none() {
+        // Start from the tags the file has (a WAV's RIFF INFO), so its
+        // title and artist aren't hidden behind a tag with only lyrics.
+        let mut t = tagged
+            .first_tag()
+            .cloned()
+            .unwrap_or_else(|| Tag::new(tag_type));
+        t.re_map(tag_type);
+        tagged.insert_tag(t);
+    }
+    let tag = tagged.primary_tag_mut().ok_or_else(|| Error::Unsupported {
+        path: path.to_path_buf(),
+        reason: "file format does not support tags".into(),
+    })?;
+    tag.remove_key(ItemKey::Lyrics);
+    tag.remove_key(ItemKey::UnsyncLyrics);
+    if let Some(t) = text.map(str::trim).filter(|t| !t.is_empty()) {
+        // ID3v2 keeps lyrics in USLT, which lofty calls UnsyncLyrics.
+        let key = if tag_type == lofty::tag::TagType::Id3v2 {
+            ItemKey::UnsyncLyrics
+        } else {
+            ItemKey::Lyrics
+        };
+        tag.insert_text(key, t.to_owned());
+    }
+    tag.save_to_path(path, WriteOptions::default())?;
+    Ok(())
 }
 
 fn set_or_remove(

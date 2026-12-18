@@ -232,6 +232,10 @@ impl LyricsCache {
             .filter(|(t, _)| t.elapsed() < KEEP)
             .map(|(_, l)| l.clone())
     }
+    pub fn forget(&self, id: i64) {
+        let mut m = self.m.lock().unwrap_or_else(|p| p.into_inner());
+        m.remove(&id);
+    }
     pub fn put(&self, id: i64, l: Option<Lyrics>) {
         let mut m = self.m.lock().unwrap_or_else(|p| p.into_inner());
         if m.len() > MAX_ITEMS {

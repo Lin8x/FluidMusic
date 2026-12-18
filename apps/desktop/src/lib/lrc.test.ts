@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeLine, parseLrc, plainLines } from './lrc';
+import { activeLine, fromEditLines, lrcTime, parseLrc, plainLines, toEditLines } from './lrc';
 
 const SONG = `[ar:Harbor Lights]
 [ti:Low Tide Letters]
@@ -41,5 +41,36 @@ describe('LRC', () => {
 
   it('splits plain lyrics', () => {
     expect(plainLines('One\r\n\r\nTwo ')).toEqual(['One', '', 'Two']);
+  });
+});
+
+describe('lyrics editor lines', () => {
+  it('reads LRC and plain text into lines', () => {
+    expect(toEditLines(SONG)).toEqual([
+      { t: 1.5, text: 'Paper boats along the pier' },
+      { t: 5.2, text: 'Salt in the radio' },
+      { t: 9.75, text: 'Static bloom' },
+      { t: 14, text: '' },
+      { t: 62.345, text: 'Long way home' },
+    ]);
+    expect(toEditLines('One\r\n\n  Two  \n')).toEqual([
+      { t: null, text: 'One' },
+      { t: null, text: 'Two' },
+    ]);
+  });
+
+  it('writes LRC when timed and plain text when not', () => {
+    expect(lrcTime(62.345)).toBe('[01:02.35]');
+    expect(lrcTime(0)).toBe('[00:00.00]');
+    expect(fromEditLines([{ t: null, text: 'One' }, { t: null, text: 'Two' }])).toBe('One\nTwo');
+    const text = fromEditLines([
+      { t: 1.5, text: 'One' },
+      { t: null, text: 'Two' },
+      { t: 14, text: '' },
+    ]);
+    expect(text).toBe('[00:01.50]One\nTwo\n[00:14.00]');
+    expect(parseLrc(fromEditLines(toEditLines(SONG))).map((l) => l.text)).toEqual(
+      parseLrc(SONG).filter((l, i, a) => a.findIndex((x) => x.text === l.text) === i).map((l) => l.text),
+    );
   });
 });

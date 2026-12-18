@@ -162,6 +162,8 @@
     <string name="lyrics_synced_lrclib">Synced lyrics from LRCLIB</string>
     <string name="lyrics_plain_lrclib">Lyrics from LRCLIB</string>
     <string name="lyrics_from_plugin">Lyrics from %1$s</string>
+    <string name="lyrics_find">Find lyrics</string>
+    <string name="lyrics_edit">Edit lyrics</string>
     <string name="lyrics_seek_to">Play from “%1$s”</string>
     <string name="privacy_lyrics">Find lyrics online (LRCLIB)</string>
     <string name="privacy_lyrics_sub">When a song has no lyrics in its file, your server asks LRCLIB using the song\'s title, artist, album and length. Nothing about you is sent.</string>

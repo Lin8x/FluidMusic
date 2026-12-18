@@ -13,6 +13,8 @@ unless you turn it on.
 | Genre and artist names (at most 5 of each) | Openverse, through your server | Only for "New to you" and discovery shuffle; never in decoy mode |
 | Suggested songs and covers | Openverse's hosts, through your server | When you play a suggestion |
 | A song's title and artist, or what you type | MusicBrainz, iTunes, Deezer, TheAudioDB and LRCLIB (and Last.fm, Discogs or AcoustID when the server has their keys), through your server | Only when you tap Search in a song's Edit details; turn it off with `[lookups] metadata = false` |
+| A song's title and artist, or what you type, and the address of the page it was downloaded from | LRCLIB, your lyrics plugins, and that page (YouTube or another site, for its description and captions), through your server | Only when you open Find lyrics; never in decoy mode; turn it off with `[lookups] lyrics = false` or Find lyrics online in Settings › Privacy |
+| A request for the speech model | huggingface.co, from your server | Once, the first time you use Listen to the song with whisper.cpp; the song itself never leaves your server |
 
 Every discovery lookup is listed in Settings › Privacy. Turn discovery off
 there, or on the server with `[discovery] enabled = false`. With
