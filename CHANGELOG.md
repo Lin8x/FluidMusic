@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.20.0] - 2026-12-18
+
+### Added
+- No duplicate downloads, artist search for new songs, follow artists, playlists, autoplay (#43)
 ## [0.19.0] - 2026-12-18
 
 ### Added
@@ -10,7 +14,7 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 
 ### Fixed
 - **android:** Metadata edits show everywhere, covers update, Next never sticks (#38)
-## [0.18.0] - 2026-12-17
+## [0.18.0] - 2026-12-18
 
 ### Added
 - Remember where songs came from, full YouTube/SoundCloud details, pick metadata field by field (#33)
