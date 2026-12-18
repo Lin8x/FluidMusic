@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.18.0",
+          "buildVersion": "18000",
+          "date": "2026-12-18",
+          "localizedDescription": "### Added\n- Remember where songs came from, full YouTube/SoundCloud details, pick metadata field by field (#33)\n\n### Fixed\n- YouTube downloads on desktop (JS runtime for yt-dlp, AppImage env) (#34)\n\n### Maintenance\n- **scripts:** Trim local build output after checks and releases",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.18.0/FluidMusic-iOS.ipa",
+          "size": 13985422,
+          "minOSVersion": "17.0",
+          "sha256": "cf2a3b7a4bf701a459275c08189ca3c155fd112a8fd253c8df266e87de8f0b23"
+        },
+        {
           "version": "0.17.0",
           "buildVersion": "17000",
           "date": "2026-12-16",
