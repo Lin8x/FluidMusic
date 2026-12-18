@@ -7,11 +7,12 @@ import androidx.compose.runtime.setValue
 sealed interface Route {
     data object Home : Route
     data object Library : Route
-    data class Search(val q: String = "") : Route
+    data class Search(val q: String = "", val within: org.fluidmusic.android.data.Within = org.fluidmusic.android.data.Within.Everything) : Route
     data object Albums : Route
     data class Album(val id: Long) : Route
     data object Artists : Route
     data class Artist(val id: Long) : Route
+    data class ArtistAdd(val id: Long) : Route
     data object Songs : Route
     data object Hidden : Route
     data class EditSong(val id: Long) : Route

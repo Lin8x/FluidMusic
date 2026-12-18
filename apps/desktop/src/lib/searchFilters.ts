@@ -1,6 +1,7 @@
 // One search across your library, radio and free music, with filters for every
-// factor the results have: kind, where it comes from, whether you can keep it,
-// quality, length, year, genre and license. Filters only offer values that are
+// factor the results have: kind, what the words match (song name, artist or
+// album), where it comes from, whether you can keep it, artist, album,
+// quality, file type, length, year, genre and license. Filters only offer values that are
 // in the results (with counts), so the panel stays short however many sources
 // there are. Kept free of the UI so it can be tested.
 
@@ -19,9 +20,18 @@ export interface Hit<T = unknown> {
   year?: number;
   genre?: string;
   license?: string;
+  /** What "Search in" looks at: the song, album or artist name. */
+  title?: string;
+  artist?: string;
+  album?: string;
+  /** File type, such as FLAC or MP3 (songs in your library). */
+  format?: string;
 }
 
-export type Facet = 'src' | 'keep' | 'quality' | 'decade' | 'genre' | 'license';
+export type Facet = 'src' | 'keep' | 'artist' | 'album' | 'quality' | 'format' | 'decade' | 'genre' | 'license';
+/** Which part of a result the search words must be in. */
+export const WITHIN = ['Everything', 'Song names', 'Artists', 'Albums'] as const;
+export type Within = (typeof WITHIN)[number];
 export const LENGTHS = ['Any length', 'Under 3 min', '3 to 6 min', 'Over 6 min'] as const;
 export type Length = (typeof LENGTHS)[number];
 
@@ -29,19 +39,49 @@ export interface Filters {
   kind?: Kind | 'All';
   pick?: Partial<Record<Facet, string[]>>;
   length?: Length;
+  within?: Within;
+  /** The search words, for `within`. */
+  q?: string;
 }
 
 export const FACETS: { k: Facet; title: string; order?: string[] }[] = [
   { k: 'src', title: 'Where it comes from', order: ['Your library', 'Radio'] },
   { k: 'keep', title: 'Can I keep it', order: ['In your library', 'Free download', 'Stream only'] },
+  { k: 'artist', title: 'Artist' },
+  { k: 'album', title: 'Album' },
   { k: 'quality', title: 'Quality', order: ['Lossless', 'High', 'Standard'] },
+  { k: 'format', title: 'File type' },
   { k: 'decade', title: 'Year' },
   { k: 'genre', title: 'Genre' },
   { k: 'license', title: 'License' },
 ];
 
 export const decade = (y?: number) => (y ? `${Math.floor(y / 10) * 10}s` : undefined);
-const value = (h: Hit, k: Facet): string | undefined => (k === 'decade' ? decade(h.year) : k === 'src' ? h.src : k === 'keep' ? h.keep : k === 'quality' ? h.quality : k === 'genre' ? h.genre : h.license);
+const value = (h: Hit, k: Facet): string | undefined => {
+  switch (k) {
+    case 'decade':
+      return decade(h.year);
+    case 'artist':
+      // An album or artist result doesn't narrow by artist unless it has one.
+      return h.artist?.trim() || undefined;
+    case 'album':
+      return h.kind === 'Song' ? h.album?.trim() || undefined : undefined;
+    default:
+      return h[k];
+  }
+};
+
+/** Lower case, without accents, for matching typed words. */
+export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Whether every word of `q` is in the part of the result `within` names. */
+export function matchesWithin(h: Pick<Hit, 'title' | 'artist' | 'album'>, within: Within | undefined, q: string | undefined): boolean {
+  if (!within || within === 'Everything') return true;
+  const words = fold(q ?? '').split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const field = fold((within === 'Song names' ? h.title : within === 'Artists' ? h.artist : h.album) ?? '');
+  return words.every((w) => field.includes(w));
+}
 
 function fitsLength(d: number | undefined, l?: Length): boolean {
   if (!l || l === 'Any length') return true;
@@ -50,13 +90,14 @@ function fitsLength(d: number | undefined, l?: Length): boolean {
 }
 
 /** Whether a result passes the filters, optionally ignoring one of them (to count that facet's options). */
-export function passes(h: Hit, f: Filters, skip?: Facet | 'kind' | 'length'): boolean {
+export function passes(h: Hit, f: Filters, skip?: Facet | 'kind' | 'length' | 'within'): boolean {
   for (const { k } of FACETS) {
     if (k === skip) continue;
     const sel = f.pick?.[k] ?? [];
     if (sel.length && !sel.includes(value(h, k) ?? '')) return false;
   }
   if (skip !== 'length' && !fitsLength(h.dur, f.length)) return false;
+  if (skip !== 'within' && !matchesWithin(h, f.within, f.q)) return false;
   if (skip !== 'kind' && f.kind && f.kind !== 'All' && h.kind !== f.kind) return false;
   return true;
 }
@@ -100,8 +141,21 @@ export function activeChips(f: Filters): { label: string; clear: (f: Filters) =>
   return out;
 }
 
+/** How many results each "Search in" choice leaves, with the other filters as they are. */
+export function withinCounts(hits: Hit[], f: Filters): [Within, number][] {
+  const base = hits.filter((h) => passes(h, f, 'within'));
+  return WITHIN.map((w) => [w, base.filter((h) => matchesWithin(h, w, f.q)).length] as [Within, number]);
+}
+
 /** Quality from a codec name. */
 export function qualityOf(codec?: string | null): string | undefined {
   if (!codec) return undefined;
   return /flac|alac|wav|aiff|ape|wv/i.test(codec) ? 'Lossless' : 'High';
+}
+
+/** File type from a codec name: FLAC, MP3, AAC… (PCM reads as WAV). */
+export function formatOf(codec?: string | null): string | undefined {
+  const c = codec?.trim().toUpperCase();
+  if (!c) return undefined;
+  return c === 'PCM' ? 'WAV' : c;
 }

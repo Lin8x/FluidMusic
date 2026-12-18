@@ -875,6 +875,19 @@ export class Api {
       `/api/discover?genres=${encodeURIComponent(genres.join(","))}&artists=${encodeURIComponent(artists.join(","))}&limit=${limit}`,
     );
 
+  /** Songs you can download for free (Jamendo, ccMixter, Wikimedia Commons, Internet Archive). */
+  searchFree = (q: string, limit = 24) =>
+    this.req<{ suggestions: Suggestion[]; lookups: Lookup[] }>(
+      "GET",
+      `/api/discover/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+    );
+  /** Downloads a song found on a free music site (Suggestion.id) into your music folder. */
+  saveFound = (id: string) =>
+    this.req<{ track: Track | null; path: string; duplicate: boolean }>(
+      "POST",
+      `/api/discover/save/${encodeURIComponent(id)}`,
+    );
+
   /** YouTube, Spotify and SoundCloud search through your server (see lib/services.ts). */
   externalSearch = (r: import("./services").ExternalRequest) =>
     this.req<{

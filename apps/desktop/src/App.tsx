@@ -57,7 +57,7 @@ function View() {
     case 'library':
       return <YourLibrary key={r.filter ?? 'all'} filter={r.filter} />;
     case 'search':
-      return <Search q={r.q} />;
+      return <Search q={r.q} within={r.within} />;
     case 'albums':
       return <Albums />;
     case 'album':

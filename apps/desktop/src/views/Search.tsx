@@ -40,13 +40,17 @@ import {
   activeChips,
   applyFilters,
   facetOptions,
+  formatOf,
   kindCounts,
+  matchesWithin,
   qualityOf,
   toggle,
+  withinCounts,
   type Facet,
   type Filters,
   type Hit,
   type Length,
+  type Within,
 } from "../lib/searchFilters";
 
 type Ref =
@@ -91,6 +95,10 @@ function hitsOf(
       dur: Math.round(t.duration_ms / 1000),
       year: t.year ?? undefined,
       genre: t.genre ?? undefined,
+      title: t.title ?? undefined,
+      artist: t.artist ?? t.album_artist ?? undefined,
+      album: t.album ?? undefined,
+      format: formatOf(t.codec),
     });
   for (const a of lib?.albums ?? [])
     out.push({
@@ -99,12 +107,17 @@ function hitsOf(
       src: "Your library",
       keep: "In your library",
       year: a.year ?? undefined,
+      title: a.title,
+      artist: a.album_artist ?? undefined,
+      album: a.title,
     });
   for (const a of lib?.artists ?? [])
     out.push({
       ref: { t: "artist", v: a },
       kind: "Artist",
       src: "Your library",
+      title: a.name,
+      artist: a.name,
     });
   for (const s of stations)
     out.push({
@@ -113,6 +126,7 @@ function hitsOf(
       src: "Radio",
       keep: "Stream only",
       genre: s.tags[0],
+      title: s.name,
     });
   for (const t of free)
     out.push({
@@ -124,6 +138,9 @@ function hitsOf(
       dur: Math.round(t.duration_ms / 1000),
       genre: t.genre ?? undefined,
       license: t.external?.license,
+      title: t.title ?? undefined,
+      artist: t.artist ?? undefined,
+      album: t.album ?? undefined,
     });
   for (const h of ext)
     out.push({
@@ -132,22 +149,26 @@ function hitsOf(
       src: EXTERNAL_NAMES[h.service] ?? h.service,
       keep: "Stream only",
       dur: h.duration_ms != null ? Math.round(h.duration_ms / 1000) : undefined,
+      title: h.title,
+      artist: h.artist ?? undefined,
     });
   return out;
 }
 
-export function Search({ q }: { q?: string }) {
+export function Search({ q, within }: { q?: string; within?: Within }) {
   const query = (q ?? "").trim();
   const [lib, setLib] = useState<SearchResults | null>(null);
   const [stations, setStations] = useState<Station[]>([]);
   const [free, setFree] = useState<Track[]>([]);
   const [ext, setExt] = useState<ExternalHit[]>([]);
   const [extErr, setExtErr] = useState<string[]>([]);
-  const [f, setF] = useState<Filters>({});
+  const [f, setF] = useState<Filters>({ within });
+  useEffect(() => setF((x) => ({ ...x, within: within ?? x.within })), [within]);
   const [panel, setPanel] = useState(false);
   const [more, setMore] = useState<Partial<Record<Facet, boolean>>>({});
   const [find, setFind] = useState<Partial<Record<Facet, string>>>({});
   const [loose, setLoose] = useState(false);
+  const [allSongs, setAllSongs] = useState(false);
   useEffect(() => {
     if (!inDecoy.value) void loadSiteDownloads(api.value);
   }, [api.value]);
@@ -248,10 +269,32 @@ export function Search({ q }: { q?: string }) {
   }
   if (!lib) return <div class="page muted">Searching…</div>;
 
-  const hits = hitsOf(lib, stations, free, ext);
-  const shown = applyFilters(hits, f);
-  const kinds = kindCounts(hits, f);
+  // Searching in one part (artists, say) looks through your whole library,
+  // not only the first results the server sends.
+  const fq: Filters = { ...f, q: query };
+  const inPart = f.within && f.within !== "Everything";
+  const libAll: SearchResults = inPart
+    ? {
+        ...lib,
+        tracks: [
+          ...lib.tracks,
+          ...visibleTracks.value.filter(
+            (t) =>
+              !lib.tracks.some((x) => x.id === t.id) &&
+              matchesWithin(
+                { title: t.title ?? undefined, artist: t.artist ?? t.album_artist ?? undefined, album: t.album ?? undefined },
+                f.within,
+                query,
+              ),
+          ),
+        ],
+      }
+    : lib;
+  const hits = hitsOf(libAll, stations, free, ext);
+  const shown = applyFilters(hits, fq);
+  const kinds = kindCounts(hits, fq);
   const chips = activeChips(f);
+  const parts = withinCounts(hits, fq);
   const of = (t: Ref["t"]) => shown.filter((h) => h.ref.t === t);
   const songs = of("track")
     .filter((h) => h.src === "Your library")
@@ -296,6 +339,19 @@ export function Search({ q }: { q?: string }) {
   return (
     <div class="page">
       <h1>Results for “{query}”</h1>
+      <div class="chips search-in" role="radiogroup" aria-label="Search in">
+        <span class="muted">Search in</span>
+        {parts.map(([w, n]) => (
+          <button
+            class={`b chip-b${(f.within ?? "Everything") === w ? " on" : ""}`}
+            role="radio"
+            aria-checked={(f.within ?? "Everything") === w}
+            onClick={() => setF({ ...f, within: w })}
+          >
+            {w} {n}
+          </button>
+        ))}
+      </div>
       <div class="chips search-bar" role="group" aria-label="Show">
         <button
           class={`b chip-b filt-btn${chips.length ? " on" : ""}`}
@@ -309,7 +365,7 @@ export function Search({ q }: { q?: string }) {
             [
               "All",
               hits.filter(
-                (h) => applyFilters([h], { ...f, kind: "All" }).length,
+                (h) => applyFilters([h], { ...fq, kind: "All" }).length,
               ).length,
             ] as const,
             ...kinds,
@@ -332,7 +388,7 @@ export function Search({ q }: { q?: string }) {
           </button>
         ))}
         {chips.length > 0 && (
-          <button class="b lnk" onClick={() => setF({ kind: f.kind })}>
+          <button class="b lnk" onClick={() => setF({ kind: f.kind, within: f.within })}>
             Clear all
           </button>
         )}
@@ -341,7 +397,7 @@ export function Search({ q }: { q?: string }) {
         <div class="filt-panel">
           <div class="filt-grid">
             {FACETS.map(({ k, title }) => {
-              const all = facetOptions(hits, f, k);
+              const all = facetOptions(hits, fq, k);
               if (!all.length) return null;
               const q2 = (find[k] ?? "").trim().toLowerCase();
               const hit = q2
@@ -470,7 +526,12 @@ export function Search({ q }: { q?: string }) {
             <h2>Songs</h2>
             <span class="sec-s">Your library</span>
           </div>
-          <TrackList list={songs.slice(0, 10)} showAlbum />
+          <TrackList list={allSongs ? songs : songs.slice(0, 10)} showAlbum />
+          {songs.length > 10 && (
+            <button class="b lnk" onClick={() => setAllSongs(!allSongs)}>
+              {allSongs ? "Show fewer" : `Show all ${songs.length}`}
+            </button>
+          )}
         </section>
       )}
       {albums.length > 0 && (

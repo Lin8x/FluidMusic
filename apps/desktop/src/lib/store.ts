@@ -206,7 +206,7 @@ export function disconnect(): void {
 export type Route =
   | { name: 'home' }
   | { name: 'library'; filter?: 'playlists' | 'albums' | 'artists' | 'songs' }
-  | { name: 'search'; q?: string }
+  | { name: 'search'; q?: string; within?: import('./searchFilters').Within }
   | { name: 'albums' }
   | { name: 'album'; id: number }
   | { name: 'artists' }

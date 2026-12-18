@@ -21,6 +21,10 @@ import org.fluidmusic.android.data.kindCounts
 import org.fluidmusic.android.data.options
 import org.fluidmusic.android.data.qualityOf
 import org.fluidmusic.android.data.toggle
+import org.fluidmusic.android.data.Within
+import org.fluidmusic.android.data.formatOf
+import org.fluidmusic.android.data.matchesWithin
+import org.fluidmusic.android.data.withinCounts
 import org.fluidmusic.android.data.Station
 import org.fluidmusic.android.data.Album
 import org.fluidmusic.android.data.Artist
@@ -266,7 +270,9 @@ fun Artists() {
 fun ArtistScreen(id: Long) {
     val app = LocalApp.current
     var d by remember(id) { mutableStateOf<ArtistDetail?>(null) }
-    LaunchedEffect(id, app.inDecoy) {
+    var allSongs by remember(id) { mutableStateOf(false) }
+    // Again when the library changes (songs credited or saved from Add songs).
+    LaunchedEffect(id, app.inDecoy, app.tracks.size, app.visibleTracks) {
         d = runCatching { app.api!!.artist(id) }.getOrNull()?.let { r ->
             r.copy(tracks = r.tracks.filter { app.albumVisible(it.album_id) }, albums = r.albums.filter { app.albumVisible(it.id) })
         }
@@ -279,11 +285,19 @@ fun ArtistScreen(id: Long) {
                 "Artist", a.artist.name, null, "${a.albums.size} albums · ${a.tracks.size} songs",
                 { Cover(a.albums.firstOrNull()?.cover_track_id ?: a.tracks.firstOrNull()?.id, a.artist.name, round = true) },
                 { Playback.playTracks(a.tracks) }, { Playback.shufflePlay(a.tracks) },
-                extra = { DownloadButton(a.tracks) },
+                extra = {
+                    DownloadButton(a.tracks)
+                    Btn("Add songs") { Nav.go(Route.ArtistAdd(id)) }
+                },
             )
         }
         if (a.tracks.isNotEmpty()) item { Section("Songs") {} }
-        itemsIndexed(a.tracks.take(10)) { i, _ -> TrackRow(a.tracks, i) }
+        itemsIndexed(if (allSongs) a.tracks else a.tracks.take(10)) { i, _ -> TrackRow(a.tracks, i) }
+        if (a.tracks.size > 10) item {
+            Box(Modifier.tappable { allSongs = !allSongs }.padding(10.dp)) {
+                T(if (allSongs) "Show fewer" else "Show all ${a.tracks.size}", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
+            }
+        }
         if (a.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(a.albums) } }
     }
 }
@@ -308,7 +322,7 @@ fun Songs() {
 }
 
 @Composable
-fun Search(initial: String) {
+fun Search(initial: String, initialWithin: Within = Within.Everything) {
     val app = LocalApp.current
     val disc = Playback.discovery
     var q by remember { mutableStateOf(initial) }
@@ -375,17 +389,31 @@ fun Search(initial: String) {
             extBusy = false
         }
     }
-    var f by remember(q) { mutableStateOf(Filters()) }
+    // "Search in" stays as you set it while you type; the other filters start over.
+    var within by remember(initialWithin) { mutableStateOf(initialWithin) }
+    var f0 by remember(q) { mutableStateOf(Filters()) }
+    val f = f0.copy(within = within, q = q.trim())
+    fun setF(n: Filters) {
+        within = n.within
+        f0 = n
+    }
+    var allSongs by remember(q) { mutableStateOf(false) }
     var panel by remember { mutableStateOf(false) }
     val r = res
+    // Searching in one part (artists, say) looks through your whole library,
+    // not only the first results the server sends.
+    val libTracks = r?.tracks.orEmpty().let { first ->
+        if (r == null || within == Within.Everything) first
+        else first + app.visibleTracks.filter { t -> first.none { it.id == t.id } && matchesWithin(t.title, t.artist ?: t.album_artist, t.album, within, q.trim()) }
+    }
     val hits = buildList<Hit<Any>> {
-        r?.tracks?.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre)) }
-        r?.albums?.forEach { add(Hit(it, Kind.Album, "Your library", "In your library", year = it.year)) }
-        r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library")) }
-        stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull())) }
-        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license)) }
-        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license)) }
-        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000))) }
+        libTracks.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre, title = it.title, artist = it.artist ?: it.album_artist, album = it.album, format = formatOf(it.codec))) }
+        r?.albums?.forEach { add(Hit(it, Kind.Album, "Your library", "In your library", year = it.year, title = it.title, artist = it.album_artist, album = it.title)) }
+        r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library", title = it.name, artist = it.name)) }
+        stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull(), title = it.name)) }
+        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
+        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
+        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist)) }
     }
     val shown = hits.filtered(f)
     val songs = shown.filter { it.kind == Kind.Song && it.src == "Your library" }.map { it.ref as Track }
@@ -419,17 +447,22 @@ fun Search(initial: String) {
         if (q.isNotBlank() && hits.isNotEmpty()) item {
             Spacer(Modifier.height(10.dp))
             val act = f.active()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Muted("Search in", 13.sp)
+                hits.withinCounts(f).forEach { (w, n) -> FilterChipB("${w.label} $n", within == w) { within = w } }
+            }
+            Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChipB(if (act.isEmpty()) "Filters" else "Filters · ${act.size}", act.isNotEmpty()) { panel = !panel }
                 val kinds = hits.kindCounts(f)
                 if (kinds.size > 1) {
-                    FilterChipB("All", f.kind == null) { f = f.copy(kind = null) }
-                    kinds.forEach { (k, n) -> FilterChipB("${k.plural} $n", f.kind == k) { f = f.copy(kind = k) } }
+                    FilterChipB("All", f.kind == null) { setF(f.copy(kind = null)) }
+                    kinds.forEach { (k, n) -> FilterChipB("${k.plural} $n", f.kind == k) { setF(f.copy(kind = k)) } }
                 }
-                act.forEach { (label, clear) -> FilterChipB("$label  ×", true) { f = clear(f) } }
-                if (act.isNotEmpty()) Box(Modifier.tappable { f = Filters(kind = f.kind) }.padding(8.dp)) { Muted("Clear all", 13.sp) }
+                act.forEach { (label, clear) -> FilterChipB("$label  ×", true) { setF(clear(f)) } }
+                if (act.isNotEmpty()) Box(Modifier.tappable { setF(Filters(kind = f.kind, within = within)) }.padding(8.dp)) { Muted("Clear all", 13.sp) }
             }
-            if (panel) FilterPanel(hits, f, { f = it }) { panel = false }
+            if (panel) FilterPanel(hits, f, { setF(it) }) { panel = false }
         }
         if (q.isNotBlank() && r != null && shown.isEmpty()) {
             item { Spacer(Modifier.height(16.dp)); Muted("Nothing matches. Check the spelling, try fewer words, or clear a filter.") }
@@ -447,7 +480,12 @@ fun Search(initial: String) {
         }
         if (songs.isNotEmpty()) {
             item { Section("Songs", "Your library") {} }
-            itemsIndexed(songs.take(10)) { i, _ -> TrackRow(songs, i) }
+            itemsIndexed(if (allSongs) songs else songs.take(10)) { i, _ -> TrackRow(songs, i) }
+            if (songs.size > 10) item {
+                Box(Modifier.tappable { allSongs = !allSongs }.padding(10.dp)) {
+                    T(if (allSongs) "Show fewer" else "Show all ${songs.size}", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
+                }
+            }
         }
         if (albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(albums) } }
         if (artists.isNotEmpty()) item {
@@ -519,7 +557,7 @@ fun Search(initial: String) {
 }
 
 @Composable
-private fun FilterChipB(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun FilterChipB(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.tappable(RoundedCornerShape(16.dp)) { onClick() }
             .background(if (on) P.pal.accent.color() else P.pal.ctl.color(), RoundedCornerShape(16.dp))
@@ -599,7 +637,7 @@ private fun BestMatch(best: Any) {
 
 /** A song on YouTube, Spotify or SoundCloud: tap to play it in the service's player. */
 @Composable
-private fun ExtRow(h: ExternalHit) {
+internal fun ExtRow(h: ExternalHit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val name = EXTERNAL_NAMES[h.service] ?: h.service
     val open = {
@@ -622,7 +660,7 @@ private fun ExtRow(h: ExternalHit) {
 
 /** A song from a free music site: tap to play, download it into your music folder. */
 @Composable
-private fun FoundRow(list: List<Track>, i: Int) {
+internal fun FoundRow(list: List<Track>, i: Int) {
     val t = list[i]
     val e = t.external ?: return
     val d = Playback.discovery

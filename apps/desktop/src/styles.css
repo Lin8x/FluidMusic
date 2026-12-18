@@ -6655,7 +6655,15 @@ kbd {
   }
 }
 
-/* Search: kind chips, Filters panel and removable filter chips */
+/* Search: what the words match (Search in), kind chips, Filters panel and removable filter chips */
+.search-in {
+  align-items: center;
+  margin: 4px 0 6px;
+}
+.search-in > .muted {
+  font-size: 13px;
+  margin-right: 2px;
+}
 .search-bar {
   margin: 4px 0 10px;
   flex-wrap: wrap;
@@ -7328,4 +7336,55 @@ kbd {
   height: 100%;
   background: var(--accent);
   transition: width 0.4s;
+}
+
+/* Artist page › Add songs */
+.artist-add {
+  width: min(620px, calc(100% - 32px));
+}
+.artist-add .seg {
+  align-self: flex-start;
+}
+.aa-list {
+  max-height: 46vh;
+}
+.aa-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  width: 100%;
+}
+.aa-row + .aa-row {
+  border-top: 1px solid var(--line);
+}
+.aa-play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-radius: 8px;
+}
+.aa-row .tt,
+.aa-play .tt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.aa-row .tn,
+.aa-row .ta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aa-row .ta {
+  font-size: 12px;
+  color: var(--ink2);
+}
+.aa-empty {
+  padding: 12px;
 }
