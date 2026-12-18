@@ -121,6 +121,13 @@ fun SongInfo(id: Long) {
             Spacer(Modifier.height(14.dp))
             Seg(tabs, tab) { tab = it }
             Spacer(Modifier.height(8.dp))
+            // Lyrics sit with the song's other details: find them online, or write and time them yourself.
+            if (t.isLibrary) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Muted("Lyrics", 13.sp, Modifier.weight(1f))
+                Btn("Find lyrics") { Nav.go(Route.Lyrics(t.id)) }
+                if (canManage(app) && !app.inDecoy) Btn("Edit lyrics") { Nav.go(Route.Lyrics(t.id, edit = true)) }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
     // Details you can change: the full editor, with the tabs on top.

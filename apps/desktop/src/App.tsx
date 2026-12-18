@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { EmbedPlayer } from './components/EmbedPlayer';
 import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
@@ -27,6 +27,7 @@ import { VideoPlayer } from './components/VideoPlayer';
 import { infoTrack } from './lib/info';
 import './lib/listening';
 import './lib/videos';
+import { startFollowChecks } from './lib/following';
 import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
 import { back, conn, forward, overlay, refreshLibrary, route, settings } from './lib/store';
@@ -97,6 +98,7 @@ export function App() {
   useEffect(() => {
     initMediaSession();
     if (conn.value) void refreshLibrary();
+    startFollowChecks();
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
@@ -117,8 +119,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Scroll to top when the page changes.
+  // Scroll to top when you go to another page, and only then: a library
+  // refresh (after a download, say) keeps you where you were.
+  const lastPage = useRef('');
   useEffect(() => {
+    const k = JSON.stringify(route.value);
+    if (k === lastPage.current) return;
+    lastPage.current = k;
     document.querySelector('.content')?.scrollTo({ top: 0 });
   }, [route.value]);
 

@@ -42,8 +42,9 @@ import {
 } from '../lib/store';
 import { APPEARANCES, THEMES, THEME_PARTS, contrast, hexToHsl, hslToHex, isHex, themeColors, type ThemePart } from '../lib/theme';
 import { SourcesSection } from './SourcesSettings';
+import { FollowingSection } from './FollowingSettings';
 
-type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'library' | 'privacy' | 'services' | 'server' | 'keys' | 'about';
+type SectionId = 'profile' | 'lock' | 'sync' | 'backups' | 'appearance' | 'playback' | 'following' | 'library' | 'privacy' | 'services' | 'server' | 'keys' | 'about';
 
 type SectionDef = {
   id: SectionId;
@@ -90,7 +91,15 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         sub: 'Streaming quality, gapless playback, crossfade and the visualiser.',
         icon: 'play',
         tile: '#FF375F',
-        words: 'quality gapless crossfade volume normalize podcast speed visual react reactive intensity calm motion downloads offline',
+        words: 'quality gapless crossfade volume normalize podcast speed visual react reactive intensity calm motion downloads offline autoplay',
+      },
+      {
+        id: 'following',
+        label: 'Following',
+        sub: 'Artists you follow, and how often to look for their new songs.',
+        icon: 'artist',
+        tile: '#FF9F0A',
+        words: 'follow artists new releases release radar refresh youtube soundcloud',
       },
       {
         id: 'appearance',
@@ -181,7 +190,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
 const ALL_SECTIONS = GROUPS.flatMap((g) => g.items);
 
 /** Panels laid out as several titled cards; the rest sit in one card. */
-const GROUPED = new Set<SectionId>(['appearance', 'playback', 'privacy', 'server']);
+const GROUPED = new Set<SectionId>(['appearance', 'playback', 'following', 'privacy', 'server']);
 
 function ColorEditor({ part, label }: { part: ThemePart; label: string }) {
   const s = settings.value;
@@ -323,6 +332,9 @@ function Playback() {
         )}
       </Group>
       <Group title="Between songs">
+        <Row title="Autoplay" sub="When the queue runs out, keep playing similar songs from your library (and a few you don't have, when suggestions are on).">
+          <Toggle label="Autoplay" on={s.autoplay !== false} onFlip={() => updateSettings({ autoplay: s.autoplay === false })} />
+        </Row>
         <Row title={t('playback.gapless')} sub={t('playback.gaplessSub')}>
           <Toggle label={t('playback.gapless')} on={s.gapless} onFlip={() => updateSettings({ gapless: !s.gapless })} />
         </Row>
@@ -717,7 +729,7 @@ const KEYS: [string, string][] = [
 ];
 
 /** Sections that don't apply in decoy mode are left out of the list. */
-const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services');
+const hidden = (id: SectionId) => inDecoy.value && (id === 'sync' || id === 'backups' || id === 'services' || id === 'following');
 
 const matches = (d: SectionDef, q: string) => !q || `${d.label} ${d.sub} ${d.words}`.toLowerCase().includes(q);
 
@@ -791,6 +803,7 @@ export function SettingsPage({ section }: { section?: string }) {
             {cur === 'backups' && <BackupsSection />}
             {cur === 'appearance' && <Appearance />}
             {cur === 'playback' && <Playback />}
+            {cur === 'following' && <FollowingSection />}
             {cur === 'library' && (
               <>
                 {!inDecoy.value && (

@@ -102,3 +102,20 @@ export function removeUpcoming<T>(q: QueueState<T>, ahead: number): QueueState<T
   if (at >= q.order.length) return q;
   return { ...q, order: [...q.order.slice(0, at), ...q.order.slice(at + 1)] };
 }
+
+/**
+ * Autoplay: songs to keep going with when the queue runs out. Leaves out what
+ * was already in the queue (by `key`), and keeps at most `max`.
+ */
+export function autoplayPicks<T>(q: QueueState<T>, mix: T[], key: (t: T) => unknown, max = 20): T[] {
+  const had = new Set(q.items.map(key));
+  const out: T[] = [];
+  for (const t of mix) {
+    const k = key(t);
+    if (had.has(k)) continue;
+    had.add(k);
+    out.push(t);
+    if (out.length >= max) break;
+  }
+  return out;
+}

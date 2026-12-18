@@ -134,6 +134,11 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
             <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t))}>
               {isLibraryTrack(t) ? 'Song info and edit' : tr('info.open')}
             </button>
+            {isLibraryTrack(t) && (
+              <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t, 'lyrics'))}>
+                {tr('lyrics.findOrEdit')}
+              </button>
+            )}
             {mine && (
               <>
                 <div class="menu-sep" role="separator" />

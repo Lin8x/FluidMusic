@@ -315,6 +315,7 @@ fun Home() {
                             if (songs.size > yours.size) Box(Modifier.tappable { Nav.go(Route.Songs) }.padding(8.dp)) { Muted("Show all ${songs.size} songs", 13.sp) }
                         }
                     }
+                    if (!app.inDecoy && app.following.prefs.artists.isNotEmpty()) item { NewFromFollowed() }
                     val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
                     if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
                     item { DiscoverySections() }

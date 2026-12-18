@@ -131,12 +131,18 @@ export interface ExternalRequest {
   youtube: boolean;
   spotify: ExternalKey | null;
   soundcloud: ExternalKey | null;
+  /** Results per service (the server's default is 12, at most 40). */
+  limit?: number;
 }
 
-/** What to ask the server for, or null when none of the three is usable. */
-export function externalRequest(s: Settings, q: string): ExternalRequest | null {
-  const key = (id: string) => (inSearch(s, id) ? { client_id: prefs(s, id).clientId.trim(), client_secret: prefs(s, id).clientSecret.trim() } : null);
-  const r = { q: q.trim(), youtube: inSearch(s, 'youtube'), spotify: key('spotify'), soundcloud: key('soundcloud') };
+/** Results Search asks each service for: enough to show more than the first few. */
+export const SEARCH_LIMIT = 30;
+
+/** What to ask the server for, or null when none of the three is usable. `only` limits it to these services. */
+export function externalRequest(s: Settings, q: string, limit = SEARCH_LIMIT, only?: string[]): ExternalRequest | null {
+  const use = (id: string) => inSearch(s, id) && (!only || only.includes(id));
+  const key = (id: string) => (use(id) ? { client_id: prefs(s, id).clientId.trim(), client_secret: prefs(s, id).clientSecret.trim() } : null);
+  const r = { q: q.trim(), youtube: use('youtube'), spotify: key('spotify'), soundcloud: key('soundcloud'), limit };
   return r.q.length >= 2 && (r.youtube || r.spotify || r.soundcloud) ? r : null;
 }
 

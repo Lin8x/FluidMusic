@@ -22,6 +22,7 @@ pub mod media;
 pub mod metadata;
 pub mod mirror;
 pub mod ops;
+pub mod owned;
 pub mod players;
 pub mod plugins;
 pub mod ratelimit;

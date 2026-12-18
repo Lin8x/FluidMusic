@@ -60,3 +60,11 @@ describe('queue', () => {
     expect(Q.next(q)).toBeNull();
   });
 });
+
+describe('autoplay', () => {
+  it('keeps going with songs that were not in the queue', async () => {
+    const { autoplayPicks, load, emptyQueue } = await import('./queue');
+    const q = load(emptyQueue<number>(), [1, 2, 3], 2);
+    expect(autoplayPicks(q, [3, 4, 4, 2, 5, 6], (x) => x, 2)).toEqual([4, 5]);
+  });
+});

@@ -2,7 +2,7 @@
 // and the other sites yt-dlp knows, into your library. Shown in Add music.
 // When downloads are off it says so, with a way to turn them on.
 import { useEffect, useState } from 'preact/hooks';
-import { DOWNLOADABLE, dlJobs, dlTool, jobLine, loadSiteDownloads, looksLikeLink, startSiteDownload } from '../lib/siteDownloads';
+import { DOWNLOADABLE, dlJobs, dlTool, jobFor, jobLine, loadSiteDownloads, looksLikeLink, looksLikePlaylist, startPlaylistDownload, startSiteDownload } from '../lib/siteDownloads';
 import { api, conn, go, me, overlay } from '../lib/store';
 import { Icon } from './Icon';
 
@@ -12,6 +12,7 @@ export function PasteLink() {
   const [url, setUrl] = useState('');
   const [video, setVideo] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [whole, setWhole] = useState(true);
   useEffect(() => {
     void loadSiteDownloads(api.value);
   }, [api.value]);
@@ -37,6 +38,7 @@ export function PasteLink() {
       </div>
     );
   const ok = looksLikeLink(url);
+  const list = ok && looksLikePlaylist(url);
   const jobs = dlJobs.value.slice(0, 5);
   return (
     <div class="paste">
@@ -46,7 +48,8 @@ export function PasteLink() {
           e.preventDefault();
           if (!ok || !api.value || busy) return;
           setBusy(true);
-          void startSiteDownload(api.value, url, video).then((started) => {
+          const go = list && whole ? startPlaylistDownload : startSiteDownload;
+          void go(api.value, url, video).then((started) => {
             setBusy(false);
             if (started) setUrl('');
           });
@@ -69,9 +72,15 @@ export function PasteLink() {
           </button>
         </div>
         <button class="b btn primary sm" disabled={!ok || busy}>
-          Download
+          {busy && list && whole ? 'Reading the playlist…' : list && whole ? 'Download playlist' : 'Download'}
         </button>
       </form>
+      {list && (
+        <label class="paste-whole">
+          <input type="checkbox" checked={whole} onChange={() => setWhole(!whole)} /> This is a playlist: download every song in it (songs you already
+          have are skipped)
+        </label>
+      )}
       <p class="set-s">
         Only download what you have the right to keep. {video && !tool.ffmpeg ? 'Videos save at up to 360p, because this server has no ffmpeg.' : ''}
       </p>
@@ -107,14 +116,30 @@ export function SaveButtons({ service, url }: { service: string; url: string }) 
   if (!tool?.ready || !DOWNLOADABLE.has(service) || !isAdmin() || !api.value) return null;
   return (
     <>
-      <button class="b lnk" onClick={() => void startSiteDownload(api.value!, url, false)}>
-        Save song
-      </button>
+      <SaveSong url={url} />
       {service === 'youtube' && (
         <button class="b lnk" onClick={() => void startSiteDownload(api.value!, url, true)}>
           Save video
         </button>
       )}
     </>
+  );
+}
+
+/** Save song, then how it's going: Saving 40%, Saved, or already yours. */
+function SaveSong({ url }: { url: string }) {
+  const j = jobFor(url);
+  if (j && !j.video && j.state !== 'failed') {
+    const text = j.state === 'done' ? (j.duplicate ? 'Already in your library' : 'Saved') : j.state === 'running' && j.progress > 0 ? `Saving ${Math.round(j.progress)}%` : 'Saving…';
+    return (
+      <span class="b lnk saving" aria-live="polite">
+        {text}
+      </span>
+    );
+  }
+  return (
+    <button class="b lnk" onClick={() => void startSiteDownload(api.value!, url, false)}>
+      {j?.state === 'failed' ? 'Try again' : 'Save song'}
+    </button>
   );
 }

@@ -44,7 +44,8 @@ class ServicesTest {
     @Test
     fun youtubeSpotifyAndSoundcloud() {
         val yt = Settings().withService(ServiceIds.YOUTUBE) { it.copy(added = true, on = true) }
-        assertEquals(ExternalRequest("harbor lights", youtube = true), yt.externalRequest(" harbor lights "))
+        assertEquals(ExternalRequest("harbor lights", youtube = true, limit = 30), yt.externalRequest(" harbor lights "))
+        assertNull(yt.externalRequest("harbor", 12, setOf("spotify")))
         assertNull(yt.externalRequest("h"))
         // Spotify needs its client ID and secret before it's used.
         val sp = yt.withService(ServiceIds.SPOTIFY) { it.copy(added = true, on = true) }

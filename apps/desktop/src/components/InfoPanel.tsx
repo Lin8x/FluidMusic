@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { TrackCover } from './Cover';
 import { LyricsPanel } from './Lyrics';
+import { openEditLyrics, openFindLyrics } from './LyricsTools';
+import { canEditLyrics, loadLyrics, lyricsState } from '../lib/lyrics';
 import { ApiError, isLibraryTrack, type FoundSong, type TagEdit, type Track } from '../lib/api';
 import { fmtFormat, fmtTime, plural, sourceName, trackArtist, trackTitle } from '../lib/format';
 import { t } from '../lib/i18n';
@@ -272,6 +274,7 @@ function Details({ tr }: { tr: Track }) {
           </div>
         );
       })}
+      {isLibraryTrack(tr) && <LyricsField tr={tr} />}
       {covers.length > 0 && (
         <div class="info-field">
           <span>{t('info.cover')}</span>
@@ -513,5 +516,31 @@ export function InfoPanel() {
         </div>
       </aside>
     </>
+  );
+}
+
+/** Lyrics, with the song's other details: find them online, or write and time them yourself. */
+function LyricsField({ tr }: { tr: Track }) {
+  useEffect(() => void loadLyrics(tr), [tr.id]);
+  const st = lyricsState(tr);
+  const text = st?.status === 'ok' ? (st.lyrics.synced ?? st.lyrics.plain ?? '') : '';
+  const has = st?.status === 'ok';
+  return (
+    <div class="info-field info-lyrics">
+      <span>{t('lyrics.title')}</span>
+      <div class="info-lyrics-row">
+        <span class="muted">
+          {st?.status === 'loading' ? t('info.looking') : has ? (st.lyrics.synced ? 'Synced lyrics' : 'Lyrics') : 'No lyrics yet'}
+        </span>
+        <button class="b btn sm" onClick={() => openFindLyrics(tr)}>
+          <Icon name="search" size={13} /> {t('lyrics.find')}
+        </button>
+        {canEditLyrics.value && (
+          <button class="b btn sm" onClick={() => openEditLyrics(tr, text)}>
+            {has ? t('lyrics.edit') : t('lyrics.writeYourself')}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

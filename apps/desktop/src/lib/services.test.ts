@@ -26,7 +26,8 @@ describe('services', () => {
 
   it('asks for YouTube at once, and Spotify only with its key', () => {
     let s = withService(base, 'youtube', (p) => ({ ...p, added: true, on: true }));
-    expect(externalRequest(s, ' harbor ')).toEqual({ q: 'harbor', youtube: true, spotify: null, soundcloud: null });
+    expect(externalRequest(s, ' harbor ')).toEqual({ q: 'harbor', youtube: true, spotify: null, soundcloud: null, limit: 30 });
+    expect(externalRequest(s, 'harbor', 12, ['spotify'])).toBeNull();
     s = withService(s, 'spotify', (p) => ({ ...p, added: true, on: true }));
     expect(usable(s, 'spotify')).toBe(false);
     s = withService(s, 'spotify', (p) => ({ ...p, clientId: 'id', clientSecret: 'secret' }));

@@ -6,7 +6,7 @@ import { deckVolume, fadeGains, gainFactor, planTransition } from './playback';
 import { t } from './i18n';
 import * as Q from './queue';
 import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
-import { discoveryAllowed, loadSuggestions, suggestions } from './discovery';
+import { discoveryAllowed, loadSuggestions, songMix, suggestions } from './discovery';
 import { ListenTracker } from './history';
 import { playContinued, playCounted } from './listening';
 import { suggestionSlots } from './discoveryLevel';
@@ -404,10 +404,13 @@ effect(() => {
 function advance(auto: boolean): void {
   const n = Q.next(queue.value, auto);
   if (!n) {
-    cancelTransitions();
-    playing.value = false;
-    el().currentTime = 0;
-    el().pause();
+    // Autoplay: the queue ran out on its own, so keep going with similar songs.
+    const last = nowPlaying.value;
+    if (auto && settings.value.autoplay !== false && last && !last.podcast && !last.radio) {
+      void autoplayAfter(last);
+      return;
+    }
+    stopAtEnd();
     return;
   }
   const again = n.pos === queue.value.pos;
@@ -418,6 +421,39 @@ function advance(auto: boolean): void {
     listens.start(Q.current(n));
     void el().play();
   } else loadCurrent();
+}
+
+/** Playing stops at the end of the queue. */
+function stopAtEnd(): void {
+  cancelTransitions();
+  playing.value = false;
+  el().currentTime = 0;
+  el().pause();
+}
+
+/** Adds a mix like the last song (your library, plus suggestions when they're on) and plays on. */
+async function autoplayAfter(last: Track): Promise<void> {
+  let mix: Track[] = [];
+  try {
+    mix = await songMix(last);
+  } catch {
+    mix = [];
+  }
+  // The queue changed while the mix was made (something else started): leave it.
+  if (nowPlaying.value !== last) return;
+  let picks = Q.autoplayPicks(queue.value, mix, (t) => t.id);
+  if (!picks.length) {
+    // Nothing like it: any of your songs not just played.
+    const pool = libraryTracks.value.filter((t) => isLibraryTrack(t));
+    picks = Q.autoplayPicks(queue.value, [...pool].sort(() => Math.random() - 0.5), (t) => t.id);
+  }
+  if (!picks.length) return stopAtEnd();
+  queue.value = Q.enqueue(queue.value, picks);
+  const n = Q.next(queue.value, true);
+  if (!n) return stopAtEnd();
+  queue.value = n;
+  loadCurrent();
+  showToast(t('player.autoplay'));
 }
 
 // ---------- podcast progress ----------

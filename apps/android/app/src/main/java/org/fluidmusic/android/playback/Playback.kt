@@ -143,6 +143,11 @@ object Playback {
                 if (st == Player.STATE_ENDED) {
                     current?.radio?.let { state.showToast(state.str(R.string.radio_stopped, current!!.displayTitle)) }
                     if (current?.podcast != null) saveEpisode(done = true, now = true)
+                    // Autoplay: the queue ran out, so keep going with similar songs.
+                    val last = current
+                    if (last != null && last.radio == null && last.podcast == null && state.settings.autoplay && player.repeatMode == Player.REPEAT_MODE_OFF) {
+                        state.scope.launch { autoplayAfter(last) }
+                    }
                 }
             }
 
@@ -413,6 +418,25 @@ object Playback {
         player.addMediaItem(at, item(t, url))
         queue = queue.toMutableList().apply { add(at, t) }
         state.showToast("${t.displayTitle} plays next")
+    }
+
+    /** Adds a mix like the last song (your library, plus suggestions when they're on) and plays on. */
+    private suspend fun autoplayAfter(last: Track) {
+        val mix = runCatching { discovery?.songMix(last) }.getOrNull()
+            ?: (listOf(last) + state.visibleTracks.filter { it.id != last.id && it.artist == last.artist }.shuffled())
+        if (current?.id != last.id || player.playbackState != Player.STATE_ENDED) return
+        val had = queue.map { it.id }.toMutableSet()
+        var picks = mix.filter { had.add(it.id) }.take(20)
+        if (picks.isEmpty()) picks = state.visibleTracks.shuffled().filter { had.add(it.id) }.take(20)
+        if (picks.isEmpty()) return
+        val items = picks.mapNotNull { t -> urlFor(t)?.let { t to item(t, it) } }
+        if (items.isEmpty()) return
+        player.addMediaItems(items.map { it.second })
+        queue = queue + items.map { it.first }
+        player.seekToNextMediaItem()
+        player.prepare()
+        player.play()
+        state.showToast("Autoplay: playing similar songs. Turn it off in Settings › Playback")
     }
 
     fun addToQueue(t: Track) {

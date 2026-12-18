@@ -15,7 +15,12 @@ data class ExternalRequest(
     val youtube: Boolean = false,
     val spotify: ExternalKey? = null,
     val soundcloud: ExternalKey? = null,
+    /** Results per service (the server's default is 12, at most 40). */
+    val limit: Int? = null,
 )
+
+/** Results Search asks each service for: enough to show more than the first few. */
+const val SEARCH_LIMIT = 30
 
 @Serializable
 data class ExternalHit(
@@ -41,10 +46,11 @@ data class ExternalResult(
 
 val EXTERNAL_NAMES = mapOf(ServiceIds.YOUTUBE to "YouTube", ServiceIds.SPOTIFY to "Spotify", ServiceIds.SOUNDCLOUD to "SoundCloud")
 
-/** What to ask for with these settings, or null when none of the three is usable. */
-fun Settings.externalRequest(q: String): ExternalRequest? {
-    fun key(id: String) = if (inSearch(id)) prefs(id).let { ExternalKey(it.clientId.trim(), it.clientSecret.trim()) } else null
-    val r = ExternalRequest(q.trim(), inSearch(ServiceIds.YOUTUBE), key(ServiceIds.SPOTIFY), key(ServiceIds.SOUNDCLOUD))
+/** What to ask for with these settings, or null when none of the three is usable. [only] limits it to these services. */
+fun Settings.externalRequest(q: String, limit: Int = SEARCH_LIMIT, only: Set<String>? = null): ExternalRequest? {
+    fun use(id: String) = inSearch(id) && (only == null || id in only)
+    fun key(id: String) = if (use(id)) prefs(id).let { ExternalKey(it.clientId.trim(), it.clientSecret.trim()) } else null
+    val r = ExternalRequest(q.trim(), use(ServiceIds.YOUTUBE), key(ServiceIds.SPOTIFY), key(ServiceIds.SOUNDCLOUD), limit)
     return r.takeIf { it.q.length >= 2 && (it.youtube || it.spotify != null || it.soundcloud != null) }
 }
 

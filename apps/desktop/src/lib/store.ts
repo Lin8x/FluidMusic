@@ -38,6 +38,10 @@ export interface Settings {
   listenbrainzToken: string;
   /** Settings › Sources, by service id (see services.ts). Missing ones use the defaults. */
   services: Record<string, Partial<import('./services').ServicePrefs>>;
+  /** Artists you follow, and how often to look for their new songs (see following.ts). */
+  follow?: Partial<import('./following').FollowPrefs>;
+  /** When the queue runs out, keep playing similar songs. */
+  autoplay?: boolean;
 }
 
 export const DISCOVER_LEVELS = ['Off', 'A little', 'Balanced', 'Lots'] as const;
@@ -148,6 +152,29 @@ export const privateSession = signal(false);
 export const coverVersion = signal(0);
 
 export async function refreshLibrary(): Promise<void> {
+  if (!conn.value) return;
+  // Keep the page where it was: lists redraw with the new songs, and for a
+  // moment can be shorter than where you had scrolled to.
+  const box = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('.content') : null;
+  const top = box?.scrollTop ?? 0;
+  const page = route.value;
+  try {
+    await refreshLibraryNow();
+  } finally {
+    if (box && top > 0 && route.value === page) {
+      const keep = () => {
+        if (box.isConnected && route.value === page && box.scrollTop < top - 1) box.scrollTop = top;
+      };
+      keep();
+      requestAnimationFrame(() => {
+        keep();
+        setTimeout(keep, 120);
+      });
+    }
+  }
+}
+
+async function refreshLibraryNow(): Promise<void> {
   if (!conn.value) return;
   serverStatus.value = 'checking';
   // Prefer the main server; fall back to a mirror while it's away.

@@ -772,11 +772,25 @@ pub(crate) async fn file_added(
         _ => None,
     };
     let _scan = s.inner.scan_lock.lock().await;
+    // A song from the internet that the library already has isn't filed
+    // twice, even when the file itself differs (another upload of it).
+    let library = if meta.is_some() {
+        s.with_library(|l| l.tracks(u32::MAX, 0)).await?
+    } else {
+        Vec::new()
+    };
     let added = tokio::task::spawn_blocking({
         let (folder, incoming, name) = (folder.clone(), incoming.clone(), name.clone());
         move || {
             if let Some(m) = &meta {
                 fill_tags(&incoming, m);
+                if let Some(have) = already_have(&library, &incoming, m) {
+                    let _ = std::fs::remove_file(&incoming);
+                    return Ok(crate::libfile::Added {
+                        path: have,
+                        duplicate: true,
+                    });
+                }
             }
             if let Some(data) = cover {
                 let has = fluidmusic_core::tags::read_cover(&incoming)
@@ -821,6 +835,20 @@ pub(crate) async fn file_added(
             "duplicate": added.duplicate,
         })),
     ))
+}
+
+/// Where the library keeps its copy of the downloaded song at `incoming`, if
+/// it has one (see owned.rs).
+fn already_have(
+    library: &[fluidmusic_core::db::TrackRow],
+    incoming: &std::path::Path,
+    m: &crate::discover::SongMeta,
+) -> Option<std::path::PathBuf> {
+    let t = fluidmusic_core::tags::read_track(incoming).ok()?;
+    let title = t.title.clone().unwrap_or_else(|| m.title.clone());
+    let artist = t.artist.clone().unwrap_or_else(|| m.artist.clone());
+    crate::owned::find(library, m.page.as_deref(), &title, &artist, t.duration_ms)
+        .map(|r| r.track.path.clone())
 }
 
 /// Writes the details a downloaded song is missing (title, artist, album,

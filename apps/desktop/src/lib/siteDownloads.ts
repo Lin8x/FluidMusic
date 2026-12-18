@@ -5,6 +5,7 @@
 import { signal } from '@preact/signals';
 import type { Api, DownloadJob, DownloadTool } from './api';
 import { refreshLibrary, showToast } from './store';
+import { sourceKey } from './owned';
 
 export const dlTool = signal<DownloadTool | null>(null);
 export const dlJobs = signal<DownloadJob[]>([]);
@@ -47,13 +48,54 @@ export async function startSiteDownload(a: Api, url: string, video: boolean): Pr
   try {
     const job = await a.startSiteDownload(url.trim(), video);
     dlJobs.value = [job, ...dlJobs.value.filter((j) => j.id !== job.id)];
-    showToast(video ? 'Downloading the video…' : 'Downloading the song…');
+    showToast(job.duplicate ? `You already have “${job.title ?? 'this song'}”, so it wasn’t downloaded again` : video ? 'Downloading the video…' : 'Downloading the song…');
     poll(a);
     return true;
   } catch (e) {
     showToast(e instanceof Error ? e.message : 'That download didn’t start');
     return false;
   }
+}
+
+/** Downloads every song of a playlist; songs you already have are skipped. */
+export async function startPlaylistDownload(a: Api, url: string, video: boolean): Promise<boolean> {
+  try {
+    const r = await a.startPlaylistDownload(url.trim(), video);
+    const ids = new Set(r.jobs.map((j) => j.id));
+    dlJobs.value = [...r.jobs, ...dlJobs.value.filter((j) => !ids.has(j.id))];
+    const name = r.title ? `“${r.title}”` : 'the playlist';
+    const todo = r.count - r.already;
+    showToast(
+      todo === 0
+        ? `You already have every song in ${name}`
+        : `Downloading ${todo} song${todo === 1 ? '' : 's'} from ${name}${r.already ? ` (${r.already} you already have are skipped)` : ''}…`,
+    );
+    poll(a);
+    return true;
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : 'That playlist didn’t start');
+    return false;
+  }
+}
+
+/** Whether a link is a playlist (a YouTube playlist, a SoundCloud set, a Bandcamp album…). */
+export function looksLikePlaylist(s: string): boolean {
+  try {
+    const u = new URL(s.trim());
+    const host = u.hostname.toLowerCase();
+    if (host.includes('youtube.com') || host === 'youtu.be') return !!u.searchParams.get('list') || u.pathname.startsWith('/playlist');
+    if (host.includes('soundcloud.com')) return u.pathname.includes('/sets/');
+    if (host.endsWith('bandcamp.com')) return u.pathname.startsWith('/album/');
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** The download of this page, if one was started. */
+export function jobFor(url: string): DownloadJob | undefined {
+  const k = sourceKey(url);
+  return dlJobs.value.find((j) => j.url === url || (k && sourceKey(j.url) === k));
 }
 
 /** A short line for a download in the list. */
@@ -64,7 +106,7 @@ export function jobLine(j: DownloadJob): string {
     case 'running':
       return j.progress > 0 ? `${Math.round(j.progress)}%` : 'Starting…';
     case 'done':
-      return j.duplicate ? 'Already in your library' : `Saved to ${j.path ?? 'your music'}`;
+      return j.duplicate ? 'Already in your library, so it wasn’t downloaded again' : `Saved to ${j.path ?? 'your music'}`;
     case 'failed':
       return j.error ?? 'Didn’t work';
   }
