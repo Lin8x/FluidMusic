@@ -200,6 +200,11 @@ object Playback {
                     player.play()
                 } else {
                     state.showToast("Can't play ${t.displayTitle}")
+                    // Go on with the next song instead of stopping on this one.
+                    if (player.hasNextMediaItem()) {
+                        player.seekToNextMediaItem()
+                        resume()
+                    }
                 }
             }
         })
@@ -354,14 +359,29 @@ object Playback {
 
     fun next(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("next") }
-        if (isLive) return
-        player.seekToNextMediaItem()
+        if (isLive || player.mediaItemCount == 0) return
+        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+        // The last song: back to the first, so Next always does something.
+        else player.seekTo(player.currentTimeline.getFirstWindowIndex(player.shuffleModeEnabled), 0)
+        resume()
     }
 
     fun previous(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("previous") }
-        if (isLive) return
+        if (isLive || player.mediaItemCount == 0) return
         player.seekToPrevious()
+        resume()
+    }
+
+    /**
+     * After a song failed to play the player stops and waits: seeking alone
+     * leaves it stuck on the next song too. Starts it again.
+     */
+    private fun resume() {
+        if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
+            player.prepare()
+            player.play()
+        }
     }
 
     fun seek(ms: Long, external: Boolean = false) {
@@ -405,7 +425,34 @@ object Playback {
 
     fun jumpTo(i: Int) {
         player.seekTo(i, 0)
+        resume()
         player.play()
+    }
+
+    /**
+     * Swaps the library's songs in the queue for [fresh] copies (after their
+     * details or cover were changed), so Now playing, the queue and the
+     * notification show the new details. Playback carries on.
+     */
+    fun refreshDetails(fresh: List<Track>) {
+        if (queue.isEmpty() || !::player.isInitialized) return
+        val byId = fresh.associateBy { it.id }
+        var changed = false
+        val next = queue.mapIndexed { i, old ->
+            val now = (if (old.isLibrary) byId[old.id] else null) ?: return@mapIndexed old
+            // Same address, new title, artist and artwork: the player keeps playing.
+            val had = if (i < player.mediaItemCount) player.getMediaItemAt(i) else null
+            val uri = had?.localConfiguration?.uri
+            val art = state.api?.coverFor(now)
+            val stale = now != old || (art != null && had?.mediaMetadata?.artworkUri?.toString() != art)
+            if (!stale) return@mapIndexed old
+            changed = true
+            if (had != null && uri != null && had.mediaId == old.id.toString()) {
+                player.replaceMediaItem(i, item(now, uri.toString()))
+            }
+            now
+        }
+        if (changed) queue = next
     }
 
     /** In decoy mode, songs outside the decoy leave the queue (and stop if playing). */

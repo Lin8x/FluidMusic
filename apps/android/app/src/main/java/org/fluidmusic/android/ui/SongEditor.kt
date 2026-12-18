@@ -41,6 +41,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.CoverVersions
 import org.fluidmusic.android.data.FoundSong
 import org.fluidmusic.android.data.HiddenFile
 import org.fluidmusic.android.data.ServiceIds
@@ -238,8 +239,9 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
                         scope.launch {
                             try {
                                 val r = app.api!!.refreshFromSource(id)
-                                app.refreshLibrary()
+                                if (r.cover) CoverVersions.bump(id)
                                 r.track?.let { f = SongFields.of(it) }
+                                app.refreshLibrary().join()
                                 app.showToast("Updated from ${r.from}")
                             } catch (e: Exception) {
                                 err = e.message ?: "Couldn't refresh."
@@ -307,8 +309,14 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
                         scope.launch {
                             try {
                                 val r = if (changes.isNotEmpty()) app.api!!.editTags(id, changes) else null
-                                cover?.let { app.api!!.setPicture(id, it) }
-                                app.refreshLibrary()
+                                cover?.let {
+                                    app.api!!.setPicture(id, it)
+                                    CoverVersions.bump(id)
+                                    cover = null
+                                }
+                                // The new details are in the library before going back, so
+                                // every screen (Now playing too) shows them.
+                                app.refreshLibrary().join()
                                 app.showToast(
                                     if (r?.saved_in == "library") "Saved. Android doesn't let apps change this file, so FluidMusic keeps the details."
                                     else "Saved into the song file",

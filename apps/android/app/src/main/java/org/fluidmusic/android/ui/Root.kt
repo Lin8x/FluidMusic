@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Backups
+import org.fluidmusic.android.data.CoverVersions
 import org.fluidmusic.android.data.Sync
 import org.fluidmusic.android.data.palette
 import org.fluidmusic.android.playback.Playback
@@ -63,6 +64,8 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     LaunchedEffect(app.inDecoy, app.viewData.show, app.serverKey) {
         if (app.inDecoy) Playback.restrictTo { app.albumVisible(it.album_id) }
     }
+    // Changed song details (and covers) show in Now playing and the queue too.
+    LaunchedEffect(app.tracks, CoverVersions.changes) { Playback.refreshDetails(app.tracks) }
     // Even out volume, gapless, crossfade and podcast speed follow the open profile.
     LaunchedEffect(app.settings.normalize, app.settings.gapless, app.settings.crossfade, app.settings.podcastSpeed) { Playback.applySettings() }
     when {

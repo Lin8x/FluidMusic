@@ -861,12 +861,6 @@ fun NowPlaying() {
     Box(Modifier.fillMaxSize()) {
         // The visual moves softly behind Now playing.
         if (visualOn && !showVisual) Visualiser(style, Playback.playing, P.pal.accent.color().copy(alpha = .35f), Modifier.fillMaxSize())
-        // Now playing covers the whole screen on phones, so it has its own way back.
-        if (!LocalTv.current) Box(
-            Modifier.align(Alignment.TopStart).padding(8.dp).size(44.dp)
-                .tappable(androidx.compose.foundation.shape.CircleShape) { if (!Nav.back()) Nav.tab(Route.Home) },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.KeyboardArrowDown, "Close Now playing", tint = P.pal.ink.color(), modifier = Modifier.size(30.dp)) }
         BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(24.dp)) {
             val wide = maxWidth > maxHeight
             val artSize = if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp)
@@ -944,6 +938,14 @@ fun NowPlaying() {
                 verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
             ) { art(); info() }
         }
+        // Now playing covers the whole screen on phones, so it has its own way
+        // back. It comes last so it sits on top: under the scrolling page, the
+        // page took most taps meant for it.
+        if (!LocalTv.current) Box(
+            Modifier.align(Alignment.TopStart).padding(8.dp).size(44.dp)
+                .tappable(androidx.compose.foundation.shape.CircleShape) { if (!Nav.back()) Nav.tab(Route.Home) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.KeyboardArrowDown, "Close Now playing", tint = P.pal.ink.color(), modifier = Modifier.size(30.dp)) }
     }
 }
 
