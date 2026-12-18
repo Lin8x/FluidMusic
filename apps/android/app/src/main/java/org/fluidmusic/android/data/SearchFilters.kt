@@ -10,13 +10,19 @@ enum class Kind(val plural: String) { Song("Songs"), Album("Albums"), Artist("Ar
 enum class Facet(val title: String, val order: List<String> = emptyList()) {
     Src("Where it comes from", listOf("Your library", "Radio")),
     Keep("Can I keep it", listOf("In your library", "Free download", "Stream only")),
+    Artist("Artist"),
+    Album("Album"),
     Quality("Quality", listOf("Lossless", "High", "Standard")),
+    Format("File type"),
     Decade("Year"),
     Genre("Genre"),
     License("License"),
 }
 
 val LENGTHS = listOf("Any length", "Under 3 min", "3 to 6 min", "Over 6 min")
+
+/** Which part of a result the search words must be in. */
+enum class Within(val label: String) { Everything("Everything"), Titles("Song names"), Artists("Artists"), Albums("Albums") }
 
 data class Hit<T>(
     val ref: T,
@@ -28,16 +34,33 @@ data class Hit<T>(
     val year: Int? = null,
     val genre: String? = null,
     val license: String? = null,
+    /** What "Search in" looks at: the song, album or artist name. */
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    /** File type, such as FLAC or MP3 (songs in your library). */
+    val format: String? = null,
 )
 
-data class Filters(val kind: Kind? = null, val pick: Map<Facet, Set<String>> = emptyMap(), val length: String = LENGTHS[0])
+data class Filters(
+    val kind: Kind? = null,
+    val pick: Map<Facet, Set<String>> = emptyMap(),
+    val length: String = LENGTHS[0],
+    val within: Within = Within.Everything,
+    /** The search words, for [within]. */
+    val q: String = "",
+)
 
 fun decadeOf(y: Int?) = y?.takeIf { it > 0 }?.let { "${it / 10 * 10}s" }
 
 private fun Hit<*>.value(f: Facet): String? = when (f) {
     Facet.Src -> src
     Facet.Keep -> keep
+    // An album or artist result doesn't narrow by artist unless it has one.
+    Facet.Artist -> artist?.trim()?.ifEmpty { null }
+    Facet.Album -> if (kind == Kind.Song) album?.trim()?.ifEmpty { null } else null
     Facet.Quality -> quality
+    Facet.Format -> format
     Facet.Decade -> decadeOf(year)
     Facet.Genre -> genre
     Facet.License -> license
@@ -50,7 +73,26 @@ private fun fitsLength(d: Long?, l: String): Boolean = when (l) {
     else -> true
 }
 
-/** Whether a result passes, optionally ignoring one filter ("kind", "length" or a facet) to count that filter's options. */
+/** Lower case, without accents, for matching typed words. */
+fun foldText(s: String): String =
+    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+
+/** Whether every word of [q] is in the part of the result [within] names. */
+fun matchesWithin(title: String?, artist: String?, album: String?, within: Within, q: String): Boolean {
+    if (within == Within.Everything) return true
+    val words = foldText(q).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val field = foldText(
+        when (within) {
+            Within.Titles -> title
+            Within.Artists -> artist
+            else -> album
+        } ?: "",
+    )
+    return words.all { it in field }
+}
+
+/** Whether a result passes, optionally ignoring one filter ("kind", "length", "within" or a facet) to count that filter's options. */
 fun Hit<*>.passes(f: Filters, skip: Any? = null): Boolean {
     for (k in Facet.entries) {
         if (k == skip) continue
@@ -58,11 +100,18 @@ fun Hit<*>.passes(f: Filters, skip: Any? = null): Boolean {
         if (sel.isNotEmpty() && value(k) !in sel) return false
     }
     if (skip != "length" && !fitsLength(dur, f.length)) return false
+    if (skip != "within" && !matchesWithin(title, artist, album, f.within, f.q)) return false
     if (skip != "kind" && f.kind != null && kind != f.kind) return false
     return true
 }
 
 fun <T> List<Hit<T>>.filtered(f: Filters) = filter { it.passes(f) }
+
+/** How many results each "Search in" choice leaves, with the other filters as they are. */
+fun List<Hit<*>>.withinCounts(f: Filters): List<Pair<Within, Int>> {
+    val base = filter { it.passes(f, "within") }
+    return Within.entries.map { w -> w to base.count { matchesWithin(it.title, it.artist, it.album, w, f.q) } }
+}
 
 fun List<Hit<*>>.kindCounts(f: Filters): List<Pair<Kind, Int>> {
     val base = filter { it.passes(f, "kind") }
@@ -97,4 +146,10 @@ fun qualityOf(codec: String?): String? = when {
     codec.isNullOrBlank() -> null
     Regex("flac|alac|wav|aiff|ape|wv", RegexOption.IGNORE_CASE).containsMatchIn(codec) -> "Lossless"
     else -> "High"
+}
+
+/** File type from a codec name: FLAC, MP3, AAC… (PCM reads as WAV). */
+fun formatOf(codec: String?): String? {
+    val c = codec?.trim()?.uppercase()?.ifEmpty { null } ?: return null
+    return if (c == "PCM") "WAV" else c
 }

@@ -12,6 +12,7 @@ import { albumVisible, filterAlbums, filterTracks, visibleAlbums, visibleArtists
 import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
 import { MusicSources } from '../components/MusicSources';
+import { ArtistAdd } from '../components/ArtistAdd';
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -182,9 +183,12 @@ export function Artists() {
 export function ArtistPage({ id }: { id: number }) {
   const [d, setD] = useState<ArtistDetail | null>(null);
   const [err, setErr] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [allSongs, setAllSongs] = useState(false);
+  const [reload, setReload] = useState(0);
   const coverFor = useCoverForArtist();
   useEffect(() => {
-    setD(null);
+    if (!reload) setD(null);
     setErr(false);
     api.value?.artist(id).then(
       (r) => {
@@ -195,7 +199,7 @@ export function ArtistPage({ id }: { id: number }) {
       },
       () => setErr(true),
     );
-  }, [id, inDecoy.value]);
+  }, [id, inDecoy.value, reload]);
   if (err) return <div class="page center-msg"><h1>Artist not found</h1></div>;
   if (!d) return <Loading />;
   const appearsOn = visibleAlbums.value.filter(
@@ -221,15 +225,24 @@ export function ArtistPage({ id }: { id: number }) {
               Shuffle
             </button>
             <DownloadButton list={d.tracks} />
+            <button class="b btn" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={14} /> Add songs
+            </button>
           </div>
         </div>
       </div>
+      {adding && <ArtistAdd name={d.artist.name} owned={d.tracks} onClose={() => setAdding(false)} onChanged={() => setReload((n) => n + 1)} />}
       {d.tracks.length > 0 && (
         <section>
           <div class="sec-h">
             <h2>Songs</h2>
+            {d.tracks.length > 10 && (
+              <button class="b lnk" onClick={() => setAllSongs(!allSongs)}>
+                {allSongs ? 'Show fewer' : `Show all ${d.tracks.length}`}
+              </button>
+            )}
           </div>
-          <TrackList list={d.tracks.slice(0, 10)} showAlbum />
+          <TrackList list={allSongs ? d.tracks : d.tracks.slice(0, 10)} showAlbum />
         </section>
       )}
       {d.albums.length > 0 && (

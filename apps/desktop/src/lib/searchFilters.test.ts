@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeChips, applyFilters, facetOptions, kindCounts, toggle, type Hit } from './searchFilters';
+import { activeChips, applyFilters, facetOptions, formatOf, kindCounts, matchesWithin, toggle, withinCounts, type Hit } from './searchFilters';
 
 const hits: Hit<string>[] = [
   { ref: 'a', kind: 'Song', src: 'Your library', keep: 'In your library', quality: 'Lossless', dur: 200, year: 2021, genre: 'Folk' },
@@ -29,5 +29,38 @@ describe('search filters', () => {
     const chips = activeChips(f);
     expect(chips.map((c) => c.label)).toEqual(['Radio', 'Over 6 min']);
     expect(activeChips(chips[0].clear(f)).map((c) => c.label)).toEqual(['Over 6 min']);
+  });
+
+  it('searches in song names, artists or albums only', () => {
+    const songs: Hit<string>[] = [
+      { ref: 'by', kind: 'Song', src: 'Your library', title: 'Rain', artist: 'Björk', album: 'Post' },
+      { ref: 'named', kind: 'Song', src: 'Your library', title: 'Bjork Forever', artist: 'Someone', album: 'Odes' },
+      { ref: 'artist', kind: 'Artist', src: 'Your library', title: 'Björk', artist: 'Björk' },
+      { ref: 'album', kind: 'Album', src: 'Your library', title: 'Bjork Live', album: 'Bjork Live', artist: 'Various' },
+    ];
+    const q = 'bjork';
+    expect(applyFilters(songs, { q }).map((h) => h.ref)).toEqual(['by', 'named', 'artist', 'album']);
+    expect(applyFilters(songs, { q, within: 'Artists' }).map((h) => h.ref)).toEqual(['by', 'artist']);
+    expect(applyFilters(songs, { q, within: 'Song names' }).map((h) => h.ref)).toEqual(['named', 'artist', 'album']);
+    expect(applyFilters(songs, { q, within: 'Albums' }).map((h) => h.ref)).toEqual(['album']);
+    expect(withinCounts(songs, { q })).toEqual([['Everything', 4], ['Song names', 3], ['Artists', 2], ['Albums', 1]]);
+    expect(matchesWithin({ artist: 'Daft Punk' }, 'Artists', 'punk daft')).toBe(true);
+    expect(matchesWithin({ artist: 'Daft Punk' }, 'Artists', '')).toBe(true);
+  });
+
+  it('filters by artist, album and file type', () => {
+    const songs: Hit<string>[] = [
+      { ref: 'a', kind: 'Song', src: 'Your library', artist: 'Nina', album: 'Blue', format: formatOf('FLAC') },
+      { ref: 'b', kind: 'Song', src: 'Your library', artist: 'Nina', album: 'Red', format: formatOf('MP3') },
+      { ref: 'c', kind: 'Song', src: 'Your library', artist: 'Otis', album: 'Blue', format: formatOf('PCM') },
+      { ref: 'd', kind: 'Album', src: 'Your library', artist: 'Otis', album: 'Blue' },
+    ];
+    expect(facetOptions(songs, {}, 'artist').map((o) => `${o.v} ${o.n}`)).toEqual(['Nina 2', 'Otis 2']);
+    // Only songs have an album to filter by.
+    expect(facetOptions(songs, {}, 'album').map((o) => `${o.v} ${o.n}`)).toEqual(['Blue 2', 'Red 1']);
+    expect(facetOptions(songs, {}, 'format').map((o) => o.v)).toEqual(['FLAC', 'MP3', 'WAV']);
+    const f = toggle(toggle({}, 'artist', 'Nina'), 'format', 'MP3');
+    expect(applyFilters(songs, f).map((h) => h.ref)).toEqual(['b']);
+    expect(activeChips(f).map((c) => c.label)).toEqual(['Nina', 'MP3']);
   });
 });
