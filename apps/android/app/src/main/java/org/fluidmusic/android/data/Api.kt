@@ -1,5 +1,7 @@
 package org.fluidmusic.android.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -20,6 +22,27 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class ApiException(val status: Int, message: String) : Exception(message)
+
+/**
+ * Songs whose cover changed while the app was open. A cover's address
+ * never changes otherwise, so without this the old picture stays on
+ * screen from the image cache.
+ */
+object CoverVersions {
+    private val versions = androidx.compose.runtime.mutableStateMapOf<Long, Long>()
+
+    fun of(trackId: Long): Long? = versions[trackId]
+
+    /** Goes up with every change, for effects that follow covers. */
+    var changes by androidx.compose.runtime.mutableLongStateOf(0L)
+        private set
+
+    /** Call after a song's cover was changed: every cover of it loads again. */
+    fun bump(trackId: Long) {
+        versions[trackId] = System.currentTimeMillis()
+        changes++
+    }
+}
 
 /** yt-dlp on your server (Settings › Sources › Download tools). */
 @Serializable
@@ -290,7 +313,8 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         return "${conn.url}/api/tracks/$id/stream?$q"
     }
 
-    fun coverUrl(trackId: Long) = "${conn.url}/api/tracks/$trackId/cover?token=${enc(conn.token)}"
+    fun coverUrl(trackId: Long) = "${conn.url}/api/tracks/$trackId/cover?token=${enc(conn.token)}" +
+        (CoverVersions.of(trackId)?.let { "&v=$it" } ?: "")
 
     // ---------- lyrics, radio and podcasts (outside lookups through the server) ----------
 

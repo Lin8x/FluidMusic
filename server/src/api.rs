@@ -216,11 +216,20 @@ async fn cover(_: Auth, State(s): State<AppState>, Path(id): Path<i64>) -> ApiRe
         .await?
         .ok_or_else(|| ApiError::not_found("track"))?;
     let path = row.track.path;
-    let cover = tokio::task::spawn_blocking(move || fluidmusic_core::tags::read_cover(&path))
-        .await?
+    let st = s.clone();
+    let cover = tokio::task::spawn_blocking(move || {
+        // A cover kept by the library (the file couldn't be written) wins.
+        if let Some((mime, data)) = crate::source::kept_cover(&st, &path) {
+            return Some(fluidmusic_core::tags::Cover {
+                mime: mime.to_owned(),
+                data,
+            });
+        }
         // An unreadable file simply has no cover.
-        .unwrap_or(None)
-        .ok_or_else(|| ApiError::not_found("cover"))?;
+        fluidmusic_core::tags::read_cover(&path).unwrap_or(None)
+    })
+    .await?
+    .ok_or_else(|| ApiError::not_found("cover"))?;
     let mut r = cover.data.into_response();
     let h = r.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&cover.mime) {

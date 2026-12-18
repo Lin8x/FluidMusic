@@ -580,17 +580,53 @@ pub async fn save_cover(s: &AppState, id: i64, data: Vec<u8>) -> ApiResult<()> {
         .ok_or_else(|| ApiError::not_found("track"))?;
     let path = row.track.path.clone();
     let p = path.clone();
-    tokio::task::spawn_blocking(move || fluidmusic_core::tags::write_cover(&p, &data))
-        .await?
-        .map_err(|e| {
-            tracing::info!("couldn't put a cover in a song: {e}");
-            ApiError::new(
-                StatusCode::CONFLICT,
-                "the cover couldn't be saved in this song's file (it may be read only)",
-            )
-        })?;
-    s.with_library(move |l| l.refresh_file(&path)).await?;
+    let kept = kept_cover_path(s, &path);
+    let wrote = tokio::task::spawn_blocking(move || {
+        match fluidmusic_core::tags::write_cover(&p, &data) {
+            // In the file now, so a cover kept earlier is out of date.
+            Ok(()) => {
+                let _ = std::fs::remove_file(&kept);
+                Ok(true)
+            }
+            // The file can't be written (a phone's shared music folders, a
+            // read-only mount): keep the cover with the library, like tag
+            // edits, so changing the cover always works.
+            Err(e) => {
+                tracing::info!("keeping the cover in the library, the file can't be written: {e}");
+                if let Some(dir) = kept.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(&kept, &data).map(|()| false)
+            }
+        }
+    })
+    .await?
+    .map_err(|e| {
+        tracing::info!("couldn't keep a cover for a song: {e}");
+        ApiError::new(StatusCode::CONFLICT, "the cover couldn't be saved")
+    })?;
+    if wrote {
+        s.with_library(move |l| l.refresh_file(&path)).await?;
+    }
     Ok(())
+}
+
+/// Where the cover for the song at `song` is kept when its file can't be written.
+pub fn kept_cover_path(s: &AppState, song: &std::path::Path) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
+    let key = hex::encode(Sha256::digest(song.to_string_lossy().as_bytes()));
+    s.inner.config.data_dir.join("covers").join(key)
+}
+
+/// The cover kept for the song at `song` (see [`save_cover`]), with its type.
+pub fn kept_cover(s: &AppState, song: &std::path::Path) -> Option<(&'static str, Vec<u8>)> {
+    let data = std::fs::read(kept_cover_path(s, song)).ok()?;
+    let mime = if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
+    Some((mime, data))
 }
 
 /// `POST /api/tracks/{id}/refresh`: fetches the song's details from its
