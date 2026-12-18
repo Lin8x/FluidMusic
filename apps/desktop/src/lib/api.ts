@@ -917,6 +917,14 @@ export class Api {
       lookups: Lookup[];
     }>("POST", "/api/external/search", r);
 
+  /** Artists that sound like yours (Deezer, through your server), leaving out `skip`. */
+  externalSimilar = (artists: string[], skip: string[] = []) =>
+    this.req<{ artists: { name: string; like: string }[]; lookups: Lookup[] }>(
+      "POST",
+      "/api/external/similar",
+      { artists, skip },
+    );
+
   // ---------- downloads with yt-dlp (see lib/siteDownloads.ts) ----------
 
   siteDownloads = () =>
