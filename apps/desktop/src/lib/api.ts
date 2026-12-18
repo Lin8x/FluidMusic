@@ -14,6 +14,16 @@ export interface ExternalHit {
   embed: string | null;
 }
 
+/** A YouTube video your server can stream to the app (newer servers, yt-dlp on). */
+export interface WatchStream {
+  id: string;
+  /** False when YouTube only offered sound. */
+  video: boolean;
+  mime: string;
+  title: string | null;
+  duration_ms: number | null;
+}
+
 /** yt-dlp on the server (Settings › Sources › Download tools). */
 export interface DownloadTool {
   /** yt-dlp runs on the server's computer. */
@@ -1053,6 +1063,16 @@ export class Api {
       "GET",
       `/api/podcasts/feed?url=${encodeURIComponent(url)}`,
     );
+
+  /** Finds a YouTube video's stream on your server, without saving anything. */
+  watchYoutube = (videoId: string) =>
+    this.req<WatchStream>(
+      "GET",
+      `/api/watch/youtube/${encodeURIComponent(videoId)}`,
+    );
+  watchStreamUrl(id: string): string {
+    return `${this.conn.url}/api/watch/stream/${encodeURIComponent(id)}?token=${encodeURIComponent(this.conn.token)}`;
+  }
 
   players = () => this.req<RemotePlayer[]>("GET", "/api/players");
   player = (id: string) => this.req<RemotePlayer>("GET", `/api/players/${id}`);

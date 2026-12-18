@@ -86,6 +86,28 @@ pub async fn check_public(url: &reqwest::Url) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// The sound type a stream's address suggests (`.mp3`, `.m4a`...), for hosts
+/// that don't say.
+pub fn audio_type(url: &str) -> Option<&'static str> {
+    let path = reqwest::Url::parse(url).ok()?.path().to_ascii_lowercase();
+    let ext = path.rsplit_once('.')?.1;
+    Some(match ext {
+        "mp3" => "audio/mpeg",
+        "m4a" | "m4b" | "mp4" => "audio/mp4",
+        "aac" => "audio/aac",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/ogg; codecs=opus",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "webm" => "audio/webm",
+        _ => return None,
+    })
+}
+
+/// Podcast hosts often send an episode through several tracking and
+/// analytics addresses before the file itself; browsers follow up to 20.
+pub const MAX_REDIRECTS: usize = 12;
+
 /// A client for feeds and streams anywhere: redirects are followed only to
 /// http(s) hosts that aren't private IP addresses.
 pub fn open_client(socks: Option<std::net::SocketAddr>) -> reqwest::Client {
@@ -101,7 +123,10 @@ pub fn open_client(socks: Option<std::net::SocketAddr>) -> reqwest::Client {
                     Some(url::Host::Domain(d)) => !d.eq_ignore_ascii_case("localhost"),
                     None => false,
                 };
-                if a.previous().len() < 5 && matches!(u.scheme(), "http" | "https") && ip_ok {
+                if a.previous().len() < MAX_REDIRECTS
+                    && matches!(u.scheme(), "http" | "https")
+                    && ip_ok
+                {
                     a.follow()
                 } else {
                     a.stop()
@@ -685,6 +710,17 @@ pub fn parse_feed(xml: &[u8], catalog: &Catalog, max_episodes: usize) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_sound_types_from_addresses() {
+        assert_eq!(
+            audio_type("https://a.example/ep/1.MP3?x=y.json"),
+            Some("audio/mpeg")
+        );
+        assert_eq!(audio_type("https://a.example/ep.m4a"), Some("audio/mp4"));
+        assert_eq!(audio_type("https://a.example/ep"), None);
+        assert_eq!(audio_type("https://a.example/feed.xml"), None);
+    }
 
     #[test]
     fn private_addresses_are_refused() {
