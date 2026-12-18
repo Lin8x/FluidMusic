@@ -28,6 +28,7 @@ pub const SPOTIFY_API: &str = "https://api.spotify.com";
 pub const SPOTIFY_ACCOUNTS: &str = "https://accounts.spotify.com";
 pub const SOUNDCLOUD_API: &str = "https://api.soundcloud.com";
 pub const SOUNDCLOUD_AUTH: &str = "https://secure.soundcloud.com";
+pub const DEEZER_API: &str = "https://api.deezer.com";
 
 pub(crate) const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
@@ -40,6 +41,8 @@ pub struct Endpoints {
     pub spotify_accounts: String,
     pub soundcloud_api: String,
     pub soundcloud_auth: String,
+    /// Deezer's open API, for artists that sound alike (no key needed).
+    pub deezer: String,
 }
 
 impl Default for Endpoints {
@@ -51,6 +54,7 @@ impl Default for Endpoints {
             spotify_accounts: SPOTIFY_ACCOUNTS.into(),
             soundcloud_api: SOUNDCLOUD_API.into(),
             soundcloud_auth: SOUNDCLOUD_AUTH.into(),
+            deezer: DEEZER_API.into(),
         }
     }
 }
@@ -1172,6 +1176,170 @@ pub async fn search(
     }
 }
 
+/// Artists that sound like the given ones, for recommendations.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SimilarArtist {
+    pub name: String,
+    /// The artist of yours it sounds like.
+    pub like: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Similar {
+    pub artists: Vec<SimilarArtist>,
+    pub lookups: Vec<Lookup>,
+}
+
+/// The most artists asked about at once, and the most alike ones per artist.
+pub const MAX_SIMILAR_SEEDS: usize = 8;
+const SIMILAR_PER_SEED: usize = 6;
+
+fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The id of the Deezer artist best matching `name`: an exact name match, or
+/// none (a near miss would recommend some other artist's sound).
+pub fn deezer_artist_id(v: &Value, name: &str) -> Option<u64> {
+    let want = norm(name);
+    v.get("data")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("name").and_then(Value::as_str).map(norm).as_deref() == Some(&want))
+        .and_then(|a| a.get("id")?.as_u64())
+}
+
+/// Names from Deezer's related-artists answer.
+pub fn deezer_related(v: &Value, limit: usize) -> Vec<String> {
+    v.get("data")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.get("name").and_then(Value::as_str))
+                .map(|n| n.trim().to_owned())
+                .filter(|n| !n.is_empty())
+                .take(limit)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn related(http: &reqwest::Client, ep: &Endpoints, name: &str) -> Vec<String> {
+    let Ok(url) = reqwest::Url::parse_with_params(
+        &format!("{}/search/artist", ep.deezer),
+        &[("q", name), ("limit", "5")],
+    ) else {
+        return Vec::new();
+    };
+    let Ok(v) = get_json(http.get(url)).await else {
+        return Vec::new();
+    };
+    let Some(id) = deezer_artist_id(&v, name) else {
+        return Vec::new();
+    };
+    match get_json(http.get(format!("{}/artist/{id}/related?limit=20", ep.deezer))).await {
+        Ok(v) => deezer_related(&v, SIMILAR_PER_SEED * 2),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Artists like the given ones (Deezer's related artists), leaving out the
+/// given ones and anyone in `skip` (artists you already have). Only the
+/// artist names are sent.
+pub async fn similar(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    artists: &[String],
+    skip: &[String],
+) -> Similar {
+    let seeds: Vec<String> = artists
+        .iter()
+        .map(|a| {
+            a.chars()
+                .filter(|c| !c.is_control())
+                .take(80)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .filter(|a| !a.is_empty())
+        .take(MAX_SIMILAR_SEEDS)
+        .collect();
+    let lookups = seeds
+        .iter()
+        .map(|a| lookup("api.deezer.com", format!("artists like: {a}")))
+        .collect();
+    let found = futures_join_all(seeds.iter().map(|a| related(http, ep, a))).await;
+    let mut taken: std::collections::HashSet<String> =
+        seeds.iter().chain(skip.iter()).map(|a| norm(a)).collect();
+    // One from each artist in turn, so every one of yours gets a say.
+    let mut out = Vec::new();
+    for round in 0..SIMILAR_PER_SEED * 2 {
+        for (seed, names) in seeds.iter().zip(&found) {
+            let Some(n) = names.get(round) else { continue };
+            if out
+                .iter()
+                .filter(|s: &&SimilarArtist| &s.like == seed)
+                .count()
+                >= SIMILAR_PER_SEED
+            {
+                continue;
+            }
+            if taken.insert(norm(n)) {
+                out.push(SimilarArtist {
+                    name: n.clone(),
+                    like: seed.clone(),
+                });
+            }
+        }
+    }
+    Similar {
+        artists: out,
+        lookups,
+    }
+}
+
+async fn futures_join_all<F: std::future::Future>(fs: impl Iterator<Item = F>) -> Vec<F::Output> {
+    let mut set = Vec::new();
+    for f in fs {
+        set.push(f);
+    }
+    let mut out = Vec::with_capacity(set.len());
+    // A few at a time is plenty for a handful of artists.
+    let mut it = set.into_iter();
+    loop {
+        let (a, b, c) = (it.next(), it.next(), it.next());
+        if a.is_none() {
+            break;
+        }
+        let (ra, rb, rc) = tokio::join!(
+            async {
+                match a {
+                    Some(f) => Some(f.await),
+                    None => None,
+                }
+            },
+            async {
+                match b {
+                    Some(f) => Some(f.await),
+                    None => None,
+                }
+            },
+            async {
+                match c {
+                    Some(f) => Some(f.await),
+                    None => None,
+                }
+            },
+        );
+        out.extend([ra, rb, rc].into_iter().flatten());
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1547,6 +1715,7 @@ mod tests {
             spotify_accounts: base.clone(),
             soundcloud_api: base.clone(),
             soundcloud_auth: base.clone(),
+            deezer: base.clone(),
         };
         let http = reqwest::Client::new();
         let c = Catalog::default();
@@ -1628,5 +1797,67 @@ mod tests {
             Some("needs a client ID and secret")
         );
         assert!(r.results.is_empty());
+    }
+
+    #[test]
+    fn reads_deezer_artists() {
+        let v = json!({"data": [{"id": 9, "name": "Harbor Lights Tribute"}, {"id": 4, "name": "Harbor  Lights"}]});
+        assert_eq!(deezer_artist_id(&v, "harbor lights"), Some(4));
+        assert_eq!(deezer_artist_id(&v, "Okon"), None);
+        assert_eq!(deezer_artist_id(&json!({}), "x"), None);
+        let r = json!({"data": [{"name": "Okon"}, {"name": " "}, {"name": "Tide Pool"}]});
+        assert_eq!(deezer_related(&r, 5), vec!["Okon", "Tide Pool"]);
+        assert_eq!(deezer_related(&r, 1), vec!["Okon"]);
+    }
+
+    #[tokio::test]
+    async fn finds_similar_artists() {
+        use axum::{Router, extract::Query, routing::get};
+        let app = Router::new()
+            .route(
+                "/search/artist",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    let id = match q["q"].as_str() {
+                        "Harbor Lights" => 1,
+                        "Okon" => 2,
+                        _ => 3,
+                    };
+                    axum::Json(json!({"data": [{"id": id, "name": q["q"]}]}))
+                }),
+            )
+            .route(
+                "/artist/{id}/related",
+                get(|axum::extract::Path(id): axum::extract::Path<u64>| async move {
+                    let names: &[&str] = match id {
+                        1 => &["Okon", "Tide Pool", "Salt Flats"],
+                        2 => &["Tide Pool", "Mirror Lake"],
+                        _ => &[],
+                    };
+                    axum::Json(json!({"data": names.iter().map(|n| json!({"name": n})).collect::<Vec<_>>()}))
+                }),
+            );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let ep = Endpoints {
+            deezer: base,
+            ..Endpoints::default()
+        };
+        let r = similar(
+            &reqwest::Client::new(),
+            &ep,
+            &["Harbor Lights".into(), "Okon".into(), "Nobody".into()],
+            &["salt flats".into()],
+        )
+        .await;
+        // Your own artists and ones you have are left out; each name once.
+        assert_eq!(
+            r.artists
+                .iter()
+                .map(|a| (a.name.as_str(), a.like.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("Tide Pool", "Okon"), ("Mirror Lake", "Okon")]
+        );
+        assert_eq!(r.lookups.len(), 3);
     }
 }

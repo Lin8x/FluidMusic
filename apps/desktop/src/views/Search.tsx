@@ -877,7 +877,11 @@ function PlaylistRow({ p }: { p: ExternalPlaylist }) {
       <button
         class="b hv found-main"
         onClick={() =>
-          playExternal({
+          // YouTube's own player won't run inside the app, and the server
+          // streams single videos, not playlists: open YouTube's page.
+          p.service === "youtube"
+            ? window.open(p.url, "_blank", "noopener")
+            : playExternal({
             service: p.service,
             id: p.id,
             title: p.title,
@@ -888,7 +892,11 @@ function PlaylistRow({ p }: { p: ExternalPlaylist }) {
             embed: p.embed,
           })
         }
-        aria-label={`Play the playlist ${p.title} from ${name}`}
+        aria-label={
+          p.service === "youtube"
+            ? `Open the playlist ${p.title} on ${name}`
+            : `Play the playlist ${p.title} from ${name}`
+        }
       >
         <span class="st-art">
           <Cover

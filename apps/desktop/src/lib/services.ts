@@ -61,8 +61,8 @@ export const SERVICES: Service[] = [
   },
   {
     id: 'youtube', name: 'YouTube', line: 'Songs, live sessions and covers', color: '#FF453A', searchable: true, optIn: true,
-    what: "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
-    sends: 'The words you type in Search.',
+    what: "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. Home also recommends songs from it, by the artists you play and ones that sound like them. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
+    sends: "The words you type in Search. For Home's recommendations, the names of the artists you play most, to Deezer (to find artists that sound like them) and to YouTube.",
     caps: ['Search', 'Play'],
   },
   {

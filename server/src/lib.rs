@@ -33,6 +33,7 @@ pub mod sync;
 pub mod targets;
 pub mod tls;
 pub mod update;
+pub mod watch;
 
 use std::path::Path;
 
@@ -57,6 +58,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_targets::router())
                 .merge(plugins::router())
                 .merge(downloader::router())
+                .merge(watch::router())
                 .merge(ops::api_router()),
         )
         .merge(ops::root_router(&state));
