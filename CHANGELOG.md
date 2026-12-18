@@ -1,6 +1,11 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.19.0] - 2026-12-18
+
+### Added
+- Add songs from an artist's page, search in artists, more search filters (#40)
+- Find, listen for and write lyrics (#41)
 ## [0.18.1] - 2026-12-18
 
 ### Fixed
