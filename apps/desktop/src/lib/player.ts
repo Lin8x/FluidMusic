@@ -6,7 +6,7 @@ import { deckVolume, fadeGains, gainFactor, planTransition } from './playback';
 import { t } from './i18n';
 import * as Q from './queue';
 import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
-import { discoveryAllowed, loadSuggestions, songMix, suggestions } from './discovery';
+import { discoveryAllowed, loadSuggestions, logLookups, songMix, suggestions } from './discovery';
 import { ListenTracker } from './history';
 import { playContinued, playCounted } from './listening';
 import { suggestionSlots } from './discoveryLevel';
@@ -63,6 +63,8 @@ interface Deck {
   fallback: boolean;
   /** Set when the source is the downloaded copy (the network one failed). */
   offline?: boolean;
+  /** Set once a failed podcast episode was tried again with a fresh link. */
+  retried?: boolean;
   /** Fade multiplier, 0..1. */
   fade: number;
 }
@@ -172,6 +174,7 @@ function setSource(d: Deck, tr: Track, a: NonNullable<typeof api.value>): void {
   d.track = tr;
   d.fallback = false;
   d.offline = false;
+  d.retried = false;
   d.fade = 1;
   d.el.src = a.playUrl(tr, settings.value.streamQ, health.value?.transcoding ?? false);
   const r = rateFor(tr);
@@ -226,6 +229,39 @@ function onError(d: Deck): void {
     void d.el.play().catch(() => undefined);
     return;
   }
+  // A podcast episode's link comes from your server's list of the feed, which
+  // it forgets when it restarts (or after a day), and the host may have cut
+  // the connection: read the feed again and carry on from the same spot, once.
+  if (tr.podcast && !d.retried) {
+    d.retried = true;
+    const at = d.el.currentTime || resumeAt(tr);
+    const ep = tr.podcast;
+    buffering.value = true;
+    void freshEpisodeId(a, ep.feed, ep.guid).then((id) => {
+      if (d.track !== tr) return;
+      if (!id) return cantPlay(tr);
+      d.track = { ...tr, podcast: { ...ep, id } };
+      d.el.src = a.playUrl(d.track, settings.value.streamQ, false);
+      if (at > 0) d.el.addEventListener('loadedmetadata', () => d.track?.podcast?.id === id && (d.el.currentTime = at), { once: true });
+      void d.el.play().catch(() => undefined);
+    });
+    return;
+  }
+  cantPlay(tr);
+}
+
+/** The episode's current id on your server, from a fresh read of its feed. */
+async function freshEpisodeId(a: NonNullable<typeof api.value>, feed: string, guid: string): Promise<string | null> {
+  try {
+    const r = await a.podcastFeed(feed);
+    logLookups(r.lookups, 'your server');
+    return r.feed.episodes.find((e) => e.guid === guid)?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function cantPlay(tr: Track): void {
   playing.value = false;
   buffering.value = false;
   showToast(tr.radio ? t('radio.cantPlay', { name: trackTitle(tr) }) : `Can't play ${trackTitle(tr)}`);
