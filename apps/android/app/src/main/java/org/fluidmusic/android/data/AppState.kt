@@ -48,9 +48,9 @@ class AppState(private val ctx: Context) {
 
     // ---------- device-level storage ----------
 
-    private fun readFile(name: String): String? = File(files, name).takeIf { it.exists() }?.readText()
+    internal fun readFile(name: String): String? = File(files, name).takeIf { it.exists() }?.readText()
 
-    private fun writeFile(name: String, text: String?) {
+    internal fun writeFile(name: String, text: String?) {
         val f = File(files, name)
         if (text == null) f.delete() else {
             val tmp = File(files, "$name.tmp")
@@ -529,6 +529,12 @@ class AppState(private val ctx: Context) {
         if (kind == "song") k.remove(trackKey(t)) else k[trackKey(t)] = kind
         d.copy(kinds = k)
     }
+    /** Artists you follow and their new songs (see Following.kt). */
+    val following by lazy { Following(this) }
+
+    /** Your songs, to tell which songs found online you already have (see Owned.kt). */
+    val owned by derivedStateOf { OwnedIndex(visibleTracks) }
+
     val visibleArtists by derivedStateOf {
         if (visibleIds == null) artists else {
             val ids = visibleTracks.mapNotNull { it.artist_id }.toSet() + visibleAlbums.mapNotNull { it.album_artist_id }

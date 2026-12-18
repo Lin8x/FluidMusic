@@ -3,6 +3,8 @@ package org.fluidmusic.android.ui
 import androidx.compose.material.icons.filled.Search
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.artistKey
+import org.fluidmusic.android.data.isBy
 import org.fluidmusic.android.data.ExternalResult
 import org.fluidmusic.android.data.ExternalSource
 import org.fluidmusic.android.data.copyQuery
@@ -288,6 +290,7 @@ fun ArtistScreen(id: Long) {
                 extra = {
                     DownloadButton(a.tracks)
                     Btn("Add songs") { Nav.go(Route.ArtistAdd(id)) }
+                    FollowButton(a.artist.name)
                 },
             )
         }
@@ -299,6 +302,8 @@ fun ArtistScreen(id: Long) {
             }
         }
         if (a.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(a.albums) } }
+        // Their songs online that you don't have yet, to play or save.
+        if (!app.inDecoy) item(key = "more-${a.artist.name}") { Section("More by ${a.artist.name}") { FindOnline(a.artist.name, a.tracks) } }
     }
 }
 
@@ -428,7 +433,24 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     val extAll = shown.mapNotNull { it.ref as? ExternalHit }.sortedByDescending { matchScore(q, it.title, it.artist) }
     val freeShown = if (loose) freeAll else freeAll.filter { score(it) >= CLOSE_MATCH }
     val plugShown = if (loose) plugAll else plugAll.filter { score(it) >= CLOSE_MATCH }
-    val extShown = if (loose) extAll else extAll.filter { matchScore(q, it.title, it.artist) >= CLOSE_MATCH }
+    val extShownAll = if (loose) extAll else extAll.filter { matchScore(q, it.title, it.artist) >= CLOSE_MATCH }
+    // Searching for an artist: the one in your library with that name, or the one most results online are by.
+    // Their songs you don't have show first.
+    val qk = artistKey(q)
+    val libArtist = app.visibleArtists.firstOrNull { artistKey(it.name) == qk }
+    val byQuery = extAll.count { isBy(q, it.artist, it.title) }
+    val artistName = libArtist?.name ?: if (qk.isNotEmpty() && byQuery >= 3 && byQuery >= extAll.size * 0.4) extAll.firstOrNull { artistKey(it.artist) == qk }?.artist ?: q.trim() else null
+    val owned = app.owned
+    val artistNew = if (artistName == null) emptyList() else extAll.filter { isBy(artistName, it.artist, it.title) && owned.copyOf(it) == null }
+    val artistNewSet = artistNew.toSet()
+    val extShown = extShownAll.filter { it !in artistNewSet }
+    // Songs yt-dlp can save (YouTube, SoundCloud) show first, as songs; the rest (Spotify) under On other services.
+    val extSongs = extShown.filter { it.service in DOWNLOADABLE }
+    val extOther = extShown.filter { it.service !in DOWNLOADABLE }
+    var openArtist by remember(q) { mutableStateOf(false) }
+    var openSongs by remember(q) { mutableStateOf(false) }
+    var openOther by remember(q) { mutableStateOf(false) }
+    var openFree by remember(q) { mutableStateOf(false) }
     val looseCount = (freeAll.size + plugAll.size + extAll.size) - listOf(freeAll, plugAll).sumOf { l -> l.count { score(it) >= CLOSE_MATCH } } -
         extAll.count { matchScore(q, it.title, it.artist) >= CLOSE_MATCH }
     // The single best match: your own copy wins a tie.
@@ -468,6 +490,25 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
             item { Spacer(Modifier.height(16.dp)); Muted("Nothing matches. Check the spelling, try fewer words, or clear a filter.") }
         }
         if (best != null) item { Section("Best match") { BestMatch(best) } }
+        if (artistName != null && artistNew.isNotEmpty()) {
+            item {
+                Section("More by $artistName", "Songs you don't have yet") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FollowButton(artistName)
+                        if (libArtist != null) Btn("In your library") { Nav.go(Route.Artist(libArtist.id)) }
+                    }
+                }
+            }
+            val list = if (openArtist) artistNew else artistNew.take(10)
+            items(list.size) { i -> ExtRow(list[i]) }
+            if (artistNew.size > 10) item { SeeMore(openArtist, artistNew.size - 10) { openArtist = !openArtist } }
+        }
+        if (extSongs.isNotEmpty()) {
+            item { Section("Songs", "From ${extSongs.map { EXTERNAL_NAMES[it.service] ?: it.service }.distinct().joinToString(" and ")}. Save one to keep it in your library") {} }
+            val list = if (openSongs) extSongs else extSongs.take(8)
+            items(list.size) { i -> ExtRow(list[i]) }
+            if (extSongs.size > 8) item { SeeMore(openSongs, extSongs.size - 8) { openSongs = !openSongs } }
+        }
         if (looseCount > 0 && q.trim().length >= 2) item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).border(1.dp, P.pal.line.color(), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Muted(
@@ -479,7 +520,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
             }
         }
         if (songs.isNotEmpty()) {
-            item { Section("Songs", "Your library") {} }
+            item { Section(if (extSongs.isNotEmpty()) "In your library" else "Songs", "Your library") {} }
             itemsIndexed(if (allSongs) songs else songs.take(10)) { i, _ -> TrackRow(songs, i) }
             if (songs.size > 10) item {
                 Box(Modifier.tappable { allSongs = !allSongs }.padding(10.dp)) {
@@ -527,7 +568,9 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
                     }
                 }
             }
-            itemsIndexed(freeShown) { i, _ -> FoundRow(freeShown, i) }
+            val freeList = if (openFree) freeShown else freeShown.take(10)
+            itemsIndexed(freeList) { i, _ -> FoundRow(freeList, i) }
+            if (freeShown.size > 10) item { SeeMore(openFree, freeShown.size - 10) { openFree = !openFree } }
         }
         if (plugShown.isNotEmpty()) {
             item {
@@ -546,12 +589,14 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
                         ext?.sources.orEmpty().filter { it.error != null }.forEach { s ->
                             Muted("${EXTERNAL_NAMES[s.service] ?: "This search"} ${s.error}.", 13.sp)
                         }
-                        if (ext != null && !extBusy && ext!!.results.isNotEmpty() && extShown.isEmpty()) Muted("None of these match your filters.")
+                        if (ext != null && !extBusy && ext!!.results.isNotEmpty() && extShown.isEmpty() && artistNew.isEmpty()) Muted("None of these match your filters.")
                         if (ext != null && !extBusy && ext!!.results.isNotEmpty()) Muted("They play in each service's own player. Find a copy looks for the same song in your library and free music.", 12.sp)
                     }
                 }
             }
-            items(extShown.size) { i -> ExtRow(extShown[i]) }
+            val list = if (openOther) extOther else extOther.take(8)
+            items(list.size) { i -> ExtRow(list[i]) }
+            if (extOther.size > 8) item { SeeMore(openOther, extOther.size - 8) { openOther = !openOther } }
         }
     }
 }
@@ -653,8 +698,22 @@ internal fun ExtRow(h: ExternalHit) {
             Muted(listOfNotNull(h.artist, name).joinToString(" · "), maxLines = 1)
         }
         h.duration_ms?.let { Muted(formatTime(it / 1000)) }
-        IconButton(onClick = { Nav.go(Route.Search(h.copyQuery())) }) { Icon(Icons.Filled.Search, "Find a copy of ${h.title}", tint = P.pal.ink2.color()) }
-        SaveMenuButton(h.service, h.url, h.title)
+        val mine = LocalApp.current.owned.copyOf(h)
+        if (mine != null) {
+            // Already yours: play your copy instead of downloading it again.
+            IconButton(onClick = { Playback.playTracks(listOf(mine), 0) }) { Icon(Icons.Filled.CheckCircle, "In your library: play your copy of ${h.title}", tint = P.pal.accentInk.color()) }
+        } else {
+            if (h.service !in DOWNLOADABLE) IconButton(onClick = { Nav.go(Route.Search(h.copyQuery())) }) { Icon(Icons.Filled.Search, "Find a copy of ${h.title}", tint = P.pal.ink2.color()) }
+            SaveMenuButton(h.service, h.url, h.title)
+        }
+    }
+}
+
+/** See more, or Show fewer. */
+@Composable
+internal fun SeeMore(open: Boolean, more: Int, flip: () -> Unit) {
+    Box(Modifier.tappable { flip() }.padding(10.dp)) {
+        T(if (open) "Show fewer" else "See $more more", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
     }
 }
 

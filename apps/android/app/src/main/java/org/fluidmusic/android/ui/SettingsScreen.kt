@@ -114,7 +114,8 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
     ),
     "Listening" to listOf(
         SettingsEntry("Music", "Music folders", "Where FluidMusic finds your music", Icons.Filled.Folder, 0xFFFF9F0A),
-        SettingsEntry("Playback", "Playback", "Quality, gapless, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
+        SettingsEntry("Playback", "Playback", "Quality, gapless, autoplay, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
+        SettingsEntry("Following", "Following", "Artists you follow, and how often to look for their new songs", Icons.Filled.Person, 0xFFFF9F0A),
         SettingsEntry("Appearance", "Appearance", "Light or dark, theme and colours", Icons.Filled.Palette, 0xFFBF5AF2),
         SettingsEntry("Services", "Sources", "YouTube, Spotify, free music, radio, podcasts, lyrics and plugins", Icons.Filled.Apps, 0xFFAF52DE),
         SettingsEntry("Import", import, "Likes and playlists from other services", Icons.Filled.Download, 0xFFFF9F0A),
@@ -230,6 +231,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                             "Backups" -> BackupsSection(backups)
                             "Appearance" -> AppearanceSection()
                             "Playback" -> PlaybackSection()
+                            "Following" -> Column(Modifier.padding(vertical = 12.dp)) { FollowingSettings() }
                             "Privacy" -> PrivacySection()
                             "Services", "Plugins" -> SourcesSection()
                             "Import" -> ImportSection()
@@ -768,6 +770,9 @@ private fun PlaybackSection() {
     )
     if (dl > 0) SetRow("Downloads", "$dl songs kept on this device for listening offline.") {
         Btn("Remove all", danger = true) { app.downloads.removeAll() }
+    }
+    SetRow("Autoplay", "When the queue runs out, keep playing similar songs from your library (and a few you don't have, when suggestions are on).") {
+        Toggle(s.autoplay, "Autoplay") { app.updateSettings { it.copy(autoplay = !it.autoplay) } }
     }
     SetRow(stringResource(R.string.playback_gapless), stringResource(R.string.playback_gapless_sub)) {
         Toggle(s.gapless, stringResource(R.string.playback_gapless)) { app.updateSettings { it.copy(gapless = !it.gapless) } }

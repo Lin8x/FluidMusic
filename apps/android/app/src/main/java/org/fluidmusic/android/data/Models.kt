@@ -218,6 +218,10 @@ data class Settings(
     val discover: Boolean = true,
     /** Settings › Sources, by service id (see Services.kt). Missing ones use the defaults. */
     val services: Map<String, ServicePrefs> = emptyMap(),
+    /** Artists you follow, and how often to look for their new songs (see Following.kt). */
+    val follow: FollowPrefs = FollowPrefs(),
+    /** When the queue runs out, keep playing similar songs. */
+    val autoplay: Boolean = true,
 ) {
     /** The visual setting in effect: Waves that was never picked becomes Auto. */
     val visualSetting: String get() = if (!visualPicked && visual == "Waves") "Auto" else visual

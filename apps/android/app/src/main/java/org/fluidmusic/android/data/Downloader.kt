@@ -123,6 +123,10 @@ data class Found(
     val info: kotlinx.serialization.json.JsonObject? = null,
 )
 
+/** A playlist download started on your server: each song is its own download. */
+@Serializable
+data class PlaylistStart(val title: String? = null, val count: Int = 0, val already: Int = 0, val jobs: List<PhoneJob> = emptyList())
+
 /** One download, on this phone or on your server (same shape). */
 @Serializable
 data class PhoneJob(

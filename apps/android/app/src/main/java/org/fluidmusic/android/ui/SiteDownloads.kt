@@ -106,8 +106,24 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
         } else {
             val j = app.api!!.startSiteDownload(url.trim(), video)
             ServerDownloads.jobs.add(0, j)
+            if (j.duplicate) return app.showToast("You already have “${j.title ?: "this song"}”, so it wasn't downloaded again")
         }
         app.showToast(if (video) "Downloading the video…" else "Downloading the song…")
+    }
+
+    /** Every song of a playlist, each its own download on your server; songs you have are skipped. */
+    suspend fun startPlaylist(url: String, video: Boolean) {
+        if (local) return app.showToast("Playlists download through a FluidMusic server. On this phone, paste one song at a time.")
+        val r = app.api!!.startPlaylistDownload(url.trim(), video)
+        val ids = r.jobs.map { it.id }.toSet()
+        ServerDownloads.jobs.removeAll { it.id in ids }
+        ServerDownloads.jobs.addAll(0, r.jobs)
+        val name = r.title?.let { "“$it”" } ?: "the playlist"
+        val todo = r.count - r.already
+        app.showToast(
+            if (todo == 0) "You already have every song in $name"
+            else "Downloading $todo song${if (todo == 1) "" else "s"} from $name" + (if (r.already > 0) " (${r.already} you already have are skipped)" else "") + "…",
+        )
     }
 }
 
@@ -175,6 +191,7 @@ fun PasteLink() {
     var url by remember { mutableStateOf("") }
     var video by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var whole by remember { mutableStateOf(true) }
     if (!d.supported || !d.admin) return
     if (!d.ready) {
         Column(Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -201,11 +218,12 @@ fun PasteLink() {
                 }
             }
             Spacer(Modifier.weight(1f))
-            Btn("Download", primary = true, enabled = YtDlp.isLink(url) && !busy) {
+            val list = YtDlp.isLink(url) && looksLikePlaylist(url)
+            Btn(if (list && whole) "Download playlist" else "Download", primary = true, enabled = YtDlp.isLink(url) && !busy) {
                 busy = true
                 scope.launch {
                     try {
-                        d.start(url, video)
+                        if (list && whole) d.startPlaylist(url, video) else d.start(url, video)
                         url = ""
                     } catch (e: Exception) {
                         app.showToast(e.message ?: "That download didn't start")
@@ -214,6 +232,10 @@ fun PasteLink() {
                     }
                 }
             }
+        }
+        if (YtDlp.isLink(url) && looksLikePlaylist(url)) Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(whole, { whole = it })
+            Muted("This is a playlist: download every song in it (songs you already have are skipped)", 13.sp)
         }
         Muted("Only download what you have the right to keep." + if (video && !d.hd) " Videos save at up to 360p, because your server has no ffmpeg." else "", 12.sp)
         if (d.jobs.isNotEmpty()) DownloadList(d)
@@ -333,4 +355,17 @@ fun DownloadTools() {
         }
     }
     if (d.jobs.isNotEmpty()) DownloadList(d)
+}
+
+/** Whether a link is a playlist (a YouTube playlist, a SoundCloud set, a Bandcamp album…). */
+fun looksLikePlaylist(s: String): Boolean {
+    val u = runCatching { java.net.URI(s.trim()) }.getOrNull() ?: return false
+    val host = u.host?.lowercase() ?: return false
+    val path = u.path ?: ""
+    return when {
+        host.contains("youtube.com") || host == "youtu.be" -> (u.rawQuery ?: "").split('&').any { it.startsWith("list=") && it.length > 5 } || path.startsWith("/playlist")
+        host.contains("soundcloud.com") -> path.contains("/sets/")
+        host.endsWith("bandcamp.com") -> path.startsWith("/album/")
+        else -> false
+    }
 }

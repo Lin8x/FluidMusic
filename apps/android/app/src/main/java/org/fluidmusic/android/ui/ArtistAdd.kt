@@ -161,7 +161,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.findOnline(name: Stri
 }
 
 @Composable
-private fun FindOnline(name: String, owned: List<Track>) {
+internal fun FindOnline(name: String, owned: List<Track>) {
     val app = LocalApp.current
     val disc = Playback.discovery
     var free by remember(name) { mutableStateOf<List<Track>?>(null) }
@@ -175,7 +175,9 @@ private fun FindOnline(name: String, owned: List<Track>) {
         notes = emptyList()
         val api = app.api ?: return@LaunchedEffect
         val titles = owned.map { it.title }
-        fun keep(title: String?, artist: String?) = isBy(name, artist, title) && !alreadyHave(titles, title)
+        val mine = app.owned
+        fun keep(title: String?, artist: String?, url: String? = null, ms: Long? = null) =
+            isBy(name, artist, title) && !alreadyHave(titles, title) && mine.copyOf(url, title, artist, ms) == null
         coroutineScope {
             val f1 = async {
                 if (!freeOn) emptyList()
@@ -195,8 +197,8 @@ private fun FindOnline(name: String, owned: List<Track>) {
                     r.results
                 }.getOrElse { notes = notes + "YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating."; emptyList() }
             }
-            free = (f1.await() + f2.await()).filter { keep(it.title, it.artist) }.distinctBy { it.external?.id ?: it.id.toString() }
-            ext = f3.await().filter { keep(it.title, it.artist) }
+            free = (f1.await() + f2.await()).filter { keep(it.title, it.artist, null, it.duration_ms) }.distinctBy { it.external?.id ?: it.id.toString() }
+            ext = f3.await().filter { keep(it.title, it.artist, it.url, it.duration_ms) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

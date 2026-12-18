@@ -246,6 +246,15 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         return json.decodeFromString(call("POST", "/api/downloads", body.toString().toRequestBody(JSON)).second.decodeToString())
     }
 
+    /** Every song of a playlist, each its own download; songs you have are skipped. */
+    suspend fun startPlaylistDownload(url: String, video: Boolean): PlaylistStart {
+        val body = buildJsonObject {
+            put("url", url)
+            put("video", video)
+        }
+        return json.decodeFromString(Api(conn, slow).call("POST", "/api/downloads/playlist", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
+
     // ---------- plugins (see Plugins.kt) ----------
 
     suspend fun plugins(): PluginList = get("/api/plugins")
