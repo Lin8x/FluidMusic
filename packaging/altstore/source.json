@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.19.0",
+          "buildVersion": "19000",
+          "date": "2026-12-18",
+          "localizedDescription": "### Added\n- Add songs from an artist's page, search in artists, more search filters (#40)\n- Find, listen for and write lyrics (#41)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.19.0/FluidMusic-iOS.ipa",
+          "size": 14129203,
+          "minOSVersion": "17.0",
+          "sha256": "2aa6ed8dee42737be99b40acbd72af1d5853aae10cc31e332bd9ca5e45ae7eed"
+        },
+        {
           "version": "0.18.1",
           "buildVersion": "18001",
           "date": "2026-12-18",
