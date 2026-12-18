@@ -52,10 +52,10 @@ fun checkedLine(now: Long, checked: Long): String {
 }
 
 @Serializable
-data class FeedItem(val key: String, val artist: String, val found: Long, val ext: ExternalHit? = null, val free: Suggestion? = null)
+data class FollowItem(val key: String, val artist: String, val found: Long, val ext: ExternalHit? = null, val free: Suggestion? = null)
 
 @Serializable
-data class Feed(val checked: Long = 0, val items: List<FeedItem> = emptyList(), val seen: List<String> = emptyList())
+data class FollowFeed(val checked: Long = 0, val items: List<FollowItem> = emptyList(), val seen: List<String> = emptyList())
 
 class Following(private val s: AppState) {
     var feed by mutableStateOf(load())
@@ -63,11 +63,11 @@ class Following(private val s: AppState) {
     var checking by mutableStateOf(false)
         private set
 
-    private fun load(): Feed = s.readFile(FILE)?.let { runCatching { json.decodeFromString(Feed.serializer(), it) }.getOrNull() } ?: Feed()
+    private fun load(): FollowFeed = s.readFile(FILE)?.let { runCatching { json.decodeFromString(FollowFeed.serializer(), it) }.getOrNull() } ?: FollowFeed()
 
-    private fun save(f: Feed) {
+    private fun save(f: FollowFeed) {
         feed = f
-        runCatching { s.writeFile(FILE, json.encodeToString(Feed.serializer(), f)) }
+        runCatching { s.writeFile(FILE, json.encodeToString(FollowFeed.serializer(), f)) }
     }
 
     val prefs: FollowPrefs get() = s.settings.follow
@@ -85,7 +85,7 @@ class Following(private val s: AppState) {
     fun setPrefs(f: (FollowPrefs) -> FollowPrefs) = s.updateSettings { it.copy(follow = f(it.follow)) }
 
     /** Songs to show: ones you still don't have, newest first, from artists you still follow. */
-    fun items(owned: OwnedIndex): List<FeedItem> {
+    fun items(owned: OwnedIndex): List<FollowItem> {
         val follow = prefs.artists.map { artistKey(it) }.toSet()
         return feed.items.filter { x ->
             artistKey(x.artist) in follow &&
@@ -126,17 +126,17 @@ class Following(private val s: AppState) {
             val now = System.currentTimeMillis()
             val f = feed
             val seen = f.seen.toMutableSet()
-            val fresh = mutableListOf<FeedItem>()
+            val fresh = mutableListOf<FollowItem>()
             for ((artist, x) in found) {
                 val item = when (x) {
-                    is ExternalHit -> FeedItem(sourceKey(x.url) ?: "${x.service}:${x.id}", artist, now, ext = x)
-                    is Suggestion -> FeedItem("free:${artistKey(x.artist)}:${artistKey(x.title)}", artist, now, free = x)
+                    is ExternalHit -> FollowItem(sourceKey(x.url) ?: "${x.service}:${x.id}", artist, now, ext = x)
+                    is Suggestion -> FollowItem("free:${artistKey(x.artist)}:${artistKey(x.title)}", artist, now, free = x)
                     else -> continue
                 }
                 if (seen.add(item.key)) fresh.add(item)
             }
             val keepFrom = now - KEEP_DAYS * 86_400_000L
-            save(Feed(now, (fresh + f.items.filter { it.found >= keepFrom }).take(300), seen.toList().takeLast(5000)))
+            save(FollowFeed(now, (fresh + f.items.filter { it.found >= keepFrom }).take(300), seen.toList().takeLast(5000)))
         } finally {
             checking = false
         }
