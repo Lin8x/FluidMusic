@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.18.1] - 2026-12-18
+
+### Fixed
+- **android:** Metadata edits show everywhere, covers update, Next never sticks (#38)
 ## [0.18.0] - 2026-12-17
 
 ### Added
