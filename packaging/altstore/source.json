@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.18.1",
+          "buildVersion": "18001",
+          "date": "2026-12-18",
+          "localizedDescription": "### Fixed\n- **android:** Metadata edits show everywhere, covers update, Next never sticks (#38)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.18.1/FluidMusic-iOS.ipa",
+          "size": 13984608,
+          "minOSVersion": "17.0",
+          "sha256": "04bf910ea5ab245b3ba05c8f5820dcae2576e759be9c458da595817a33111838"
+        },
+        {
           "version": "0.18.0",
           "buildVersion": "18000",
           "date": "2026-12-18",
