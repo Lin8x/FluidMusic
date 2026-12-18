@@ -72,7 +72,7 @@ describe('search filters', () => {
     const hits: Hit<string>[] = [
       { ref: 'a', kind: 'Song', src: 'Your library' },
       { ref: 'p', kind: 'Playlist', src: 'Your library' },
-      { ref: 'q', kind: 'Playlist', src: 'YouTube', artist: 'Daft Punk' },
+      { ref: 'q', kind: 'Playlist', src: 'YouTube', artist: 'Harbor Lights' },
     ];
     expect(kindCounts(hits, {})).toEqual([
       ['Song', 1],

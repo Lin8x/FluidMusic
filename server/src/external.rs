@@ -136,7 +136,7 @@ pub struct Response {
     pub lookups: Vec<Lookup>,
 }
 
-/// A YouTube uploader's name as the artist: "Daft Punk - Topic" is Daft Punk.
+/// A YouTube uploader's name as the artist: "Velvet Comet - Topic" is Velvet Comet.
 fn yt_artist(owner: String) -> String {
     match owner.strip_suffix(" - Topic") {
         Some(a) if !a.trim().is_empty() => a.trim().to_owned(),
@@ -367,7 +367,7 @@ pub fn youtube_playlists(html: &str, catalog: &Catalog, limit: usize) -> Vec<Pla
             else {
                 continue;
             };
-            // The first metadata row is who made it ("Daft Punk • Playlist").
+            // The first metadata row is who made it ("Velvet Comet • Playlist").
             let owner = meta
                 .and_then(|m| {
                     m.pointer("/metadata/contentMetadataViewModel/metadataRows/0/metadataParts/0/text/content")
@@ -491,7 +491,7 @@ pub fn youtube_music_songs(v: &Value, catalog: &Catalog, limit: usize) -> Vec<Hi
         if title.is_empty() {
             continue;
         }
-        // "Daft Punk & Pharrell • Random Access Memories • 6:09", split at the dots.
+        // "Velvet Comet & Mira Okafor • Glass Weather • 6:09", split at the dots.
         let mut parts: Vec<Vec<&Value>> = vec![Vec::new()];
         let info = ytm_runs(it, 1);
         for r in &info {
@@ -1266,16 +1266,16 @@ mod tests {
     fn ytm_data() -> Value {
         json!({"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
             {"musicShelfRenderer": {"contents": [
-                ytm_item("ytmSong001", "Harder, Better, Faster, Stronger", json!([
-                    artist_run("Daft Punk"), {"text": " • "}, {"text": "Discovery"}, {"text": " • "}, {"text": "3:45"}
+                ytm_item("ytmSong001", "Neon Static", json!([
+                    artist_run("Velvet Comet"), {"text": " • "}, {"text": "Night Arcade"}, {"text": " • "}, {"text": "3:45"}
                 ])),
-                ytm_item("ytmSong002", "Get Lucky", json!([
-                    artist_run("Daft Punk"), {"text": " & "}, artist_run("Pharrell Williams"),
-                    {"text": " • "}, {"text": "Random Access Memories"}, {"text": " • "}, {"text": "6:09"}
+                ytm_item("ytmSong002", "Paper Moons", json!([
+                    artist_run("Velvet Comet"), {"text": " & "}, artist_run("Mira Okafor"),
+                    {"text": " • "}, {"text": "Glass Weather"}, {"text": " • "}, {"text": "6:09"}
                 ])),
                 // No artist link: the first part that isn't the kind or the length.
-                ytm_item("ytmSong003", "One More Time", json!([
-                    {"text": "Song"}, {"text": " • "}, {"text": "Daft Punk"}, {"text": " • "}, {"text": "5:20"}
+                ytm_item("ytmSong003", "Second Sunrise", json!([
+                    {"text": "Song"}, {"text": " • "}, {"text": "Velvet Comet"}, {"text": " • "}, {"text": "5:20"}
                 ])),
                 ytm_item("bad id!", "x", json!([])),
                 ytm_item("ytmSong001", "Duplicate", json!([]))
@@ -1290,19 +1290,16 @@ mod tests {
         assert_eq!(h.len(), 3);
         assert_eq!(h[0].id, "ytmSong001");
         assert_eq!(h[0].service, "youtube");
-        assert_eq!(h[0].artist.as_deref(), Some("Daft Punk"));
+        assert_eq!(h[0].artist.as_deref(), Some("Velvet Comet"));
         assert_eq!(h[0].duration_ms, Some(225_000));
         assert_eq!(h[0].url, "https://www.youtube.com/watch?v=ytmSong001");
         assert_eq!(
             c.url(h[0].image.as_deref().unwrap()).as_deref(),
             Some("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj")
         );
-        assert_eq!(
-            h[1].artist.as_deref(),
-            Some("Daft Punk & Pharrell Williams")
-        );
+        assert_eq!(h[1].artist.as_deref(), Some("Velvet Comet & Mira Okafor"));
         assert_eq!(h[1].duration_ms, Some(369_000));
-        assert_eq!(h[2].artist.as_deref(), Some("Daft Punk"));
+        assert_eq!(h[2].artist.as_deref(), Some("Velvet Comet"));
         assert_eq!(youtube_music_songs(&ytm_data(), &c, 1).len(), 1);
         assert!(youtube_music_songs(&json!({}), &c, 10).is_empty());
     }
@@ -1344,8 +1341,8 @@ mod tests {
 
     #[test]
     fn topic_channels_are_the_artist() {
-        assert_eq!(yt_artist("Daft Punk - Topic".into()), "Daft Punk");
-        assert_eq!(yt_artist("DaftPunkVEVO".into()), "DaftPunkVEVO");
+        assert_eq!(yt_artist("Velvet Comet - Topic".into()), "Velvet Comet");
+        assert_eq!(yt_artist("VelvetCometVEVO".into()), "VelvetCometVEVO");
         assert_eq!(yt_artist(" - Topic".into()), " - Topic");
     }
 
@@ -1362,19 +1359,19 @@ mod tests {
                         ]}}]
                     }}}},
                     "metadata": {"lockupMetadataViewModel": {
-                        "title": {"content": "Daft Punk Essentials"},
+                        "title": {"content": "Velvet Comet Essentials"},
                         "metadata": {"contentMetadataViewModel": {"metadataRows": [
-                            {"metadataParts": [{"text": {"content": "Daft Punk - Topic"}}]},
+                            {"metadataParts": [{"text": {"content": "Velvet Comet - Topic"}}]},
                             {"metadataParts": [{"text": {"content": "View full playlist"}}]}
                         ]}}
                     }}
                 }},
                 {"lockupViewModel": {"contentId": "vid1", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"}},
                 {"lockupViewModel": {"contentId": "RDmix", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
-                    "metadata": {"lockupMetadataViewModel": {"title": {"content": "Mix - Daft Punk"}}}}},
+                    "metadata": {"lockupMetadataViewModel": {"title": {"content": "Mix - Velvet Comet"}}}}},
                 {"playlistRenderer": {
                     "playlistId": "PLoldShape02",
-                    "title": {"simpleText": "Best of Daft Punk"},
+                    "title": {"simpleText": "Best of Velvet Comet"},
                     "videoCount": "25",
                     "shortBylineText": {"runs": [{"text": "Robot Fan"}]},
                     "thumbnails": [{"thumbnails": [{"url": "https://i.ytimg.com/vi/x2/hqdefault.jpg"}]}]
@@ -1390,8 +1387,8 @@ mod tests {
         let p = youtube_playlists(&page(&yt_playlist_data()), &c, 10);
         assert_eq!(p.len(), 2);
         assert_eq!(p[0].id, "PLnewShape01");
-        assert_eq!(p[0].title, "Daft Punk Essentials");
-        assert_eq!(p[0].owner.as_deref(), Some("Daft Punk"));
+        assert_eq!(p[0].title, "Velvet Comet Essentials");
+        assert_eq!(p[0].owner.as_deref(), Some("Velvet Comet"));
         assert_eq!(p[0].count, Some(1204));
         assert_eq!(
             p[0].url,
@@ -1419,7 +1416,7 @@ mod tests {
         let c = Catalog::default();
         let v = json!({"playlists": {"items": [
             null,
-            {"id": "37i9dQZF1DZ06evO1IPOOk", "name": "This Is Daft Punk", "owner": {"display_name": "Spotify"},
+            {"id": "37i9dQZF1DZ06evO1IPOOk", "name": "This Is Velvet Comet", "owner": {"display_name": "Spotify"},
              "tracks": {"total": 50}, "images": [{"url": "https://i.scdn.co/image/x"}]},
             {"id": "../evil", "name": "x"}
         ]}});
