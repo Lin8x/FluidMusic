@@ -143,3 +143,28 @@ function SaveSong({ url }: { url: string }) {
     </button>
   );
 }
+
+/** A round Save button for a card on Home: a download arrow, then how the save is going. */
+export function SaveIcon({ service, url, title }: { service: string; url: string; title: string }) {
+  const tool = dlTool.value;
+  if (!tool?.ready || !DOWNLOADABLE.has(service) || !isAdmin() || !api.value) return null;
+  const j = jobFor(url);
+  const live = j && !j.video && j.state !== 'failed';
+  const done = live && j.state === 'done';
+  const pct = live && j.state === 'running' ? Math.round(j.progress) : 0;
+  return (
+    <button
+      class={`b card-save${live ? ' on' : ''}${done ? ' done' : ''}`}
+      style={{ '--pct': `${pct}%` }}
+      disabled={!!live}
+      aria-label={done ? `${title} is saved` : live ? `Saving ${title}` : `Save ${title} to your library`}
+      title={done ? 'Saved to your library' : live ? (pct ? `Saving ${pct}%` : 'Saving…') : 'Save to your library'}
+      onClick={(e) => {
+        e.stopPropagation();
+        void startSiteDownload(api.value!, url, false);
+      }}
+    >
+      <Icon name={done ? 'check' : 'download'} size={15} />
+    </button>
+  );
+}

@@ -9,7 +9,7 @@ import { ItemCard, Shelf, Tile, libItems } from '../components/LibItems';
 import { TrackList } from '../components/Lists';
 import { MusicSources } from '../components/MusicSources';
 import { RewindCard } from '../components/Rewind';
-import { NewFromFollowed } from '../components/Follow';
+import { FreeCard, NewFromFollowed } from '../components/Follow';
 import { RecommendedFromYouTube } from '../components/Recommended';
 import { suggestionTrack, type Station } from '../lib/api';
 import { STARTER_GENRES, discoveryAllowed, genreMix, loadSuggestions, mixes, suggestions } from '../lib/discovery';
@@ -170,26 +170,11 @@ function NewToYou() {
   if (!discoveryAllowed.value || !suggestions.value.length) return null;
   const list = suggestions.value.map(suggestionTrack);
   return (
-    <section>
-      <div class="sec-h">
-        <h2>{WEEKDAYS[new Date().getDay()]} drops picked for you</h2>
-        <span class="sec-s">Free and Creative Commons songs from Openverse, through your server</span>
-      </div>
-      <div class="newlist">
-        {list.slice(0, 8).map((t, i) => (
-          <button class="b hv new-i" onClick={() => playTracks(list, i)}>
-            <TrackCover t={t} size={48} />
-            <span class="tt">
-              <span class="tn">{t.title}</span>
-              <span class="ta">
-                {t.artist} · {t.external!.source} · {t.external!.license}
-              </span>
-              <span class="ta">{t.external!.because}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
+    <Shelf title={`${WEEKDAYS[new Date().getDay()]} drops picked for you`} sub="Free and Creative Commons songs from Openverse, through your server">
+      {list.map((t, i) => (
+        <FreeCard key={`${t.title}|${t.artist}`} t={t} onPlay={() => playTracks(list, i)} />
+      ))}
+    </Shelf>
   );
 }
 
@@ -258,15 +243,7 @@ function Shelves() {
       {releases.length > 0 && (
         <Shelf title={`New releases from ${relArtist}`} sub="Free to play, through your server">
           {releases.map((t, i) => (
-            <div class="card shelf-card">
-              <button class="b card-main" onClick={() => playTracks(releases, i)} aria-label={`Play ${t.title}`}>
-                <span class="card-art">
-                  <TrackCover t={t} radius={8} />
-                </span>
-                <span class="card-t">{t.title}</span>
-                <span class="card-s">{t.external?.source ?? 'Free'}</span>
-              </button>
-            </div>
+            <FreeCard key={`${t.title}|${t.artist}`} t={t} onPlay={() => playTracks(releases, i)} />
           ))}
         </Shelf>
       )}
