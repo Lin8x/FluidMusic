@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeChips, applyFilters, facetOptions, formatOf, kindCounts, matchesWithin, toggle, withinCounts, type Hit } from './searchFilters';
+import { activeChips, applyFilters, facetOptions, formatOf, kindCounts, matchesWithin, nameMatches, toggle, withinCounts, type Hit } from './searchFilters';
 
 const hits: Hit<string>[] = [
   { ref: 'a', kind: 'Song', src: 'Your library', keep: 'In your library', quality: 'Lossless', dur: 200, year: 2021, genre: 'Folk' },
@@ -62,5 +62,22 @@ describe('search filters', () => {
     const f = toggle(toggle({}, 'artist', 'Nina'), 'format', 'MP3');
     expect(applyFilters(songs, f).map((h) => h.ref)).toEqual(['b']);
     expect(activeChips(f).map((c) => c.label)).toEqual(['Nina', 'MP3']);
+  });
+
+  it('finds playlists by name, and counts them as their own kind', () => {
+    expect(nameMatches('Late Night Drives', 'night drive')).toBe(true);
+    expect(nameMatches('Café Jazz', 'cafe')).toBe(true);
+    expect(nameMatches('Gym', 'night')).toBe(false);
+    expect(nameMatches('Gym', '  ')).toBe(false);
+    const hits: Hit<string>[] = [
+      { ref: 'a', kind: 'Song', src: 'Your library' },
+      { ref: 'p', kind: 'Playlist', src: 'Your library' },
+      { ref: 'q', kind: 'Playlist', src: 'YouTube', artist: 'Daft Punk' },
+    ];
+    expect(kindCounts(hits, {})).toEqual([
+      ['Song', 1],
+      ['Playlist', 2],
+    ]);
+    expect(applyFilters(hits, { kind: 'Playlist' }).map((h) => h.ref)).toEqual(['p', 'q']);
   });
 });

@@ -133,6 +133,8 @@ export interface ExternalRequest {
   soundcloud: ExternalKey | null;
   /** Results per service (the server's default is 12, at most 40). */
   limit?: number;
+  /** Look for playlists too (an older server ignores it). */
+  playlists?: boolean;
 }
 
 /** Results Search asks each service for: enough to show more than the first few. */

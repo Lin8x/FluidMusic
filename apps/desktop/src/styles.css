@@ -7435,6 +7435,55 @@ kbd {
   margin-bottom: 18px;
 }
 
+/* Search results arrive together and ease in, instead of popping in source by
+   source. While a new search runs, the last results stay, dimmed. */
+
+.search-res > section,
+.search-res > .loose-note {
+  animation: fmIn 0.28s ease both;
+}
+
+.search-res > section:nth-of-type(2) {
+  animation-delay: 40ms;
+}
+
+.search-res > section:nth-of-type(3) {
+  animation-delay: 80ms;
+}
+
+.search-res > section:nth-of-type(n + 4) {
+  animation-delay: 120ms;
+}
+
+.search-res {
+  transition: opacity 0.2s ease;
+}
+
+.search-res.stale {
+  opacity: 0.55;
+}
+
+.search-wait .best-skel {
+  max-width: 560px;
+  height: 100px;
+  border-radius: 14px;
+  margin: 18px 0 22px;
+}
+
+.search-wait .row-skel {
+  height: 52px;
+  margin-bottom: 8px;
+  max-width: 720px;
+}
+
+.st-art.pl-mini {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+}
+
 /* Search: the best match across every source, and loose matches folded away. */
 
 .best-hit {
