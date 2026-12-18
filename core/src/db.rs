@@ -9,6 +9,9 @@ use crate::scan::{ScannedFile, scan_dir};
 use crate::tags::{Track, read_track};
 use crate::{Error, Result};
 
+mod artists;
+pub use artists::{ArtistInfo, SameArtist, artist_key};
+
 /// Migrations, applied in order. `PRAGMA user_version` records how many have
 /// run. Never edit a released migration; append a new one.
 const MIGRATIONS: &[&str] = &[
@@ -89,6 +92,26 @@ const MIGRATIONS: &[&str] = &[
     // details can be fetched from there again.
     r#"
     ALTER TABLE tracks ADD COLUMN source TEXT;
+    "#,
+    // 6: artists people merged (a name from a file that belongs to another
+    // artist), pairs people said aren't the same artist, and what people
+    // filled in about an artist (details and a picture). All keyed by name,
+    // since artist ids change when the library is scanned again.
+    r#"
+    CREATE TABLE artist_aliases (
+        alias TEXT PRIMARY KEY,
+        name  TEXT NOT NULL
+    );
+    CREATE TABLE artist_not_same (
+        a TEXT NOT NULL,
+        b TEXT NOT NULL,
+        PRIMARY KEY (a, b)
+    );
+    CREATE TABLE artist_info (
+        name    TEXT PRIMARY KEY,
+        info    TEXT NOT NULL DEFAULT '{}',
+        picture BLOB
+    );
     "#,
 ];
 
@@ -193,6 +216,8 @@ pub struct ArtistSummary {
     pub name: String,
     pub album_count: u32,
     pub track_count: u32,
+    /// A picture was saved for the artist (`/api/artists/{id}/picture`).
+    pub has_picture: bool,
 }
 
 /// An album with its tracks.
@@ -208,6 +233,10 @@ pub struct ArtistDetail {
     pub artist: ArtistSummary,
     pub albums: Vec<AlbumSummary>,
     pub tracks: Vec<TrackRow>,
+    /// What people filled in about the artist.
+    pub info: ArtistInfo,
+    /// Other names merged into this artist (their songs show up here).
+    pub aliases: Vec<String>,
 }
 
 /// Results of [`Library::search`].
@@ -287,7 +316,8 @@ fn album_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AlbumSummary> {
 
 const ARTIST_SELECT: &str = "SELECT ar.id, ar.name,
         (SELECT COUNT(*) FROM albums al WHERE al.album_artist_id = ar.id),
-        (SELECT COUNT(*) FROM tracks t WHERE t.artist_id = ar.id)
+        (SELECT COUNT(*) FROM tracks t WHERE t.artist_id = ar.id),
+        EXISTS(SELECT 1 FROM artist_info i WHERE i.name = ar.name AND i.picture IS NOT NULL)
      FROM artists ar";
 
 fn artist_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ArtistSummary> {
@@ -296,6 +326,7 @@ fn artist_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ArtistSummary> {
         name: r.get(1)?,
         album_count: r.get(2)?,
         track_count: r.get(3)?,
+        has_picture: r.get(4)?,
     })
 }
 
@@ -771,10 +802,14 @@ impl Library {
         let tracks = stmt
             .query_map([id], track_from_row)?
             .collect::<rusqlite::Result<_>>()?;
+        let info = self.artist_info(&artist.name)?;
+        let aliases = self.aliases_of(&artist.name)?;
         Ok(Some(ArtistDetail {
             artist,
             albums,
             tracks,
+            info,
+            aliases,
         }))
     }
 
@@ -803,7 +838,9 @@ impl Library {
             .query_map(params![pat, limit], album_from_row)?
             .collect::<rusqlite::Result<_>>()?;
         let sql = format!(
-            "{ARTIST_SELECT} WHERE ar.name LIKE ?1 ESCAPE '\\' ORDER BY ar.name COLLATE NOCASE LIMIT ?2"
+            "{ARTIST_SELECT} WHERE ar.name LIKE ?1 ESCAPE '\\'
+                OR ar.name IN (SELECT name FROM artist_aliases WHERE alias LIKE ?1 ESCAPE '\\')
+             ORDER BY ar.name COLLATE NOCASE LIMIT ?2"
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let artists = stmt
@@ -850,6 +887,15 @@ fn migrate(conn: &mut Connection) -> Result<()> {
 
 fn artist_id(tx: &Transaction<'_>, name: Option<&str>) -> Result<Option<i64>> {
     let Some(name) = name else { return Ok(None) };
+    // A name people merged into another artist counts as that artist.
+    let merged: Option<String> = tx
+        .query_row(
+            "SELECT name FROM artist_aliases WHERE alias = ?1",
+            [name],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let name = merged.as_deref().unwrap_or(name);
     tx.execute("INSERT OR IGNORE INTO artists(name) VALUES (?1)", [name])?;
     Ok(Some(tx.query_row(
         "SELECT id FROM artists WHERE name = ?1",

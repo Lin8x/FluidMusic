@@ -388,7 +388,7 @@ async fn fingerprint(ffmpeg: &Path, file: &Path, secs: u64) -> Option<(String, u
 
 type Asked = (String, Result<Vec<Found>, String>);
 
-async fn get(
+pub(crate) async fn get(
     http: &reqwest::Client,
     url: reqwest::Url,
     headers: &[(&str, String)],
@@ -412,7 +412,7 @@ async fn get(
     Ok(b.to_vec())
 }
 
-fn url(base: &str, q: &[(&str, &str)]) -> Result<reqwest::Url, String> {
+pub(crate) fn url(base: &str, q: &[(&str, &str)]) -> Result<reqwest::Url, String> {
     reqwest::Url::parse_with_params(base, q).map_err(|_| "bad search".to_owned())
 }
 

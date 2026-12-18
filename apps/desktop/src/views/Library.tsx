@@ -12,7 +12,9 @@ import { albumVisible, filterAlbums, filterTracks, visibleAlbums, visibleArtists
 import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
 import { MusicSources } from '../components/MusicSources';
-import { ArtistAdd, ArtistMore } from '../components/ArtistAdd';
+import { ArtistAdd, ArtistMore, canManage } from '../components/ArtistAdd';
+import { ArtistEdit, SameArtistPrompt } from '../components/ArtistEdit';
+import { ArtistCover } from '../components/Cover';
 import { FollowButton } from '../components/Follow';
 
 function useCoverForArtist() {
@@ -176,6 +178,7 @@ export function Artists() {
   return (
     <div class="page">
       <h1>Artists</h1>
+      {!inDecoy.value && <SameArtistPrompt onMerged={(id) => go({ name: 'artist', id })} />}
       <ArtistGrid list={visibleArtists.value} coverFor={coverFor} />
     </div>
   );
@@ -185,6 +188,7 @@ export function ArtistPage({ id }: { id: number }) {
   const [d, setD] = useState<ArtistDetail | null>(null);
   const [err, setErr] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [allSongs, setAllSongs] = useState(false);
   const [reload, setReload] = useState(0);
   const coverFor = useCoverForArtist();
@@ -203,6 +207,12 @@ export function ArtistPage({ id }: { id: number }) {
   }, [id, inDecoy.value, reload]);
   if (err) return <div class="page center-msg"><h1>Artist not found</h1></div>;
   if (!d) return <Loading />;
+  const manage = canManage();
+  const moved = (to: number) => {
+    setEditing(false);
+    if (to !== id) go({ name: 'artist', id: to });
+    else setReload((n) => n + 1);
+  };
   const appearsOn = visibleAlbums.value.filter(
     (al) => al.album_artist_id !== id && d.tracks.some((t) => t.album_id === al.id),
   );
@@ -210,7 +220,7 @@ export function ArtistPage({ id }: { id: number }) {
     <div class="page">
       <div class="hero">
         <div class="hero-art round">
-          <Cover trackId={coverFor(id)} seed={d.artist.name} round />
+          <ArtistCover id={id} name={d.artist.name} trackId={coverFor(id)} />
         </div>
         <div class="hero-info">
           <div class="eyebrow">Artist</div>
@@ -230,10 +240,17 @@ export function ArtistPage({ id }: { id: number }) {
               <Icon name="plus" size={14} /> Add songs
             </button>
             <FollowButton name={d.artist.name} />
+            {manage && (
+              <button class="b btn" onClick={() => setEditing(true)}>
+                <Icon name="pencil" size={14} /> Edit artist
+              </button>
+            )}
           </div>
         </div>
       </div>
       {adding && <ArtistAdd name={d.artist.name} owned={d.tracks} onClose={() => setAdding(false)} onChanged={() => setReload((n) => n + 1)} />}
+      {editing && <ArtistEdit d={d} onClose={() => setEditing(false)} onSaved={moved} />}
+      {manage && <SameArtistPrompt only={id} onMerged={moved} />}
       {d.tracks.length > 0 && (
         <section>
           <div class="sec-h">
@@ -255,6 +272,7 @@ export function ArtistPage({ id }: { id: number }) {
           <AlbumGrid list={d.albums} />
         </section>
       )}
+      <ArtistAbout d={d} />
       <ArtistMore name={d.artist.name} owned={d.tracks} />
       {appearsOn.length > 0 && (
         <section>
@@ -266,6 +284,55 @@ export function ArtistPage({ id }: { id: number }) {
       )}
     </div>
   );
+}
+
+/** What people filled in about the artist (Edit artist), and the names merged into them. */
+function ArtistAbout({ d }: { d: ArtistDetail }) {
+  const i = d.info ?? {};
+  const facts = [i.genre, i.country, i.started ? `Since ${i.started}` : null].filter(Boolean);
+  const aka = d.aliases ?? [];
+  if (!i.bio && !facts.length && !i.links?.length && !aka.length) return null;
+  return (
+    <section class="artist-about">
+      <div class="sec-h">
+        <h2>About</h2>
+        {i.source && <span class="sec-s">From {i.source}</span>}
+      </div>
+      {facts.length > 0 && <p class="about-facts">{facts.join(' · ')}</p>}
+      {i.bio && <p class="about-bio">{i.bio}</p>}
+      {!!i.links?.length && (
+        <div class="about-links">
+          {i.links.map((l) => (
+            <a class="b btn sm" href={l} target="_blank" rel="noreferrer noopener">
+              {linkName(l)}
+            </a>
+          ))}
+        </div>
+      )}
+      {aka.length > 0 && <p class="muted about-aka">Also shows songs credited to {aka.join(', ')}.</p>}
+    </section>
+  );
+}
+
+/** "YouTube", "MusicBrainz" or the site's address, for a link to an artist's page. */
+export function linkName(url: string): string {
+  let host = '';
+  try {
+    host = new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+  const known: [RegExp, string][] = [
+    [/(^|\.)youtube\.com$|^youtu\.be$/, 'YouTube'],
+    [/(^|\.)musicbrainz\.org$/, 'MusicBrainz'],
+    [/(^|\.)deezer\.com$/, 'Deezer'],
+    [/(^|\.)theaudiodb\.com$/, 'TheAudioDB'],
+    [/(^|\.)apple\.com$/, 'Apple Music'],
+    [/(^|\.)soundcloud\.com$/, 'SoundCloud'],
+    [/(^|\.)spotify\.com$/, 'Spotify'],
+    [/(^|\.)bandcamp\.com$/, 'Bandcamp'],
+  ];
+  return known.find(([r]) => r.test(host))?.[1] ?? host;
 }
 
 export function Songs() {

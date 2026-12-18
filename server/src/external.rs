@@ -126,7 +126,7 @@ pub fn parse_length(s: &str) -> Option<u64> {
     Some(total * 1000)
 }
 
-fn text(v: &Value) -> Option<String> {
+pub(crate) fn text(v: &Value) -> Option<String> {
     v.get("simpleText")
         .and_then(Value::as_str)
         .map(str::to_owned)
