@@ -6,7 +6,7 @@ import { DOWNLOADABLE, dlJobs, dlTool, jobFor, jobLine, loadSiteDownloads, looks
 import { api, conn, go, me, overlay } from '../lib/store';
 import { Icon } from './Icon';
 
-const isAdmin = () => !!conn.value?.local || me.value?.role === 'admin';
+export const isAdmin = () => !!conn.value?.local || me.value?.role === 'admin';
 
 export function PasteLink() {
   const [url, setUrl] = useState('');

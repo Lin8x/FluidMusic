@@ -1,7 +1,7 @@
 // Search: one box for your library, radio and free music. Each result says
 // what it is and where it's from; kind chips and a Filters panel narrow it by
 // every factor the results have (see lib/searchFilters.ts).
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AlbumGrid, ArtistGrid, TrackList } from "../components/Lists";
 import { Cover, TrackCover } from "../components/Cover";
 import {
@@ -9,6 +9,7 @@ import {
   type Album,
   type Artist,
   type ExternalHit,
+  type ExternalPlaylist,
   type SearchResults,
   type Station,
   type Track,
@@ -23,7 +24,7 @@ import {
   stationImages,
 } from "../lib/radio";
 import { api, go, settings } from "../lib/store";
-import { inDecoy } from "../lib/profiles";
+import { inDecoy, viewData, resolveKeys, type Playlist } from "../lib/profiles";
 import { logLookups } from "../lib/discovery";
 import { EXTERNAL_NAMES, externalRequest } from "../lib/services";
 import { playExternal } from "../components/EmbedPlayer";
@@ -31,7 +32,8 @@ import { FoundList, useOwned } from "../components/Found";
 import { FollowButton } from "../components/Follow";
 import { isBy } from "../lib/artistSongs";
 import { artistKey } from "../lib/owned";
-import { DOWNLOADABLE } from "../lib/siteDownloads";
+import { DOWNLOADABLE, dlTool, startPlaylistDownload } from "../lib/siteDownloads";
+import { isAdmin } from "../components/PasteLink";
 import { visibleArtists } from "../lib/library";
 import { loadSiteDownloads } from "../lib/siteDownloads";
 import { fmtTime, plural } from "../lib/format";
@@ -48,6 +50,7 @@ import {
   formatOf,
   kindCounts,
   matchesWithin,
+  nameMatches,
   qualityOf,
   toggle,
   withinCounts,
@@ -63,7 +66,40 @@ type Ref =
   | { t: "album"; v: Album }
   | { t: "artist"; v: Artist }
   | { t: "station"; v: Station }
-  | { t: "ext"; v: ExternalHit };
+  | { t: "ext"; v: ExternalHit }
+  | { t: "mylist"; v: Playlist }
+  | { t: "list"; v: ExternalPlaylist };
+
+/** Everything one search found so far, and which sources haven't answered yet. */
+interface Found {
+  q: string;
+  lib: SearchResults | null;
+  stations: Station[];
+  free: Track[];
+  ext: ExternalHit[];
+  lists: ExternalPlaylist[];
+  extErr: string[];
+  /** Sources still searching: ext, free, plugins. Radio isn't waited for. */
+  pending: string[];
+}
+
+const emptyFound = (q: string): Found => ({
+  q,
+  lib: null,
+  stations: [],
+  free: [],
+  ext: [],
+  lists: [],
+  extErr: [],
+  pending: [],
+});
+
+/**
+ * How long results wait for online sources before showing what there is.
+ * Showing everything at once, instead of each source as it answers, keeps
+ * sections from popping in and pushing the page around.
+ */
+const WAIT_MS = 2500;
 
 const FACET_CAP = 6;
 
@@ -88,8 +124,25 @@ function hitsOf(
   stations: Station[],
   free: Track[],
   ext: ExternalHit[],
+  mine: Playlist[],
+  lists: ExternalPlaylist[],
 ): Hit<Ref>[] {
   const out: Hit<Ref>[] = [];
+  for (const p of mine)
+    out.push({
+      ref: { t: "mylist", v: p },
+      kind: "Playlist",
+      src: "Your library",
+      keep: "In your library",
+    });
+  for (const p of lists)
+    out.push({
+      ref: { t: "list", v: p },
+      kind: "Playlist",
+      src: EXTERNAL_NAMES[p.service] ?? p.service,
+      keep: "Stream only",
+      artist: p.owner ?? undefined,
+    });
   for (const t of lib?.tracks ?? [])
     out.push({
       ref: { t: "track", v: t },
@@ -162,11 +215,8 @@ function hitsOf(
 
 export function Search({ q, within }: { q?: string; within?: Within }) {
   const query = (q ?? "").trim();
-  const [lib, setLib] = useState<SearchResults | null>(null);
-  const [stations, setStations] = useState<Station[]>([]);
-  const [free, setFree] = useState<Track[]>([]);
-  const [ext, setExt] = useState<ExternalHit[]>([]);
-  const [extErr, setExtErr] = useState<string[]>([]);
+  const [cur, setCur] = useState<Found>(() => emptyFound(query));
+  const [waited, setWaited] = useState(false);
   const [f, setF] = useState<Filters>({ within });
   useEffect(() => setF((x) => ({ ...x, within: within ?? x.within })), [within]);
   const [panel, setPanel] = useState(false);
@@ -181,71 +231,114 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
     if (!inDecoy.value) void loadSiteDownloads(api.value);
   }, [api.value]);
   useEffect(() => {
-    setLib(null);
-    setStations([]);
-    setFree([]);
-    setExt([]);
-    setExtErr([]);
     setLoose(false);
     setOpen({});
-    if (!query) return;
+    setAllSongs(false);
+    setWaited(false);
+    if (!query) {
+      setCur(emptyFound(query));
+      return;
+    }
     let live = true;
+    // Only this search's answers change what's shown.
+    const upd = (fn: (r: Found) => Found) =>
+      live && setCur((r) => (r.q === query ? fn(r) : r));
+    const done = (k: string) => (r: Found) => ({
+      ...r,
+      pending: r.pending.filter((x) => x !== k),
+    });
+    const a = api.value;
+    const useFree = !!a && discoveryAllowed.value && internet.value;
+    const usePlugins = !!a && !inDecoy.value && internet.value;
+    const req = inDecoy.value ? null : externalRequest(settings.value, query);
+    const useExt = !!a && !!req && internet.value;
+    setCur({
+      ...emptyFound(query),
+      pending: [
+        ...(useExt ? ["ext"] : []),
+        ...(useFree ? ["free"] : []),
+        ...(usePlugins ? ["plugins"] : []),
+      ],
+    });
     const t = setTimeout(() => {
       api.value?.search(query, 30).then(
-        (r) => live && setLib(filterSearch(r)),
-        () => live && setLib({ tracks: [], albums: [], artists: [] }),
+        (r) => upd((x) => ({ ...x, lib: filterSearch(r) })),
+        () => upd((x) => ({ ...x, lib: { tracks: [], albums: [], artists: [] } })),
       );
       if (radioAllowed.value && internet.value)
         searchStations({ q: query }).then(
-          (s) => live && setStations(s.slice(0, 40)),
+          (s) => upd((x) => ({ ...x, stations: s.slice(0, 40) })),
           () => undefined,
         );
-      const a = api.value;
-      if (a && discoveryAllowed.value && internet.value)
+      if (a && useFree)
         a.discover([query], [query], 12).then(
           (r) =>
-            live &&
-            setFree((x) => [...r.suggestions.map(suggestionTrack), ...x]),
-          () => undefined,
+            upd((x) =>
+              done("free")({
+                ...x,
+                free: [...r.suggestions.map(suggestionTrack), ...x.free],
+              }),
+            ),
+          () => upd(done("free")),
         );
       // Free music sources from Settings › Sources (an older server has none).
-      if (a && !inDecoy.value && internet.value)
+      if (a && usePlugins)
         a.pluginSearch(query).then(
           (r) => {
-            if (!live) return;
-            logLookups(r.lookups ?? [], "your server");
-            setFree((x) => [...x, ...r.suggestions.map(suggestionTrack)]);
+            if (live) logLookups(r.lookups ?? [], "your server");
+            upd((x) =>
+              done("plugins")({
+                ...x,
+                free: [...x.free, ...r.suggestions.map(suggestionTrack)],
+              }),
+            );
           },
-          () => undefined,
+          () => upd(done("plugins")),
         );
-      const req = inDecoy.value ? null : externalRequest(settings.value, query);
-      if (a && req && internet.value)
-        a.externalSearch(req).then(
+      if (a && req && useExt)
+        a.externalSearch({ ...req, playlists: true }).then(
           (r) => {
-            if (!live) return;
-            logLookups(r.lookups ?? [], "your server");
-            setExt(r.results);
-            setExtErr(
-              r.sources
-                .filter((s) => s.error)
-                .map(
-                  (s) =>
-                    `${EXTERNAL_NAMES[s.service] ?? s.service} ${s.error}.`,
-                ),
+            if (live) logLookups(r.lookups ?? [], "your server");
+            upd((x) =>
+              done("ext")({
+                ...x,
+                ext: r.results,
+                lists: r.playlists ?? [],
+                extErr: r.sources
+                  .filter((s) => s.error)
+                  .map(
+                    (s) =>
+                      `${EXTERNAL_NAMES[s.service] ?? s.service} ${s.error}.`,
+                  ),
+              }),
             );
           },
           () =>
-            live &&
-            setExtErr([
-              "YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating.",
-            ]),
+            upd((x) =>
+              done("ext")({
+                ...x,
+                extErr: [
+                  "YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating.",
+                ],
+              }),
+            ),
         );
     }, 150);
+    const w = setTimeout(() => live && setWaited(true), WAIT_MS);
     return () => {
       live = false;
       clearTimeout(t);
+      clearTimeout(w);
     };
   }, [query]);
+  // What's on screen: this search once it's ready, or the last one (dimmed)
+  // while it gets there, so typing doesn't flash the page empty.
+  const ready = cur.q === query && !!cur.lib && (waited || cur.pending.length === 0);
+  const lastReady = useRef<Found | null>(null);
+  if (ready) lastReady.current = cur;
+  const view = ready ? cur : lastReady.current;
+  const stale = !ready;
+  const { lib, stations, free, ext, lists, extErr } = view ?? emptyFound(query);
   const coverFor = useCoverForArtist();
   const owned = useOwned();
 
@@ -277,7 +370,18 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
       </div>
     );
   }
-  if (!lib) return <div class="page muted">Searching…</div>;
+  if (!lib || !view)
+    return (
+      <div class="page search-wait" aria-busy="true">
+        <h1>Results for “{query}”</h1>
+        <p class="muted">Searching…</p>
+        <div class="skel best-skel" />
+        {[0, 1, 2, 3, 4].map(() => (
+          <div class="skel row-skel" />
+        ))}
+      </div>
+    );
+  const mine = viewData.value.playlists.filter((p) => nameMatches(p.name, query));
 
   // Searching in one part (artists, say) looks through your whole library,
   // not only the first results the server sends.
@@ -300,7 +404,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
         ],
       }
     : lib;
-  const hits = hitsOf(libAll, stations, free, ext);
+  const hits = hitsOf(libAll, stations, free, ext, mine, lists);
   const shown = applyFilters(hits, fq);
   const kinds = kindCounts(hits, fq);
   const chips = activeChips(f);
@@ -315,6 +419,8 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const albums = of("album").map((h) => h.ref.v as Album);
   const artists = of("artist").map((h) => h.ref.v as Artist);
   const sts = of("station").map((h) => h.ref.v as Station);
+  const myLists = of("mylist").map((h) => h.ref.v as Playlist);
+  const extLists = of("list").map((h) => h.ref.v as ExternalPlaylist);
   // Best first, across every source; loose matches fold away (see matchScore.ts).
   const score = (title: string | null | undefined, artist?: string | null) =>
     matchScore(query, title, artist);
@@ -379,7 +485,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const sources = new Set(hits.map((h) => h.src)).size;
 
   return (
-    <div class="page">
+    <div class={`page search-res${stale ? " stale" : ""}`} aria-busy={stale}>
       <h1>Results for “{query}”</h1>
       <div class="chips search-in" role="radiogroup" aria-label="Search in">
         <span class="muted">Search in</span>
@@ -612,6 +718,33 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
           )}
         </section>
       )}
+      {(myLists.length > 0 || extLists.length > 0) && (
+        <section>
+          <div class="sec-h">
+            <h2>Playlists</h2>
+            <span class="sec-s">
+              {myLists.length && extLists.length
+                ? "Yours, and from the services you search"
+                : myLists.length
+                  ? "Yours"
+                  : "Play one here, or save it to your library"}
+            </span>
+          </div>
+          <div class="found-list">
+            {myLists.map((p) => (
+              <MyPlaylistRow p={p} />
+            ))}
+            {(open.lists ? extLists : extLists.slice(0, 6)).map((p) => (
+              <PlaylistRow key={`${p.service}:${p.id}`} p={p} />
+            ))}
+          </div>
+          {extLists.length > 6 && (
+            <button class="b lnk see-more" onClick={() => opener("lists")(!open.lists)}>
+              {open.lists ? "Show fewer" : `See ${extLists.length - 6} more playlists`}
+            </button>
+          )}
+        </section>
+      )}
       {albums.length > 0 && (
         <section>
           <div class="sec-h">
@@ -707,6 +840,95 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+/** One of your playlists in the results. */
+function MyPlaylistRow({ p }: { p: Playlist }) {
+  const n = resolveKeys(p.tracks, visibleTracks.value).length;
+  return (
+    <div class="found-row">
+      <button
+        class="b hv found-main"
+        onClick={() => go({ name: "playlist", id: p.id })}
+        aria-label={`Open your playlist ${p.name}`}
+      >
+        <span class="st-art pl-mini">
+          <Icon name="list" size={20} />
+        </span>
+        <span class="tt">
+          <span class="tn">{p.name}</span>
+          <span class="ta">Your playlist · {plural(n, "song")}</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** A playlist found online: play it in the service's player, or save every song. */
+function PlaylistRow({ p }: { p: ExternalPlaylist }) {
+  const name = EXTERNAL_NAMES[p.service] ?? p.service;
+  const canSave =
+    !!dlTool.value?.ready && DOWNLOADABLE.has(p.service) && isAdmin() && !!api.value;
+  const [busy, setBusy] = useState(false);
+  return (
+    <div class="found-row">
+      <button
+        class="b hv found-main"
+        onClick={() =>
+          // YouTube's own player won't run inside the app, and the server
+          // streams single videos, not playlists: open YouTube's page.
+          p.service === "youtube"
+            ? window.open(p.url, "_blank", "noopener")
+            : playExternal({
+            service: p.service,
+            id: p.id,
+            title: p.title,
+            artist: p.owner,
+            duration_ms: null,
+            image: p.image,
+            url: p.url,
+            embed: p.embed,
+          })
+        }
+        aria-label={
+          p.service === "youtube"
+            ? `Open the playlist ${p.title} on ${name}`
+            : `Play the playlist ${p.title} from ${name}`
+        }
+      >
+        <span class="st-art">
+          <Cover
+            src={p.image ? (api.value?.mediaImageUrl(p.image) ?? null) : null}
+            trackId={null}
+            seed={p.title}
+            radius={8}
+          />
+        </span>
+        <span class="tt">
+          <span class="tn">{p.title}</span>
+          <span class="ta">
+            {["Playlist", p.owner, name, p.count != null ? plural(p.count, "song") : null]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+      </button>
+      <span class="found-acts">
+        {canSave && (
+          <button
+            class="b lnk"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void startPlaylistDownload(api.value!, p.url, false).finally(() => setBusy(false));
+            }}
+          >
+            {busy ? "Reading the playlist…" : "Save playlist"}
+          </button>
+        )}
+      </span>
     </div>
   );
 }

@@ -14,6 +14,21 @@ export interface ExternalHit {
   embed: string | null;
 }
 
+/** A playlist found on YouTube, Spotify or SoundCloud. */
+export interface ExternalPlaylist {
+  service: string;
+  id: string;
+  title: string;
+  /** Who made it. */
+  owner: string | null;
+  /** How many songs, when the service says. */
+  count: number | null;
+  image: string | null;
+  url: string;
+  /** The service's player for the whole playlist. */
+  embed: string | null;
+}
+
 /** A YouTube video your server can stream to the app (newer servers, yt-dlp on). */
 export interface WatchStream {
   id: string;
@@ -995,6 +1010,8 @@ export class Api {
   externalSearch = (r: import("./services").ExternalRequest) =>
     this.req<{
       results: ExternalHit[];
+      /** Only when asked for; an older server sends none. */
+      playlists?: ExternalPlaylist[];
       sources: { service: string; found: number; error: string | null }[];
       lookups: Lookup[];
     }>("POST", "/api/external/search", r);
