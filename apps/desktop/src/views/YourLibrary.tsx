@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { ItemCard, ItemRow, libItems } from '../components/LibItems';
 import { MusicSources } from '../components/MusicSources';
+import { SameArtistPrompt } from '../components/ArtistEdit';
 import { plural } from '../lib/format';
 import { visibleTracks } from '../lib/library';
 import { history } from '../lib/listening';
@@ -93,6 +94,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
             ))}
         </div>
       )}
+      {(f === 'all' || f === 'artists') && !q && !inDecoy.value && <SameArtistPrompt onMerged={(id) => go({ name: 'artist', id })} />}
       {pinRow && <Pinned liked={all.find((x) => x.kind === 'liked')?.count ?? null} songs={songs.length} />}
       <div class="lib-tools">
         <label class="lib-find">

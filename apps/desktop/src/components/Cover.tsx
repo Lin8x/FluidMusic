@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { api, coverVersion } from '../lib/store';
+import { api, artists, coverVersion } from '../lib/store';
 
 // Deterministic gradient for items without artwork, so the grid never has holes.
 function hue(seed: string): number {
@@ -66,4 +66,16 @@ export function TrackCover({ t, size, radius = 4 }: { t: Track; size?: number | 
     return <Cover src={api.value?.coverFor(t) ?? null} trackId={null} seed={seed} size={size} radius={radius} />;
   }
   return <Cover trackId={t.id} seed={t.album ?? t.title ?? '?'} size={size} radius={radius} />;
+}
+
+/**
+ * An artist's picture: the one saved for them (Edit artist), otherwise the
+ * cover of one of their songs (`trackId`).
+ */
+export function ArtistCover({ id, name, trackId, size, radius }: { id: number; name: string; trackId: number | null | undefined; size?: number | string; radius?: number }) {
+  const own = artists.value.find((a) => a.id === id)?.has_picture;
+  if (own && api.value) {
+    return <Cover src={api.value.artistPictureUrl(id, coverVersion.value)} trackId={null} seed={name} size={size} radius={radius} round />;
+  }
+  return <Cover trackId={trackId} seed={name} size={size} radius={radius} round />;
 }

@@ -538,6 +538,53 @@ export interface Artist {
   name: string;
   album_count: number;
   track_count: number;
+  /** A picture was saved for the artist (artistPictureUrl). Missing from older servers. */
+  has_picture?: boolean;
+}
+
+/** What people filled in about an artist. */
+export interface ArtistInfo {
+  bio?: string | null;
+  genre?: string | null;
+  /** Where they're from. */
+  country?: string | null;
+  /** The year they started. */
+  started?: number | null;
+  /** Their pages: a YouTube channel, a website… */
+  links?: string[];
+  /** The service the details came from (none: typed in). */
+  source?: string | null;
+}
+
+/** Two artists that look like one artist under two names (GET /api/artists/same). */
+export interface SameArtist {
+  /** The one to keep (more songs). */
+  keep: Artist;
+  merge: Artist;
+  why: string;
+}
+
+/** The artist as a service knows them (GET /api/artists/{id}/lookup). */
+export interface FoundArtist {
+  source: string;
+  name: string;
+  bio: string | null;
+  genre: string | null;
+  country: string | null;
+  started: number | null;
+  /** Picture id for mediaImageUrl(). */
+  picture: string | null;
+  link: string | null;
+  website: string | null;
+  about: string | null;
+  score: number;
+}
+
+export interface ArtistLookup {
+  query: string;
+  results: FoundArtist[];
+  sources: { source: string; found: number; error: string | null }[];
+  lookups: Lookup[];
 }
 
 export interface AlbumDetail {
@@ -549,6 +596,10 @@ export interface ArtistDetail {
   artist: Artist;
   albums: Album[];
   tracks: Track[];
+  /** Missing from older servers. */
+  info?: ArtistInfo;
+  /** Other names merged into this artist. Missing from older servers. */
+  aliases?: string[];
 }
 
 export interface SearchResults {
@@ -690,6 +741,27 @@ export class Api {
   album = (id: number) => this.req<AlbumDetail>("GET", `/api/albums/${id}`);
   artists = () => this.req<Artist[]>("GET", "/api/artists");
   artist = (id: number) => this.req<ArtistDetail>("GET", `/api/artists/${id}`);
+  /** Pairs of artists that look like one artist under two names (admins). */
+  sameArtists = () => this.req<{ same: SameArtist[] }>("GET", "/api/artists/same");
+  /** "These aren't the same artist": they aren't suggested again. */
+  notSameArtists = (a: number, b: number) =>
+    this.req<void>("POST", "/api/artists/same/no", { a, b });
+  /** Puts artist `id` into artist `into`; songs under either name show up as `into`. */
+  mergeArtist = (id: number, into: number) =>
+    this.req<{ artist: ArtistDetail | null }>("POST", `/api/artists/${id}/merge`, { into });
+  /** Undoes a merge: songs tagged `name` get their own artist again after a scan. */
+  separateArtist = (id: number, name: string) =>
+    this.req<void>("DELETE", `/api/artists/${id}/aliases?name=${encodeURIComponent(name)}`);
+  /** A new name (another artist's name merges them) and details. Files aren't changed. */
+  editArtist = (id: number, edit: { name?: string; info?: ArtistInfo }) =>
+    this.req<{ artist: ArtistDetail | null }>("PUT", `/api/artists/${id}`, edit);
+  /** The artist on MusicBrainz, Deezer, TheAudioDB, iTunes and YouTube. */
+  lookupArtist = (id: number, q?: string) =>
+    this.req<ArtistLookup>("GET", `/api/artists/${id}/lookup${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+  /** Saves a picture from a lookup as the artist's picture. */
+  setArtistPicture = (id: number, image: string) =>
+    this.req<{ lookups: Lookup[] }>("PUT", `/api/artists/${id}/picture`, { image });
+  removeArtistPicture = (id: number) => this.req<void>("DELETE", `/api/artists/${id}/picture`);
   search = (q: string, limit = 30) =>
     this.req<SearchResults>(
       "GET",
@@ -1232,6 +1304,11 @@ export class Api {
   /** Station and podcast artwork, fetched by your server. */
   mediaImageUrl(id: string): string {
     return `${this.conn.url}/api/media/image/${encodeURIComponent(id)}?token=${encodeURIComponent(this.conn.token)}`;
+  }
+
+  /** The artist's own picture (when has_picture). `v` busts the cache after a change. */
+  artistPictureUrl(id: number, v = 0): string {
+    return `${this.conn.url}/api/artists/${id}/picture?token=${encodeURIComponent(this.conn.token)}${v ? `&v=${v}` : ""}`;
   }
 
   coverUrl(trackId: number): string {

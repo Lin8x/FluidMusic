@@ -2,6 +2,7 @@
 //! `fluidmusic-core`.
 
 pub mod api;
+pub mod api_artists;
 pub mod api_library;
 pub mod api_m8;
 pub mod api_media;
@@ -54,6 +55,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_media::router())
                 .merge(lyrics::router())
                 .merge(api_library::router())
+                .merge(api_artists::router())
                 .merge(api_targets::router())
                 .merge(plugins::router())
                 .merge(downloader::router())

@@ -25,7 +25,7 @@ import { TrackList } from './Lists';
 import { errText } from './InfoPanel';
 
 /** Whoever manages the library: the only one who can change songs or add files. */
-const canManage = () => !inDecoy.value && (!!conn.value?.local || me.value?.role === 'admin');
+export const canManage = () => !inDecoy.value && (!!conn.value?.local || me.value?.role === 'admin');
 
 export function ArtistAdd({ name, owned, onClose, onChanged }: { name: string; owned: Track[]; onClose: () => void; onChanged: () => void }) {
   const [tab, setTab] = useState<'library' | 'online'>('library');

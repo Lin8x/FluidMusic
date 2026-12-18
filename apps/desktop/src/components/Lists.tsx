@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
 import { KIND_GROUPS, canHideFiles, moveOutOfMusic, putBackSong } from '../lib/hidden';
-import { Cover, TrackCover } from './Cover';
+import { ArtistCover, Cover, TrackCover } from './Cover';
 import { isLibraryTrack, type Album, type Artist, type Track } from '../lib/api';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/player';
@@ -305,7 +305,7 @@ export function ArtistGrid({ list, coverFor }: { list: Artist[]; coverFor: (id: 
       {list.map((a) => (
         <button class="b card artist-card" key={a.id} onClick={() => go({ name: 'artist', id: a.id })}>
           <span class="card-art">
-            <Cover trackId={coverFor(a.id)} seed={a.name} round />
+            <ArtistCover id={a.id} name={a.name} trackId={coverFor(a.id)} />
           </span>
           <span class="card-t">{a.name}</span>
           <span class="card-s">Artist</span>

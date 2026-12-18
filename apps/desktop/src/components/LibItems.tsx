@@ -4,7 +4,7 @@ import { computed } from '@preact/signals';
 import { toChildArray, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
-import { Cover } from './Cover';
+import { ArtistCover, Cover } from './Cover';
 import type { Track } from '../lib/api';
 import { visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { history } from '../lib/listening';
@@ -90,7 +90,8 @@ export function ItemCover({ x, size, radius = 6 }: { x: LibItem; size?: number; 
       </span>
     );
   }
-  return <Cover trackId={x.coverTrack} seed={x.title} size={size} radius={radius} round={x.kind === 'artist'} />;
+  if (x.kind === 'artist') return <ArtistCover id={x.id as number} name={x.title} trackId={x.coverTrack} size={size} radius={radius} />;
+  return <Cover trackId={x.coverTrack} seed={x.title} size={size} radius={radius} />;
 }
 
 function PlayBtn({ x, cls }: { x: LibItem; cls: string }) {
