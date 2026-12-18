@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
         .route("/podcasts/stream/{id}", get(podcast_stream))
         .route("/media/image/{id}", get(image))
         .route("/external/search", axum::routing::post(external_search))
+        .route("/external/similar", axum::routing::post(external_similar))
         .route(
             "/listenbrainz/submit",
             axum::routing::post(listenbrainz_submit),
@@ -120,6 +121,35 @@ struct RadioQuery {
 }
 
 /// YouTube, Spotify and SoundCloud search (see `external.rs`).
+#[derive(Deserialize)]
+struct SimilarRequest {
+    artists: Vec<String>,
+    /// Artists you already have, left out of the answer.
+    #[serde(default)]
+    skip: Vec<String>,
+}
+
+/// Artists that sound like yours, for "Recommended from YouTube".
+async fn external_similar(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<SimilarRequest>,
+) -> ApiResult<Json<crate::external::Similar>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let skip: Vec<String> = req.skip.into_iter().take(2000).collect();
+    let r = crate::external::similar(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &req.artists,
+        &skip,
+    )
+    .await;
+    log(&r.lookups);
+    Ok(Json(r))
+}
+
 async fn external_search(
     _: Auth,
     State(s): State<AppState>,
