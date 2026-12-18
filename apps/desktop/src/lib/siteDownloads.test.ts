@@ -26,12 +26,24 @@ describe('site downloads', () => {
     expect(jobLine(job({}))).toBe('Waiting…');
     expect(jobLine(job({ state: 'running', progress: 41.6 }))).toBe('42%');
     expect(jobLine(job({ state: 'done', path: 'A/B/C.m4a' }))).toBe('Saved to A/B/C.m4a');
-    expect(jobLine(job({ state: 'done', duplicate: true }))).toBe('Already in your library');
+    expect(jobLine(job({ state: 'done', duplicate: true }))).toBe('Already in your library, so it wasn’t downloaded again');
     expect(jobLine(job({ state: 'failed', error: 'nope' }))).toBe('nope');
   });
 
   it('never offers Spotify downloads', () => {
     expect(DOWNLOADABLE.has('spotify')).toBe(false);
     expect(DOWNLOADABLE.has('youtube')).toBe(true);
+  });
+});
+
+describe('playlist links', () => {
+  it('knows a playlist from a single song', async () => {
+    const { looksLikePlaylist } = await import('./siteDownloads');
+    expect(looksLikePlaylist('https://www.youtube.com/playlist?list=PLabc')).toBe(true);
+    expect(looksLikePlaylist('https://www.youtube.com/watch?v=abcdefghijk&list=PLabc')).toBe(true);
+    expect(looksLikePlaylist('https://www.youtube.com/watch?v=abcdefghijk')).toBe(false);
+    expect(looksLikePlaylist('https://soundcloud.com/someone/sets/road-trip')).toBe(true);
+    expect(looksLikePlaylist('https://someone.bandcamp.com/album/first')).toBe(true);
+    expect(looksLikePlaylist('not a link')).toBe(false);
   });
 });

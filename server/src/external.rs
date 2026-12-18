@@ -67,7 +67,15 @@ pub struct Request {
     pub youtube: bool,
     pub spotify: Option<Key>,
     pub soundcloud: Option<Key>,
+    /// How many results to ask each service for (12 when not given, at most 40).
+    #[serde(default)]
+    pub limit: Option<usize>,
 }
+
+/// Results per service when the app doesn't say.
+const DEFAULT_LIMIT: usize = 12;
+/// The most results per service.
+pub const MAX_LIMIT: usize = 40;
 
 /// One result.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -391,6 +399,7 @@ async fn youtube(
     ep: &Endpoints,
     q: &str,
     catalog: &Catalog,
+    limit: usize,
 ) -> Result<Vec<Hit>, String> {
     let url =
         reqwest::Url::parse_with_params(&format!("{}/results", ep.youtube), &[("search_query", q)])
@@ -417,7 +426,7 @@ async fn youtube(
             "changed its search page, so results can't be read. An update will fix it".into(),
         );
     }
-    Ok(youtube_hits(&html, catalog, 12))
+    Ok(youtube_hits(&html, catalog, limit))
 }
 
 async fn spotify(
@@ -426,15 +435,17 @@ async fn spotify(
     q: &str,
     key: &Key,
     catalog: &Catalog,
+    limit: usize,
 ) -> Result<Vec<Hit>, String> {
     let t = token(http, &format!("{}/api/token", ep.spotify_accounts), key).await?;
+    let n = limit.to_string();
     let url = reqwest::Url::parse_with_params(
         &format!("{}/v1/search", ep.spotify_api),
-        &[("q", q), ("type", "track"), ("limit", "12")],
+        &[("q", q), ("type", "track"), ("limit", n.as_str())],
     )
     .map_err(|_| "bad address".to_owned())?;
     let v = get_json(http.get(url).bearer_auth(t)).await?;
-    Ok(spotify_hits(&v, catalog, 12))
+    Ok(spotify_hits(&v, catalog, limit))
 }
 
 async fn soundcloud(
@@ -443,13 +454,15 @@ async fn soundcloud(
     q: &str,
     key: &Key,
     catalog: &Catalog,
+    limit: usize,
 ) -> Result<Vec<Hit>, String> {
     let t = token(http, &format!("{}/oauth/token", ep.soundcloud_auth), key).await?;
+    let n = limit.to_string();
     let url = reqwest::Url::parse_with_params(
         &format!("{}/tracks", ep.soundcloud_api),
         &[
             ("q", q),
-            ("limit", "12"),
+            ("limit", n.as_str()),
             ("linked_partitioning", "true"),
             ("access", "playable,preview"),
         ],
@@ -461,7 +474,7 @@ async fn soundcloud(
             .header(reqwest::header::ACCEPT, "application/json"),
     )
     .await?;
-    Ok(soundcloud_hits(&v, catalog, 12))
+    Ok(soundcloud_hits(&v, catalog, limit))
 }
 
 fn done(
@@ -502,6 +515,7 @@ pub async fn search(
         .collect::<String>()
         .trim()
         .to_owned();
+    let limit = req.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let mut lookups = Vec::new();
     if req.youtube {
         lookups.push(lookup("youtube.com", format!("search: {q}")));
@@ -523,20 +537,20 @@ pub async fn search(
     let (yt, spr, scr) = tokio::join!(
         async {
             if req.youtube && !q.is_empty() {
-                Some(youtube(http, ep, &q, catalog).await)
+                Some(youtube(http, ep, &q, catalog, limit).await)
             } else {
                 None
             }
         },
         async {
             match sp {
-                Some(k) if !q.is_empty() => Some(spotify(http, ep, &q, k, catalog).await),
+                Some(k) if !q.is_empty() => Some(spotify(http, ep, &q, k, catalog, limit).await),
                 _ => None,
             }
         },
         async {
             match sc {
-                Some(k) if !q.is_empty() => Some(soundcloud(http, ep, &q, k, catalog).await),
+                Some(k) if !q.is_empty() => Some(soundcloud(http, ep, &q, k, catalog, limit).await),
                 _ => None,
             }
         },
@@ -751,6 +765,7 @@ mod tests {
             youtube: true,
             spotify: key("secret"),
             soundcloud: key("secret"),
+            limit: None,
         };
         let r = search(&http, &ep, &c, &req).await;
         assert_eq!(
@@ -776,6 +791,7 @@ mod tests {
                 client_secret: "nope".into(),
             }),
             soundcloud: key(""),
+            limit: None,
         };
         let r = search(&http, &other, &c, &bad).await;
         assert_eq!(

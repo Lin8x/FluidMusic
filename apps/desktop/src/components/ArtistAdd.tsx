@@ -4,7 +4,7 @@
 // - Find online: songs by the artist on free music sites, your plugins and
 //   YouTube or SoundCloud that you don't have yet, to play or save.
 import { createPortal } from 'preact/compat';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, suggestionTrack, type ExternalHit, type Track } from '../lib/api';
 import { alreadyHave, creditable, isBy } from '../lib/artistSongs';
 import { discoveryAllowed, logLookups } from '../lib/discovery';
@@ -20,6 +20,8 @@ import { TrackCover, Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { Icon } from './Icon';
 import { SaveButtons } from './PasteLink';
+import { FoundList, useOwned } from './Found';
+import { TrackList } from './Lists';
 import { errText } from './InfoPanel';
 
 /** Whoever manages the library: the only one who can change songs or add files. */
@@ -138,26 +140,31 @@ function FromLibrary({ name, onChanged }: { name: string; onChanged: () => void 
   );
 }
 
-function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; onChanged: () => void }) {
+/** Songs by the artist online that you don't have yet: free music, plugins, YouTube, SoundCloud and Spotify. */
+export function useArtistOnline(name: string, owned: Track[]) {
   const [free, setFree] = useState<Track[] | null>(null);
   const [ext, setExt] = useState<ExternalHit[] | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
-  const [saving, setSaving] = useState<Set<string>>(new Set());
-  const [saved, setSaved] = useState<Set<string>>(new Set());
   const a = api.value;
   const freeOn = discoveryAllowed.value && internet.value;
   const req = inDecoy.value ? null : externalRequest(settings.value, name);
+  const have = useOwned();
+  const haveRef = useRef(have);
+  haveRef.current = have;
+  const titles = owned.map((t) => t.title);
+  const titlesRef = useRef(titles);
+  titlesRef.current = titles;
   useEffect(() => {
     let live = true;
     setFree(null);
     setExt(null);
     setNotes([]);
     if (!a || !internet.value) return;
-    const titles = owned.map((t) => t.title);
-    const keep = (title: string | null, artist: string | null) => isBy(name, artist, title) && !alreadyHave(titles, title);
+    const keep = (title: string | null, artist: string | null, url?: string, ms?: number | null) =>
+      isBy(name, artist, title) && !alreadyHave(titlesRef.current, title) && !haveRef.current({ title, artist, url, duration_ms: ms });
     const found: Track[] = [];
     const add = (list: Track[]) => {
-      for (const t of list) if (keep(t.title, t.artist) && !found.some((x) => x.external?.id === t.external?.id)) found.push(t);
+      for (const t of list) if (keep(t.title, t.artist, undefined, t.duration_ms) && !found.some((x) => x.external?.id === t.external?.id)) found.push(t);
       if (live) setFree([...found]);
     };
     const jobs: Promise<unknown>[] = [];
@@ -186,7 +193,7 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
         a.externalSearch(req).then(
           (r) => {
             logLookups(r.lookups ?? [], 'your server');
-            if (live) setExt(r.results.filter((h) => keep(h.title, h.artist)));
+            if (live) setExt(r.results.filter((h) => keep(h.title, h.artist, h.url, h.duration_ms)));
             const errs = r.sources.filter((s) => s.error).map((s) => `${EXTERNAL_NAMES[s.service] ?? s.service} ${s.error}.`);
             if (live && errs.length) setNotes((n) => [...n, ...errs]);
           },
@@ -202,6 +209,15 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
       live = false;
     };
   }, [name, a, freeOn, JSON.stringify(req)]);
+  // A song saved since it was found drops out.
+  const extLeft = ext?.filter((h) => !have(h)) ?? null;
+  return { free, ext: extLeft, notes, freeOn, req, a };
+}
+
+function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; onChanged: () => void }) {
+  const [saving, setSaving] = useState<Set<string>>(new Set());
+  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const { free, ext, notes, freeOn, req, a } = useArtistOnline(name, owned);
 
   if (!a) return <p class="muted">Connect to your library first.</p>;
   if (!internet.value) return <p class="muted">You're offline. Connect to the internet to look for {name}'s songs.</p>;
@@ -303,5 +319,39 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
         </button>
       </div>
     </>
+  );
+}
+
+/** On the artist's page: their songs online that you don't have yet, to play or save. */
+export function ArtistMore({ name, owned }: { name: string; owned: Track[] }) {
+  const { free, ext, notes, freeOn, req } = useArtistOnline(name, owned);
+  const [open, setOpen] = useState(false);
+  const [openFree, setOpenFree] = useState(false);
+  if (inDecoy.value || !internet.value || (!freeOn && !req)) return null;
+  const loading = free === null || ext === null;
+  const none = !loading && !free!.length && !ext!.length;
+  return (
+    <section>
+      <div class="sec-h">
+        <h2>More by {name}</h2>
+        <span class="sec-s">Songs you don't have yet, from {[req?.youtube && 'YouTube', req?.soundcloud && 'SoundCloud', req?.spotify && 'Spotify', freeOn && 'free music'].filter(Boolean).join(', ')}</span>
+      </div>
+      {notes.map((n) => (
+        <p class="muted">{n}</p>
+      ))}
+      {loading && <p class="muted">Looking for more songs by {name}…</p>}
+      {none && <p class="muted">Nothing by {name} turned up that you don't already have.</p>}
+      {!!ext?.length && <FoundList list={ext} first={8} open={open} onOpen={setOpen} />}
+      {!!free?.length && (
+        <>
+          <TrackList list={openFree ? free : free.slice(0, 5)} />
+          {free.length > 5 && (
+            <button class="b lnk see-more" onClick={() => setOpenFree(!openFree)}>
+              {openFree ? 'Show fewer' : `See ${free.length - 5} more free songs`}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }

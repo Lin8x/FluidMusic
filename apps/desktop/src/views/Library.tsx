@@ -12,7 +12,8 @@ import { albumVisible, filterAlbums, filterTracks, visibleAlbums, visibleArtists
 import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
 import { MusicSources } from '../components/MusicSources';
-import { ArtistAdd } from '../components/ArtistAdd';
+import { ArtistAdd, ArtistMore } from '../components/ArtistAdd';
+import { FollowButton } from '../components/Follow';
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -228,6 +229,7 @@ export function ArtistPage({ id }: { id: number }) {
             <button class="b btn" onClick={() => setAdding(true)}>
               <Icon name="plus" size={14} /> Add songs
             </button>
+            <FollowButton name={d.artist.name} />
           </div>
         </div>
       </div>
@@ -253,6 +255,7 @@ export function ArtistPage({ id }: { id: number }) {
           <AlbumGrid list={d.albums} />
         </section>
       )}
+      <ArtistMore name={d.artist.name} owned={d.tracks} />
       {appearsOn.length > 0 && (
         <section>
           <div class="sec-h">

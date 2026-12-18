@@ -7647,3 +7647,108 @@ kbd {
 .aa-empty {
   padding: 12px;
 }
+
+/* Songs found online (YouTube, SoundCloud, Spotify) as rows, with Save song or In your library */
+.found-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.found-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 12px;
+  background: var(--card);
+}
+.found-row.have {
+  opacity: 0.78;
+}
+.found-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border-radius: 8px;
+}
+.found-main .tt {
+  min-width: 0;
+}
+.found-main .tn,
+.found-main .ta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.found-main .ta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.found-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  font-size: 13px;
+}
+.have-tag {
+  gap: 4px;
+  color: var(--ok);
+  border-color: currentColor;
+}
+.lnk.saving {
+  color: var(--muted);
+  cursor: default;
+}
+.see-more {
+  margin-top: 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.sec-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  font-size: 13px;
+}
+.sec-h .sec-acts + .sec-s,
+.sec-h .sec-s + .sec-acts {
+  margin-left: 0;
+}
+.follow-btn.on {
+  background: var(--ctl);
+}
+.follow-feed .muted {
+  margin: 0 0 8px;
+}
+.follow-add {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0;
+}
+.follow-add input {
+  flex: 1;
+  min-width: 0;
+}
+.paste-whole {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.info-lyrics-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.info-lyrics-row .muted {
+  flex: 1;
+  font-size: 13px;
+}

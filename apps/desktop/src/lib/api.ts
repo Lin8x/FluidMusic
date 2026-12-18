@@ -926,6 +926,13 @@ export class Api {
     this.req<DownloadTool>("POST", "/api/downloads/tool", body);
   startSiteDownload = (url: string, video: boolean) =>
     this.req<DownloadJob>("POST", "/api/downloads", { url, video });
+  /** Every song of a playlist, each its own download; songs you have are skipped. */
+  startPlaylistDownload = (url: string, video: boolean) =>
+    this.req<{ title: string | null; count: number; already: number; jobs: DownloadJob[] }>(
+      "POST",
+      "/api/downloads/playlist",
+      { url, video },
+    );
 
   // ---------- plugins (see lib/plugins.ts) ----------
 

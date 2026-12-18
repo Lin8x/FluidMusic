@@ -651,6 +651,7 @@ pub fn parse_line(l: &str) -> Line {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/downloads", get(list).post(start))
+        .route("/downloads/playlist", post(start_playlist))
         .route("/downloads/tool", post(set_tool))
 }
 
@@ -702,37 +703,63 @@ async fn start(
     State(s): State<AppState>,
     Json(req): Json<Start>,
 ) -> ApiResult<Json<Job>> {
-    let d = &s.inner.downloader;
-    if !d.ready() {
+    can_start(&s, &req.url)?;
+    Ok(Json(queue(&s, req.url.trim(), req.video, None).await?))
+}
+
+/// Downloads can start: yt-dlp is on, the link is a web link, and there's a
+/// music folder to save to.
+fn can_start(s: &AppState, url: &str) -> ApiResult<()> {
+    if !s.inner.downloader.ready() {
         return Err(ApiError::bad_request(
             "turn on downloads in Settings › Sources first",
         ));
     }
-    if !link_ok(&req.url) || req.url.len() > 2000 {
+    if !link_ok(url) || url.len() > 2000 {
         return Err(ApiError::bad_request("that isn't a web link"));
     }
-    crate::libfile::add_folder(&s).ok_or_else(|| {
+    crate::libfile::add_folder(s).ok_or_else(|| {
         ApiError::new(
             axum::http::StatusCode::CONFLICT,
             "add a music folder FluidMusic can save to first",
         )
     })?;
-    let job = Job {
+    Ok(())
+}
+
+/// Adds one download to the list and starts it when its turn comes. A song
+/// already downloaded from the same page is marked done straight away.
+async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> ApiResult<Job> {
+    let d = &s.inner.downloader;
+    let mut job = Job {
         id: crate::sync::random_hex()[..12].to_owned(),
-        url: req.url.trim().to_owned(),
-        video: req.video,
+        url: url.trim().to_owned(),
+        video,
         state: "queued",
         progress: 0.0,
-        title: None,
+        title,
         error: None,
         path: None,
         duplicate: false,
     };
-    {
+    let remember = |job: &Job| {
         let mut jobs = d.jobs.lock().unwrap_or_else(|p| p.into_inner());
         jobs.insert(0, job.clone());
         jobs.truncate(KEEP_JOBS);
+    };
+    if !video {
+        let library = s.with_library(|l| l.tracks(u32::MAX, 0)).await?;
+        if let Some(t) = crate::owned::find(&library, Some(&job.url), "", "", 0) {
+            job.state = "done";
+            job.progress = 100.0;
+            job.duplicate = true;
+            job.title = t.track.title.clone();
+            job.path = Some(t.track.path.to_string_lossy().into_owned());
+            remember(&job);
+            return Ok(job);
+        }
     }
+    remember(&job);
     let st = s.clone();
     let id = job.id.clone();
     tokio::spawn(async move {
@@ -754,7 +781,114 @@ async fn start(
             }
         });
     });
-    Ok(Json(job))
+    Ok(job)
+}
+
+/// The most songs one playlist download adds.
+const PLAYLIST_MAX: usize = 300;
+
+/// Every song of a playlist (a YouTube playlist, a SoundCloud set, a
+/// Bandcamp album…): each becomes its own download, and songs you already
+/// have are skipped.
+async fn start_playlist(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(req): Json<Start>,
+) -> ApiResult<Json<Value>> {
+    can_start(&s, &req.url)?;
+    let d = &s.inner.downloader;
+    let tool = d
+        .tool_path()
+        .ok_or_else(|| ApiError::bad_request("yt-dlp doesn't run on this computer"))?;
+    let mut argv = vec![
+        "--ignore-config".to_owned(),
+        "--flat-playlist".into(),
+        "--yes-playlist".into(),
+        "-J".into(),
+        "--playlist-end".into(),
+        PLAYLIST_MAX.to_string(),
+    ];
+    if let Some(p) = s.inner.config.tor.socks_proxy {
+        argv.push("--proxy".into());
+        argv.push(format!("socks5h://{p}"));
+    }
+    argv.extend(d.common_args());
+    argv.push("--".into());
+    argv.push(req.url.trim().to_owned());
+    let out = tokio::time::timeout(
+        Duration::from_secs(120),
+        crate::host::command(&tool)
+            .args(&argv)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| ApiError::bad_request("reading the playlist took too long"))?
+    .map_err(|e| ApiError::bad_request(format!("couldn't start yt-dlp: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let why = err
+            .lines()
+            .rfind(|l| l.starts_with("ERROR:"))
+            .map(|l| friendly(l.trim_start_matches("ERROR:").trim()))
+            .unwrap_or_else(|| "yt-dlp couldn't read that playlist".into());
+        return Err(ApiError::bad_request(why));
+    }
+    let info: Value = serde_json::from_slice(&out.stdout)
+        .map_err(|_| ApiError::bad_request("yt-dlp sent something unexpected"))?;
+    let list = playlist_entries(&info);
+    if list.is_empty() {
+        return Err(ApiError::bad_request(
+            "that playlist has no songs FluidMusic can download",
+        ));
+    }
+    let mut jobs = Vec::new();
+    for (url, title) in list {
+        jobs.push(queue(&s, &url, req.video, title).await?);
+    }
+    let have = jobs.iter().filter(|j| j.duplicate).count();
+    Ok(Json(serde_json::json!({
+        "title": info.get("title").and_then(Value::as_str),
+        "count": jobs.len(),
+        "already": have,
+        "jobs": jobs,
+    })))
+}
+
+/// The songs in yt-dlp's answer for a playlist: their pages and titles. A
+/// single video's answer is a playlist of one.
+pub fn playlist_entries(info: &Value) -> Vec<(String, Option<String>)> {
+    let page = |e: &Value| {
+        ["webpage_url", "url", "original_url"]
+            .iter()
+            .filter_map(|k| e.get(*k).and_then(Value::as_str))
+            .find(|u| link_ok(u))
+            .map(str::to_owned)
+            .or_else(|| {
+                // YouTube's flat entries can carry only the video id.
+                let id = e.get("id").and_then(Value::as_str)?;
+                let yt = e
+                    .get("ie_key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| k.eq_ignore_ascii_case("youtube"));
+                (yt && id.len() == 11).then(|| format!("https://www.youtube.com/watch?v={id}"))
+            })
+    };
+    let title = |e: &Value| e.get("title").and_then(Value::as_str).map(str::to_owned);
+    let mut seen = std::collections::HashSet::new();
+    match info.get("entries").and_then(Value::as_array) {
+        Some(list) => list
+            .iter()
+            .filter(|e| !e.is_null())
+            .filter_map(|e| page(e).map(|u| (u, title(e))))
+            .filter(|(u, _)| seen.insert(u.clone()))
+            .take(PLAYLIST_MAX)
+            .collect(),
+        None => page(info)
+            .map(|u| vec![(u, title(info))])
+            .unwrap_or_default(),
+    }
 }
 
 /// Runs one download and files the result. Returns where it went, and
@@ -1056,6 +1190,25 @@ mod tests {
         if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             assert!(asset().unwrap().starts_with("yt-dlp_"));
         }
+    }
+
+    #[test]
+    fn reads_a_playlist() {
+        let info = json!({
+            "title": "Road trip",
+            "entries": [
+                {"ie_key": "Youtube", "id": "abcdefghijk", "url": "https://www.youtube.com/watch?v=abcdefghijk", "title": "One"},
+                {"ie_key": "Youtube", "id": "bcdefghijkl", "title": "Two"},
+                null,
+                {"ie_key": "Youtube", "id": "abcdefghijk", "url": "https://www.youtube.com/watch?v=abcdefghijk", "title": "One again"}
+            ]
+        });
+        let list = playlist_entries(&info);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[1].0, "https://www.youtube.com/watch?v=bcdefghijkl");
+        assert_eq!(list[1].1.as_deref(), Some("Two"));
+        let one = json!({"webpage_url": "https://soundcloud.com/a/b", "title": "Solo"});
+        assert_eq!(playlist_entries(&one).len(), 1);
     }
 
     #[test]

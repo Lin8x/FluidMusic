@@ -9,6 +9,7 @@ import { ItemCard, Shelf, Tile, libItems } from '../components/LibItems';
 import { TrackList } from '../components/Lists';
 import { MusicSources } from '../components/MusicSources';
 import { RewindCard } from '../components/Rewind';
+import { NewFromFollowed } from '../components/Follow';
 import { suggestionTrack, type Station } from '../lib/api';
 import { STARTER_GENRES, discoveryAllowed, genreMix, loadSuggestions, mixes, suggestions } from '../lib/discovery';
 import { greeting, plural } from '../lib/format';
@@ -222,6 +223,7 @@ function Shelves() {
         </div>
         <TrackList list={yours} />
       </section>
+      <NewFromFollowed />
       {back.length > 0 && (
         <Shelf title="Jump back in" sub="What you played lately">
           {back.map((x) => (
