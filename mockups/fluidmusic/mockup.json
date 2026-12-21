@@ -19,7 +19,12 @@
     "apps/desktop/src/components/*.tsx",
     "apps/desktop/src/styles.css",
     "apps/android/app/src/main/java/org/fluidmusic/android/ui/*.kt",
-    "apps/apple/FluidMusic/Views/*.swift"
+    "apps/apple/FluidMusic/Views/*.swift",
+    "design/layout.json",
+    "apps/desktop/src/lib/layout/*.ts",
+    "apps/desktop/src/App.tsx",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/adaptive/*.kt",
+    "apps/apple/FluidMusic/Adaptive/*.swift"
   ],
   "notes": [
     "Plain HTML, CSS and JS with no framework. Every name, cover and number is made up.",
