@@ -299,7 +299,7 @@ private fun Sub(text: String, center: Boolean = false) =
 @Composable
 private fun Split(kicker: String, title: String, sub: String, visual: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = maxWidth > 640.dp
+        val wide = maxWidth >= org.fluidmusic.android.ui.adaptive.Breakpoints.Medium
         val words = @Composable {
             Column {
                 Kicker(kicker)

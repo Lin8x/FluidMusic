@@ -226,8 +226,8 @@ private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = nul
 @Composable
 private fun Hello(app: AppState) {
     val name = app.activeProfile?.name?.let { ", $it" } ?: ""
-    // Greeting, then Add music, then (on phones) your profile picture.
-    val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 && !LocalTv.current
+    // Greeting, then Add music, then (in the phone layout) your profile picture.
+    val phone = org.fluidmusic.android.ui.adaptive.LocalWindowShape.current.compact && !LocalTv.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         T(greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) + name, 28.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f))
         if (!app.inDecoy) Box(
