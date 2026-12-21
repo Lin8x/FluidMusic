@@ -30,27 +30,44 @@
 </header>
 <main class="stage">
   <section class="view onb" id="view-onboard" aria-label="Onboarding tour"><div class="onb-frame" id="onb-frame"></div><div class="onb-size" role="group" aria-label="Preview size"><button type="button" data-sz="wide" aria-pressed="true">Desktop</button><button type="button" data-sz="phone" aria-pressed="false">Phone</button><button type="button" data-sz="tablet" aria-pressed="false">Tablet</button><button type="button" data-sz="tv" aria-pressed="false">TV</button></div></section>
-  <section class="view" id="view-desktop" aria-label="Desktop app"></section>
+  <section class="view adapt" id="view-desktop" aria-label="Desktop and web app">
+    <div class="win-bar" role="group" aria-label="Mockup only: window size">
+      <span class="win-h">Window</span>
+      <button type="button" data-s="fit" title="Follows your browser window. Drag the browser narrower or shorter to see the layout change.">Fit browser</button>
+      <button type="button" data-s="390x844">Narrow and tall</button>
+      <button type="button" data-s="744x1024">Medium</button>
+      <button type="button" data-s="1440x900">Wide</button>
+      <button type="button" data-s="2560x1080">Very wide</button>
+      <button type="button" data-s="844x390">Short and wide</button>
+      <button type="button" data-s="1280x320">Very short</button>
+      <span class="win-now" id="win-now" aria-live="polite"></span>
+    </div>
+    <div class="win-area" id="win-area">
+      <div class="win" id="win"><div class="win-app" id="win-app"></div>
+        <div class="win-grip" data-g="r" title="Drag to resize"></div><div class="win-grip" data-g="b" title="Drag to resize"></div><div class="win-grip" data-g="rb" title="Drag to resize"></div>
+      </div>
+    </div>
+  </section>
   <section class="view phone" id="view-phone" aria-label="Phone app"><div class="device" id="phone-device"></div></section>
   <section class="view tablet" id="view-tablet" aria-label="Tablet app"><div class="device" id="tablet-device"></div></section>
   <section class="view tv" id="view-tv" aria-label="Android TV app"><div class="screen" id="tv-screen"></div></section>
 </main>
-<template id="tpl-DesktopApp"><div style="{{themeVars}} height: {{rootH}}; min-height: {{rootMinH}}; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; font-size: 14px; position: relative; overflow: hidden">
-  <div style="flex: 1; min-height: 0; display: flex">
+<template id="tpl-DesktopApp"><div class="fmd" data-w="{{shapeW}}" data-h="{{shapeH}}" style="{{themeVars}} height: {{rootH}}; min-height: {{rootMinH}}; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; font-size: 14px; position: relative; overflow: hidden">
+  <div class="fm-row" style="flex: 1; min-height: 0; display: flex; position: relative">
 
-    <nav class="side" aria-label="Library" style="flex: 0 0 264px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 10px; gap: 2px; overflow: hidden">
-      <div style="display: flex; align-items: center; gap: 10px; padding: 6px 10px 16px">
+    <nav class="side fm-side" aria-label="Library" style="flex: 0 0 264px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 10px; gap: 2px; overflow: hidden">
+      <div class="fm-brand" style="display: flex; align-items: center; gap: 10px; padding: 6px 10px 16px">
         <span style="width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(160deg, var(--accent-ink), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, #000000)); display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M9 18V5l11-2v13" stroke="#FFFFFF" stroke-width="2" fill="none"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg></span>
         <span style="font-weight: 700; font-size: 16px; letter-spacing: -0.01em">FluidMusic</span>
       </div>
       <sc-for list="{{nav}}" as="n" hint-placeholder-count="7">
-        <button class="b hv" onClick="{{n.go}}" aria-current="{{n.cur}}" style="flex: none; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border-radius: 8px; background: {{n.bg}}; color: {{n.color}}; font-weight: 500">
+        <button class="b hv fm-nav {{n.cls}}" title="{{n.label}}" onClick="{{n.go}}" aria-current="{{n.cur}}" style="flex: none; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border-radius: 8px; background: {{n.bg}}; color: {{n.color}}; font-weight: 500">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.d}}"></path></svg>
           <span style="flex: 1">{{n.label}}</span>
           <span style="color: var(--muted); font-size: 12px">{{n.badge}}</span>
         </button>
       </sc-for>
-      <div class="scr" style="flex: 1; margin: 12px -4px 0; background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto">
+      <div class="scr fm-libpanel" style="flex: 1; margin: 12px -4px 0; background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto">
         <div style="display: flex; align-items: center; gap: 8px; padding: 0 4px">
           <button class="b hv" onClick="{{goLibrary}}" style="flex: 1; display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink2); text-align: left"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4v16M9 4v16M14 4l6 16"/></svg>Your Library</button>
           <button class="b hv" aria-label="Create a playlist" onClick="{{newPl}}" style="width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); font-size: 20px; line-height: 1">+</button>
@@ -81,7 +98,7 @@
           </sc-for>
         </div>
       </div>
-      <div style="flex: none; padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">
+      <div class="fm-sidefoot" style="flex: none; padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)">
         <button class="b hv" onClick="{{goSync}}" style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin: 0 -8px; border-radius: 6px">
           <span style="width: 8px; height: 8px; border-radius: 50%; background: {{srvDot}}"></span>
           <span>{{srvText}}</span>
@@ -90,7 +107,7 @@
     </nav>
 
     <main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-      <header style="display: flex; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--line)">
+      <header class="fm-head" style="display: flex; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--line)">
         <button class="b hv" aria-label="Back" onClick="{{back}}" disabled="{{noBack}}" style="width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: {{backColor}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
         <button class="b hv" aria-label="Forward" onClick="{{fwd}}" disabled="{{noFwd}}" style="width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: {{fwdColor}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
         <label style="flex: 0 1 420px; display: flex; align-items: center; gap: 8px; background: var(--ctl); border-radius: 9px; height: 34px; padding: 0 12px; margin-left: 6px">
@@ -98,7 +115,7 @@
           <input value="{{q}}" onChange="{{onQ}}" onFocus="{{focusQ}}" placeholder="Songs, artists, albums, radio" aria-label="Search" style="flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 13px">
           <sc-if value="{{hasQ}}" hint-placeholder-val="{{ false }}"><button class="b" aria-label="Clear search" onClick="{{clearQ}}" style="color: var(--muted); width: 20px; height: 20px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
         </label>
-        <button class="b hv" onClick="{{amOpen}}" style="height: 34px; padding: 0 14px; border-radius: 17px; background: var(--ctl); font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px"><span style="font-size: 17px; line-height: 1">+</span> Add music</button>
+        <button class="b hv fm-addbtn" aria-label="Add music" onClick="{{amOpen}}" style="height: 34px; padding: 0 14px; border-radius: 17px; background: var(--ctl); font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px"><span style="font-size: 17px; line-height: 1">+</span> Add music</button>
         <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; position: relative">
           <sc-if value="{{privateOn}}" hint-placeholder-val="{{ false }}"><span title="Nothing you play is saved to history or Rewind" style="height: 28px; padding: 0 10px; border-radius: 14px; background: var(--ctl); color: var(--ink2); font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 5 9 7a10 10 0 0 1-2.6 3.6M6.6 6.6C4.3 8 3 10.3 3 12c0 2 4 7 9 7a9.5 9.5 0 0 0 4.4-1.1"></path></svg>Private session</span></sc-if>
           <sc-if value="{{showActivity}}" hint-placeholder-val="{{ false }}">
@@ -128,11 +145,11 @@
         </div>
       </header>
 
-      <div class="scr" style="flex: 1; overflow-y: auto; padding: 24px 32px 40px">
+      <div class="scr fm-page" style="flex: 1; overflow-y: auto; padding: 24px 32px 40px">
 
         <sc-if value="{{rHome}}" hint-placeholder-val="{{ true }}">
           <div style="display: flex; flex-direction: column; gap: 30px; animation: dIn .2s ease; position: relative">
-            <div aria-hidden="true" style="position: absolute; left: -32px; right: -32px; top: -24px; height: 300px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent); pointer-events: none; z-index: 0"></div>
+            <div class="fm-deco" aria-hidden="true" style="position: absolute; left: -32px; right: -32px; top: -24px; height: 300px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent); pointer-events: none; z-index: 0"></div>
             
             <sc-if value="{{hNet}}" hint-placeholder-val="{{ false }}">
               <div role="status" style="position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: {{hNetBg}}; border: 1px solid {{hNetLine}}; flex-wrap: wrap">
@@ -1417,7 +1434,7 @@
     </main>
 
     <sc-if value="{{pQueue}}" hint-placeholder-val="{{ false }}">
-      <aside class="panel scr" aria-label="Queue" style="flex: 0 0 320px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 10px; animation: dIn .15s ease">
+      <aside class="panel scr fm-aside" aria-label="Queue" style="flex: 0 0 320px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 10px; animation: dIn .15s ease">
         <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 17px; flex: 1">Queue</h2><button class="b lnk" onClick="{{clearQueue}}" style="color: var(--accent-ink); font-size: 13px; font-weight: 600; margin-right: 10px">Clear</button><button class="b hv" aria-label="Close queue" onClick="{{closePanel}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
         <div style="color: var(--muted); font-size: 12px; font-weight: 600">Now playing</div>
         <div style="display: flex; align-items: center; gap: 10px"><img x-src="{{np.img}}" alt="" style="width: 44px; height: 44px; border-radius: 6px; object-fit: cover"><div style="min-width: 0"><div style="font-weight: 600; color: var(--accent-ink)">{{np.title}}</div><div style="color: var(--muted); font-size: 13px">{{np.artist}}</div></div></div>
@@ -1436,7 +1453,7 @@
     </sc-if>
 
     <sc-if value="{{pInfo}}" hint-placeholder-val="{{ false }}">
-      <aside class="panel scr" aria-label="Song info" style="flex: 0 0 360px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; animation: dIn .15s ease">
+      <aside class="panel scr fm-aside" aria-label="Song info" style="flex: 0 0 360px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; animation: dIn .15s ease">
         <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 17px; flex: 1">Song info</h2><button class="b hv" aria-label="Close song info" onClick="{{closePanel}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
         <div style="display: flex; gap: 14px; align-items: center">
           <button class="b" onClick="{{inf.cover}}" aria-label="Change cover for this song" style="position: relative; flex: none"><img x-src="{{inf.img}}" alt="" style="width: 96px; height: 96px; border-radius: 10px; object-fit: cover; display: block"><span style="position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); font-size: 11px; font-weight: 600; text-align: center; padding: 4px 0; border-radius: 0 0 10px 10px">Change</span></button>
@@ -1491,7 +1508,7 @@
     </sc-if>
 
     <sc-if value="{{pAlbum}}" hint-placeholder-val="{{ false }}">
-      <aside class="panel scr" aria-label="Album info" style="flex: 0 0 360px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; animation: dIn .15s ease">
+      <aside class="panel scr fm-aside" aria-label="Album info" style="flex: 0 0 360px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; animation: dIn .15s ease">
         <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 17px; flex: 1">Album info</h2><button class="b hv" aria-label="Close album info" onClick="{{closePanel}}" style="width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
         <button class="b" onClick="{{ai.cover}}" aria-label="Change album cover" style="position: relative; align-self: flex-start"><img x-src="{{ai.img}}" alt="" style="width: 160px; height: 160px; border-radius: 10px; object-fit: cover; display: block"><span style="position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); font-size: 12px; font-weight: 600; text-align: center; padding: 5px 0; border-radius: 0 0 10px 10px">Change cover</span></button>
         <div style="color: var(--muted); font-size: 12px">{{ai.coverSrc}}</div>
@@ -1524,13 +1541,13 @@
   </div>
 
   <sc-if value="{{pbIdle}}" hint-placeholder-val="{{ false }}">
-  <footer aria-label="Player" style="flex: none; background: var(--bar); border-top: 1px solid var(--line); padding: 10px 18px; height: 80px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted)">
+  <footer class="fm-player" aria-label="Player" style="flex: none; background: var(--bar); border-top: 1px solid var(--line); padding: 10px 18px; height: 80px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted)">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
     <span>Nothing playing yet. Add music to start listening.</span>
   </footer>
   </sc-if>
-  <sc-if value="{{pbBusy}}" hint-placeholder-val="{{ true }}"><footer aria-label="Player" style="flex: none; background: var(--bar); border-top: 1px solid var(--line); padding: 10px 18px; display: flex; align-items: center; gap: 18px">
-    <div style="display: flex; align-items: center; gap: 12px; flex: 1 1 300px; min-width: 0">
+  <sc-if value="{{pbBusy}}" hint-placeholder-val="{{ true }}"><footer class="fm-player" aria-label="Player" style="flex: none; background: var(--bar); border-top: 1px solid var(--line); padding: 10px 18px; display: flex; align-items: center; gap: 18px">
+    <div class="fm-pl-l" style="display: flex; align-items: center; gap: 12px; flex: 1 1 300px; min-width: 0">
       <button class="b" onClick="{{openFull}}" aria-label="Open full screen player" title="Full screen" style="flex: none"><img x-src="{{np.img}}" alt="" style="width: 54px; height: 54px; border-radius: 7px; object-fit: cover; display: block; box-shadow: 0 4px 14px rgba(0,0,0,.5)"></button>
       <div style="min-width: 0">
         <button class="b lnk" onClick="{{np.open}}" style="display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{np.title}}</button>
@@ -1538,7 +1555,7 @@
       </div>
       <sc-if value="{{np.canLike}}" hint-placeholder-val="{{ true }}"><button class="b" aria-label="{{np.likeLabel}}" onClick="{{np.like}}" style="width: 36px; height: 36px; display: grid; place-items: center; color: {{np.heartColor}}; flex: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="{{np.heartFill}}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z"></path></svg></button></sc-if>
     </div>
-    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 2 1 360px; min-width: 0">
+    <div class="fm-pl-m" style="display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 2 1 360px; min-width: 0">
       <div style="display: flex; align-items: center; gap: 8px">
         <sc-if value="{{isPod}}" hint-placeholder-val="{{ false }}"><button class="b hv" aria-label="Playback speed" title="Playback speed" onClick="{{cycleSpeed}}" style="height: 28px; min-width: 40px; padding: 0 8px; border-radius: 14px; background: var(--ctl); font-size: 12px; font-weight: 700">{{speedText}}</button><button class="b hv" aria-label="Back 15 seconds" onClick="{{back15}}" style="width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; position: relative"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"></path></svg><span style="position: absolute; font-size: 8px; font-weight: 800; top: 14px">15</span></button></sc-if><sc-if value="{{notPod}}" hint-placeholder-val="{{ true }}"><button class="b" aria-label="{{shuffleLabel}}" title="{{shuffleLabel}}" aria-pressed="{{shuffleOn}}" onClick="{{toggleShuffle}}" style="width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; position: relative; color: {{shuffleColor}}; background: {{shuffleBg}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h4l10 12h4M3 18h4l3-3.6M14 9.6 17 6h4M18 3l3 3-3 3M18 15l3 3-3 3"></path></svg><span aria-hidden="true" style="position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent-ink); display: {{shuffleDot}}"></span></button></sc-if>
         <button class="b" aria-label="Previous" onClick="{{prev}}" style="width: 36px; height: 36px; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
@@ -1555,7 +1572,7 @@
         <span style="width: 34px">{{total}}</span>
       </div>
     </div>
-    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex: 1 1 300px; min-width: 0; color: var(--ink2)">
+    <div class="fm-pl-r" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex: 1 1 300px; min-width: 0; color: var(--ink2)">
       <span title="{{np.stTitle}}" aria-label="{{np.stTitle}}" style="flex: none; display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: {{np.stColor}}; border: 1px solid var(--line2); border-radius: 6px; height: 22px; padding: 0 7px; white-space: nowrap; margin-right: 6px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{np.icon}}"></path></svg>{{np.status}}</span>
       <sc-if value="{{np.isVideo}}" hint-placeholder-val="{{ false }}"><button class="b hv" aria-label="Watch video" onClick="{{openVideo}}" style="width: 34px; height: 34px; border-radius: 7px; display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="M16 10l5-3v10l-5-3z"></path></svg></button></sc-if>
       <button class="b hv" aria-label="Play on: {{outName}}" title="Play on: {{outName}}" aria-expanded="{{outOn}}" onClick="{{openOut}}" style="flex: none; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: {{outBtn}}; background: {{outBtnBg}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h12v9H3zM6 17h6M18 7h3v13h-6v-4"></path><circle cx="18" cy="16" r="1"></circle></svg></button>
@@ -2121,7 +2138,7 @@
     <div role="status" style="position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 58; background: #FF9F0A; color: #2B1A00; border-radius: 20px; padding: 5px 6px 5px 16px; display: flex; gap: 12px; align-items: center; font-weight: 700; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.4)">Previewing decoy mode<button class="b" onClick="{{exitPreview}}" style="height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(0,0,0,.82); color: #FFFFFF; font-weight: 700">Exit preview</button></div>
   </sc-if>
 </div></template>
-<template id="tpl-PhoneApp"><div style="{{themeVars}} width: 390px; height: 844px; position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; font-size: 15px">
+<template id="tpl-PhoneApp"><div class="fmp" data-w="compact" data-h="{{shapeH}}" style="{{themeVars}} width: {{phW}}; height: {{phH}}; position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; font-size: 15px">
 
   <div class="ns" style="position: absolute; left: 0; right: 0; top: 0; bottom: 147px; overflow-y: auto; padding: 56px 16px 24px; box-sizing: border-box">
 

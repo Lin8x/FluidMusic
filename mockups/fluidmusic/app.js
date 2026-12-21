@@ -80,6 +80,7 @@
       const def = registry[name];
       this.tpl = document.getElementById(def.tpl);
       this.inst = new def.cls(props || {});
+      if (props && props.__init) this.inst.state = Object.assign({}, this.inst.state, props.__init);
       this.inst.__host = this;
       this.kids = new Map();
       this.pending = false;
@@ -112,6 +113,9 @@
     build() {
       let vals;
       try { vals = this.inst.renderVals(); if (window.fmScaleVals) vals = window.fmScaleVals(this.inst, vals); } catch (err) { console.error(err); vals = {}; }
+      /* Adaptive layout: the window's shape, set by the page that hosts the app (see fmAdaptive). */
+      const st = this.inst.state || {};
+      vals = Object.assign({}, vals, { shapeW: st.shapeW || 'large', shapeH: st.shapeH || 'regular', phW: st.fill ? '100%' : '390px', phH: st.fill ? '100%' : '844px' });
       this.seen = new Set();
       const root = document.createElement('div');
       root.style.display = 'contents';
@@ -1634,7 +1638,7 @@ class DesktopApp extends DCLogic {
       ['settings','Settings','M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4']
     ];
     const dlActive = Object.keys(s.dl).filter((k) => s.dl[k].s !== 'done').length;
-    const nav = navDefs.filter(([k]) => k !== 'library').map(([k, label, d]) => { const on = R === k || (k === 'library' && ['albums', 'album', 'songs', 'artist', 'playlist'].includes(R)) || (k === 'podcasts' && R === 'podcast'); return { label, d, go: () => this.go(k, null), bg: on ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink2)', cur: on ? 'page' : 'false', badge: k === 'downloads' && dlActive ? String(dlActive) : '' }; });
+    const nav = navDefs.map(([k, label, d]) => { const on = R === k || (k === 'library' && ['albums', 'album', 'songs', 'artist', 'playlist'].includes(R)) || (k === 'podcasts' && R === 'podcast'); return { cls: k === 'library' ? 'fm-nav-lib' : '', label, d, go: () => this.go(k, null), bg: on ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink2)', cur: on ? 'page' : 'false', badge: k === 'downloads' && dlActive ? String(dlActive) : '' }; });
     const sidePl = pls.filter((p) => (s.libSize || 'many') === 'many' || p.id === 'liked').map((p) => ({ t: p.t, img: p.img, go: () => this.go('playlist', p.id), bg: R === 'playlist' && s.arg === p.id ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'transparent' }));
 
     // rows for current route
@@ -1848,7 +1852,7 @@ class DesktopApp extends DCLogic {
       syncNow: () => { if (s.tOffline) { this.say('Offline mode is on'); return; } this.setState({ syncing: true }); s.servers.forEach((x) => this.log(x.url.replace(/^https?:\/\//, ''), 'Synced likes, playlists and history (encrypted)')); this.to1 = setTimeout(() => { this.setState({ syncing: false, synced: 'just now' }); this.say('Everything is up to date'); }, 1600); },
       devices: [{ n: 'This computer', s: 'Now' }, { n: 'iPhone', s: '12 minutes ago' }, { n: 'Living room TV', s: 'Yesterday' }],
       updText: { idle: 'Check for updates', busy: 'Checking', done: 'Up to date' }[s.upd], checkUpd: () => { this.setState({ upd: 'busy' }); this.log('api.github.com', 'Checked for a new release'); this.to2 = setTimeout(() => this.setState({ upd: 'done' }), 1400); },
-      pQueue: s.panel === 'queue', pInfo: s.panel === 'info', pAlbum: s.panel === 'album', closePanel: () => this.setState({ panel: null }),
+      pQueue: s.panel === 'queue' || (s.panel == null && s.shapeW === 'xlarge' && s.shapeH === 'regular' && !s.qShut), pInfo: s.panel === 'info', pAlbum: s.panel === 'album', closePanel: () => this.setState({ panel: null }),
       np, upNext, queueEmpty: upNext.length === 0, clearQueue: () => this.setState({ queue: [curId], qi: 0 }),
       inf, fields, fileRows, histRows, lyr, noLyrics: s.panel === 'info' && lyr.length === 0, lyrSrc: lyr.length ? 'Synced lyrics from LRCLIB' : '', findLyrics: () => this.say('No synced lyrics found on LRCLIB for this song'),
       itabs: [['details','Details'],['file','File'],['lyrics','Lyrics'],['history','History']].map(([k, t]) => ({ t, on: s.itab === k ? 'true' : 'false', bg: s.itab === k ? '#3A3A40' : 'transparent', pick: () => this.setState({ itab: k }) })),
@@ -1876,7 +1880,7 @@ class DesktopApp extends DCLogic {
       volPct: Math.round(s.vol * 100) + '%', setVol: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.setState({ vol: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) }); },
       lyrOn: s.panel === 'info' && s.itab === 'lyrics' ? 'true' : 'false', lyrColor: s.panel === 'info' && s.itab === 'lyrics' ? '#FFFFFF' : 'var(--ink2)', lyrBg: s.panel === 'info' && s.itab === 'lyrics' ? 'color-mix(in srgb, var(--accent) 32%, transparent)' : 'transparent', lyrDot: s.panel === 'info' && s.itab === 'lyrics' ? 'block' : 'none', openLyrics: () => { if (station) return; if (s.panel === 'info' && s.itab === 'lyrics') this.setState({ panel: null }); else this.openInfo(curId, 'lyrics'); },
       infoOn: s.panel === 'info' && s.itab !== 'lyrics' ? 'true' : 'false', infoColor: s.panel === 'info' && s.itab !== 'lyrics' ? '#FFFFFF' : 'var(--ink2)', infoBg: s.panel === 'info' && s.itab !== 'lyrics' ? 'color-mix(in srgb, var(--accent) 32%, transparent)' : 'transparent', infoDot: s.panel === 'info' && s.itab !== 'lyrics' ? 'block' : 'none', openCurInfo: () => { if (station) return; if (s.panel === 'info' && s.infoId === curId && s.itab !== 'lyrics') this.setState({ panel: null }); else this.openInfo(curId); },
-      queueOn: s.panel === 'queue' ? 'true' : 'false', queueColor: s.panel === 'queue' ? '#FFFFFF' : 'var(--ink2)', queueBg: s.panel === 'queue' ? 'color-mix(in srgb, var(--accent) 32%, transparent)' : 'transparent', queueDot: s.panel === 'queue' ? 'block' : 'none', toggleQueue: () => this.setState({ panel: s.panel === 'queue' ? null : 'queue' }),
+      queueOn: s.panel === 'queue' || (s.panel == null && s.shapeW === 'xlarge' && s.shapeH === 'regular' && !s.qShut) ? 'true' : 'false', queueColor: s.panel === 'queue' ? '#FFFFFF' : 'var(--ink2)', queueBg: s.panel === 'queue' ? 'color-mix(in srgb, var(--accent) 32%, transparent)' : 'transparent', queueDot: s.panel === 'queue' ? 'block' : 'none', toggleQueue: () => this.setState(s.panel == null && s.shapeW === 'xlarge' && s.shapeH === 'regular' && !s.qShut ? { qShut: true } : { panel: s.panel === 'queue' ? null : 'queue', qShut: s.panel === 'queue' }),
       anyMenu, closeMenus: () => this.setState({ menu: null, avatar: false }),
       toastOn: !!s.toast, toast: s.toast,
       videoOn: s.video, openVideo: () => this.setState({ video: true, playing: true }), closeVideo: () => this.setState({ video: false }),
@@ -3761,10 +3765,123 @@ window.FMOnboard = (() => {
 })();
 
 
+/* ---- adaptive.js ---- */
+/* Adaptive layout. The app picks its arrangement from the space it actually has, width and height,
+   never from the kind of device. These sizes match design/layout.json, the one place every
+   platform reads its breakpoints from (scripts/layout-breakpoints.py keeps the copies in step). */
+const FM_LAYOUT = /*@LAYOUT@*/{"width":{"compact":0,"medium":600,"expanded":840,"large":1200,"xlarge":1600},"height":{"tiny":0,"short":360,"regular":480},"tallRatio":1.6,"readableWidth":1480}/*@/LAYOUT@*/;
+window.fmShape = (w, h) => {
+  const W = FM_LAYOUT.width, H = FM_LAYOUT.height;
+  /* Narrow and tall: under 600 wide, or phone-shaped (about 9:16) up to the wide breakpoint. */
+  const tall = w < W.expanded && h / Math.max(1, w) >= FM_LAYOUT.tallRatio;
+  const shapeW = w < W.medium || tall ? 'compact' : w < W.expanded ? 'medium' : w < W.large ? 'expanded' : w < W.xlarge ? 'large' : 'xlarge';
+  const shapeH = h < H.short ? 'tiny' : h < H.regular ? 'short' : 'regular';
+  return { shapeW, shapeH };
+};
+window.fmShapeText = (w, h) => {
+  const { shapeW, shapeH } = window.fmShape(w, h);
+  const rail = shapeW !== 'compact' && shapeH !== 'regular';
+  const wt = rail ? { medium: 'Side rail', expanded: 'Side rail, two panes', large: 'Side rail, two panes', xlarge: 'Side rail, more columns' }[shapeW] : { compact: 'Phone layout: bottom tabs, one pane', medium: 'Medium: side rail, panes side by side where they fit', expanded: 'Wide: full sidebar, two panes', large: 'Wide: full sidebar, three panes', xlarge: 'Very wide: more columns, readable width' }[shapeW];
+  const ht = shapeH === 'tiny' ? ' · very short: extras hidden, everything scrolls' : shapeH === 'short' && shapeW !== 'compact' ? ' · short: slim header and player' : shapeH === 'short' ? ' · short: slim bars' : '';
+  return Math.round(w) + ' × ' + Math.round(h) + ' · ' + wt + ht;
+};
+window.fmAdaptive = (() => {
+  const TABS = ['home', 'search', 'library', 'radio', 'podcasts'];
+  const LAYOUT_ONLY = ['tab', 'stack', 'route', 'arg', 'hist', 'fwdStack', 'panel', 'sheet', 'np', 'npFull', 'menu', 'avatar', 'act', 'lyrics', 'shapeW', 'shapeH', 'fill', 'outOpen', 'whoPick', 'palette'];
+  let host = null, kind = '', size = { w: 0, h: 0 }, preset = 'fit', ro = null;
+  const app = () => document.getElementById('win-app');
+  const scroller = () => { const r = app(); return r && (r.querySelector('.fm-page') || r.querySelector('.fmp > .ns')); };
+  /* Same app, different arrangement: carry everything over except what only one layout has,
+     then put the open screen, the scroll position and anything being typed back where they were. */
+  const carry = (from, toKind) => {
+    const s = from.state; const out = {};
+    for (const k in s) if (LAYOUT_ONLY.indexOf(k) < 0) out[k] = s[k];
+    if (toKind === 'phone') {
+      const R = s.route || 'home';
+      if (TABS.indexOf(R) >= 0) { out.tab = R; out.stack = []; }
+      else { out.tab = ['album', 'albums', 'songs', 'artist', 'playlist', 'downloads'].indexOf(R) >= 0 ? 'library' : R === 'podcast' ? 'podcasts' : 'home'; out.stack = ['albums', 'songs', 'downloads'].indexOf(R) >= 0 ? [] : [{ route: R, arg: s.arg }]; }
+      out.np = !!s.npFull;
+      if (s.panel === 'queue' || s.panel === 'info') out.sheet = null;
+    } else {
+      const top = s.stack && s.stack.length ? s.stack[s.stack.length - 1] : { route: s.tab || 'home', arg: null };
+      out.route = top.route === 'set' ? 'settings' : top.route; out.arg = top.arg; out.hist = []; out.fwdStack = [];
+      out.npFull = !!s.np;
+    }
+    return out;
+  };
+  const mount = (k, init) => {
+    const el = app();
+    const props = { __init: Object.assign({}, init || {}, size.shape, k === 'phone' ? { fill: true } : {}) };
+    if (k === 'phone') props.dev = 'computer';
+    el.classList.remove('swap'); void el.offsetWidth; if (host) el.classList.add('swap');
+    el.innerHTML = '';
+    host = FM.mount(k === 'phone' ? 'PhoneApp' : 'DesktopApp', el, props);
+    kind = k;
+  };
+  const update = () => {
+    const el = app(); if (!el) return;
+    const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+    const shape = window.fmShape(w, h); size = { w, h, shape };
+    document.getElementById('win-now').textContent = window.fmShapeText(w, h);
+    const want = shape.shapeW === 'compact' ? 'phone' : 'desk';
+    if (!host) { mount(want); return; }
+    if (want === kind) { if (host.inst.state.shapeW !== shape.shapeW || host.inst.state.shapeH !== shape.shapeH) host.inst.setState(shape); return; }
+    const sc = scroller(); const top = sc ? sc.scrollTop : 0;
+    const typing = document.activeElement && el.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) ? document.activeElement.getAttribute('aria-label') : null;
+    const init = carry(host.inst, want);
+    host.unmount(); mount(want, init);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const s2 = scroller(); if (s2) s2.scrollTop = top;
+      if (typing) { const inp = el.querySelector('input[aria-label="' + typing + '"]') || el.querySelector('input[aria-label*="Search"]'); if (inp) inp.focus({ preventScroll: true }); }
+    }));
+  };
+  /* The mockup's window: fit the browser, or a fixed size scaled to fit, resizable by its edges. */
+  const fit = () => {
+    const area = document.getElementById('win-area'), win = document.getElementById('win'); if (!area) return;
+    const AW = area.clientWidth, AH = area.clientHeight;
+    if (preset === 'fit') { win.classList.add('fit'); win.style.width = ''; win.style.height = ''; win.style.transform = ''; return; }
+    win.classList.remove('fit');
+    const [w, h] = preset.split('x').map(Number);
+    const s = Math.min(1, (AW - 32) / w, (AH - 32) / h);
+    win.style.width = w + 'px'; win.style.height = h + 'px';
+    win.style.transform = 'translate(-50%, -50%) scale(' + s + ')'; win.dataset.scale = s;
+  };
+  const pick = (p) => {
+    preset = p;
+    document.querySelectorAll('.win-bar [data-s]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === p ? 'true' : 'false'));
+    fit();
+  };
+  const grips = () => {
+    document.querySelectorAll('.win-grip').forEach((g) => g.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); g.setPointerCapture(e.pointerId);
+      const win = document.getElementById('win'); const r = app();
+      const sc = preset === 'fit' ? 1 : Number(win.dataset.scale || 1);
+      let w = r.clientWidth, h = r.clientHeight; const x0 = e.clientX, y0 = e.clientY, w0 = w, h0 = h;
+      const move = (ev) => {
+        if (g.dataset.g !== 'b') w = Math.max(280, Math.round(w0 + (ev.clientX - x0) * 2 / sc));
+        if (g.dataset.g !== 'r') h = Math.max(240, Math.round(h0 + (ev.clientY - y0) * 2 / sc));
+        preset = w + 'x' + h; document.querySelectorAll('.win-bar [data-s]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === preset ? 'true' : 'false'));
+        const win2 = document.getElementById('win'); win2.classList.remove('fit'); win2.style.width = w + 'px'; win2.style.height = h + 'px'; win2.style.transform = 'translate(-50%, -50%) scale(' + sc + ')'; win2.dataset.scale = sc;
+      };
+      const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); fit(); };
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', up);
+    }));
+  };
+  const start = () => {
+    document.querySelectorAll('.win-bar [data-s]').forEach((b) => b.addEventListener('click', () => pick(b.dataset.s)));
+    grips(); pick('fit');
+    ro = new ResizeObserver(() => update()); ro.observe(app());
+    window.addEventListener('resize', fit);
+    update();
+    return { get inst() { return host && host.inst; } };
+  };
+  return { start, fit, shape: () => size };
+})();
+
 /* ---- main.js ---- */
 {
   const views = { onboard: null, desktop: null, phone: null, tablet: null, tv: null };
-  const appFor = { desktop: ['DesktopApp', 'view-desktop'], phone: ['PhoneApp', 'phone-device'], tablet: ['DesktopApp', 'tablet-device', { dev: 'tablet' }], tv: ['TVApp', 'tv-screen'] };
+  const appFor = { desktop: ['Adaptive'], phone: ['PhoneApp', 'phone-device'], tablet: ['DesktopApp', 'tablet-device', { dev: 'tablet' }], tv: ['TVApp', 'tv-screen'] };
   let current = null;
 
   const fit = () => {
@@ -3779,6 +3896,7 @@ window.FMOnboard = (() => {
     const tbs = W <= 900 ? 1 : Math.min(1, (H - 48) / 820, (W - 48) / 1180);
     if (W <= 900) { tab.style.width = tw + 'px'; tab.style.height = th + 'px'; } else { tab.style.width = ''; tab.style.height = ''; }
     tab.style.transform = 'translate(-50%, -50%) scale(' + tbs + ')';
+    if (views.tablet && views.tablet.inst && window.fmShape) { const sh = window.fmShape(W <= 900 ? tw : 1180, W <= 900 ? th : 820); if (views.tablet.inst.state.shapeW !== sh.shapeW || views.tablet.inst.state.shapeH !== sh.shapeH) views.tablet.inst.setState(sh); }
     const tv = document.getElementById('tv-screen');
     const ts = Math.min(W / 1920, H / 1080);
     tv.style.transform = 'translate(' + (W - 1920 * ts) / 2 + 'px,' + (H - 1080 * ts) / 2 + 'px) scale(' + ts + ')';
@@ -3796,7 +3914,8 @@ window.FMOnboard = (() => {
     for (const k in views) document.getElementById('view-' + k).classList.toggle('on', k === name);
     document.querySelectorAll('.seg a').forEach((a) => a.setAttribute('aria-current', a.dataset.view === name ? 'page' : 'false'));
     if (name === 'onboard') { if (!views.onboard) views.onboard = FMOnboard.mount(document.getElementById('onb-frame')); else views.onboard.restart(); document.querySelector('#view-onboard .ob').focus({ preventScroll: true }); }
-    else if (!views[name]) { const [cls, id, props] = appFor[name]; views[name] = FM.mount(cls, document.getElementById(id), props); }
+    else if (!views[name]) { const [cls, id, props] = appFor[name]; views[name] = cls === 'Adaptive' ? window.fmAdaptive.start() : FM.mount(cls, document.getElementById(id), props); }
+    if (name === 'desktop') window.fmAdaptive.fit();
     fit();
   };
 

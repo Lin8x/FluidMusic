@@ -221,7 +221,7 @@ input::placeholder{color:var(--muted)}
 @keyframes dSpin{to{transform:rotate(360deg)}}
 @keyframes dEq{0%,100%{height:4px}50%{height:14px}}
 @keyframes dShake{0%,100%{transform:none}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
-@media (max-width: 860px){.side,.panel{display:none!important}}
+/* Which arrangement the desktop app uses is decided by its window shape (see adaptive.css), not the browser width. */
 
 /* PhoneApp */
 .b{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:left}
@@ -257,3 +257,79 @@ input::placeholder{color:var(--muted)}
 @keyframes rwPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 .stage{top:134px}
 @keyframes updBar{0%{margin-left:-40%}100%{margin-left:100%}}
+
+/* ---- adaptive.css ---- */
+/* Mockup only: the window-size switch and a window you can resize by its edges. */
+.view.adapt{background:radial-gradient(circle at 50% 30%,#1F2A3F,#0B0B0D 70%)}
+.win-bar{position:absolute;left:0;right:0;top:0;height:40px;display:flex;align-items:center;gap:4px;padding:0 10px;background:#111114;border-bottom:1px solid #222226;overflow-x:auto;scrollbar-width:none;z-index:6}
+.win-bar .win-h{color:#98989F;font-size:12px;font-weight:600;margin-right:4px}
+.win-bar button{all:unset;cursor:pointer;flex:none;font-size:12px;font-weight:600;color:#D1D1D6;padding:5px 10px;border-radius:7px;white-space:nowrap}
+.win-bar button:hover{background:#1F1F23}
+.win-bar button[aria-pressed="true"]{background:#F5F5F7;color:#141416}
+.win-bar button:focus-visible{outline:2px solid #9C9AFF;outline-offset:1px}
+.win-now{margin-left:auto;padding-left:12px;color:#98989F;font-size:12px;white-space:nowrap}
+.win-area{position:absolute;left:0;right:0;top:40px;bottom:0;overflow:hidden}
+.win{position:absolute;left:50%;top:50%;transform-origin:center center;box-shadow:0 0 0 1px #3A3A3F,0 30px 80px rgba(0,0,0,.6);border-radius:10px;overflow:hidden;background:var(--bg)}
+.win.fit{left:0;top:0;right:0;bottom:0;transform:none;border-radius:0;box-shadow:none}
+.win-app{position:absolute;inset:0;overflow:hidden}
+.win-app > div,.win-app > div > div{height:100%}
+.win-app.swap{animation:winSwap .18s ease}
+@keyframes winSwap{from{opacity:.35}to{opacity:1}}
+.win-grip{position:absolute;z-index:60}
+.win-grip[data-g="r"]{top:0;bottom:12px;right:-4px;width:10px;cursor:ew-resize}
+.win-grip[data-g="b"]{left:0;right:12px;bottom:-4px;height:10px;cursor:ns-resize}
+.win-grip[data-g="rb"]{right:-4px;bottom:-4px;width:18px;height:18px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,#98989F 55%,#98989F 62%,transparent 62%,transparent 72%,#98989F 72%,#98989F 79%,transparent 79%)}
+.win.fit .win-grip{display:none}
+@media (max-width:760px){.win-now{display:none}}
+
+/* The app's adaptive layout. The root carries the window's width class (compact, medium,
+   expanded, large, xlarge) and height class (regular, short, tiny), and only the arrangement
+   changes: every layout can still do everything. */
+.fmd .fm-side{transition:flex-basis .2s ease,padding .2s ease}
+.fmd .fm-nav-lib{display:none!important}
+/* Wide: a slightly slimmer sidebar until there is room for the full one. */
+.fmd[data-w="expanded"] .fm-side{flex-basis:232px!important}
+/* Very wide: a roomier sidebar, more columns, and content kept at a readable width. */
+.fmd[data-w="xlarge"] .fm-side{flex-basis:300px!important}
+.fmd[data-w="xlarge"] .fm-page{padding-left:max(40px,calc((100% - 1480px) / 2))!important;padding-right:max(40px,calc((100% - 1480px) / 2))!important}
+.fmd[data-w="xlarge"] .fm-deco{left:-100vw!important;right:-100vw!important}
+/* Medium, or any short window: a side rail of icons with labels; the library list moves to its own page. */
+.fmd[data-w="medium"] .fm-side,.fmd[data-h="short"] .fm-side,.fmd[data-h="tiny"] .fm-side{flex-basis:84px!important;padding:10px 6px!important;overflow-y:auto!important;scrollbar-width:none}
+.fmd[data-w="medium"] .fm-nav,.fmd[data-h="short"] .fm-nav,.fmd[data-h="tiny"] .fm-nav{flex-direction:column;height:auto!important;min-height:56px;padding:6px 2px!important;gap:3px!important;font-size:11px;justify-content:center;text-align:center}
+.fmd[data-w="medium"] .fm-nav > span,.fmd[data-h="short"] .fm-nav > span,.fmd[data-h="tiny"] .fm-nav > span{flex:none!important}
+.fmd[data-w="medium"] .fm-nav > span + span,.fmd[data-h="short"] .fm-nav > span + span,.fmd[data-h="tiny"] .fm-nav > span + span{display:none}
+.fmd[data-w="medium"] .fm-nav-lib,.fmd[data-h="short"] .fm-nav-lib,.fmd[data-h="tiny"] .fm-nav-lib{display:flex!important}
+.fmd[data-w="medium"] .fm-libpanel,.fmd[data-h="short"] .fm-libpanel,.fmd[data-h="tiny"] .fm-libpanel{display:none!important}
+.fmd[data-w="medium"] .fm-brand,.fmd[data-h="short"] .fm-brand,.fmd[data-h="tiny"] .fm-brand{justify-content:center;padding:4px 0 10px!important}
+.fmd[data-w="medium"] .fm-brand span + span,.fmd[data-h="short"] .fm-brand span + span,.fmd[data-h="tiny"] .fm-brand span + span{display:none}
+.fmd[data-w="medium"] .fm-sidefoot,.fmd[data-h="short"] .fm-sidefoot,.fmd[data-h="tiny"] .fm-sidefoot{padding:8px 0 2px!important;align-items:center}
+.fmd[data-w="medium"] .fm-sidefoot button > span + span,.fmd[data-h="short"] .fm-sidefoot button > span + span,.fmd[data-h="tiny"] .fm-sidefoot button > span + span{display:none}
+.fmd[data-w="medium"] .fm-page{padding:20px 22px 32px!important}
+.fmd[data-w="medium"] .fm-head{padding:10px 16px!important}
+.fmd[data-w="medium"] .fm-addbtn,.fmd[data-h="tiny"] .fm-addbtn{font-size:0!important;padding:0!important;width:34px;justify-content:center}
+.fmd[data-w="medium"] .fm-addbtn span,.fmd[data-h="tiny"] .fm-addbtn span{font-size:17px!important}
+/* Detail panes sit beside the list when there's room; on medium windows they slide over it. */
+.fmd[data-w="medium"] .fm-aside,.fmd[data-h="tiny"] .fm-aside{position:absolute;right:0;top:0;bottom:0;z-index:25;width:min(360px,85%);box-shadow:-24px 0 60px rgba(0,0,0,.5)}
+.fmd[data-w="medium"] .fm-pl-r [aria-label="Lyrics"],.fmd[data-w="medium"] .fm-pl-r [aria-label="Song info"],.fmd[data-w="medium"] .fm-pl-r > span[title],.fmd[data-w="medium"] .fm-pl-r > svg,.fmd[data-w="medium"] .fm-pl-r [aria-label="Volume"]{display:none!important}
+.fmd[data-w="medium"] .fm-pl-l,.fmd[data-w="medium"] .fm-pl-r{flex:1 1 180px!important}
+/* Short windows: slim header and player so the content keeps most of the height. */
+.fmd[data-h="short"] .fm-head,.fmd[data-h="tiny"] .fm-head{padding:5px 14px!important;gap:6px!important}
+.fmd[data-h="short"] .fm-head label,.fmd[data-h="tiny"] .fm-head label{height:30px!important}
+.fmd[data-h="short"] .fm-page{padding:14px 20px 24px!important}
+.fmd[data-h="short"] .fm-player,.fmd[data-h="tiny"] .fm-player{height:auto!important;min-height:0;padding:6px 14px!important}
+.fmd[data-h="short"] .fm-pl-l img,.fmd[data-h="tiny"] .fm-pl-l img{width:40px!important;height:40px!important}
+.fmd[data-h="short"] .fm-deco,.fmd[data-h="tiny"] .fm-deco{display:none}
+/* Very short: decorations and secondary panels go first; everything still scrolls and works. */
+.fmd[data-h="tiny"] .fm-page{padding:10px 16px 16px!important}
+.fmd[data-h="tiny"] .fm-nav{min-height:40px;font-size:0}
+.fmd[data-h="tiny"] .fm-nav > span{display:none}
+.fmd[data-h="tiny"] .fm-brand{display:none!important}
+.fmd[data-h="tiny"] .fm-sidefoot{display:none!important}
+.fmd[data-h="tiny"] .fm-pl-m > div:last-child{display:none!important}
+.fmd[data-h="tiny"] .fm-pl-l img{width:32px!important;height:32px!important}
+.fmd[data-h="tiny"] .fm-pl-r > :not([aria-label="Queue"]):not([aria-label="Full screen player"]):not([aria-label^="Play on"]){display:none!important}
+.fmd[data-h="tiny"] .fm-head [aria-label="Forward"]{display:none}
+/* Phone layout in a narrow window on any platform (bottom tabs, one pane, sheets). */
+.fmp[data-h="short"] > .ns,.fmp[data-h="tiny"] > .ns{padding-top:16px!important}
+.fmd[data-w="medium"] [style*="grid-template-columns: repeat(4, minmax(0, 1fr))"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.win-app .fmp > .ns{padding-top:20px!important}
