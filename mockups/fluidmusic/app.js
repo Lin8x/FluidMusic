@@ -3768,7 +3768,7 @@ window.FMOnboard = (() => {
 /* ---- adaptive.js ---- */
 /* Adaptive layout. The app picks its arrangement from the space it actually has, width and height,
    never from the kind of device. These sizes match design/layout.json, the one place every
-   platform reads its breakpoints from (scripts/layout-breakpoints.py keeps the copies in step). */
+   platform reads its breakpoints from (scripts/layout.py keeps the copies in step). */
 const FM_LAYOUT = /*@LAYOUT@*/{"width":{"compact":0,"medium":600,"expanded":840,"large":1200,"xlarge":1600},"height":{"tiny":0,"short":360,"regular":480},"tallRatio":1.6,"readableWidth":1480}/*@/LAYOUT@*/;
 window.fmShape = (w, h) => {
   const W = FM_LAYOUT.width, H = FM_LAYOUT.height;

@@ -1,0 +1,101 @@
+// Screenshot test of the adaptive layout: opens the built web app at the six
+// window shapes and checks each one has the right arrangement, nothing spills
+// off the side, and that resizing keeps the open screen and what you typed.
+// Run after `npm run build`:  node scripts/layout-shots.mjs
+// Screenshots land in test-results/layout/.
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const SHAPES = [
+  ['narrow-tall', 390, 844, 'compact', 'regular', 'tabs'],
+  ['medium', 744, 1024, 'medium', 'regular', 'rail'],
+  ['wide', 1440, 900, 'large', 'regular', 'sidebar'],
+  ['very-wide', 2560, 1080, 'xlarge', 'regular', 'sidebar'],
+  ['short-wide', 844, 390, 'expanded', 'short', 'rail'],
+  ['very-short', 1280, 320, 'large', 'tiny', 'rail'],
+];
+const OUT = path.resolve('test-results/layout');
+fs.mkdirSync(OUT, { recursive: true });
+
+// A few seconds of silence as WAV files, so the library isn't empty.
+const music = fs.mkdtempSync(path.join(os.tmpdir(), 'fm-layout-'));
+const files = [1, 2, 3, 4, 5, 6].map((i) => {
+  const rate = 8000, n = rate * 2, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28);
+  b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  const f = path.join(music, `Sample Song ${i}.wav`);
+  fs.writeFileSync(f, b);
+  return f;
+});
+
+const port = 4179;
+const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+const fail = [];
+const check = (ok, msg) => { if (!ok) fail.push(msg); };
+let browser;
+try {
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`http://127.0.0.1:${port}/`)).ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript(() => { delete window.showDirectoryPicker; });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => fail.push('page error: ' + e.message));
+  await p.goto(`http://127.0.0.1:${port}/`);
+  // First run: skip the tour, make a profile, add the sample music.
+  for (let i = 0; i < 15 && !(await p.locator('.side').count()); i++) {
+    const name = p.locator('input[placeholder*="name" i]');
+    if ((await name.count()) && !(await name.first().inputValue())) await name.first().fill('Sam');
+    const pick = p.locator('input[type=file][multiple]');
+    if (await pick.count()) { await pick.first().setInputFiles(files); await p.waitForTimeout(1500); continue; }
+    const btn = p.getByRole('button', { name: /^(Skip|Continue|Skip for now)$/ });
+    if (await btn.count()) await btn.first().click();
+    await p.waitForTimeout(400);
+  }
+  check(await p.locator('.side').count(), 'never reached the main screen');
+
+  for (const [name, w, h, wc, hc, nav] of SHAPES) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(400);
+    const r = await p.evaluate(() => {
+      const box = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, w: b.width, top: b.top, bottom: b.bottom, shown: b.width > 0 && b.height > 0 && getComputedStyle(e).display !== 'none' }; };
+      return { ...document.documentElement.dataset, overflow: document.documentElement.scrollWidth - innerWidth, side: box('.side'), tabs: box('.tabbar'), player: box('.player'), content: box('.content') };
+    });
+    check(r.w === wc && r.h === hc && r.nav === nav, `${name}: got ${r.w}/${r.h}/${r.nav}, want ${wc}/${hc}/${nav}`);
+    check(r.overflow <= 0, `${name}: content spills ${r.overflow}px off the side`);
+    if (nav === 'tabs') {
+      check(r.tabs?.shown && r.tabs.bottom <= h + 1, `${name}: bottom tabs missing`);
+      check(!r.side || r.side.x + r.side.w <= 0, `${name}: sidebar should be tucked away`);
+    } else {
+      check(!r.tabs?.shown, `${name}: bottom tabs should be hidden`);
+      check(nav === 'rail' ? r.side.w < 100 : r.side.w >= 200, `${name}: sidebar is ${r.side?.w}px wide`);
+    }
+    check(r.player?.shown && r.player.bottom <= h + 1, `${name}: player is off-screen`);
+    check(r.content && r.content.bottom - r.content.top >= h * 0.45, `${name}: content keeps under half the height`);
+    await p.screenshot({ path: path.join(OUT, `${name}.png`) });
+  }
+
+  // Changing layout keeps the open screen and anything being typed.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.fill('input[aria-label="Search"]', 'Sample');
+  await p.waitForTimeout(300);
+  for (const [w, h] of [[390, 844], [744, 1024], [2560, 1080], [1440, 900]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300);
+    check((await p.inputValue('input[aria-label="Search"]')) === 'Sample', `search text lost at ${w}x${h}`);
+  }
+} catch (e) {
+  fail.push(String(e));
+} finally {
+  await browser?.close();
+  server.kill();
+  fs.rmSync(music, { recursive: true, force: true });
+}
+if (fail.length) { console.error('Layout check failed:\n  ' + fail.join('\n  ')); process.exit(1); }
+console.log(`Layout check passed at ${SHAPES.length} window shapes. Screenshots: ${OUT}`);
