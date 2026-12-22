@@ -4,7 +4,7 @@
 
 import { signal } from '@preact/signals';
 import type { Api, DownloadJob, DownloadTool } from './api';
-import { refreshLibrary, showToast } from './store';
+import { api, refreshLibrary, showToast } from './store';
 import { sourceKey } from './owned';
 
 export const dlTool = signal<DownloadTool | null>(null);
@@ -27,6 +27,8 @@ export async function loadSiteDownloads(a: Api | null | undefined): Promise<void
     if (fresh.length && started) void refreshLibrary();
     started = true;
     seenDone = new Set(r.jobs.filter((j) => j.state === 'done').map((j) => j.id));
+    // A slow answer for a library you've since left isn't about this one.
+    if (api.value !== a) return;
     dlTool.value = r.tool;
     dlJobs.value = r.jobs;
     if (r.jobs.some((j) => j.state === 'queued' || j.state === 'running')) poll(a);
@@ -76,6 +78,32 @@ export async function startPlaylistDownload(a: Api, url: string, video: boolean)
     showToast(e instanceof Error ? e.message : 'That playlist didn’t start');
     return false;
   }
+}
+
+/** Stops a download that hasn't finished, or takes a failed one off the list. */
+export async function removeSiteDownload(a: Api, j: DownloadJob): Promise<void> {
+  try {
+    await a.removeSiteDownload(j.id);
+    dlJobs.value = dlJobs.value.filter((x) => x.id !== j.id);
+    if (j.state !== 'failed') showToast('Download stopped');
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : 'That download didn’t stop');
+  }
+}
+
+/** Starts a failed download again, in place of the failed one. */
+export async function retrySiteDownload(a: Api, j: DownloadJob): Promise<void> {
+  if (await startSiteDownload(a, j.url, j.video)) await removeSiteDownload(a, j);
+}
+
+/**
+ * What Your Library shows above your songs: the download running now, the ones
+ * waiting in the order they'll run, then the ones that didn't work. Finished
+ * ones are songs in the list by then. The server lists the newest first.
+ */
+export function pendingJobs(jobs: DownloadJob[]): DownloadJob[] {
+  const of = (state: DownloadJob['state']) => jobs.filter((j) => j.state === state).reverse();
+  return [...of('running'), ...of('queued'), ...of('failed')];
 }
 
 /** Whether a link is a playlist (a YouTube playlist, a SoundCloud set, a Bandcamp album…). */

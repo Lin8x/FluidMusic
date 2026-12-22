@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Pause
@@ -183,8 +184,26 @@ private fun ItemCard(app: AppState, x: LibItem, width: Dp, sub: String = x.sub) 
             if (playingFrom(x)) Box(Modifier.padding(8.dp)) { PlayDot(app, x) }
         }
         Spacer(Modifier.height(8.dp))
-        T(x.title, 14.sp, FontWeight.SemiBold, if (playingFrom(x)) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-        Muted(sub, 12.sp, maxLines = 1)
+        val song = if (x.kind == ItemKind.Song) itemTracks(app, x).firstOrNull() else null
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(x.title, 14.sp, FontWeight.SemiBold, if (playingFrom(x)) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
+                Muted(sub, 12.sp, maxLines = 1)
+            }
+            if (song != null) SongDots(song)
+        }
+    }
+}
+
+/** The three dots on a song's card, and the menu they open. */
+@Composable
+private fun SongDots(t: Track) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.size(32.dp).tappable(CircleShape) { menu = true }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color(), modifier = Modifier.size(20.dp))
+        }
+        SongMenu(menu, t, { menu = false })
     }
 }
 
@@ -359,7 +378,10 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     ) { T(label, 13.sp, FontWeight.SemiBold, if (on) P.pal.bg.color() else P.pal.ink.color()) }
 }
 
-/** Your Library: playlists, albums, artists and loose songs in one list, with filter chips and a sort. */
+/** Playlists, albums and artists shown before "Show all", so the songs are never far down. */
+private const val FIRST_ITEMS = 6
+
+/** Your Library: what's downloading, your playlists, albums and artists, then every song, with filter chips and a sort. */
 @Composable
 fun Library() {
     val app = LocalApp.current
@@ -368,14 +390,18 @@ fun Library() {
     var sort by rememberSaveable { mutableStateOf(LibSort.Played) }
     var grid by rememberSaveable { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
+    var allItems by rememberSaveable { mutableStateOf(false) }
     val items = rememberItems(app)
     val songs = app.visibleTracks
     val chips = availableFilters(items, songs.size)
     val f = if (filter != LibFilter.All && filter !in chips) LibFilter.All else filter
     // Liked songs, All songs and Hidden sit in their own row while nothing is filtered.
     val pinRow = f == LibFilter.All
-    val shown = if (f == LibFilter.Songs) emptyList() else sortItems(filterItems(items, f), sort).filter { !(pinRow && it.kind == ItemKind.Liked) }
-    val shownSongs = if (f == LibFilter.Songs) sortSongs(songs, sort, { plays(app, it) }) else emptyList()
+    val withSongs = f == LibFilter.All || f == LibFilter.Songs
+    // Songs have their own list below, so they aren't in this one too.
+    val lists = if (f == LibFilter.Songs) emptyList() else sortItems(filterItems(items, f), sort).filter { it.kind != ItemKind.Song && !(pinRow && it.kind == ItemKind.Liked) }
+    val shown = if (f == LibFilter.All && !allItems) lists.take(FIRST_ITEMS) else lists
+    val shownSongs = remember(songs, sort, withSongs, app.viewData) { if (withSongs) sortSongs(songs, sort, { plays(app, it) }) else emptyList() }
     val hiddenFiles = rememberHiddenFiles(app)
     val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0)
     Page {
@@ -399,6 +425,7 @@ fun Library() {
                 Spacer(Modifier.height(14.dp))
                 Pinned(items.firstOrNull { it.kind == ItemKind.Liked }?.count, songs.size, hidden)
             }
+            if (withSongs) LibDownloads()
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
@@ -421,7 +448,7 @@ fun Library() {
                 Muted("No music yet. Add a folder and your albums, artists and playlists show up here.", 14.sp, Modifier.padding(vertical = 12.dp))
                 if (!app.inDecoy) MusicSources("empty")
             }
-            f == LibFilter.Songs -> itemsIndexed(shownSongs) { i, _ -> TrackRow(shownSongs, i) }
+            f == LibFilter.Songs -> {}
             grid -> item {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val min = if (LocalTv.current) 190.dp else 150.dp
@@ -432,6 +459,18 @@ fun Library() {
             }
             else -> items(shown, key = { it.key }) { x -> LibRow(app, x) }
         }
+        if (f == LibFilter.All && lists.size > FIRST_ITEMS) item {
+            Box(Modifier.tappable { allItems = !allItems }.padding(8.dp)) {
+                Muted(if (allItems) "Show fewer" else "Show all ${lists.size} playlists, albums and artists", 13.sp)
+            }
+        }
+        if (f == LibFilter.All && shownSongs.isNotEmpty()) item {
+            Column(Modifier.padding(top = 20.dp, bottom = 8.dp)) {
+                T("Songs", 20.sp, FontWeight.Bold)
+                Muted("${shownSongs.size} ${if (shownSongs.size == 1) "song" else "songs"}", 12.sp)
+            }
+        }
+        itemsIndexed(shownSongs, key = { _, t -> "track:${t.id}" }) { i, _ -> TrackRow(shownSongs, i) }
         if (songs.isNotEmpty() && songs.size < 12 && !app.inDecoy) item { Section("Add more music") { MusicSources("compact") } }
     }
 }

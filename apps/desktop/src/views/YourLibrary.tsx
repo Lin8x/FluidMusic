@@ -1,9 +1,11 @@
-// Your Library: every playlist, album, artist and loose song in one list, with
-// filter chips, a search box, a sort and three ways to show it.
+// Your Library: what's still downloading, your playlists, albums and artists,
+// then every song you have, with filter chips, a search box, a sort
+// and three ways to show it.
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { ItemCard, ItemRow, libItems } from '../components/LibItems';
+import { LibDownloads } from '../components/LibDownloads';
 import { MusicSources } from '../components/MusicSources';
 import { SameArtistPrompt } from '../components/ArtistEdit';
 import { plural } from '../lib/format';
@@ -31,6 +33,9 @@ const VIEWS: [View, string][] = [
   ['grid', 'Grid'],
 ];
 
+/** Playlists, albums and artists shown before "Show all", so the songs are never far down. */
+const FIRST_ITEMS = 6;
+
 interface Prefs {
   sort: LibSort;
   view: View;
@@ -41,6 +46,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
   const [q, setQ] = useState('');
   const [prefs, setPrefsState] = useState<Prefs>(() => loadJson<Prefs>('fm.libraryView', { sort: 'recents', view: 'list' }));
   const [sortOpen, setSortOpen] = useState(false);
+  const [allItems, setAllItems] = useState(false);
   const setPrefs = (p: Partial<Prefs>) => {
     const next = { ...prefs, ...p };
     setPrefsState(next);
@@ -52,15 +58,28 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
   if (!libraryLoaded.value) return <Loading />;
   const songs = visibleTracks.value;
   const all = libItems.value;
-  if (!songs.length && !all.some((x) => x.kind === 'playlist')) return inDecoy.value ? <EmptyDecoy /> : <EmptyLibrary />;
+  if (!songs.length && !all.some((x) => x.kind === 'playlist')) {
+    if (inDecoy.value) return <EmptyDecoy />;
+    return (
+      <>
+        <div class="page dl-first">
+          <LibDownloads />
+        </div>
+        <EmptyLibrary />
+      </>
+    );
+  }
 
   const chips = availableFilters(all, songs.length);
   const f = filter !== 'all' && !chips.includes(filter) ? 'all' : filter;
   // Liked songs, All songs and Hidden sit in their own row while nothing is filtered.
   const pinRow = f === 'all' && !q.trim();
-  const shown = f === 'songs' ? [] : sortItems(filterItems(all, f, q), prefs.sort).filter((x) => !(pinRow && x.kind === 'liked'));
-  const shownSongs = f === 'songs' ? sortSongs(songs, prefs.sort, history.value, q) : [];
-  const count = f === 'songs' ? shownSongs.length : shown.length;
+  const withSongs = f === 'all' || f === 'songs';
+  // Songs have their own list below, so they aren't in this one too.
+  const items = f === 'songs' ? [] : sortItems(filterItems(all, f, q), prefs.sort).filter((x) => x.kind !== 'song' && !(pinRow && x.kind === 'liked'));
+  const shown = f === 'all' && !allItems ? items.slice(0, FIRST_ITEMS) : items;
+  const shownSongs = withSongs ? sortSongs(songs, prefs.sort, history.value, q) : [];
+  const count = items.length + shownSongs.length;
 
   return (
     <div class="page lib">
@@ -96,6 +115,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
       )}
       {(f === 'all' || f === 'artists') && !q && !inDecoy.value && <SameArtistPrompt onMerged={(id) => go({ name: 'artist', id })} />}
       {pinRow && <Pinned liked={all.find((x) => x.kind === 'liked')?.count ?? null} songs={songs.length} />}
+      {withSongs && !q.trim() && <LibDownloads />}
       <div class="lib-tools">
         <label class="lib-find">
           <Icon name="search" size={14} stroke={2.2} />
@@ -106,7 +126,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
             </button>
           )}
         </label>
-        <span class="lib-count muted">{plural(count, f === 'songs' ? 'song' : 'item')}</span>
+        <span class="lib-count muted">{withSongs ? plural(shownSongs.length, 'song') : plural(count, 'item')}</span>
         <div class="lib-sort">
           <button class="b hv lib-sort-b" aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
             {SORT_LABELS[prefs.sort]} <Icon name="list" size={15} />
@@ -154,11 +174,8 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
           )}
         </div>
       </div>
-      {count === 0 ? (
-        <p class="empty-s">{q ? `Nothing in Your Library matches “${q.trim()}”.` : 'Nothing here yet.'}</p>
-      ) : f === 'songs' ? (
-        <TrackList list={shownSongs} showAlbum />
-      ) : prefs.view === 'grid' ? (
+      {count === 0 && <p class="empty-s">{q ? `Nothing in Your Library matches “${q.trim()}”.` : 'Nothing here yet.'}</p>}
+      {shown.length === 0 ? null : prefs.view === 'grid' ? (
         <div class="grid lib-grid">
           {shown.map((x) => (
             <ItemCard x={x} key={x.key} />
@@ -170,6 +187,22 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
             <ItemRow x={x} key={x.key} compact={prefs.view === 'compact'} />
           ))}
         </div>
+      )}
+      {items.length > shown.length || (f === 'all' && allItems && items.length > FIRST_ITEMS) ? (
+        <button class="b lnk see lib-all" aria-expanded={allItems} onClick={() => setAllItems(!allItems)}>
+          {allItems ? 'Show fewer' : `Show all ${items.length} playlists, albums and artists`}
+        </button>
+      ) : null}
+      {shownSongs.length > 0 && (
+        <section class="lib-songs">
+          {f === 'all' && (
+            <div class="sec-h">
+              <h2>Songs</h2>
+              <span class="sec-s">{plural(shownSongs.length, 'song')}</span>
+            </div>
+          )}
+          <TrackList list={shownSongs} showAlbum />
+        </section>
       )}
       {/* A small library gets a nudge to add more; decoy mode never lists the real folders. */}
       {songs.length < 12 && !inDecoy.value && !q && (

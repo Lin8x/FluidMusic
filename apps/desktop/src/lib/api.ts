@@ -1033,6 +1033,8 @@ export class Api {
     this.req<DownloadTool>("POST", "/api/downloads/tool", body);
   startSiteDownload = (url: string, video: boolean) =>
     this.req<DownloadJob>("POST", "/api/downloads", { url, video });
+  /** Stops a download, or takes a finished or failed one off the list. */
+  removeSiteDownload = (id: string) => this.req<{ removed: boolean }>("DELETE", `/api/downloads/${encodeURIComponent(id)}`);
   /** Every song of a playlist, each its own download; songs you have are skipped. */
   startPlaylistDownload = (url: string, video: boolean) =>
     this.req<{ title: string | null; count: number; already: number; jobs: DownloadJob[] }>(

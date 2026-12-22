@@ -12,8 +12,43 @@ const CACHE = 'fm-downloads';
 
 /** Keys (`server|trackId`) of the songs kept on this device. */
 export const downloaded = signal<Set<string>>(new Set(loadJson<string[]>('fm.downloads', [])));
+export interface Downloading {
+  done: number;
+  total: number;
+  /** Songs still to come, the one arriving now included. */
+  waiting: Set<number>;
+  /** The song arriving now, and how much of it is here (0 to 1). */
+  current: number;
+  part: number;
+}
+
 /** Progress of the download running now, if any. */
-export const downloading = signal<{ done: number; total: number } | null>(null);
+export const downloading = signal<Downloading | null>(null);
+
+/** How much of this song is here (0 to 1) while it's being kept or waiting its turn, else null. */
+export function songProgress(t: Track): number | null {
+  const d = downloading.value;
+  if (!d || !isLibraryTrack(t) || !d.waiting.has(t.id)) return null;
+  return d.current === t.id ? d.part : 0;
+}
+
+/** The same response, telling `onPart` how much of it has arrived. */
+function counted(r: Response, onPart: (part: number) => void): Response {
+  const size = Number(r.headers.get('content-length'));
+  if (!r.body || !(size > 0) || typeof TransformStream === 'undefined') return r;
+  let got = 0;
+  let told = 0;
+  const count = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, out) {
+      got += chunk.byteLength;
+      const part = Math.min(1, got / size);
+      // Every hundredth is enough for a bar.
+      if (part - told >= 0.01) onPart((told = part));
+      out.enqueue(chunk);
+    },
+  });
+  return new Response(r.body.pipeThrough(count), { status: r.status, headers: r.headers });
+}
 
 const idKey = (a: Api, id: number) => `${a.conn.url}|${id}`;
 /** The cache key the service worker looks up for a song (no token, no format). */
@@ -41,17 +76,20 @@ export async function download(a: Api, list: Track[]): Promise<number> {
   if (!todo.length) return 0;
   const cache = await caches.open(CACHE);
   let failed = 0;
-  downloading.value = { done: 0, total: todo.length };
+  const waiting = new Set(todo.map((t) => t.id));
+  downloading.value = { done: 0, total: todo.length, waiting, current: todo[0].id, part: 0 };
   for (const [i, t] of todo.entries()) {
+    downloading.value = { ...downloading.value, current: t.id, part: 0 };
     try {
       const r = await fetch(a.streamUrl(t.id, 'Original', false));
       if (!r.ok || r.status !== 200) throw new Error(String(r.status));
-      await cache.put(songKey(a, t.id), r);
+      await cache.put(songKey(a, t.id), counted(r, (part) => (downloading.value = { ...downloading.value!, part })));
       save(new Set(downloaded.value).add(idKey(a, t.id)));
     } catch {
       failed++;
     }
-    downloading.value = { done: i + 1, total: todo.length };
+    waiting.delete(t.id);
+    downloading.value = { ...downloading.value, done: i + 1, waiting: new Set(waiting) };
   }
   downloading.value = null;
   return failed;

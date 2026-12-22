@@ -175,6 +175,22 @@ final class AppModel {
     /// The server downloads belong to (the main one, even while a backup answers).
     var downloadServer: String? { conn.flatMap { $0.local == true ? nil : $0.url } }
 
+    /// Whether you may change what's in the library: your own device's, or a server you run.
+    var canManage: Bool { !inDecoy && (conn?.local == true || me?.role == "admin") }
+
+    /// Takes a song out of the library. Its file stays, and Your Library › Hidden puts it back.
+    func removeFromLibrary(_ t: Track) {
+        Task {
+            do {
+                try await api?.hide(t.id)
+                refreshLibrary()
+                showToast("Removed \(t.displayTitle) from your library. The file is kept: put it back in Your Library › Hidden.")
+            } catch {
+                showToast(error.localizedDescription)
+            }
+        }
+    }
+
     /// Likes and playlists are keyed by the server's stable id.
     var serverKey: String { health?.id ?? conn?.url ?? "" }
     func trackKey(_ t: Track) -> String { "\(serverKey)|\(t.id)" }

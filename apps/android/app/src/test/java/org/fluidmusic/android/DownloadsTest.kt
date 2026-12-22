@@ -1,7 +1,9 @@
 package org.fluidmusic.android
 
 import org.fluidmusic.android.data.Downloads
+import org.fluidmusic.android.data.PhoneJob
 import org.fluidmusic.android.data.Track
+import org.fluidmusic.android.data.pendingJobs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,6 +34,21 @@ class DownloadsTest {
         assertTrue(!d.has(server, Track(9)))
         assertTrue(!d.has(null, Track(1)))
         root.deleteRecursively()
+    }
+
+    @Test
+    fun aSongNobodyIsDownloadingHasNoBar() {
+        val root = Files.createTempDirectory("dl").toFile()
+        assertNull(seeded(root, 1).part(Track(1)))
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun listsWhatIsOnItsWayInTheOrderItRuns() {
+        fun job(id: String, state: String) = PhoneJob(id = id, url = "https://x.example/$id", video = false, state = state)
+        // Newest first, as the server and the phone keep them.
+        val jobs = listOf(job("third", "queued"), job("second", "queued"), job("bad", "failed"), job("now", "running"), job("old", "done"))
+        assertEquals(listOf("now", "second", "third", "bad"), pendingJobs(jobs).map { it.id })
     }
 
     @Test

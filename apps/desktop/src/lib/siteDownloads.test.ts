@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DownloadJob } from './api';
-import { DOWNLOADABLE, jobLine, looksLikeLink } from './siteDownloads';
+import { DOWNLOADABLE, jobLine, looksLikeLink, pendingJobs } from './siteDownloads';
 
 const job = (x: Partial<DownloadJob>): DownloadJob => ({
   id: 'a',
@@ -28,6 +28,18 @@ describe('site downloads', () => {
     expect(jobLine(job({ state: 'done', path: 'A/B/C.m4a' }))).toBe('Saved to A/B/C.m4a');
     expect(jobLine(job({ state: 'done', duplicate: true }))).toBe('Already in your library, so it wasn’t downloaded again');
     expect(jobLine(job({ state: 'failed', error: 'nope' }))).toBe('nope');
+  });
+
+  it('lists what is on its way: running, then waiting in turn, then what failed', () => {
+    // As the server sends them: newest first.
+    const jobs = [
+      job({ id: 'third' }),
+      job({ id: 'second' }),
+      job({ id: 'bad', state: 'failed' }),
+      job({ id: 'now', state: 'running' }),
+      job({ id: 'old', state: 'done' }),
+    ];
+    expect(pendingJobs(jobs).map((j) => j.id)).toEqual(['now', 'second', 'third', 'bad']);
   });
 
   it('never offers Spotify downloads', () => {

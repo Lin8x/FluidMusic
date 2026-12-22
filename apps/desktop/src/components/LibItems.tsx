@@ -5,6 +5,7 @@ import { toChildArray, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { ArtistCover, Cover } from './Cover';
+import { SongMore } from './Lists';
 import type { Track } from '../lib/api';
 import { visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { history } from '../lib/listening';
@@ -124,17 +125,24 @@ function Eq() {
   );
 }
 
+/** The three dots, when the item is a song. */
+function ItemMore({ x }: { x: LibItem }) {
+  const t = x.kind === 'song' ? itemTracks(x)[0] : undefined;
+  return t ? <SongMore t={t} cls="card-more" size={17} /> : null;
+}
+
 /** A wide tile for the top of Home: small cover, title, and a play button on hover. */
 export function Tile({ x }: { x: LibItem }) {
   const here = isPlayingFrom(x);
   return (
-    <div class={`tile${here ? ' cur' : ''}`}>
+    <div class={`tile${here ? ' cur' : ''}${x.kind === 'song' ? ' has-more' : ''}`}>
       <button class="b tile-main" onClick={() => openItem(x)} title={x.title}>
         <ItemCover x={x} size={56} radius={0} />
         <span class="tile-t">{x.title}</span>
       </button>
       {here && playing.value ? <span class="tile-eq"><Eq /></span> : null}
       <PlayBtn x={x} cls="tile-p" />
+      <ItemMore x={x} />
     </div>
   );
 }
@@ -142,7 +150,7 @@ export function Tile({ x }: { x: LibItem }) {
 /** A card on a shelf: big cover, title and one line under it. */
 export function ItemCard({ x, sub }: { x: LibItem; sub?: string }) {
   return (
-    <div class={`card shelf-card${x.kind === 'artist' ? ' artist-card' : ''}${isPlayingFrom(x) ? ' cur' : ''}`}>
+    <div class={`card shelf-card${x.kind === 'artist' ? ' artist-card' : ''}${x.kind === 'song' ? ' has-more' : ''}${isPlayingFrom(x) ? ' cur' : ''}`}>
       <button class="b card-main" onClick={() => openItem(x)}>
         <span class="card-art">
           <ItemCover x={x} radius={8} />
@@ -151,6 +159,7 @@ export function ItemCard({ x, sub }: { x: LibItem; sub?: string }) {
         <span class="card-s">{sub ?? x.sub}</span>
       </button>
       <PlayBtn x={x} cls="cp" />
+      <ItemMore x={x} />
     </div>
   );
 }

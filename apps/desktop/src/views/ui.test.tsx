@@ -126,6 +126,55 @@ describe('Home and Your Library', () => {
   });
 });
 
+describe('Songs and downloads in Your Library', () => {
+  const page = async () => {
+    const { YourLibrary } = await import('./YourLibrary');
+    return mount(<YourLibrary />);
+  };
+  const setup = async () => {
+    const { albums, artists, tracks, libraryLoaded, me } = await import('../lib/store');
+    // Three songs of one album: it used to stand for them, hiding the songs.
+    tracks.value = [1, 2, 3].map((i) => track(i, `Tide ${i}`));
+    albums.value = [{ id: 1, title: 'Salt & Static', album_artist: 'Harbor Lights', album_artist_id: 1, year: 2026, track_count: 3, duration_ms: 1000, cover_track_id: 1 }];
+    artists.value = [{ id: 1, name: 'Harbor Lights', album_count: 1, track_count: 3 }];
+    libraryLoaded.value = true;
+    me.value = { id: 1, name: 'admin', role: 'admin' } as never;
+  };
+  const titles = (root: HTMLElement, s: string) => [...root.querySelectorAll(s)].map((x) => x.textContent);
+
+  it('lists every song, also the ones in albums, each with its menu', async () => {
+    await setup();
+    const root = await page();
+    expect(titles(root, '.tr.row .tn').sort()).toEqual(['Tide 1', 'Tide 2', 'Tide 3']);
+    expect(titles(root, '.lrow .tn')).toContain('Salt & Static');
+    act(() => (root.querySelector('[aria-label="More for Tide 2"]') as HTMLButtonElement).click());
+    const menu = titles(root, '[role=menuitem]');
+    expect(menu).toContain('Song info and edit');
+    expect(menu).toContain('Remove from library');
+  });
+
+  it('shows a bar for each song on its way, but never in decoy mode', async () => {
+    await setup();
+    const { dlJobs } = await import('../lib/siteDownloads');
+    const { active } = await import('../lib/profiles');
+    const j = { url: 'https://x.example/v', video: false, error: null, path: null, duplicate: false };
+    dlJobs.value = [
+      { ...j, id: 'b', state: 'queued', progress: 0, title: 'Later Song' },
+      { ...j, id: 'a', state: 'running', progress: 40, title: 'New Song' },
+    ];
+    const root = await page();
+    expect(titles(root, '.dl-job .tn')).toEqual(['New Song', 'Later Song']);
+    expect(root.querySelector('.dl-job [role=progressbar]')?.getAttribute('aria-valuenow')).toBe('40');
+    const was = active.value;
+    act(() => (active.value = { ...(was ?? {}), mode: 'decoy' } as never));
+    expect(root.textContent).not.toContain('New Song');
+    act(() => {
+      active.value = was;
+    });
+    dlJobs.value = [];
+  });
+});
+
 describe('Add music', () => {
   it('lists every way to add music, with the reason when one cannot work', async () => {
     const { AddMusic } = await import('./AddMusic');

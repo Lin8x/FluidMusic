@@ -80,7 +80,7 @@ fun HiddenScreen() {
             Spacer(Modifier.height(4.dp))
             Muted("Files kept out of Home, mixes and your music. Nothing here is deleted. Put one back to make it a song again.", 13.sp)
             if (files != null && total == 0) {
-                Muted("Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song's menu and choose Hide or move out of music.", 14.sp, Modifier.padding(vertical = 16.dp))
+                Muted("Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song's menu and choose Move out of music or Remove from library.", 14.sp, Modifier.padding(vertical = 16.dp))
             }
             if (present.size > 1) {
                 Spacer(Modifier.height(12.dp))

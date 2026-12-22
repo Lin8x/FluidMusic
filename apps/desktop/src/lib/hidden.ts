@@ -60,9 +60,9 @@ export async function moveOutOfMusic(t: Track, kind: Exclude<FileKind, 'song'> |
   try {
     await api.value!.hide(t.id);
     await Promise.all([refreshLibrary(), loadHidden()]);
-    showToast(`Hid ${trackTitle(t)}. Find it in Your Library › Hidden.`);
+    showToast(`Removed ${trackTitle(t)} from your library. The file is kept: put it back in Your Library › Hidden.`);
   } catch (e) {
-    showToast((e as Error).message || "Couldn't hide it");
+    showToast((e as Error).message || "Couldn't remove it");
   }
 }
 

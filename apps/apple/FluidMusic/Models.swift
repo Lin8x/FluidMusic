@@ -163,6 +163,17 @@ struct Health: Codable {
     var transcoding: Bool
 }
 
+/// A file kept out of the library. It's still on disk.
+struct HiddenFile: Codable, Identifiable, Equatable {
+    var path: String
+    var name: String
+    var title: String?
+    var artist: String?
+    var id: String { path }
+}
+
+struct HiddenFiles: Codable { var hidden: [HiddenFile] }
+
 struct Me: Codable { var id: Int64; var name: String; var role: String }
 
 struct ServerConn: Codable, Equatable {
