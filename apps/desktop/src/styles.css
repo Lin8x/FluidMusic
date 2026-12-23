@@ -1366,6 +1366,7 @@ span.cover {
   border-radius: 8px;
   font-weight: 500;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 /* On the page's body, over everything a song list can sit in, dialogs too. */
@@ -7791,8 +7792,9 @@ kbd {
   grid-auto-rows: 0;
   gap: 0 8px;
   overflow: hidden;
-  padding: 10px 10px 14px;
-  margin: 0 -10px;
+  padding: 10px 10px 0;
+  /* Not padding: the tops of the hidden rows would show in it. */
+  margin: 0 -10px 14px;
 }
 
 .rail.open {
@@ -7882,27 +7884,11 @@ kbd {
   background: var(--accent);
 }
 
-/* A new song's three dots, in the cover's other top corner. */
-.card-more {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(6px);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.card:hover .card-more,
-.card-more:focus-visible,
-.card-more.on {
-  opacity: 1;
+/* When a new song came out, on its cover. */
+.card-when {
+  top: 8px;
+  bottom: auto;
+  max-width: calc(100% - 56px);
 }
 
 .new-none {
@@ -7910,7 +7896,6 @@ kbd {
 }
 
 @media (hover: none) {
-  .card-more,
   .card-save {
     opacity: 1;
   }
@@ -9068,6 +9053,18 @@ kbd {
 .follow-add input {
   flex: 1;
   min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: var(--ctl);
+  outline: none;
+}
+.follow-add input:focus {
+  border-color: var(--accent);
+}
+.follow-add .btn {
+  align-self: center;
 }
 .paste-whole {
   display: flex;

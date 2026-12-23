@@ -120,7 +120,7 @@ private fun NewRow(x: FollowItem) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            val where = if (h != null) EXTERNAL_NAMES[h.service] ?: h.service else "Not out on your services yet"
+            val where = if (h != null) EXTERNAL_NAMES[h.service] ?: h.service else "On Deezer"
             Muted(listOfNotNull(x.artist, x.song?.let { releasedLine(it.date) }, where).joinToString(" · "), maxLines = 1)
         }
         if (h != null) SaveMenuButton(h.service, h.url, title)

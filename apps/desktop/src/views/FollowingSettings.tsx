@@ -32,7 +32,7 @@ export function FollowingSection() {
     <>
       <Group
         title="New from artists you like"
-        foot="Artist names go to Deezer to see what's new, and artist names and song titles to the services below to find each song, all through your server. Songs you already have are left out. Home shows what's found."
+        foot="Artist names go to Deezer to see what's new, and artist names and song titles to the services above to find each song, all through your server. Songs you already have are left out. Home shows what's found."
       >
         <Row
           title="Add artists I like on their own"

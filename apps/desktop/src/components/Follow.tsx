@@ -15,12 +15,12 @@ import { Icon } from './Icon';
 import { Shelf } from './LibItems';
 import { SaveIcon } from './PasteLink';
 
-export function FollowButton({ name }: { name: string }) {
+export function FollowButton({ name, sm = false }: { name: string; sm?: boolean }) {
   if (inDecoy.value) return null;
   const on = isFollowing(name);
   return (
     <button
-      class={`b btn sm follow-btn${on ? ' on' : ''}`}
+      class={`b btn${sm ? ' sm' : ''} follow-btn${on ? ' on' : ''}`}
       aria-pressed={on}
       title={on ? 'New songs show up on Home. Press to hide them' : 'Show new songs on Home'}
       onClick={() => {
@@ -78,18 +78,19 @@ function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
   const h = x.ext;
   const title = x.song?.title ?? h?.title ?? x.free?.title ?? '';
   const image = x.song?.image ?? h?.image;
-  const source = h ? (EXTERNAL_NAMES[h.service] ?? h.service) : x.song ? 'Not out on your services yet' : x.free?.external?.source;
+  const source = h ? (EXTERNAL_NAMES[h.service] ?? h.service) : x.song ? 'On Deezer' : x.free?.external?.source;
   const open = () => (h ? playExternal(h) : x.free ? onPlayFree() : window.open(x.song!.url, '_blank', 'noopener'));
   const on = x.song && x.song.kind !== 'single' ? `${title}, from ${x.song.release}` : title;
   return (
-    <div class="card shelf-card found-card new-card">
+    <div class="card shelf-card found-card new-card has-more">
       <button class="b card-main" onClick={open} aria-label={h || x.free ? `Play ${title} by ${x.artist}` : `Open ${title} by ${x.artist} on Deezer`} title={on}>
         <span class="card-art">
           {x.free ? <TrackCover t={x.free} radius={8} /> : <Cover src={image ? (api.value?.mediaImageUrl(image) ?? null) : null} trackId={null} seed={title} radius={8} />}
+          {x.song && <span class="card-src card-when">{releasedLine(x.song.date)}</span>}
           {source && <span class={`card-src${h ? ` src-${h.service}` : ''}`}>{source}</span>}
         </span>
         <span class="card-t">{title}</span>
-        <span class="card-s">{[x.artist, x.song && releasedLine(x.song.date)].filter(Boolean).join(' · ')}</span>
+        <span class="card-s">{x.artist}</span>
       </button>
       {(h || x.free) && (
         <span class="cp static" aria-hidden="true">
@@ -113,13 +114,13 @@ function NewMore({ x, title, open }: { x: FeedItem; title: string; open: () => v
   return (
     <>
       <button
-        class={`b card-more${from ? ' on' : ''}`}
+        class="b hv round sm card-more"
         aria-label={`More for ${title}`}
         aria-haspopup="menu"
         aria-expanded={!!from}
         onClick={(e) => setFrom(from ? null : e.currentTarget)}
       >
-        <Icon name="more" size={16} stroke={3} />
+        <Icon name="more" size={17} stroke={3} />
       </button>
       {from && (
         <FloatMenu from={from} onClose={() => setFrom(null)}>
