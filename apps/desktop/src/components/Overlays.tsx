@@ -65,6 +65,25 @@ function useEscape(close: () => void) {
 
 const close = () => (overlay.value = null);
 
+/**
+ * Closes a popup on a click anywhere outside it. The click still does its own
+ * job, so pressing Home closes the popup and goes Home. The popup's own button
+ * (marked data-opens) is left out: it already opens and closes it.
+ */
+function useClickAway(name: 'playon' | 'profile') {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const at = e.target as Element;
+      if (!box.current?.contains(at) && !at.closest(`[data-opens="${name}"]`)) close();
+    };
+    // Before the click reaches its target, which may open something else.
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, []);
+  return box;
+}
+
 // ---------- Play on ----------
 
 const OUT_ICON: Record<Output['kind'], IconName> = {
@@ -78,6 +97,7 @@ const OUT_ICON: Record<Output['kind'], IconName> = {
 
 export function PlayOn() {
   useEscape(close);
+  const box = useClickAway('playon');
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     void refreshOutputs();
@@ -119,71 +139,68 @@ export function PlayOn() {
     );
   };
   return (
-    <>
-      <div class="scrim clear" onClick={close} />
-      <div role="dialog" aria-label="Play on" class="pop playon scr">
-        <div class="pop-h">Play on</div>
-        <div class="grp">This device</div>
-        {item({ id: 'default', label: 'System default', kind: 'default' }, 'This computer', 'Speakers or headphones plugged in here')}
-        {wired.map((o) => item(o, o.label, o.kind === 'hdmi' ? 'Display or TV' : 'Output on this computer'))}
-        {bt.length > 0 && <div class="grp">Bluetooth</div>}
-        {bt.map((o) => item(o, o.label, 'Bluetooth'))}
-        {otherPlayers.value.length > 0 && <div class="grp">FluidMusic on your server</div>}
-        {otherPlayers.value.map((p) => {
-          const on = remote.value?.id === p.id;
-          return (
-            <button
-              class={`b hv out${on ? ' on' : ''}`}
-              aria-pressed={on}
-              onClick={() => void selectRemote(on ? null : { id: p.id, name: p.name })}
-            >
-              <span class="out-ic">
-                <Icon name={p.kind === 'tv' ? 'tv' : p.kind === 'phone' || p.kind === 'tablet' ? 'speaker' : 'computer'} size={18} />
-              </span>
-              <span class="out-text">
-                <span class="out-n">{p.name}</span>
-                <span class="out-s">
-                  {p.state.playing && p.state.title ? `Playing ${p.state.title}` : 'FluidMusic on your server'}
-                </span>
-              </span>
-              {on && <Icon name="check" size={18} stroke={2.4} />}
-            </button>
-          );
-        })}
-        {remote.value && (
-          <p class="note">Your controls here change what plays on {remote.value.name}. Each device keeps its own volume.</p>
-        )}
-        {!outputsSupported.value && (
-          <p class="note">This browser can't choose an output. Pick one in your system's sound settings.</p>
-        )}
-        {outputsSupported.value && !named && !asked && navigator.mediaDevices?.getUserMedia && (
+    <div ref={box} role="dialog" aria-label="Play on" class="pop playon scr">
+      <div class="pop-h">Play on</div>
+      <div class="grp">This device</div>
+      {item({ id: 'default', label: 'System default', kind: 'default' }, 'This computer', 'Speakers or headphones plugged in here')}
+      {wired.map((o) => item(o, o.label, o.kind === 'hdmi' ? 'Display or TV' : 'Output on this computer'))}
+      {bt.length > 0 && <div class="grp">Bluetooth</div>}
+      {bt.map((o) => item(o, o.label, 'Bluetooth'))}
+      {otherPlayers.value.length > 0 && <div class="grp">FluidMusic on your server</div>}
+      {otherPlayers.value.map((p) => {
+        const on = remote.value?.id === p.id;
+        return (
           <button
-            class="b hv pill"
-            onClick={async () => {
-              setAsked(true);
-              // Browsers only reveal output names after a media permission.
-              try {
-                const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-                s.getTracks().forEach((t) => t.stop());
-              } catch {
-                /* declined */
-              }
-              await refreshOutputs();
-            }}
+            class={`b hv out${on ? ' on' : ''}`}
+            aria-pressed={on}
+            onClick={() => void selectRemote(on ? null : { id: p.id, name: p.name })}
           >
-            Show device names
+            <span class="out-ic">
+              <Icon name={p.kind === 'tv' ? 'tv' : p.kind === 'phone' || p.kind === 'tablet' ? 'speaker' : 'computer'} size={18} />
+            </span>
+            <span class="out-text">
+              <span class="out-n">{p.name}</span>
+              <span class="out-s">
+                {p.state.playing && p.state.title ? `Playing ${p.state.title}` : 'FluidMusic on your server'}
+              </span>
+            </span>
+            {on && <Icon name="check" size={18} stroke={2.4} />}
           </button>
-        )}
-        {curOut?.kind === 'bluetooth' && (
-          <p class="note">
-            Bluetooth sends a compressed copy, so lossless files won’t sound lossless on {curOut.label}.
-          </p>
-        )}
+        );
+      })}
+      {remote.value && (
+        <p class="note">Your controls here change what plays on {remote.value.name}. Each device keeps its own volume.</p>
+      )}
+      {!outputsSupported.value && (
+        <p class="note">This browser can't choose an output. Pick one in your system's sound settings.</p>
+      )}
+      {outputsSupported.value && !named && !asked && navigator.mediaDevices?.getUserMedia && (
+        <button
+          class="b hv pill"
+          onClick={async () => {
+            setAsked(true);
+            // Browsers only reveal output names after a media permission.
+            try {
+              const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+              s.getTracks().forEach((t) => t.stop());
+            } catch {
+              /* declined */
+            }
+            await refreshOutputs();
+          }}
+        >
+          Show device names
+        </button>
+      )}
+      {curOut?.kind === 'bluetooth' && (
         <p class="note">
-          To pair a new Bluetooth device, use your system's Bluetooth settings; it shows up here once connected.
+          Bluetooth sends a compressed copy, so lossless files won’t sound lossless on {curOut.label}.
         </p>
-      </div>
-    </>
+      )}
+      <p class="note">
+        To pair a new Bluetooth device, use your system's Bluetooth settings; it shows up here once connected.
+      </p>
+    </div>
   );
 }
 
@@ -339,40 +356,38 @@ export function CommandPalette() {
 
 export function ProfileMenu() {
   useEscape(close);
+  const box = useClickAway('profile');
   const h = health.value;
   const p = activeProfile.value;
   return (
-    <>
-      <div class="scrim clear" onClick={close} />
-      <div role="dialog" aria-label="Account and profiles" class="pop profile">
-        <div class="pm-head">
-          {p && <Avatar p={p} size={44} />}
-          <div>
-            <div class="pm-n">{p?.name ?? 'FluidMusic'}</div>
-            <div class="pm-s">{h?.name ?? conn.value?.url}</div>
-          </div>
+    <div ref={box} role="dialog" aria-label="Account and profiles" class="pop profile">
+      <div class="pm-head">
+        {p && <Avatar p={p} size={44} />}
+        <div>
+          <div class="pm-n">{p?.name ?? 'FluidMusic'}</div>
+          <div class="pm-s">{h?.name ?? conn.value?.url}</div>
         </div>
-        <button class="b hv menu-i" onClick={() => { close(); switchProfile(); }}>
-          <Icon name="users" size={16} /> Switch profile
-        </button>
-        {p?.lock && (
-          <button class="b hv menu-i" onClick={() => { close(); lockNow(); }}>
-            <Icon name="lock" size={16} /> Lock FluidMusic
-          </button>
-        )}
-        <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'profile' }); }}>
-          <Icon name="settings" size={16} /> Profile and lock
-        </button>
-        <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'server' }); }}>
-          <Icon name="server" size={16} /> Server
-        </button>
-        {!inDecoy.value && (
-          <button class="b hv menu-i" onClick={() => { close(); disconnect(); }}>
-            <Icon name="logout" size={16} /> Sign out of this server
-          </button>
-        )}
       </div>
-    </>
+      <button class="b hv menu-i" onClick={() => { close(); switchProfile(); }}>
+        <Icon name="users" size={16} /> Switch profile
+      </button>
+      {p?.lock && (
+        <button class="b hv menu-i" onClick={() => { close(); lockNow(); }}>
+          <Icon name="lock" size={16} /> Lock FluidMusic
+        </button>
+      )}
+      <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'profile' }); }}>
+        <Icon name="settings" size={16} /> Profile and lock
+      </button>
+      <button class="b hv menu-i" onClick={() => { close(); go({ name: 'settings', section: 'server' }); }}>
+        <Icon name="server" size={16} /> Server
+      </button>
+      {!inDecoy.value && (
+        <button class="b hv menu-i" onClick={() => { close(); disconnect(); }}>
+          <Icon name="logout" size={16} /> Sign out of this server
+        </button>
+      )}
+    </div>
   );
 }
 

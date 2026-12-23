@@ -118,6 +118,42 @@ try {
     }
   }
 
+  // The profile window closes on a click anywhere outside it, and that click still works.
+  const avatar = p.locator('.avatar-btn');
+  const profile = p.locator('.pop.profile');
+  for (const [name, w, h, , , nav] of SHAPES) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300);
+    const tabs = nav === 'tabs' ? '.tabbar' : '.side';
+    const home = p.locator(tabs).getByRole('button', { name: 'Home', exact: true });
+    const search = p.locator(tabs).getByRole('button', { name: 'Search', exact: true });
+    for (const [what, target] of [['Search', search], ['Home', home], ['the page', p.locator('.content')], ['the player', p.locator('.player')]]) {
+      await avatar.click();
+      check(await profile.count(), `${name}: the profile window didn't open`);
+      if (what === 'the page') await target.click({ position: { x: 4, y: 4 } });
+      else if (what === 'the player') await target.click({ position: { x: 2, y: 2 } });
+      else await target.click();
+      await p.waitForTimeout(150);
+      check(!(await profile.count()), `${name}: the profile window stays open after clicking ${what}`);
+      if (what === 'Home' || what === 'Search') check(await target.evaluate((e) => e.classList.contains('cur')), `${name}: clicking ${what} with the profile window open didn't go there`);
+    }
+    await avatar.click();
+    await profile.locator('.pm-head').click();
+    check(await profile.count(), `${name}: the profile window closes when clicked inside`);
+    await avatar.click();
+    await p.waitForTimeout(150);
+    check(!(await profile.count()), `${name}: the profile button doesn't close its window`);
+  }
+
+  // A menu's click-catcher covers the whole window, so clicking away closes it.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.fill('input[aria-label="Search"]', 'Sample');
+  await p.waitForTimeout(400);
+  await p.locator('.content button[aria-label^="More for"]').first().click();
+  await p.mouse.click(300, 880);
+  await p.waitForTimeout(150);
+  check(!(await p.locator('.rowmenu').count()), 'a song menu stays open after clicking away');
+
   // Recent searches: listed under the box, inside the window, and in Settings › Privacy.
   const box = 'input[aria-label="Search"]';
   for (const q of ['Sample Song 1', 'Harbor', 'Mira']) { await p.fill(box, q); await p.press(box, 'Enter'); }
