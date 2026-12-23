@@ -193,7 +193,7 @@ fun Hero(
     extra: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints {
-        val wide = maxWidth > 600.dp
+        val wide = maxWidth >= org.fluidmusic.android.ui.adaptive.Breakpoints.Medium
         val body = @Composable {
             Column {
                 Muted(eyebrow.uppercase(), 11.sp)

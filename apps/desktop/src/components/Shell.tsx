@@ -216,3 +216,29 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
     </header>
   );
 }
+
+/**
+ * Bottom navigation for the phone layout (narrow and tall windows on any
+ * platform). Everything else in the sidebar stays reachable from the menu
+ * button in the top bar, so nothing is lost on a small window.
+ */
+const TABS: Route['name'][] = ['home', 'search', 'library', 'radio', 'podcasts'];
+
+export function TabBar() {
+  const items = NAV.filter((n) => TABS.includes(n.to.name) && !(n.outside && inDecoy.value) && (!n.when || n.when()));
+  return (
+    <nav class="tabbar" aria-label="Main">
+      {items.map((n) => {
+        const cur = isCurrent(n.to);
+        return (
+          <button class={`b tab${cur ? ' cur' : ''}`} aria-current={cur ? 'page' : undefined} onClick={() => go(n.to)}>
+            <span class="tab-ic">
+              <Icon name={n.icon} size={22} stroke={cur ? 2.4 : 1.9} />
+            </span>
+            <span>{n.to.name === 'library' ? 'Library' : n.label()}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

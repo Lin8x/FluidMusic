@@ -12,7 +12,7 @@ the same link until it's approved.
 
 | Mockup | Status | Approved | Covers |
 |---|---|---|---|
-| [fluidmusic](fluidmusic) | approved | 2026-12-06 | Every screen of the desktop and web, phone, tablet and Android TV apps |
+| [fluidmusic](fluidmusic) | approved | 2026-12-21 | Every screen of the desktop and web, phone, tablet and Android TV apps |
 
 ## Layout
 

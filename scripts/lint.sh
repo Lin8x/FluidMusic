@@ -3,6 +3,8 @@
 # when the Android SDK is installed.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+step "Layout breakpoints"
+python3 scripts/layout.py --check
 step "Rust (Clippy)"
 cargo clippy --all-targets -- -D warnings
 ( cd apps/desktop/src-tauri && cargo clippy --all-targets -q -- -D warnings )

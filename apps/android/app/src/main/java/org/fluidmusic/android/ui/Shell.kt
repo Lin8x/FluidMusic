@@ -54,6 +54,23 @@ import androidx.compose.ui.unit.sp
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.Sync
 import org.fluidmusic.android.playback.Playback
+import org.fluidmusic.android.ui.adaptive.Breakpoints
+import org.fluidmusic.android.ui.adaptive.HeightClass
+import org.fluidmusic.android.ui.adaptive.LocalWindowShape
+import org.fluidmusic.android.ui.adaptive.NavStyle
+import org.fluidmusic.android.ui.adaptive.WidthClass
+import org.fluidmusic.android.ui.adaptive.WindowShape
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 
 private data class Tab(val label: String, val icon: ImageVector, val route: Route)
 
@@ -148,10 +165,10 @@ fun MiniPlayer(compact: Boolean = false) {
 }
 
 @Composable
-private fun Rail(tv: Boolean) {
+private fun Rail(tv: Boolean, width: Dp) {
     val app = LocalApp.current
     Column(
-        Modifier.fillMaxHeight().width(if (tv) 240.dp else 210.dp).background(P.pal.side.color()).verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.fillMaxHeight().width(width).background(P.pal.side.color()).verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -188,6 +205,43 @@ private fun Rail(tv: Boolean) {
         }
         Spacer(Modifier.height(16.dp))
         ProfileButtons()
+    }
+}
+
+/**
+ * The slim rail: icons with short labels, for medium windows and short ones
+ * (phones in landscape, docked windows). Playlists are in Your Library; Settings,
+ * your profile and Lock stay one tap away. On very short windows the labels go.
+ */
+@Composable
+private fun SlimRail(tiny: Boolean) {
+    val app = LocalApp.current
+    Column(
+        Modifier.fillMaxHeight().width(Breakpoints.RailWidth).background(P.pal.side.color()).verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = if (tiny) 4.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (tiny) 0.dp else 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        railTabs(app.inDecoy).forEach { t ->
+            val on = isTab(Nav.current, t)
+            Column(
+                Modifier.fillMaxWidth().tappable(RoundedCornerShape(12.dp)) { Nav.tab(t.route) }
+                    .semantics { contentDescription = t.label }
+                    .padding(vertical = if (tiny) 8.dp else 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.width(52.dp).height(30.dp)
+                        .background(if (on) P.pal.accent.color().copy(alpha = 0.38f) else Color.Transparent, RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(t.icon, null, tint = if (on) P.pal.ink.color() else P.pal.ink2.color()) }
+                if (!tiny) T(t.label, 11.sp, if (on) FontWeight.Bold else FontWeight.Medium, if (on) P.pal.ink.color() else P.pal.muted.color(), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val p = app.activeProfile
+        Box(Modifier.padding(top = 8.dp).tappable { app.switchProfile() }.semantics { contentDescription = "Switch profile" }) { Avatar(p, 32.dp) }
+        if (p?.lock != null) IconButton(onClick = { app.lockNow() }) { Icon(Icons.Filled.Lock, "Lock FluidMusic", tint = P.pal.ink2.color()) }
     }
 }
 
@@ -236,25 +290,42 @@ fun Shell(sync: Sync, backups: Backups) {
                 Btn("Exit preview") { app.exitPreview() }
             }
         }
+        // The layout follows the window, not the device: it's picked from the space the app
+        // actually has and changes live as the window is resized, split, folded or rotated.
+        // The screens are moved, not rebuilt, so the open screen, selection, scroll position
+        // and anything being typed stay as they were.
+        val body = remember(sync, backups) { movableContentOf { Body(sync, backups) } }
+        val motion = motionAllowed()
         BoxWithConstraints(Modifier.weight(1f)) {
-            val wide = tv || maxWidth >= 600.dp
-            if (wide) {
-                Row(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.safeDrawingPadding())) {
-                    Rail(tv)
-                    Column(Modifier.weight(1f)) {
-                        Box(Modifier.weight(1f)) { Body(sync, backups) }
-                        MiniPlayer()
+            val shape = WindowShape.of(maxWidth, maxHeight)
+            CompositionLocalProvider(LocalWindowShape provides shape) {
+                if (shape.compact) {
+                    // Phone layout: one pane, bottom tabs. While the keyboard is up the tabs and
+                    // mini player step aside so what you're typing stays in view.
+                    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+                        Box(Modifier.weight(1f)) { body() }
+                        // Now playing fills the screen, like the mockup: no mini player or tabs under it.
+                        if (Nav.current !is Route.NowPlaying && !typing) {
+                            MiniPlayer(compact = true)
+                            BottomBar(short = shape.height != HeightClass.Regular)
+                        }
                     }
-                }
-            } else {
-                Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Box(Modifier.weight(1f)) {
-                        Body(sync, backups)
-                    }
-                    // Now playing fills the screen, like the mockup: no mini player or tabs under it.
-                    if (Nav.current !is Route.NowPlaying) {
-                        MiniPlayer(compact = true)
-                        BottomBar()
+                } else {
+                    val sideWidth by animateDpAsState(
+                        if (shape.width == WidthClass.XLarge) Breakpoints.SidebarWidth else if (tv) 240.dp else 210.dp,
+                        if (motion) tween(200) else snap(),
+                        label = "sidebar",
+                    )
+                    Row(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.safeDrawingPadding())) {
+                        if (shape.nav == NavStyle.Rail) SlimRail(tiny = shape.height == HeightClass.Tiny) else Rail(tv, sideWidth)
+                        Column(Modifier.weight(1f)) {
+                            // Very wide windows keep the content at a readable width instead of stretching it.
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                Box(Modifier.fillMaxSize().then(if (shape.width == WidthClass.XLarge) Modifier.widthIn(max = Breakpoints.ReadableWidth) else Modifier)) { body() }
+                            }
+                            MiniPlayer(compact = shape.width == WidthClass.Medium || shape.height == HeightClass.Tiny)
+                        }
                     }
                 }
             }
@@ -263,10 +334,10 @@ fun Shell(sync: Sync, backups: Backups) {
 }
 
 @Composable
-private fun BottomBar() {
+private fun BottomBar(short: Boolean = false) {
     val app = LocalApp.current
     Row(
-        Modifier.fillMaxWidth().background(P.pal.side.color()).navigationBarsPadding().padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().background(P.pal.side.color()).navigationBarsPadding().padding(vertical = if (short) 2.dp else 6.dp),
         horizontalArrangement = Arrangement.SpaceAround,
     ) {
         // Phones: Home, Search, Library, Radio, Podcasts (Liked songs, playlists, albums,
@@ -278,7 +349,8 @@ private fun BottomBar() {
             val on = isTab(Nav.current, t)
             Column(Modifier.tappable { Nav.tab(t.route) }.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(t.icon, t.label, tint = if (on) P.pal.ink.color() else P.pal.muted.color())
-                T(t.label, 11.sp, color = if (on) P.pal.ink.color() else P.pal.muted.color())
+                // Short windows drop the labels so the content keeps the height.
+                if (!short) T(t.label, 11.sp, color = if (on) P.pal.ink.color() else P.pal.muted.color())
             }
         }
     }

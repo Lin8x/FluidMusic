@@ -11,6 +11,9 @@ enum ServerStatus { case none, checking, ok, offline, denied }
 @MainActor
 @Observable
 final class AppModel {
+    /// What is typed in Search. Lives here so it survives the layout changing with the window.
+    var searchText = ""
+
     // MARK: storage
 
     @ObservationIgnored private let dir: URL = {

@@ -38,3 +38,4 @@ apps/apple/Signing.xcconfig
 /build/
 /release/
 packaging/dist/
+apps/desktop/test-results/

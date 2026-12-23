@@ -47,6 +47,16 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: npm run build
+      - name: Layout screenshots at six window shapes
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/layout-shots.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: layout-screenshots
+          path: apps/desktop/test-results/layout
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: web-dist
@@ -158,6 +168,8 @@ jobs:
         with:
           fetch-depth: 0
       - run: bash -n scripts/*.sh
+      - name: Layout breakpoints match design/layout.json
+        run: python3 scripts/layout.py --check
       - name: Mockups (warns, doesn't fail)
         run: |
           if ! scripts/mockup-status.sh; then
