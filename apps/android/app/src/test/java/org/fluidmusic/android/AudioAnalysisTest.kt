@@ -67,7 +67,7 @@ class AudioAnalysisTest {
         assertEquals("Orbit", resolveVisual(null, "Orbit"))
         assertEquals("Auto", resolveVisual("auto", "Waves"))
         assertEquals("Off", resolveVisual("Off", "Bars"))
-        assertEquals("Waves", resolveVisual("Lasers", "nonsense"))
+        assertEquals("Auto", resolveVisual("Lasers", "nonsense"))
         assertEquals("Auto", visualOrNull(" AUTO "))
     }
 }

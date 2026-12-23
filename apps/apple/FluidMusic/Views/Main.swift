@@ -776,11 +776,17 @@ struct QueueView: View {
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
-    @Environment(\.pal) private var pal
+    @Environment(\.pal) private var theme
+    /// The playing song's main cover colours; nil without a cover.
+    @State private var cover: [String]?
     @State private var showQueue = false
     @State private var infoFor: Int64?
     @State private var showPlayOn = false
     @State private var showLyrics = false
+
+    private var look: CoverLook? { cover.flatMap { coverLook($0, light: theme.p.light, ink: theme.p.ink) } }
+    /// The theme, in the cover's colours.
+    private var pal: Pal { look.map(theme.inCover) ?? theme }
 
     var body: some View {
         if let t = player.current {
@@ -793,6 +799,9 @@ struct NowPlayingView: View {
             .background {
                 ZStack {
                     pal.bg
+                    if let look {
+                        LinearGradient(colors: [Color(hex: look.wash), pal.bg], startPoint: .top, endPoint: .bottom)
+                    }
                     VisualiserView(style: app.settings.visual, playing: player.playing).opacity(0.85)
                     LinearGradient(colors: [.black.opacity(0.25), .clear, .clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
                         .allowsHitTesting(false)
@@ -800,6 +809,13 @@ struct NowPlayingView: View {
                 .ignoresSafeArea()
             }
             .foregroundStyle(pal.ink)
+            .environment(\.pal, pal)
+            .animation(.easeInOut(duration: 0.8), value: look)
+            .task(id: app.api?.coverURL(for: t)) {
+                guard let url = app.api?.coverURL(for: t) else { cover = nil; return }
+                let found = await CoverColors.of(url)
+                if !Task.isCancelled { cover = found }
+            }
             .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
             .sheet(item: Binding(get: { infoFor.map(InfoId.init) }, set: { infoFor = $0?.id })) { x in NavigationStack { SongInfoView(id: x.id) } }
             .sheet(isPresented: $showPlayOn) { PlayOnSheet() }

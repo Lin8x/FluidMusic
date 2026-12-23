@@ -360,7 +360,7 @@ the approved mockup and the plan:
 - [ ] Lyrics (LRCLIB), metadata lookups and tag editing in the apps (MusicBrainz, AcoustID, Cover Art Archive, Discogs)
 - [ ] Rewind (your year in music) and full play history
 - [ ] Gapless playback, crossfade, loudness normalisation, playback speed (some are settings that don't do anything yet)
-- [ ] The mockup's now-playing visualisers (Waves, Bars, Pulse, Orbit); today it's a simple animation
+- [x] Now playing visuals that draw the instruments in each song, in the colours of its cover (iPhone: the cover's colours, on a steady beat)
 - [ ] Importing playlists and likes from Spotify, Apple Music, YouTube Music, Tidal and Deezer
 - [ ] More sources: Jamendo, Bandcamp, Internet Archive, Free Music Archive, Navidrome/Subsonic, ListenBrainz
 - [ ] Music videos

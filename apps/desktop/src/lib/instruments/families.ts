@@ -68,7 +68,7 @@ export class Ear {
       const at = order.indexOf(k);
       if (at >= MOST) return 0;
       // Present when it stands out from its usual, and isn't far behind the clearest one.
-      const v = clamp((score[k] + 1.2) / 1.8) * clamp((score[k] - top + 3) / 2);
+      const v = clamp((score[k] + 1.2) / 1.8) * clamp((score[k] - top + 2.6) / 1.8);
       return at === 0 ? Math.max(0.7, v) : v < 0.25 ? 0 : v;
     });
   }

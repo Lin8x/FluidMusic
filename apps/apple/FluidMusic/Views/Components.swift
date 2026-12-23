@@ -15,6 +15,20 @@ struct Pal {
     var ink: Color { Color(hex: p.ink) }
     var ink2: Color { Color(hex: p.ink2) }
     var muted: Color { Color(hex: p.muted) }
+
+    /// This palette in a cover's colours, for a page washed in them.
+    func inCover(_ c: CoverLook) -> Pal {
+        var q = p
+        q.accent = c.accent
+        q.accentInk = c.accentInk
+        // The theme's greys are made for its own background; on the cover's colour they're mixed from it instead.
+        q.ink2 = mix(p.ink, c.wash, 0.14)
+        q.muted = mix(p.ink, c.wash, 0.26)
+        q.ctl = mix(c.wash, p.ink, 0.14)
+        q.line = mix(c.wash, p.ink, 0.12)
+        q.line2 = mix(c.wash, p.ink, 0.24)
+        return Pal(p: q)
+    }
 }
 
 private struct PalKey: EnvironmentKey {

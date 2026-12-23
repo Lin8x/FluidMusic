@@ -68,7 +68,7 @@ class Ear {
         val top = order.first().second
         return order.take(MOST_INSTRUMENTS).mapIndexed { at, (f, score) ->
             // Present when it stands out from its usual, and isn't far behind the clearest one.
-            val v = (((score + 1.2) / 1.8).coerceIn(0.0, 1.0) * ((score - top + 3) / 2).coerceIn(0.0, 1.0)).toFloat()
+            val v = (((score + 1.2) / 1.8).coerceIn(0.0, 1.0) * ((score - top + 2.6) / 1.8).coerceIn(0.0, 1.0)).toFloat()
             f to if (at == 0) max(.7f, v) else if (v < .25f) 0f else v
         }.filter { it.second > 0 }.toMap()
     }
