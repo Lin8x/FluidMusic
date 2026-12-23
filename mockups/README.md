@@ -13,6 +13,7 @@ the same link until it's approved.
 | Mockup | Status | Approved | Covers |
 |---|---|---|---|
 | [fluidmusic](fluidmusic) | approved | 2026-12-21 | Every screen of the desktop and web, phone, tablet and Android TV apps |
+| [app-icons](app-icons) | draft | | 12 app icon concepts to pick from, and the App icon setting |
 
 ## Layout
 
