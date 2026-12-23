@@ -1,6 +1,17 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.24.0] - 2026-12-23
+
+### Added
+- Recent searches in the search box, and the full search history in Settings › Privacy, which you can clear (#62)
+
+### Changed
+- Search has no "Best match" card any more: the closest songs come first in each list, your own copy before online ones (#62)
+
+### Fixed
+- **desktop:** A song's three-dot menu opens beside its button and is never cut off (#63)
+- YouTube previews play: they wait for the stream to open, and say why when one can't (#64)
 ## [0.23.0] - 2026-12-23
 
 ### Added
