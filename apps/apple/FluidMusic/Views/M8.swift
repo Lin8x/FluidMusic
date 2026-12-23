@@ -192,6 +192,11 @@ struct PrivacySettings: View {
                 } header: { Text("Radio and podcasts") }
             }
             if !app.inDecoy {
+                Section {
+                    NavigationLink("Search history") { SearchHistoryView() }
+                } footer: { Text("What you searched for on this device.") }
+            }
+            if !app.inDecoy {
                 let plays = app.viewData.history?.count ?? 0
                 Section {
                     if plays > 0 {

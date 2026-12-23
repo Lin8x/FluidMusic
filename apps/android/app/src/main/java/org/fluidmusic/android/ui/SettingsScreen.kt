@@ -123,7 +123,7 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
     "Your data" to listOf(
         SettingsEntry("Sync", "Sync", "Your likes and playlists on every device", Icons.Filled.Sync, 0xFF0A84FF),
         SettingsEntry("Backups", "Backups", "Encrypted copies of your profile", Icons.Filled.Backup, 0xFF30D158),
-        SettingsEntry("Privacy", "Privacy", "Private session, suggestions and lookups", Icons.Filled.Shield, 0xFF64D2FF),
+        SettingsEntry("Privacy", "Privacy", "Search and listening history, suggestions and lookups", Icons.Filled.Shield, 0xFF64D2FF),
     ),
     "Server and app" to listOf(
         SettingsEntry("Server", "Server", "Connection, devices and backup servers", Icons.Filled.Dns, 0xFF636366),

@@ -6,6 +6,7 @@ import { loadJson, saveJson } from './storage';
 import * as V from './vault';
 import { emptyClock, stamp, type Clock } from './merge';
 import type { HistoryEntry } from './history';
+import type { SearchEntry } from './searchHistory';
 import { DEFAULT_SETTINGS, conn, forgetLegacySettings, health, settings, type Settings } from './store';
 
 export interface Playlist {
@@ -86,6 +87,8 @@ export interface ProfileData {
   history?: HistoryEntry[];
   /** "Delete history everywhere": plays at or before this time (ms) are dropped on every device. */
   history_cleared_at?: number;
+  /** This device only: what you searched for, newest first (see searchHistory.ts). Never in decoy mode. */
+  searches?: SearchEntry[];
   /** This device only: ids of history entries still to send to ListenBrainz. */
   listenbrainz_queue?: string[];
   /** Decoy mode only: album ids it shows, per server address. */

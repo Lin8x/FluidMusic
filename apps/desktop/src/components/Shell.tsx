@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { RecentSearches } from './RecentSearches';
+import { SETTLE_MS, recentFor, rememberSearch, searches } from '../lib/searchHistory';
 import { Icon, Logo, type IconName } from './Icon';
 import { activeProfile, createPlaylist, viewData, active, inDecoy } from '../lib/profiles';
 import { t } from '../lib/i18n';
@@ -138,8 +140,25 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const r = route.value;
   const [q, setQ] = useState(r.name === 'search' ? (r.q ?? '') : '');
   const input = useRef<HTMLInputElement>(null);
+  // Recent searches under the box: open while you type, closed once a search settles.
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [picked, setPicked] = useState(-1);
+  const recent = recentOpen ? recentFor(searches.value, q) : [];
+  const settle = (v: string) => {
+    rememberSearch(v);
+    setRecentOpen(false);
+    setPicked(-1);
+  };
   useEffect(() => {
-    if (r.name !== 'search') setQ('');
+    if (r.name !== 'search' || !q.trim()) return;
+    const timer = setTimeout(() => settle(q), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [q, r.name]);
+  useEffect(() => {
+    if (r.name !== 'search') {
+      if (q) settle(q);
+      setQ('');
+    }
     else if (r.q !== undefined && r.q !== q) setQ(r.q);
   }, [r]);
   useEffect(() => {
@@ -154,8 +173,31 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   }, []);
   const onInput = (v: string) => {
     setQ(v);
+    setRecentOpen(true);
+    setPicked(-1);
     if (route.value.name === 'search') replace({ name: 'search', q: v });
     else go({ name: 'search', q: v });
+  };
+  const pick = (v: string) => {
+    onInput(v);
+    settle(v);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !recentOpen) {
+      setRecentOpen(true);
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && recent.length) {
+      e.preventDefault();
+      // -1 is the box itself, between the last row and the first.
+      const n = recent.length + 1;
+      setPicked(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1);
+    } else if (e.key === 'Enter') {
+      if (recent[picked]) pick(recent[picked].q);
+      else settle(q);
+    } else if (e.key === 'Escape' && recent.length) {
+      e.stopPropagation();
+      setRecentOpen(false);
+      setPicked(-1);
+    }
   };
   const prof = activeProfile.value;
   return (
@@ -169,22 +211,35 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       <button class="b hv round" aria-label="Forward" disabled={!canForward.value} onClick={forward}>
         <Icon name="fwd" stroke={2.2} />
       </button>
-      <label class="searchbox">
-        <Icon name="search" size={15} stroke={2.2} />
-        <input
-          ref={input}
-          value={q}
-          onInput={(e) => onInput((e.target as HTMLInputElement).value)}
-          onFocus={() => r.name !== 'search' && go({ name: 'search', q })}
-          placeholder="Songs, artists, albums"
-          aria-label="Search"
-        />
-        {q && (
-          <button class="b clear" aria-label="Clear search" onClick={() => onInput('')}>
-            <Icon name="close" size={14} stroke={2.4} />
-          </button>
-        )}
-      </label>
+      <div class="search-wrap" onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setRecentOpen(false)}>
+        <label class="searchbox">
+          <Icon name="search" size={15} stroke={2.2} />
+          <input
+            ref={input}
+            value={q}
+            onInput={(e) => onInput((e.target as HTMLInputElement).value)}
+            onFocus={() => {
+              if (r.name !== 'search') go({ name: 'search', q });
+              setRecentOpen(true);
+            }}
+            onClick={() => setRecentOpen(true)}
+            onKeyDown={onKeyDown}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={recent.length > 0}
+            aria-controls="recent-searches"
+            aria-activedescendant={recent[picked] ? `recent-${picked}` : undefined}
+            placeholder="Songs, artists, albums"
+            aria-label="Search"
+          />
+          {q && (
+            <button class="b clear" aria-label="Clear search" onClick={() => onInput('')}>
+              <Icon name="close" size={14} stroke={2.4} />
+            </button>
+          )}
+        </label>
+        {recent.length > 0 && <RecentSearches list={recent} picked={picked} onPick={pick} onClose={() => setRecentOpen(false)} />}
+      </div>
       {!inDecoy.value && (
         <button class="b add-music-btn" onClick={() => (overlay.value = 'addmusic')}>
           <span aria-hidden="true">+</span> Add music

@@ -303,6 +303,105 @@ input::placeholder {
   display: none;
 }
 
+/* The search box, and your recent searches under it. */
+.search-wrap {
+  position: relative;
+  flex: 0 1 420px;
+  min-width: 0;
+  margin-left: 6px;
+}
+
+.search-wrap .searchbox {
+  margin-left: 0;
+}
+
+.recents {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  min-width: min(300px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--side);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  animation: fmIn 0.14s ease-out;
+}
+
+/* On a phone the box is narrow, so the list spans the window under the top bar. */
+:root[data-w='compact'] .top {
+  position: relative;
+}
+
+:root[data-w='compact'] .search-wrap {
+  position: static;
+  margin-left: 0;
+}
+
+:root[data-w='compact'] .recents {
+  left: 12px;
+  width: calc(100% - 24px);
+}
+
+.recents-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 8px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.recents-all {
+  margin: 4px 8px 2px;
+}
+
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9px;
+}
+
+.recent-row.on {
+  background: var(--ctl);
+}
+
+.recent-q {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  text-align: left;
+}
+
+.recent-q svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.recent-at {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-log {
+  max-height: 360px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
 .searchbox {
   flex: 0 1 420px;
   min-width: 0;
@@ -8620,13 +8719,6 @@ kbd {
   opacity: 0.55;
 }
 
-.search-wait .best-skel {
-  max-width: 560px;
-  height: 100px;
-  border-radius: 14px;
-  margin: 18px 0 22px;
-}
-
 .search-wait .row-skel {
   height: 52px;
   margin-bottom: 8px;
@@ -8641,43 +8733,7 @@ kbd {
   color: var(--muted);
 }
 
-/* Search: the best match across every source, and loose matches folded away. */
-
-.best-hit {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  max-width: 560px;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--card);
-}
-
-.best-art {
-  flex: 0 0 72px;
-  width: 72px;
-  height: 72px;
-}
-
-.best-hit .tt {
-  flex: 1;
-  min-width: 0;
-}
-
-.best-hit .tn {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.best-play {
-  flex: 0 0 48px;
-  height: 48px;
-  border-radius: 24px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: var(--accent);
-}
+/* Search: loose matches folded away. */
 
 .loose-note {
   margin: 14px 0;

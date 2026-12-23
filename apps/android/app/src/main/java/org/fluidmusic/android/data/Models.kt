@@ -434,6 +434,8 @@ data class ProfileData(
     val history: List<HistoryEntry>? = null,
     /** "Delete history everywhere": plays at or before this time (ms) are dropped on every device. */
     val history_cleared_at: Long? = null,
+    /** This device only: what you searched for, newest first (see SearchHistory.kt). Never in decoy mode. */
+    val searches: List<SearchEntry>? = null,
 )
 
 /** The public part of a stored profile record (the rest is encrypted). */

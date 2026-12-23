@@ -439,10 +439,12 @@ struct ProfileData: Codable, Equatable {
     var history: [HistoryEntry]?
     /// "Delete history everywhere": plays at or before this time (ms) are dropped on every device.
     var history_cleared_at: Int64?
+    /// This device only: what you searched for, newest first (see SearchHistory.swift). Never in decoy mode.
+    var searches: [SearchEntry]?
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log, stations, podcasts, episodes, history, history_cleared_at }
+    enum CodingKeys: String, CodingKey { case v, settings, likes, playlists, show, clock, profileT, sync, backups, plays, log, stations, podcasts, episodes, history, history_cleared_at, searches }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -462,6 +464,7 @@ struct ProfileData: Codable, Equatable {
         episodes = (try? c.decodeIfPresent([String: EpisodeProgress].self, forKey: .episodes)) ?? nil
         history = (try? c.decodeIfPresent([HistoryEntry].self, forKey: .history)) ?? nil
         history_cleared_at = ((try? c.decodeIfPresent(Double.self, forKey: .history_cleared_at)) ?? nil).map { Int64($0) }
+        searches = (try? c.decodeIfPresent([SearchEntry].self, forKey: .searches)) ?? nil
     }
 }
 

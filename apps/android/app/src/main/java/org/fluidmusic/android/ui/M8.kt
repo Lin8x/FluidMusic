@@ -182,6 +182,7 @@ fun PrivacySection() {
         else "Free music, radio, podcasts, lyrics and song details each have their own switch. Only genre and artist names, or the words you type, are sent. Never what you play or who you are.",
     ) { if (!app.inDecoy) Btn("Open") { Nav.go(Route.Settings("Services")) } }
     if (!app.inDecoy) SetRow(stringResource(R.string.privacy_radio_podcasts), stringResource(R.string.privacy_radio_podcasts_sub))
+    if (!app.inDecoy) SearchHistorySection()
     if (!app.inDecoy) {
         val plays = app.viewData.history?.size ?: 0
         SetRow(

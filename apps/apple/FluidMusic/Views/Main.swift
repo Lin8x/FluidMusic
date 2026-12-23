@@ -600,6 +600,7 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                RecentSearches(typed: q) { q = $0 }
                 if let r = res, !q.isEmpty {
                     if r.tracks.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
                         Text("No songs, albums or artists match. Check the spelling or try fewer words.").foregroundStyle(pal.muted)
@@ -683,6 +684,13 @@ struct SearchView: View {
         }
         .navigationTitle("Search")
         .searchable(text: Binding(get: { app.searchText }, set: { app.searchText = $0 }), prompt: "Songs, artists, albums")
+        // Keep it in your recent searches once you stop typing, press Search or leave.
+        .task(id: "recent-\(q)") {
+            try? await Task.sleep(nanoseconds: searchSettleNs)
+            if !Task.isCancelled { app.rememberSearch(q) }
+        }
+        .onSubmit(of: .search) { app.rememberSearch(q) }
+        .onDisappear { app.rememberSearch(q) }
         .task(id: "\(q)-\(app.inDecoy)") {
             let text = q.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { res = nil; return }

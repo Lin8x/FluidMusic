@@ -15,6 +15,7 @@ import { ImportSection } from './Import';
 import { hiddenCount } from '../lib/hidden';
 import { MusicSources } from '../components/MusicSources';
 import { LibraryFileSection } from '../components/LibraryFile';
+import { clearSearches, forgetSearch, searches } from '../lib/searchHistory';
 import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
 import { looksLikeToken } from '../lib/listenbrainz';
 import { buildExport, downloadText, exportFileName } from '../lib/exportData';
@@ -142,10 +143,10 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
       {
         id: 'privacy',
         label: 'Privacy',
-        sub: 'Private sessions, suggestions, lyrics lookups, ListenBrainz, and what left this computer.',
+        sub: 'Private sessions, search history, suggestions, lyrics lookups, ListenBrainz, and what left this computer.',
         icon: 'shield',
         tile: '#64D2FF',
-        words: 'private session suggestions discovery lyrics listenbrainz history export delete log',
+        words: 'private session recent searches search history clear suggestions discovery lyrics listenbrainz history export delete log',
       },
       {
         id: 'services',
@@ -621,6 +622,50 @@ function YourData() {
   );
 }
 
+/** Everything you searched for on this device. Pick one to search for it again. */
+function SearchHistory() {
+  const list = searches.value;
+  return (
+    <Group title={t('searches.title')}>
+      <div class="set-block">
+        <div class="set-head">
+          <div class="set-t">{t('searches.recent')}</div>
+          {list.length > 0 && (
+            <button
+              class="b lnk"
+              onClick={() => {
+                if (!confirm(t('searches.clearConfirm'))) return;
+                clearSearches();
+                showToast(t('searches.cleared'));
+              }}
+            >
+              {t('searches.clear')}
+            </button>
+          )}
+        </div>
+        <div class="set-s">{t('searches.sub')}</div>
+        {list.length === 0 && <p class="muted">{t('searches.none')}</p>}
+        {list.length > 0 && (
+          <div class="search-log">
+            {list.map((e) => (
+              <div class="recent-row" key={e.q}>
+                <button class="b hv recent-q" aria-label={t('searches.again', { q: e.q })} onClick={() => go({ name: 'search', q: e.q })}>
+                  <Icon name="clock" size={14} />
+                  <span class="ellip">{e.q}</span>
+                  <span class="recent-at">{new Date(e.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                </button>
+                <button class="b hv round xs" aria-label={t('searches.remove', { q: e.q })} onClick={() => forgetSearch(e.q)}>
+                  <Icon name="close" size={12} stroke={2.4} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Group>
+  );
+}
+
 const LEVEL_KEY = { Off: 'disc.level.off', 'A little': 'disc.level.little', Balanced: 'disc.level.balanced', Lots: 'disc.level.lots' } as const;
 
 function Privacy() {
@@ -642,6 +687,7 @@ function Privacy() {
           </Row>
         </Group>
       )}
+      {!inDecoy.value && <SearchHistory />}
       <Group title="Suggestions">
         <Row
           title="Suggest new music"
