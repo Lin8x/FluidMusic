@@ -207,7 +207,7 @@ data class Settings(
     val podcastSpeed: Double = 1.0,
     /** Look for lyrics on LRCLIB (through your server) when a song has none. */
     val lyricsOnline: Boolean = true,
-    /** Animated visual on Now playing: Auto (one that fits each song), Waves, Bars, Pulse, Orbit or Off. A song can choose its own. */
+    /** Animated visual on Now playing: Auto (draws the instruments in each song), Waves, Bars, Pulse, Orbit or Off. A song can choose its own. */
     val visual: String = "Auto",
     /** The visual was picked in Settings (before Auto, everyone had Waves without picking it). */
     val visualPicked: Boolean = false,

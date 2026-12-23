@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.Sync
+import org.fluidmusic.android.data.mix
 import org.fluidmusic.android.playback.Playback
 import org.fluidmusic.android.ui.adaptive.Breakpoints
 import org.fluidmusic.android.ui.adaptive.HeightClass
@@ -60,6 +61,7 @@ import org.fluidmusic.android.ui.adaptive.LocalWindowShape
 import org.fluidmusic.android.ui.adaptive.NavStyle
 import org.fluidmusic.android.ui.adaptive.WidthClass
 import org.fluidmusic.android.ui.adaptive.WindowShape
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -137,7 +139,10 @@ fun MiniPlayer(compact: Boolean = false) {
     // While another device plays, show what it's playing.
     val t = r.target?.let { r.targetState?.track_id?.let { id -> app.tracks.firstOrNull { it.id == id } } } ?: Playback.current ?: return
     val (pos, dur) = rememberPosition()
-    Column(Modifier.fillMaxWidth().background(P.pal.bar.color())) {
+    // In the colour of the cover playing.
+    val look = rememberCoverLook(t)
+    val bar by animateColorAsState(P.pal.bar.let { b -> look?.let { mix(b, it.wash, .45) } ?: b }.color(), tween(800), label = "bar")
+    Column(Modifier.fillMaxWidth().background(bar)) {
         val live = r.target == null && Playback.isLive
         LinearProgressIndicator(
             progress = { if (live) 1f else if (dur > 0) (pos / dur).coerceIn(0f, 1f) else 0f },

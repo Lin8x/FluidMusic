@@ -82,6 +82,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +101,9 @@ import org.fluidmusic.android.data.AlbumDetail
 import org.fluidmusic.android.data.ArtistDetail
 import org.fluidmusic.android.data.SearchResults
 import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.CoverLook
+import org.fluidmusic.android.data.inCover
+import org.fluidmusic.android.data.resolveVisual
 import org.fluidmusic.android.data.SongVisuals
 import org.fluidmusic.android.data.Track
 import androidx.compose.runtime.rememberCoroutineScope
@@ -955,10 +962,21 @@ fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
     }
 }
 
+/** Now playing, washed in the colours of the song's cover. */
 @Composable
 fun NowPlaying() {
-    val app = LocalApp.current
     val t: Track = Playback.current ?: return Muted("Nothing is playing.", 18.sp, Modifier.padding(32.dp))
+    val look = rememberCoverLook(t)
+    val pal = P.pal
+    val wash by animateColorAsState((look?.wash ?: pal.bg).color(), tween(800), label = "wash")
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(wash, pal.bg.color())))) {
+        ProvidePalette(look?.let { pal.inCover(it) } ?: pal) { NowPlayingPage(t, look) }
+    }
+}
+
+@Composable
+private fun NowPlayingPage(t: Track, look: CoverLook?) {
+    val app = LocalApp.current
     var playOn by remember { mutableStateOf(false) }
     if (playOn) PlayOnDialog { playOn = false }
     val store = lyricsStore()
@@ -967,7 +985,8 @@ fun NowPlaying() {
     val api = app.api
     LaunchedEffect(api) { api?.let { SongVisuals.load(it) } }
     val songChoice = SongVisuals.of(t)
-    val style = visualFor(t, songChoice, app.settings.visualSetting)
+    val style = resolveVisual(songChoice, app.settings.visualSetting)
+    val colors = visualColors(look)
     val motion = motionAllowed()
     val visualOn = style != "Off" && motion
     if (pickVisual) VisualPicker(t, songChoice) { pickVisual = false }
@@ -975,7 +994,7 @@ fun NowPlaying() {
     val (pos, dur) = rememberPosition()
     Box(Modifier.fillMaxSize()) {
         // The visual moves softly behind Now playing.
-        if (visualOn && !showVisual) Visualiser(style, Playback.playing, P.pal.accent.color().copy(alpha = .35f), Modifier.fillMaxSize())
+        if (visualOn && !showVisual) Visualiser(style, t, Playback.playing, colors, Modifier.fillMaxSize().alpha(if (style == "Auto") .6f else .35f))
         BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(24.dp)) {
             val wide = maxWidth > maxHeight
             val artSize = if (wide) minOf(maxHeight * .8f, 420.dp) else minOf(maxWidth, 380.dp)
@@ -983,7 +1002,7 @@ fun NowPlaying() {
                 Box(Modifier.size(artSize)) {
                     when {
                         store.open && t.isLibrary -> LyricsPanel(t, Modifier.fillMaxSize())
-                        showVisual && visualOn -> Visualiser(style, Playback.playing, P.pal.accent.color(), Modifier.fillMaxSize())
+                        showVisual && visualOn -> Visualiser(style, t, Playback.playing, colors, Modifier.fillMaxSize())
                         else -> TrackCover(t, radius = 14.dp)
                     }
                 }
