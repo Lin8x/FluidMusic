@@ -74,7 +74,7 @@ class Ear {
     }
 }
 
-private val GENRES: List<Pair<List<String>, Mix>> = listOf(
+private val GENRE_MIXES: List<Pair<List<String>, Mix>> = listOf(
     listOf("piano") to mapOf(Family.Keys to 1f),
     listOf("classical", "orchestra", "score", "soundtrack", "opera") to mapOf(Family.Strings to 1f, Family.Winds to 0.6f, Family.Keys to 0.5f),
     listOf("ambient", "new age", "drone", "meditation", "sleep") to mapOf(Family.Strings to 0.8f, Family.Bells to 0.6f, Family.Synth to 0.4f),
@@ -91,6 +91,6 @@ private val GENRES: List<Pair<List<String>, Mix>> = listOf(
 /** The instruments a genre usually has, for before the song has been heard (or when it can't be). */
 fun genreMix(genre: String?): Mix {
     val g = genre?.lowercase() ?: ""
-    return GENRES.firstOrNull { (words, _) -> words.any { it in g } }?.second
+    return GENRE_MIXES.firstOrNull { (words, _) -> words.any { it in g } }?.second
         ?: mapOf(Family.Strings to .7f, Family.Drums to .6f, Family.Voice to .4f)
 }

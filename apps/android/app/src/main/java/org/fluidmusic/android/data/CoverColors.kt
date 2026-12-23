@@ -22,7 +22,7 @@ data class CoverLook(
     val vis: List<String>,
 )
 
-private class Found(val hex: String, val chroma: Double, val score: Double) {
+private class CoverColor(val hex: String, val chroma: Double, val score: Double) {
     val hsl = hexToHsl(hex)
 }
 
@@ -51,7 +51,7 @@ fun mainColors(px: IntArray): List<String>? {
     val found = boxes.values.filter { it[0].toDouble() / seen >= .004 }.map { b ->
         val rgb = (1..3).map { (b[it].toDouble() / b[0]).roundToInt() }
         val chroma = (rgb.max() - rgb.min()) / 255.0
-        Found(rgbToHex((rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2]), chroma, sqrt(b[0].toDouble() / seen) * (.04 + chroma))
+        CoverColor(rgbToHex((rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2]), chroma, sqrt(b[0].toDouble() / seen) * (.04 + chroma))
     }.sortedByDescending { it.score }
     val best = found.firstOrNull() ?: return null
     val picked = arrayListOf(best)
