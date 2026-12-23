@@ -3323,6 +3323,10 @@ kbd {
   color: #fff;
 }
 
+.np-card-lines.plain {
+  mask-image: linear-gradient(180deg, #000 82%, transparent);
+}
+
 .np-card-lines.plain p {
   padding: 3px 0;
   font-size: 20px;
@@ -3336,7 +3340,27 @@ kbd {
   color: rgba(255, 255, 255, 0.75);
 }
 
-/* Phones: full lyrics take the cover's place, with the controls under them. */
+/* Full lyrics sit beside the cover and controls, never below them. */
+.with-lyrics .np-main {
+  height: 100%;
+  flex-wrap: nowrap;
+}
+
+.with-lyrics .np-art,
+.with-lyrics .np-info {
+  min-width: 0;
+}
+
+.with-lyrics .np-lyrics {
+  min-width: 300px;
+  height: min(720px, 100%);
+}
+
+/* No room for all three: the lyrics matter more than the cover. */
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded'],[data-h='short'],[data-h='tiny']) .with-lyrics .np-art {
+  display: none;
+}
+
 :root[data-w='compact'] .np-main {
   padding: 24px;
   gap: 28px;
@@ -3347,18 +3371,34 @@ kbd {
   margin-bottom: 24px;
 }
 
-:root[data-w='compact'] .with-lyrics .np-main {
-  height: 100%;
+/* The player bar hides its seek bar on phones, but Now playing keeps it. */
+:root[data-w='compact'] .nowplaying .seek.big {
+  display: flex;
+}
+
+:root[data-w='compact'] .np-pick {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:root[data-w='compact'] .np-pick button {
+  flex: none;
+}
+
+:root[data-w='compact'] .np-x {
+  flex: none;
+}
+
+/* Narrow windows: full lyrics on top, with the controls under them. */
+:root:is([data-w='compact'],[data-w='medium']) .with-lyrics .np-main {
   min-height: 560px;
-  flex-flow: column nowrap;
+  padding: 24px;
+  flex-direction: column;
   gap: 20px;
 }
 
-:root[data-w='compact'] .with-lyrics .np-art {
-  display: none;
-}
-
-:root[data-w='compact'] .with-lyrics .np-lyrics {
+:root:is([data-w='compact'],[data-w='medium']) .with-lyrics .np-lyrics {
   order: -1;
   flex: 1;
   width: 100%;
@@ -3366,7 +3406,7 @@ kbd {
   min-height: 0;
 }
 
-:root[data-w='compact'] .with-lyrics .np-info {
+:root:is([data-w='compact'],[data-w='medium']) .with-lyrics .np-info {
   flex: none;
 }
 
