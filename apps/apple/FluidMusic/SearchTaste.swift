@@ -23,7 +23,7 @@ func tasteArtists(_ tracks: [Track], plays: (Track) -> Int, max: Int = tasteMax)
             if !k.isEmpty { score[k] = (score[k]?.name ?? a, (score[k]?.n ?? 0) + w) }
         }
     }
-    return score.values.sorted { $0.n != $1.n ? $0.n > $1.n : $0.name < $1.name }.prefix(max).map(\.name)
+    return score.values.sorted { $0.n != $1.n ? $0.n > $1.n : $0.name < $1.name }.prefix(max).map { $0.name }
 }
 
 @MainActor
