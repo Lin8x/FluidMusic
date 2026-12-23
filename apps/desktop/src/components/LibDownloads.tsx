@@ -73,7 +73,7 @@ function JobRow({ j }: { j: DownloadJob }) {
         <Icon name="more" size={18} stroke={3} />
       </button>
       {from && (
-        <FloatMenu from={from} onClose={() => setFrom(null)}>
+        <FloatMenu from={from} onClose={() => setFrom(null)} head={<span class="tn">{name}</span>}>
           {!live && (
             <button role="menuitem" class="b hv menu-i" onClick={act((a) => retrySiteDownload(a, j))}>
               Try again
