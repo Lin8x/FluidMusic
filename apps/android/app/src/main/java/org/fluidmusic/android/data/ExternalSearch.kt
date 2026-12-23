@@ -34,6 +34,17 @@ data class ExternalHit(
     val embed: String? = null,
 )
 
+/** A YouTube video your server streams to the app (server watch.rs). */
+@Serializable
+data class WatchStream(
+    val id: String,
+    /** False when YouTube only offered sound. */
+    val video: Boolean = true,
+    val mime: String = "video/mp4",
+    val title: String? = null,
+    val duration_ms: Long? = null,
+)
+
 @Serializable
 data class ExternalSource(val service: String, val found: Int = 0, val error: String? = null)
 

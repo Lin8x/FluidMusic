@@ -158,6 +158,16 @@ struct ExternalRequest: Codable, Equatable {
     var soundcloud: ExternalKey?
 }
 
+/// A YouTube video your server streams to the app (server watch.rs).
+struct WatchStream: Codable, Equatable {
+    var id: String
+    /// False when YouTube only offered sound.
+    var video: Bool
+    var mime: String
+    var title: String?
+    var duration_ms: Int?
+}
+
 struct ExternalHit: Codable, Identifiable, Equatable {
     var service: String
     var id: String
