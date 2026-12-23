@@ -8494,6 +8494,30 @@ kbd {
   }
 }
 
+.embed-failed {
+  place-items: center;
+}
+
+.embed-failed-box {
+  max-width: 80%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.75);
+  text-align: center;
+}
+
+.embed-failed-box p {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.embed-failed-acts {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
 /* Sound only: the cover stays up while it plays. */
 .embed-frame.embed-audio {
   object-fit: cover;

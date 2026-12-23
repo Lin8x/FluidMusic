@@ -28,9 +28,9 @@ func validToken(_ t: String) -> Bool {
 struct Api {
     let conn: ServerConn
 
-    private func request(_ method: String, _ path: String, body: Data? = nil, headers: [String: String] = [:]) async throws -> (Int, Data, HTTPURLResponse) {
+    private func request(_ method: String, _ path: String, body: Data? = nil, headers: [String: String] = [:], timeout: TimeInterval = 30) async throws -> (Int, Data, HTTPURLResponse) {
         guard let url = URL(string: conn.url + path) else { throw ApiError(status: 0, message: "Bad address") }
-        var r = URLRequest(url: url, timeoutInterval: 30)
+        var r = URLRequest(url: url, timeoutInterval: timeout)
         r.httpMethod = method
         r.setValue("Bearer \(conn.token)", forHTTPHeaderField: "Authorization")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
@@ -255,6 +255,15 @@ extension Api {
 
     /// YouTube, Spotify and SoundCloud search through your server (external.rs).
     func externalSearch(_ r: ExternalRequest) async throws -> ExternalResult { try await send("POST", "/api/external/search", r) }
+
+    /// Finds a YouTube video's stream on your server, without saving anything (newer servers, downloads on).
+    /// yt-dlp can take a while, so this waits longer than other calls.
+    func watchYoutube(_ videoId: String) async throws -> WatchStream {
+        let (_, data, _) = try await request("GET", "/api/watch/youtube/\(q(videoId))", timeout: 120)
+        return try JSONDecoder().decode(WatchStream.self, from: data)
+    }
+
+    func watchStreamURL(_ id: String) -> URL? { URL(string: "\(conn.url)/api/watch/stream/\(q(id))?token=\(q(conn.token))") }
     func radioStation(_ uuid: String) async throws -> StationResult { try await get("/api/radio/station/\(q(uuid))") }
     func podcastSearch(_ text: String) async throws -> PodcastSearchResult { try await get("/api/podcasts/search?q=\(q(text))") }
     func podcastFeed(_ url: String) async throws -> FeedResult { try await get("/api/podcasts/feed?url=\(q(url))") }
