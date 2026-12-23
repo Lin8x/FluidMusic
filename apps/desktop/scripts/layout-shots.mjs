@@ -81,6 +81,18 @@ try {
     await p.screenshot({ path: path.join(OUT, `${name}.png`) });
   }
 
+  // "Add music" shrinks to a + in small windows: it stays in the middle of its button.
+  for (const [name, w, h, wc] of SHAPES) {
+    if (wc !== 'compact' && wc !== 'medium') continue;
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300);
+    const off = await p.evaluate(() => {
+      const b = document.querySelector('.add-music-btn'), q = b.getBoundingClientRect(), s = b.querySelector('span').getBoundingClientRect();
+      return Math.max(Math.abs(q.x + q.width / 2 - s.x - s.width / 2), Math.abs(q.y + q.height / 2 - s.y - s.height / 2));
+    });
+    check(off <= 1.5, `${name}: the + is ${off}px off the middle of Add music`);
+  }
+
   // Changing layout keeps the open screen and anything being typed.
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.fill('input[aria-label="Search"]', 'Sample');
@@ -108,11 +120,14 @@ try {
         const m = document.querySelector('.rowmenu');
         const q = m.getBoundingClientRect();
         const seen = [[q.left + 8, q.top + 8], [q.right - 8, q.top + 8], [q.left + 8, q.bottom - 8], [q.right - 8, q.bottom - 8]];
-        return { x: q.left, right: q.right, top: q.top, bottom: q.bottom, whole: seen.every(([x, y]) => m.contains(document.elementFromPoint(x, y))) };
+        return { x: q.left, right: q.right, top: q.top, bottom: q.bottom, scrolls: m.scrollHeight > m.clientHeight + 1, whole: seen.every(([x, y]) => m.contains(document.elementFromPoint(x, y))) };
       });
+      // Under or above the button, or to its left when it fits neither way.
+      const beside = Math.abs(b.x - r.right) <= 8 && r.top <= b.y + b.height && r.bottom >= b.y;
       const gap = Math.min(Math.abs(r.top - (b.y + b.height)), Math.abs(b.y - r.bottom));
       check(r.whole, `${name}: song menu ${i} is cut off or covered`);
-      check(gap <= 8 && r.x <= b.x + b.width && r.right >= b.x, `${name}: song menu ${i} is away from its button`);
+      if (h >= 480) check(!r.scrolls, `${name}: song menu ${i} has to be scrolled`);
+      check(beside || (gap <= 8 && r.x <= b.x + b.width && r.right >= b.x), `${name}: song menu ${i} is away from its button`);
       if (i === 0) await p.screenshot({ path: path.join(OUT, `${name}-menu.png`) });
       await p.keyboard.press('Escape');
     }
