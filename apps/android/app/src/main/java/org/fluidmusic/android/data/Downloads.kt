@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 
 /**
@@ -22,6 +24,19 @@ class Downloads(private val root: File) {
     /** Progress of the download running now (done, total), if any. */
     var progress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
+
+    /** Songs still to come in that download, the one arriving now included. */
+    private var waiting by mutableStateOf<Set<Long>>(emptySet())
+
+    /** The song arriving now, and how much of it is here (0 to 1). */
+    private var arriving by mutableStateOf(-1L to 0f)
+
+    /** How much of this song is here (0 to 1) while it's being kept or waiting its turn, else null. */
+    fun part(t: Track): Float? = when {
+        !t.isLibrary || t.id !in waiting -> null
+        arriving.first == t.id -> arriving.second
+        else -> 0f
+    }
 
     private fun scan(): Set<String> = root.listFiles()?.flatMap { dir ->
         val url = File(dir, "server").takeIf { it.exists() }?.readText() ?: return@flatMap emptyList()
@@ -49,21 +64,43 @@ class Downloads(private val root: File) {
         File(dir, "server").writeText(server)
         var failed = 0
         progress = 0 to todo.size
+        waiting = todo.map { it.id }.toSet()
         todo.forEachIndexed { i, t ->
+            arriving = t.id to 0f
             val ok = runCatching {
                 val req = Request.Builder().url(api.streamUrl(t.id, "Original", false)).build()
                 Api.defaultClient.newCall(req).execute().use { r ->
                     if (r.code != 200) error("HTTP ${r.code}")
                     val part = File(dir, "${t.id}.part")
-                    part.outputStream().use { out -> (r.body ?: error("empty")).byteStream().copyTo(out) }
+                    val body = r.body ?: error("empty")
+                    part.outputStream().use { out -> copy(body.byteStream(), out, body.contentLength()) { p -> arriving = t.id to p } }
                     check(part.renameTo(fileFor(server, t.id)))
                 }
             }.isSuccess
             if (ok) keys = keys + "$server|${t.id}" else failed++
+            waiting = waiting - t.id
             progress = (i + 1) to todo.size
         }
         progress = null
         failed
+    }
+
+    /** Copies all of [from], saying how much is done (0 to 1) every hundredth when the size is known. */
+    private fun copy(from: InputStream, to: OutputStream, size: Long, onPart: (Float) -> Unit) {
+        val buf = ByteArray(64 * 1024)
+        var got = 0L
+        var told = 0f
+        while (true) {
+            val n = from.read(buf)
+            if (n < 0) return
+            to.write(buf, 0, n)
+            got += n
+            val part = if (size > 0) (got.toFloat() / size).coerceAtMost(1f) else 0f
+            if (part - told >= 0.01f) {
+                told = part
+                onPart(part)
+            }
+        }
     }
 
     /** Removes these songs from this device (they stay on the server). */

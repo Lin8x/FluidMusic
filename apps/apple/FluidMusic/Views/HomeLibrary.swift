@@ -65,6 +65,16 @@ private struct ItemLink<Label: View>: View {
     }
 }
 
+/// The three dots on a song's card.
+private struct ItemMenu: View {
+    @Environment(AppModel.self) private var app
+    let item: LibItem
+
+    var body: some View {
+        if item.kind == .song, let t = app.visibleTracks.first(where: { String($0.id) == item.ref }) { SongMenu(t: t) }
+    }
+}
+
 private struct Tiles: View {
     @Environment(\.pal) private var pal
     let items: [LibItem]
@@ -103,10 +113,13 @@ private struct Shelf: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 ItemArt(item: it, size: 140)
                                 Text(it.title).font(.subheadline.bold()).lineLimit(1).foregroundStyle(pal.ink)
+                                    .padding(.trailing, it.kind == .song ? 28 : 0)
                                 Text(it.sub).font(.caption).lineLimit(1).foregroundStyle(pal.muted)
+                                    .padding(.trailing, it.kind == .song ? 28 : 0)
                             }
                             .frame(width: 140, alignment: .leading)
                         }
+                        .overlay(alignment: .bottomTrailing) { ItemMenu(item: it) }
                     }
                 }
             }
@@ -243,6 +256,9 @@ struct LibraryView: View {
     @AppStorage("libSort") private var sortRaw = LibSort.played.rawValue
     @AppStorage("libView") private var viewRaw = LibView.list.rawValue
     @State private var query = ""
+    @State private var allItems = false
+    /// Playlists, albums and artists shown before "Show all", so the songs are never far down.
+    private let firstItems = 6
 
     var body: some View {
         let items = app.libraryItemsNow
@@ -266,6 +282,7 @@ struct LibraryView: View {
                         }
                     }
                 }
+                if (filter == .all || filter == .songs) && query.isEmpty { LibraryDownloads() }
                 HStack {
                     Menu {
                         Picker("Sort", selection: $sortRaw) { ForEach(LibSort.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) } }
@@ -281,13 +298,12 @@ struct LibraryView: View {
                     .pickerStyle(.segmented)
                     .frame(width: 150)
                 }
-                if filter == .songs {
-                    let list = sortSongs(songs, sort, plays: { app.plays($0) }, query: query)
-                    if list.isEmpty { Text("No songs match.").foregroundStyle(pal.muted) }
-                    ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) }
-                } else {
-                    let shown = sortItems(filterItems(items, filter, query: query), sort)
-                    if shown.isEmpty { Text(query.isEmpty ? "Nothing here yet." : "Nothing matches.").foregroundStyle(pal.muted) }
+                let list = filter == .all || filter == .songs ? sortSongs(songs, sort, plays: { app.plays($0) }, query: query) : []
+                if filter != .songs {
+                    // Songs have their own list below, so they aren't in this one too.
+                    let found = sortItems(filterItems(items, filter, query: query), sort).filter { $0.kind != .song }
+                    let shown = filter == .all && !allItems ? Array(found.prefix(firstItems)) : found
+                    if shown.isEmpty && list.isEmpty { Text(query.isEmpty ? "Nothing here yet." : "Nothing matches.").foregroundStyle(pal.muted) }
                     switch view {
                     case .grid:
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 14)], spacing: 16) {
@@ -317,6 +333,18 @@ struct LibraryView: View {
                             }
                         }
                     }
+                    if filter == .all && found.count > firstItems {
+                        Button(allItems ? "Show fewer" : "Show all \(found.count) playlists, albums and artists") { allItems.toggle() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                if filter == .songs && list.isEmpty { Text("No songs match.").foregroundStyle(pal.muted) }
+                if !list.isEmpty {
+                    if filter == .all { Text("Songs").font(.title2.bold()).padding(.top, 8) }
+                    LazyVStack { ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) } }
+                }
+                if app.canManage {
+                    NavigationLink(value: Dest.hidden) { Label("Hidden", systemImage: "eye.slash") }.padding(.top, 12)
                 }
                 ProfileRow().padding(.top, 12)
             }

@@ -293,6 +293,23 @@ extension Api {
 
     // Plugins (Plugins.swift)
 
+    func hidden() async throws -> [HiddenFile] {
+        let r: HiddenFiles = try await get("/api/hidden")
+        return r.hidden
+    }
+    /// Takes a song out of the library; its file stays where it is.
+    func hide(_ trackId: Int64) async throws { _ = try await request("POST", "/api/hidden", body: json(["track_id": trackId]), headers: ["Content-Type": "application/json"]) }
+    func unhide(_ path: String) async throws { _ = try await request("DELETE", "/api/hidden?path=\(q(path))") }
+
+    func siteDownloads() async throws -> [SiteJob] {
+        let r: SiteJobs = try await get("/api/downloads")
+        return r.jobs
+    }
+    func startSiteDownload(_ url: String, video: Bool) async throws {
+        _ = try await request("POST", "/api/downloads", body: json(["url": url, "video": video]), headers: ["Content-Type": "application/json"])
+    }
+    func removeSiteDownload(_ id: String) async throws { _ = try await request("DELETE", "/api/downloads/\(q(id))") }
+
     func plugins() async throws -> PluginList { try await get("/api/plugins") }
     func installPlugin(_ id: String) async throws { _ = try await request("POST", "/api/plugins/\(q(id))") }
     func setPlugin(_ id: String, _ body: PluginChange) async throws { try await sendNoReply("PUT", "/api/plugins/\(q(id))", body) }

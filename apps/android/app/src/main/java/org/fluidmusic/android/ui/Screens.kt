@@ -320,6 +320,7 @@ fun Songs() {
                 Btn("Play", primary = true) { Playback.playTracks(list) }
                 Btn("Shuffle") { Playback.shufflePlay(list) }
             }
+            LibDownloads()
             Spacer(Modifier.height(12.dp))
         }
         itemsIndexed(list) { i, _ -> TrackRow(list, i) }

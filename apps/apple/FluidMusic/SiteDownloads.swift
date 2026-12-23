@@ -1,0 +1,91 @@
+import Foundation
+import Observation
+
+// Songs your server is downloading from YouTube, SoundCloud and other sites
+// (server/src/downloader.rs). This device doesn't run those downloads: it
+// shows how they're going in Your Library, and can stop them.
+
+/// One download on your server.
+struct SiteJob: Codable, Identifiable, Equatable {
+    let id: String
+    var url: String
+    var video: Bool
+    /// queued, running, done or failed.
+    var state: String
+    /// 0 to 100 while running.
+    var progress: Double
+    var title: String?
+    var error: String?
+
+    var name: String { title ?? url }
+    var live: Bool { state == "queued" || state == "running" }
+    var line: String {
+        switch state {
+        case "queued": "Waiting…"
+        case "running": progress > 0 ? "\(Int(progress))%" : "Starting…"
+        case "done": "Saved"
+        default: error ?? "Didn't work"
+        }
+    }
+}
+
+struct SiteJobs: Codable { var jobs: [SiteJob] }
+
+/// What Your Library shows above your songs: the download running now, the
+/// ones waiting in the order they'll run, then the ones that didn't work.
+/// Finished ones are songs in the list by then. The server lists the newest first.
+func pendingJobs(_ jobs: [SiteJob]) -> [SiteJob] {
+    ["running", "queued", "failed"].flatMap { s in jobs.filter { $0.state == s }.reversed() }
+}
+
+@MainActor
+@Observable
+final class SiteDownloads {
+    private(set) var jobs: [SiteJob] = []
+
+    /// Follows the server's downloads until the screen goes away: often while
+    /// something is downloading, now and then otherwise.
+    func follow(_ app: AppModel) async {
+        while !Task.isCancelled {
+            await load(app)
+            let wait: UInt64 = jobs.contains(where: \.live) ? 1_500_000_000 : 15_000_000_000
+            try? await Task.sleep(nanoseconds: wait)
+        }
+    }
+
+    func load(_ app: AppModel) async {
+        guard app.canManage, let api = app.api else {
+            jobs = []
+            return
+        }
+        // Older servers, and a library on this device, have none.
+        let new = (try? await api.siteDownloads()) ?? []
+        guard !Task.isCancelled else { return }
+        let before = Set(jobs.filter(\.live).map(\.id))
+        jobs = new
+        // Each song shows up as it finishes.
+        if new.contains(where: { $0.state == "done" && before.contains($0.id) }) { app.refreshLibrary() }
+    }
+
+    /// Stops a download that hasn't finished, or takes a failed one off the list.
+    func remove(_ app: AppModel, _ j: SiteJob) async {
+        do {
+            try await app.api?.removeSiteDownload(j.id)
+            jobs.removeAll { $0.id == j.id }
+            if j.live { app.showToast("Download stopped") }
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+    }
+
+    /// Starts a failed download again, in place of the failed one.
+    func retry(_ app: AppModel, _ j: SiteJob) async {
+        do {
+            try await app.api?.startSiteDownload(j.url, video: j.video)
+            try await app.api?.removeSiteDownload(j.id)
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+        await load(app)
+    }
+}

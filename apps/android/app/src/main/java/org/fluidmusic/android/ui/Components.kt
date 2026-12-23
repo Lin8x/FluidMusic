@@ -303,6 +303,8 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
             Muted("${t.displayArtist} · ${t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)}", maxLines = 1)
+            // Being kept on this device, or waiting its turn.
+            app.downloads.part(t)?.let { ProgressLine(it, Modifier.padding(top = 4.dp)) }
         }
         Muted(formatTime(t.duration_ms / 1000))
         LikeButton(t)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
 import { KIND_GROUPS, canHideFiles, moveOutOfMusic, putBackSong } from '../lib/hidden';
@@ -9,6 +9,7 @@ import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/pla
 import { api, go, showToast } from '../lib/store';
 import { songMix } from '../lib/discovery';
 import { addToPlaylist, createPlaylist, isLiked, toggleLike, viewData, active } from '../lib/profiles';
+import { downloading, songProgress } from '../lib/downloads';
 import { openInfo } from '../lib/info';
 import { videoByTrack, watching } from '../lib/videos';
 import { t as tr } from '../lib/i18n';
@@ -28,8 +29,45 @@ export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
   );
 }
 
-function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRemove?: () => void }) {
-  // One level at a time: the menu, the playlists, or "Hide or move out of music".
+/** The three dots on a song, and the menu they open. */
+export function SongMore({ t, cls = 'ra', size = 18, onRemove }: { t: Track; cls?: string; size?: number; onRemove?: () => void }) {
+  // Where the button was when it was pressed: the menu floats over the page
+  // there, so a shelf that hides what doesn't fit can't cut it off.
+  const [at, setAt] = useState<DOMRect | null>(null);
+  return (
+    <>
+      <button
+        class={`b hv round sm ${cls}`}
+        aria-label={`More for ${trackTitle(t)}`}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onClick={(e) => {
+          e.stopPropagation();
+          setAt(at ? null : (e.currentTarget as HTMLElement).getBoundingClientRect());
+        }}
+      >
+        <Icon name="more" size={size} stroke={3} />
+      </button>
+      {at && <RowMenu t={t} at={at} onClose={() => setAt(null)} onRemove={onRemove} />}
+    </>
+  );
+}
+
+/** Under the button when there's more room below it, else above; never off the side. */
+function menuPlace(at: DOMRect) {
+  const below = window.innerHeight - at.bottom;
+  const room = Math.max(below, at.top) - 16;
+  return {
+    position: 'fixed' as const,
+    right: 'auto',
+    left: Math.max(8, Math.min(at.right, window.innerWidth - 8) - 250),
+    maxHeight: Math.min(460, room),
+    ...(below >= at.top ? { top: at.bottom + 4, bottom: 'auto' } : { top: 'auto', bottom: window.innerHeight - at.top + 4 }),
+  };
+}
+
+function RowMenu({ t, at, onClose, onRemove }: { t: Track; at: DOMRect; onClose: () => void; onRemove?: () => void }) {
+  // One level at a time: the menu, the playlists, or "Move out of music".
   const [sub, setSub] = useState<'menu' | 'playlist' | 'hide'>('menu');
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -51,7 +89,7 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
   return (
     <>
       <div class="scrim clear" onClick={onClose} />
-      <div class="pop rowmenu" role="menu">
+      <div class="pop rowmenu" role="menu" style={menuPlace(at)} onDblClick={(e) => e.stopPropagation()}>
         {sub === 'playlist' && (
           <>
             {back('Add to playlist')}
@@ -81,14 +119,6 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
                 {KIND_PHRASE[k]}
               </button>
             ))}
-            {canHideFiles.value && (
-              <>
-                <div class="menu-sep" role="separator" />
-                <button role="menuitem" class="b hv menu-i bad" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
-                  Just hide it
-                </button>
-              </>
-            )}
           </>
         )}
         {sub === 'menu' && (
@@ -148,7 +178,12 @@ function RowMenu({ t, onClose, onRemove }: { t: Track; onClose: () => void; onRe
                   </button>
                 ) : (
                   <button role="menuitem" class="b hv menu-i" aria-haspopup="menu" onClick={() => setSub('hide')}>
-                    Hide or move out of music <span class="menu-arrow"><Icon name="fwd" size={14} stroke={2.2} /></span>
+                    Move out of music <span class="menu-arrow"><Icon name="fwd" size={14} stroke={2.2} /></span>
+                  </button>
+                )}
+                {canHideFiles.value && (
+                  <button role="menuitem" class="b hv menu-i bad" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
+                    Remove from library
                   </button>
                 )}
               </>
@@ -167,6 +202,22 @@ const KIND_PHRASE: Record<string, string> = {
   sound: "It's a sound or ringtone",
 };
 
+/** Rows drawn at first, and added each time you near the end. */
+const ROWS = 200;
+
+/** A song's bar while it's being kept on this device (its own part, so only it redraws). */
+function KeepBar({ t }: { t: Track }) {
+  if (!downloading.value) return null;
+  const p = songProgress(t);
+  if (p === null) return null;
+  const pct = Math.round(p * 100);
+  return (
+    <span class="keep-bar" role="progressbar" aria-label={`Downloading ${trackTitle(t)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <span style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
+
 export function TrackList({
   list,
   showAlbum = false,
@@ -181,7 +232,16 @@ export function TrackList({
   /** Shows "Remove from this playlist" in each row's menu. */
   onRemove?: (index: number) => void;
 }) {
-  const [menu, setMenu] = useState<number | null>(null);
+  // A big library draws as you scroll; playing still queues the whole list.
+  const [rows, setRows] = useState(typeof IntersectionObserver === 'undefined' ? Infinity : ROWS);
+  const end = useRef<HTMLDivElement>(null);
+  const more = list.length > rows;
+  useEffect(() => {
+    if (!more || !end.current) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setRows((n) => n + ROWS), { rootMargin: '1200px' });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [more, rows]);
   const cur = nowPlaying.value;
   if (!list.length) return <div class="empty-s">No songs here yet.</div>;
   return (
@@ -194,7 +254,7 @@ export function TrackList({
         <span role="columnheader" class="c-time">Time</span>
         <span />
       </div>
-      {list.map((t, i) => {
+      {(more ? list.slice(0, rows) : list).map((t, i) => {
         const isCur = cur?.id === t.id;
         return (
           <div
@@ -222,6 +282,7 @@ export function TrackList({
               <span class="tt">
                 <span class="tn">{trackTitle(t)}</span>
                 <span class="ta">{trackArtist(t)}</span>
+                <KeepBar t={t} />
               </span>
             </span>
             {showAlbum && (
@@ -241,21 +302,12 @@ export function TrackList({
             </span>
             <span class="c-time" role="cell">{fmtTime(t.duration_ms / 1000)}</span>
             <span class="c-more" role="cell">
-              <button
-                class="b hv round sm ra"
-                aria-label={`More for ${trackTitle(t)}`}
-                aria-expanded={menu === t.id}
-                onClick={() => setMenu(menu === t.id ? null : t.id)}
-              >
-                <Icon name="more" size={18} stroke={3} />
-              </button>
-              {menu === t.id && (
-                <RowMenu t={t} onClose={() => setMenu(null)} onRemove={onRemove ? () => onRemove(i) : undefined} />
-              )}
+              <SongMore t={t} onRemove={onRemove ? () => onRemove(i) : undefined} />
             </span>
           </div>
         );
       })}
+      {more && <div ref={end} aria-hidden="true" />}
     </div>
   );
 }

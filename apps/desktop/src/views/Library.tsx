@@ -11,6 +11,7 @@ import { api, go, libraryLoaded, serverStatus } from '../lib/store';
 import { albumVisible, filterAlbums, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
+import { LibDownloads } from '../components/LibDownloads';
 import { MusicSources } from '../components/MusicSources';
 import { ArtistAdd, ArtistMore, canManage } from '../components/ArtistAdd';
 import { ArtistEdit, SameArtistPrompt } from '../components/ArtistEdit';
@@ -352,6 +353,7 @@ export function Songs() {
         </div>
       </div>
       <p class="muted">{plural(list.length, 'song')}</p>
+      <LibDownloads />
       <TrackList list={list} showAlbum />
     </div>
   );

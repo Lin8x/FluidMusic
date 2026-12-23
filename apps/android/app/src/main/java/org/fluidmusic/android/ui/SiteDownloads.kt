@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -24,9 +25,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +50,7 @@ import org.fluidmusic.android.data.DownloadTool
 import org.fluidmusic.android.data.PhoneDownloader
 import org.fluidmusic.android.data.PhoneJob
 import org.fluidmusic.android.data.YtDlp
+import org.fluidmusic.android.data.pendingJobs
 
 // Downloads from YouTube, SoundCloud and other sites, the same on every
 // screen: run by your server when it can (it runs yt-dlp itself), or on this
@@ -70,10 +74,11 @@ object ServerDownloads {
         val api = app.api ?: return
         val r = runCatching { api.siteDownloads() }.getOrNull()
         tool = r?.tool
-        val wasRunning = jobs.any { it.state == "running" || it.state == "queued" }
+        val before = jobs.filter { it.state == "running" || it.state == "queued" }.map { it.id }.toSet()
         jobs.clear()
         if (r != null) jobs.addAll(r.jobs)
-        if (wasRunning && jobs.none { it.state == "running" || it.state == "queued" }) app.refreshLibrary()
+        // Each song shows up as it finishes, not once the whole playlist has.
+        if (jobs.any { it.state == "done" && it.id in before }) app.refreshLibrary()
     }
 }
 
@@ -109,6 +114,23 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
             if (j.duplicate) return app.showToast("You already have “${j.title ?: "this song"}”, so it wasn't downloaded again")
         }
         app.showToast(if (video) "Downloading the video…" else "Downloading the song…")
+    }
+
+    /** Stops a download that hasn't finished, or takes a failed one off the list. */
+    suspend fun remove(j: PhoneJob) {
+        if (local) {
+            phone.remove(j)
+        } else {
+            app.api!!.removeSiteDownload(j.id)
+            ServerDownloads.jobs.removeAll { it.id == j.id }
+        }
+        if (j.state != "failed") app.showToast("Download stopped")
+    }
+
+    /** Starts a failed download again, in place of the failed one. */
+    suspend fun retry(j: PhoneJob) {
+        start(j.url, j.video)
+        remove(j)
     }
 
     /** Every song of a playlist, each its own download on your server; songs you have are skipped. */
@@ -180,6 +202,81 @@ fun DownloadList(d: Downloads) {
             }
         }
     }
+}
+
+/** How many show before "Show all": a long playlist shouldn't push your songs away. */
+private const val FIRST_JOBS = 4
+
+/** Songs on their way into the library, above the songs in Your Library: a bar and a menu for each. */
+@Composable
+fun LibDownloads() {
+    val app = LocalApp.current
+    val d = rememberDownloads()
+    var open by remember { mutableStateOf(false) }
+    // Decoy mode never shows what's really being downloaded.
+    if (app.inDecoy || !d.admin) return
+    val jobs = pendingJobs(d.jobs)
+    if (jobs.isEmpty()) return
+    val live = jobs.count { it.state != "failed" }
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(if (live > 0) "Downloading" else "Didn't download", 20.sp, FontWeight.Bold)
+                if (live > 0) Muted("$live ${if (live == 1) "song" else "songs"} to go", 12.sp)
+            }
+            if (jobs.size > FIRST_JOBS) Box(Modifier.tappable { open = !open }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Muted(if (open) "Show fewer" else "Show all ${jobs.size}", 13.sp)
+            }
+        }
+        (if (open) jobs else jobs.take(FIRST_JOBS)).forEach { j -> key(j.id) { LibJob(d, j) } }
+    }
+}
+
+@Composable
+private fun LibJob(d: Downloads, j: PhoneJob) {
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    val live = j.state != "failed"
+    fun act(f: suspend () -> Unit) {
+        menu = false
+        scope.launch {
+            try {
+                f()
+            } catch (e: Exception) {
+                d.app.showToast(e.message ?: "That didn't work")
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(12.dp)).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (j.video) Icons.Filled.Movie else Icons.Filled.Download, null, Modifier.size(20.dp), tint = P.pal.ink2.color())
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(j.title ?: j.url, 14.sp, FontWeight.SemiBold, maxLines = 1)
+            T(jobLine(j), 12.sp, color = if (live) P.pal.muted.color() else Color(0xFFFF6961), maxLines = 2)
+            if (live) ProgressLine(if (j.state == "running") j.progress / 100f else 0f, Modifier.padding(top = 6.dp))
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${j.title ?: j.url}", tint = P.pal.muted.color()) }
+            DropdownMenu(menu, { menu = false }) {
+                if (!live) DropdownMenuItem({ Text("Try again") }, { act { d.retry(j) } })
+                DropdownMenuItem({ Text(if (live) "Stop and remove" else "Remove", color = Color(0xFFFF6961)) }, { act { d.remove(j) } })
+            }
+        }
+    }
+}
+
+/** A thin bar, [part] (0 to 1) full. */
+@Composable
+fun ProgressLine(part: Float, modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        progress = { part.coerceIn(0f, 1f) },
+        modifier = modifier.fillMaxWidth().height(4.dp),
+        color = P.pal.accent.color(),
+        trackColor = P.pal.line.color(),
+    )
 }
 
 /** Add music › From a link. */

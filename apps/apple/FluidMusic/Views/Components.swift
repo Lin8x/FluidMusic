@@ -195,10 +195,47 @@ struct LikeButton: View {
     }
 }
 
-struct TrackRow: View {
+/// The three dots on a song, and the menu they open.
+struct SongMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(DiscoveryEngine.self) private var discovery
+    @Environment(\.pal) private var pal
+    let t: Track
+    var onRemove: (() -> Void)? = nil
+
+    var body: some View {
+        Menu {
+            Button("Play next") { player.playNext(t) }
+            Button("Add to queue") { player.addToQueue(t) }
+            Button("Mix from this song") {
+                Task {
+                    player.play(await discovery.songMix(t))
+                    app.showToast("Playing a mix from \(t.displayTitle)")
+                }
+            }
+            if app.active?.preview != true && t.isLibrary {
+                ForEach(app.viewData.playlists) { p in
+                    Button("Add to \(p.name)") { app.addToPlaylist(p.id, [t]); app.showToast("Added to \(p.name)") }
+                }
+                Button("New playlist with this song") { app.createPlaylist("New playlist", adding: [t]) }
+            }
+            NavigationLink(value: Dest.songInfo(t.id)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
+            if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
+            if app.canManage && t.isLibrary {
+                Divider()
+                Button("Remove from library", role: .destructive) { app.removeFromLibrary(t) }
+            }
+        } label: {
+            Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 28, height: 28)
+        }
+        .accessibilityLabel("More for \(t.displayTitle)")
+    }
+}
+
+struct TrackRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
     let list: [Track]
     let i: Int
@@ -217,31 +254,13 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
                 Text("\(t.displayArtist) · \(trackFormat(t))").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                // Being kept on this device, or waiting its turn.
+                if let part = app.downloads.part(t) { ProgressLine(part: part, label: "Downloading \(t.displayTitle)") }
             }
             Spacer()
             Text(formatTime(t.duration_ms / 1000)).font(.footnote).foregroundStyle(pal.muted).monospacedDigit()
             LikeButton(track: t)
-            Menu {
-                Button("Play next") { player.playNext(t) }
-                Button("Add to queue") { player.addToQueue(t) }
-                Button("Mix from this song") {
-                    Task {
-                        player.play(await discovery.songMix(t))
-                        app.showToast("Playing a mix from \(t.displayTitle)")
-                    }
-                }
-                if app.active?.preview != true && t.isLibrary {
-                    ForEach(app.viewData.playlists) { p in
-                        Button("Add to \(p.name)") { app.addToPlaylist(p.id, [t]); app.showToast("Added to \(p.name)") }
-                    }
-                    Button("New playlist with this song") { app.createPlaylist("New playlist", adding: [t]) }
-                }
-                NavigationLink(value: Dest.songInfo(t.id)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
-                if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
-            } label: {
-                Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 28, height: 28)
-            }
-            .accessibilityLabel("More for \(t.displayTitle)")
+            SongMenu(t: t, onRemove: onRemove)
         }
         .contentShape(Rectangle())
         .onTapGesture { player.play(list, start: i) }

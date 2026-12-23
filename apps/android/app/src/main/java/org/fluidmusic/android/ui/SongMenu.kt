@@ -25,7 +25,7 @@ import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.playback.Playback
 
-/** What "Hide or move out of music" offers, with the words on each line. */
+/** What "Move out of music" offers, with the words on each line. */
 val MOVE_OUT = listOf(
     "podcast" to "It's a podcast episode",
     "audiobook" to "It's an audiobook",
@@ -45,16 +45,16 @@ fun moveOutOfMusic(app: AppState, t: Track, kind: String) {
         try {
             app.api!!.hide(t.id)
             app.refreshLibrary()
-            app.showToast("Hid ${t.displayTitle}. Find it in Your Library › Hidden.")
+            app.showToast("Removed ${t.displayTitle} from your library. The file is kept: put it back in Your Library › Hidden.")
         } catch (e: Exception) {
-            app.showToast(e.message ?: "Couldn't hide it")
+            app.showToast(e.message ?: "Couldn't remove it")
         }
     }
 }
 
 /**
  * A song's menu, one level at a time: the menu itself (about ten lines at
- * most), the playlists, or "Hide or move out of music".
+ * most), the playlists, or "Move out of music".
  */
 @Composable
 fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit)? = null) {
@@ -81,10 +81,6 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                 )
                 MOVE_OUT.forEach { (k, words) ->
                     DropdownMenuItem({ Text(words) }, { close(); moveOutOfMusic(app, t, k) })
-                }
-                if (canManage(app)) {
-                    HorizontalDivider()
-                    DropdownMenuItem({ Text("Just hide it", color = BAD) }, { close(); moveOutOfMusic(app, t, "hide") })
                 }
             }
             else -> {
@@ -115,8 +111,9 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                             app.showToast("${t.displayTitle} is back in your music")
                         })
                     } else {
-                        DropdownMenuItem({ Text("Hide or move out of music") }, { level = "hide" }, trailingIcon = { Arrow() })
+                        DropdownMenuItem({ Text("Move out of music") }, { level = "hide" }, trailingIcon = { Arrow() })
                     }
+                    if (canManage(app)) DropdownMenuItem({ Text("Remove from library", color = BAD) }, { close(); moveOutOfMusic(app, t, "hide") })
                 }
             }
         }

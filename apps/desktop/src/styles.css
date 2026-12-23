@@ -857,13 +857,13 @@ span.cover {
 }
 
 .ra {
-  opacity: 0;
+  color: var(--muted);
 }
 
 .tr.row:hover .ra,
 .ra[aria-expanded='true'],
 .ra:focus-visible {
-  opacity: 1;
+  color: var(--ink);
 }
 
 .eq {
@@ -8933,6 +8933,88 @@ kbd {
 .about-links a.btn,
 .artist-edit a.btn {
   text-decoration: none;
+}
+
+/* The three dots on a song's card or tile */
+.card-more {
+  color: var(--muted);
+}
+/* In the card's flow, beside its two lines: a shelf hides its later rows by
+   giving them no height, and something placed from the bottom would show. */
+.card .card-more {
+  align-self: flex-end;
+  margin: -38px -8px 4px 0;
+}
+.card-more:hover,
+.card-more[aria-expanded='true'] {
+  color: var(--ink);
+}
+.card.has-more :is(.card-t, .card-s) {
+  padding-right: 26px;
+}
+.tile .card-more {
+  position: absolute;
+  right: 6px;
+}
+.tile.has-more .tile-p {
+  right: 44px;
+}
+.tile.has-more .tile-eq {
+  right: 48px;
+}
+.tile.has-more .tile-t {
+  padding-right: 84px;
+}
+
+/* Songs on their way: into the library, and onto this device */
+.page .lib-dl {
+  margin: 20px 0;
+}
+.lib-dl .see {
+  margin-left: auto;
+}
+.lib-dl .dl-job {
+  overflow: visible;
+}
+.dl-more {
+  position: relative;
+  flex: none;
+}
+.dl-track,
+.keep-bar {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line2);
+}
+.keep-bar {
+  height: 3px;
+  margin-top: 4px;
+  max-width: 260px;
+}
+.dl-track span,
+.keep-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+.dl-first {
+  padding-bottom: 0;
+}
+.dl-first:empty {
+  display: none;
+}
+.lib-all {
+  margin: 6px 0 0 8px;
+}
+@media (max-width: 760px) {
+  .tile.has-more .tile-t {
+    padding-right: 40px;
+  }
 }
 
 /* ---------- adaptive layout ----------

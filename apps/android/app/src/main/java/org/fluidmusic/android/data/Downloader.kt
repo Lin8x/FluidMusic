@@ -34,6 +34,7 @@ import org.fluidmusic.android.FluidApp
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.function.DoubleConsumer
 
@@ -141,6 +142,14 @@ data class PhoneJob(
     val duplicate: Boolean = false,
 )
 
+/**
+ * What Your Library shows above your songs: the download running now, the
+ * ones waiting in the order they'll run, then the ones that didn't work.
+ * Finished ones are songs in the list by then. Lists come newest first.
+ */
+fun pendingJobs(jobs: List<PhoneJob>): List<PhoneJob> =
+    listOf("running", "queued", "failed").flatMap { s -> jobs.filter { it.state == s }.asReversed() }
+
 class PhoneDownloader(private val ctx: Context, private val state: AppState) {
     private val dir = File(ctx.filesDir, "tools")
     private val tool = File(dir, "yt-dlp.zip")
@@ -161,6 +170,8 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
     var busy by mutableStateOf(false)
         private set
     val jobs = mutableStateListOf<PhoneJob>()
+    /** Downloads you stopped that haven't noticed yet. */
+    private val stopping = ConcurrentHashMap.newKeySet<String>()
 
     val ready: Boolean get() = on && tool.exists()
 
@@ -262,11 +273,14 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
     fun start(url: String, video: Boolean): PhoneJob {
         val job = PhoneJob(id = java.util.UUID.randomUUID().toString().take(12), url = url.trim(), video = video)
         jobs.add(0, job)
-        while (jobs.size > 30) jobs.removeAt(jobs.size - 1)
+        // Forget old ones, but never one that's still to come.
+        while (jobs.size > 30) jobs.removeAt(jobs.indexOfLast { it.state == "done" || it.state == "failed" }.takeIf { it >= 0 } ?: break)
         scope.launch {
             running.withLock {
+                if (stopping.remove(job.id)) return@withLock
                 update(job.id) { it.copy(state = "running") }
                 val r = runCatching { run(job) }
+                stopping.remove(job.id)
                 update(job.id) { j ->
                     r.fold(
                         { (path, dup) -> j.copy(state = "done", progress = 100f, path = path, duplicate = dup) },
@@ -277,6 +291,12 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
             }
         }
         return job
+    }
+
+    /** Stops a download that hasn't finished, or takes a finished one off the list. */
+    fun remove(job: PhoneJob) {
+        if (job.state == "queued" || job.state == "running") stopping.add(job.id)
+        jobs.removeAll { it.id == job.id }
     }
 
     private suspend fun run(job: PhoneJob): Pair<String, Boolean> {
@@ -292,8 +312,13 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
                 work.absolutePath,
                 job.video,
                 File(dir, "yt-dlp-cache").absolutePath,
-                DoubleConsumer { p -> update(job.id) { it.copy(progress = p.toFloat().coerceIn(0f, 99f)) } },
+                DoubleConsumer { p ->
+                    // yt-dlp has no stop button: failing its progress report ends it.
+                    if (job.id in stopping) throw IllegalStateException("stopped")
+                    update(job.id) { it.copy(progress = p.toFloat().coerceIn(0f, 99f)) }
+                },
             ).toString()
+            if (job.id in stopping) throw IllegalStateException("stopped")
             val found = json.decodeFromString(Found.serializer(), out)
             val (title, artist) = YtDlp.titleArtist(found)
             update(job.id) { it.copy(title = title) }

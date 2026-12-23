@@ -21,6 +21,7 @@
 //! Not on Android or iOS: the Android app runs yt-dlp itself (see the app's
 //! Downloader.kt), and iOS can't run it.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -181,6 +182,10 @@ pub struct Downloader {
     dir: PathBuf,
     saved: Mutex<Saved>,
     jobs: Mutex<Vec<Job>>,
+    /// Downloads someone stopped that haven't noticed yet.
+    stopping: Mutex<HashSet<String>>,
+    /// Told whenever `stopping` grows.
+    stopped: tokio::sync::Notify,
     /// Held while yt-dlp is being fetched or updated.
     installing: tokio::sync::Mutex<()>,
     /// One download at a time.
@@ -201,6 +206,8 @@ impl Downloader {
             dir,
             saved: Mutex::new(saved),
             jobs: Mutex::new(Vec::new()),
+            stopping: Mutex::new(HashSet::new()),
+            stopped: tokio::sync::Notify::new(),
             installing: tokio::sync::Mutex::new(()),
             running: tokio::sync::Semaphore::new(1),
             http: client(socks, true),
@@ -283,6 +290,59 @@ impl Downloader {
 
     pub fn jobs(&self) -> Vec<Job> {
         self.jobs.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Puts a download at the top of the list. Finished ones are forgotten
+    /// after a while; ones still to come never are, however long a playlist is.
+    fn remember(&self, job: Job) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        jobs.insert(0, job);
+        let mut finished = 0;
+        jobs.retain(|j| {
+            if matches!(j.state, "queued" | "running") {
+                return true;
+            }
+            finished += 1;
+            finished <= KEEP_JOBS
+        });
+    }
+
+    /// Takes a download off the list, stopping it if it hasn't finished.
+    /// False when there's no such download.
+    fn remove(&self, id: &str) -> bool {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(i) = jobs.iter().position(|j| j.id == id) else {
+            return false;
+        };
+        let job = jobs.remove(i);
+        drop(jobs);
+        if matches!(job.state, "queued" | "running") {
+            self.stopping
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .insert(job.id);
+            self.stopped.notify_waiters();
+        }
+        true
+    }
+
+    fn is_stopping(&self, id: &str) -> bool {
+        self.stopping
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(id)
+    }
+
+    /// Waits until someone stops this download.
+    async fn until_stopped(&self, id: &str) {
+        loop {
+            // Made before looking, so a stop in between isn't missed.
+            let told = self.stopped.notified();
+            if self.is_stopping(id) {
+                return;
+            }
+            told.await;
+        }
     }
 
     fn job(&self, id: &str, f: impl FnOnce(&mut Job)) {
@@ -651,6 +711,7 @@ pub fn parse_line(l: &str) -> Line {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/downloads", get(list).post(start))
+        .route("/downloads/{id}", axum::routing::delete(remove))
         .route("/downloads/playlist", post(start_playlist))
         .route("/downloads/tool", post(set_tool))
 }
@@ -661,6 +722,19 @@ async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
         "tool": d.status(s.inner.ffmpeg.is_some()),
         "jobs": d.jobs(),
     })))
+}
+
+/// Stops a download, or takes a finished one off the list. Songs already
+/// saved stay in the library.
+async fn remove(
+    _: Admin,
+    State(s): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> ApiResult<Json<Value>> {
+    if !s.inner.downloader.remove(&id) {
+        return Err(ApiError::not_found("download"));
+    }
+    Ok(Json(json!({ "removed": true })))
 }
 
 #[derive(Deserialize)]
@@ -742,11 +816,6 @@ async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> A
         path: None,
         duplicate: false,
     };
-    let remember = |job: &Job| {
-        let mut jobs = d.jobs.lock().unwrap_or_else(|p| p.into_inner());
-        jobs.insert(0, job.clone());
-        jobs.truncate(KEEP_JOBS);
-    };
     if !video {
         let library = s.with_library(|l| l.tracks(u32::MAX, 0)).await?;
         if let Some(t) = crate::owned::find(&library, Some(&job.url), "", "", 0) {
@@ -755,19 +824,28 @@ async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> A
             job.duplicate = true;
             job.title = t.track.title.clone();
             job.path = Some(t.track.path.to_string_lossy().into_owned());
-            remember(&job);
+            d.remember(job.clone());
             return Ok(job);
         }
     }
-    remember(&job);
+    d.remember(job.clone());
     let st = s.clone();
     let id = job.id.clone();
     tokio::spawn(async move {
         let d = &st.inner.downloader;
         let _turn = d.running.acquire().await;
-        d.job(&id, |j| j.state = "running");
-        let r = tokio::time::timeout(JOB_TIMEOUT, run(&st, &id)).await;
-        let r = r.unwrap_or_else(|_| Err("it took too long, so it was stopped".into()));
+        let r = if d.is_stopping(&id) {
+            Err("stopped".into())
+        } else {
+            d.job(&id, |j| j.state = "running");
+            tokio::time::timeout(JOB_TIMEOUT, run(&st, &id))
+                .await
+                .unwrap_or_else(|_| Err("it took too long, so it was stopped".into()))
+        };
+        d.stopping
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&id);
         d.job(&id, |j| match r {
             Ok((path, duplicate)) => {
                 j.state = "done";
@@ -940,9 +1018,19 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
         last
     });
     let mut done = None;
+    let mut stopped = false;
     if let Some(out) = child.stdout.take() {
         let mut r = tokio::io::BufReader::new(out);
-        while let Some(l) = next_line(&mut r).await {
+        loop {
+            let l = tokio::select! {
+                l = next_line(&mut r) => l,
+                () = d.until_stopped(id) => {
+                    stopped = true;
+                    let _ = child.start_kill();
+                    None
+                }
+            };
+            let Some(l) = l else { break };
             match parse_line(&l) {
                 Line::Progress(p) => d.job(id, |j| j.progress = p.clamp(0.0, 99.0)),
                 Line::Done(x) => {
@@ -955,7 +1043,11 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
         }
     }
     let status = child.wait().await.map_err(|e| e.to_string())?;
-    let err = err_task.await.unwrap_or_default();
+    let err = if stopped {
+        String::new()
+    } else {
+        err_task.await.unwrap_or_default()
+    };
     let cleanup = || async {
         if let Ok(mut rd) = tokio::fs::read_dir(&incoming).await {
             while let Ok(Some(e)) = rd.next_entry().await {
@@ -965,6 +1057,13 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
             }
         }
     };
+    if stopped {
+        // yt-dlp's program unpacks itself and runs as a second process, which
+        // ends when it next reports to nobody: give it a moment before tidying.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        cleanup().await;
+        return Err("stopped".into());
+    }
     let Some(done) = done.filter(|_| status.success()) else {
         cleanup().await;
         let why = err.trim_start_matches("ERROR:").trim();
@@ -1209,6 +1308,56 @@ mod tests {
         assert_eq!(list[1].1.as_deref(), Some("Two"));
         let one = json!({"webpage_url": "https://soundcloud.com/a/b", "title": "Solo"});
         assert_eq!(playlist_entries(&one).len(), 1);
+    }
+
+    fn a_job(id: &str, state: &'static str) -> Job {
+        Job {
+            id: id.into(),
+            url: "https://x.example/v".into(),
+            video: false,
+            state,
+            progress: 0.0,
+            title: None,
+            error: None,
+            path: None,
+            duplicate: false,
+        }
+    }
+
+    #[test]
+    fn a_long_playlist_keeps_every_song_still_to_come() {
+        let d = Downloader::load(Path::new("/nowhere"), None);
+        for i in 0..KEEP_JOBS * 3 {
+            d.remember(a_job(&format!("q{i}"), "queued"));
+        }
+        for i in 0..KEEP_JOBS * 2 {
+            d.remember(a_job(&format!("d{i}"), "done"));
+        }
+        let jobs = d.jobs();
+        let n = |state| jobs.iter().filter(|j| j.state == state).count();
+        assert_eq!((n("queued"), n("done")), (KEEP_JOBS * 3, KEEP_JOBS));
+        assert_eq!(jobs[0].id, format!("d{}", KEEP_JOBS * 2 - 1));
+    }
+
+    #[tokio::test]
+    async fn stops_a_download() {
+        let d = std::sync::Arc::new(Downloader::load(Path::new("/nowhere"), None));
+        d.remember(a_job("done", "done"));
+        d.remember(a_job("live", "running"));
+        let waiting = tokio::spawn({
+            let d = d.clone();
+            async move { d.until_stopped("live").await }
+        });
+        tokio::task::yield_now().await;
+        assert!(d.remove("live"));
+        tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .expect("told to stop")
+            .unwrap();
+        assert!(d.remove("done"));
+        assert!(!d.is_stopping("done"), "a finished one has nothing to stop");
+        assert!(!d.remove("done"));
+        assert!(d.jobs().is_empty());
     }
 
     #[test]

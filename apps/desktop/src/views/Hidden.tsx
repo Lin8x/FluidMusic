@@ -38,7 +38,7 @@ export function HiddenPage() {
       </p>
       {total === 0 && hiddenFiles.value !== null && (
         <p class="empty-s">
-          Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song’s menu and choose Hide or move out of music.
+          Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song’s menu and choose Move out of music or Remove from library.
         </p>
       )}
       {groups.length > 1 && (

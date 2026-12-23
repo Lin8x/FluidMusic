@@ -50,7 +50,7 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64)
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
@@ -323,6 +323,7 @@ struct DestView: View {
         case .nowPlaying: NowPlayingView()
         case let .podcast(feed): PodcastView(feed: feed)
         case let .songInfo(id): SongInfoView(id: id)
+        case .hidden: HiddenView()
         }
     }
 }
@@ -568,9 +569,12 @@ struct SongsView: View {
     var body: some View {
         let list = app.visibleTracks
         List {
-            HStack {
-                FMButton(title: "Play", primary: true) { player.play(list) }
-                FMButton(title: "Shuffle") { player.shufflePlay(list) }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    FMButton(title: "Play", primary: true) { player.play(list) }
+                    FMButton(title: "Shuffle") { player.shufflePlay(list) }
+                }
+                LibraryDownloads()
             }
             ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) }
         }
