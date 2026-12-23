@@ -1,7 +1,7 @@
 // A song found online (YouTube, SoundCloud, Spotify) as a row: play it in
 // the service's player, save it into your library with yt-dlp, or, when you
 // already have it, play your own copy instead of downloading it again.
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { ExternalHit, Track } from '../lib/api';
 import { fmtTime } from '../lib/format';
 import { visibleTracks } from '../lib/library';
@@ -11,8 +11,10 @@ import { EXTERNAL_NAMES, copyQuery } from '../lib/services';
 import { api, go } from '../lib/store';
 import { Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
+import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
-import { SaveButtons } from './PasteLink';
+import { SaveButtons, SaveSong, canSave } from './PasteLink';
+import { startSiteDownload } from '../lib/siteDownloads';
 
 /** Your songs, to tell which results you already have. Recomputed when the library changes. */
 export function useOwned() {
@@ -68,6 +70,85 @@ export function FoundList({ list, first = 8, open, onOpen }: { list: ExternalHit
         <button class="b lnk see-more" onClick={() => onOpen(!open)}>
           {open ? 'Show fewer' : `See ${list.length - first} more`}
         </button>
+      )}
+    </>
+  );
+}
+
+/** Found songs in the same rows as your own, for the artist's page. Where each one is from stands in for the album. */
+export function FoundTracks({ list }: { list: ExternalHit[] }) {
+  return (
+    <div class="tracks with-album" role="table" aria-label="Songs found online">
+      <div class="tr head" role="row">
+        <span role="columnheader">#</span>
+        <span role="columnheader">Title</span>
+        <span role="columnheader" class="c-album">From</span>
+        <span role="columnheader" class="c-fmt" />
+        <span role="columnheader" class="c-time">Time</span>
+        <span />
+      </div>
+      {list.map((h, i) => (
+        <div class="tr row" role="row" key={`${h.service}:${h.id}`} onDblClick={() => playExternal(h)}>
+          <span class="c-n" role="cell">
+            <span class="rn">{i + 1}</span>
+            <button class="b rp" aria-label={`Play ${h.title} from ${EXTERNAL_NAMES[h.service] ?? h.service}`} onClick={() => playExternal(h)}>
+              <Icon name="play" size={13} fill />
+            </button>
+          </span>
+          <span class="c-title" role="cell">
+            <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} size={40} />
+            <span class="tt">
+              <span class="tn">{h.title}</span>
+              <span class="ta">{h.artist}</span>
+            </span>
+          </span>
+          <span class="c-album" role="cell">{EXTERNAL_NAMES[h.service] ?? h.service}</span>
+          <span class="c-fmt" role="cell">{canSave(h.service) && <SaveSong url={h.url} />}</span>
+          <span class="c-time" role="cell">{h.duration_ms ? fmtTime(h.duration_ms / 1000) : ''}</span>
+          <span class="c-more" role="cell">
+            <FoundMore h={h} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The three dots on a found song. */
+function FoundMore({ h }: { h: ExternalHit }) {
+  const [from, setFrom] = useState<HTMLElement | null>(null);
+  const act = (f: () => void) => () => {
+    setFrom(null);
+    f();
+  };
+  const save = (video: boolean) => act(() => void startSiteDownload(api.value!, h.url, video));
+  return (
+    <>
+      <button class="b hv round sm ra" aria-label={`More for ${h.title}`} aria-haspopup="menu" aria-expanded={!!from} onClick={(e) => setFrom(from ? null : e.currentTarget)}>
+        <Icon name="more" size={18} stroke={3} />
+      </button>
+      {from && (
+        <FloatMenu from={from} onClose={() => setFrom(null)}>
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => playExternal(h))}>
+            Play
+          </button>
+          {canSave(h.service) && (
+            <button role="menuitem" class="b hv menu-i" onClick={save(false)}>
+              Save song
+            </button>
+          )}
+          {canSave(h.service) && h.service === 'youtube' && (
+            <button role="menuitem" class="b hv menu-i" onClick={save(true)}>
+              Save video
+            </button>
+          )}
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'search', q: copyQuery(h) }))}>
+            Find a copy
+          </button>
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => window.open(h.url, '_blank', 'noopener'))}>
+            Open on {EXTERNAL_NAMES[h.service] ?? h.service}
+          </button>
+        </FloatMenu>
       )}
     </>
   );
