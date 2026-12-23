@@ -266,6 +266,7 @@ export function ArtistPage({ id }: { id: number }) {
           <TrackList list={allSongs ? d.tracks : d.tracks.slice(0, 10)} showAlbum />
         </section>
       )}
+      <ArtistMore name={d.artist.name} owned={d.tracks} />
       {d.albums.length > 0 && (
         <section>
           <div class="sec-h">
@@ -275,7 +276,6 @@ export function ArtistPage({ id }: { id: number }) {
         </section>
       )}
       <ArtistAbout d={d} />
-      <ArtistMore name={d.artist.name} owned={d.tracks} />
       {appearsOn.length > 0 && (
         <section>
           <div class="sec-h">

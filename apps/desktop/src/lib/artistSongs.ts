@@ -2,6 +2,7 @@
 // artist, or find their songs online that you don't have yet. Kept free of the
 // UI so it can be tested; the same rules as Android's ArtistSongs.kt.
 import type { ArtistRef } from './api';
+import { songKey, songOf } from './owned';
 import { fold } from './searchFilters';
 
 /** A song's name for comparing: folded, with "(Live)", "[Remastered]", "- 2011 Remaster" and the like left out. */
@@ -30,6 +31,15 @@ export function alreadyHave(owned: (string | null | undefined)[], title: string 
   return owned.some((o) => {
     const b = bareTitle(o);
     return !!b && (b === t || ` ${t} `.includes(` ${b} `));
+  });
+}
+
+/** One row per song: the video, the audio and the lyric video of a song are one, and the first found stays. */
+export function eachOnce<T extends { title: string; artist: string | null }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((h) => {
+    const k = songKey(songOf(h.title, h.artist).title) || h.title;
+    return !seen.has(k) && !!seen.add(k);
   });
 }
 

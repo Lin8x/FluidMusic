@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alreadyHave, bareTitle, creditable, isBy } from './artistSongs';
+import { alreadyHave, bareTitle, creditable, eachOnce, isBy } from './artistSongs';
 
 describe('adding songs to an artist', () => {
   it('reads song names without versions and accents', () => {
@@ -33,5 +33,10 @@ describe('adding songs to an artist', () => {
     const both = { id: 5, title: 'Dawn', artist: 'Other, Björk', artists: [{ id: 1, name: 'Other' }, { id: 2, name: 'Björk' }], album: null };
     expect(creditable([both], 'Björk', '')).toEqual([]);
     expect(creditable(all, 'Björk', 'demos rain').map((t) => t.id)).toEqual([2]);
+  });
+
+  it('lists a song once, whatever videos it has, and keeps its live version', () => {
+    const list = ['Rain', 'Björk - Rain (Official Video)', 'Rain (Lyrics)', 'Rain (Live)', 'Sun'].map((title) => ({ title, artist: 'Björk' }));
+    expect(eachOnce(list).map((x) => x.title)).toEqual(['Rain', 'Rain (Live)', 'Sun']);
   });
 });
