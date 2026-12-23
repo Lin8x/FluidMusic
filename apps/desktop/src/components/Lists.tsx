@@ -70,7 +70,19 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
     </button>
   );
   return (
-    <FloatMenu from={from} onClose={onClose}>
+    <FloatMenu
+      from={from}
+      onClose={onClose}
+      head={
+        <>
+          <TrackCover t={t} size={48} />
+          <span class="tt">
+            <span class="tn">{trackTitle(t)}</span>
+            <span class="ta">{trackArtist(t)}</span>
+          </span>
+        </>
+      }
+    >
       {sub === 'playlist' && (
         <>
           {back('Add to playlist')}

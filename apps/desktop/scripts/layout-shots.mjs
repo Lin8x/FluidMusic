@@ -103,7 +103,8 @@ try {
     check((await p.inputValue('input[aria-label="Search"]')) === 'Sample', `search text lost at ${w}x${h}`);
   }
 
-  // A song's three-dot menu opens beside its button, all of it on top and on screen.
+  // A song's three-dot menu opens beside its button, or as a sheet at the bottom of a
+  // phone-sized window: all of it on top and on screen.
   for (const [name, w, h] of SHAPES) {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(300);
@@ -115,19 +116,20 @@ try {
       await dots.nth(i).scrollIntoViewIfNeeded();
       const b = await dots.nth(i).boundingBox();
       await dots.nth(i).click();
-      await p.waitForTimeout(250);
+      await p.waitForTimeout(350);
       const r = await p.evaluate(() => {
         const m = document.querySelector('.rowmenu');
         const q = m.getBoundingClientRect();
-        const seen = [[q.left + 8, q.top + 8], [q.right - 8, q.top + 8], [q.left + 8, q.bottom - 8], [q.right - 8, q.bottom - 8]];
-        return { x: q.left, right: q.right, top: q.top, bottom: q.bottom, scrolls: m.scrollHeight > m.clientHeight + 1, whole: seen.every(([x, y]) => m.contains(document.elementFromPoint(x, y))) };
+        const seen = [[q.left + 12, q.top + 12], [q.right - 12, q.top + 12], [q.left + 8, q.bottom - 8], [q.right - 8, q.bottom - 8]];
+        return { sheet: document.documentElement.dataset.w === 'compact', x: q.left, right: q.right, top: q.top, bottom: q.bottom, scrolls: m.scrollHeight > m.clientHeight + 1, whole: seen.every(([x, y]) => m.contains(document.elementFromPoint(x, y))) };
       });
+      if (r.sheet) check(r.x === 0 && r.right === w && Math.abs(r.bottom - h) <= 1, `${name}: song menu ${i} isn't a sheet at the bottom`);
       // Under or above the button, or to its left when it fits neither way.
       const beside = Math.abs(b.x - r.right) <= 8 && r.top <= b.y + b.height && r.bottom >= b.y;
       const gap = Math.min(Math.abs(r.top - (b.y + b.height)), Math.abs(b.y - r.bottom));
       check(r.whole, `${name}: song menu ${i} is cut off or covered`);
       if (h >= 480) check(!r.scrolls, `${name}: song menu ${i} has to be scrolled`);
-      check(beside || (gap <= 8 && r.x <= b.x + b.width && r.right >= b.x), `${name}: song menu ${i} is away from its button`);
+      if (!r.sheet) check(beside || (gap <= 8 && r.x <= b.x + b.width && r.right >= b.x), `${name}: song menu ${i} is away from its button`);
       if (i === 0) await p.screenshot({ path: path.join(OUT, `${name}-menu.png`) });
       await p.keyboard.press('Escape');
     }
