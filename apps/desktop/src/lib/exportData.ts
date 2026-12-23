@@ -30,6 +30,7 @@ export function buildExport(d: ProfileData, library: Track[], profile: string, n
     likes: d.likes.map(song),
     playlists: d.playlists.map((p) => ({ name: p.name, songs: p.tracks.map(song) })),
     history: d.history ?? [],
+    searches: d.searches ?? [],
     stations: d.stations ?? [],
     podcasts: d.podcasts ?? [],
     episodes: d.episodes ?? {},

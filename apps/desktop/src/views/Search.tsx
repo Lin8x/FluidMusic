@@ -4,7 +4,7 @@
 import { artistsOf } from "../lib/credits";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AlbumGrid, ArtistGrid, TrackList } from "../components/Lists";
-import { Cover, TrackCover } from "../components/Cover";
+import { Cover } from "../components/Cover";
 import {
   suggestionTrack,
   type Album,
@@ -37,9 +37,8 @@ import { DOWNLOADABLE, dlTool, startPlaylistDownload } from "../lib/siteDownload
 import { isAdmin } from "../components/PasteLink";
 import { visibleArtists } from "../lib/library";
 import { loadSiteDownloads } from "../lib/siteDownloads";
-import { fmtTime, plural } from "../lib/format";
+import { plural } from "../lib/format";
 import { CLOSE, matchScore } from "../lib/matchScore";
-import { playTracks } from "../lib/player";
 import { Icon } from "../components/Icon";
 import {
   FACETS,
@@ -376,7 +375,6 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
       <div class="page search-wait" aria-busy="true">
         <h1>Results for “{query}”</h1>
         <p class="muted">Searching…</p>
-        <div class="skel best-skel" />
         {[0, 1, 2, 3, 4].map(() => (
           <div class="skel row-skel" />
         ))}
@@ -411,9 +409,6 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const chips = activeChips(f);
   const parts = withinCounts(hits, fq);
   const of = (t: Ref["t"]) => shown.filter((h) => h.ref.t === t);
-  const songs = of("track")
-    .filter((h) => h.src === "Your library")
-    .map((h) => h.ref.v as Track);
   const freeShown = of("track")
     .filter((h) => h.src !== "Your library")
     .map((h) => h.ref.v as Track);
@@ -429,6 +424,14 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
     list
       .map((v) => ({ v, n: sc(v) }))
       .sort((a, b) => b.n - a.n);
+  const songsRanked = byScore(
+    of("track")
+      .filter((h) => h.src === "Your library")
+      .map((h) => h.ref.v as Track),
+    (t) => score(t.title, t.artist),
+  );
+  const songs = songsRanked.map((x) => x.v);
+  const songTop = songsRanked[0]?.n ?? 0;
   // Searching for an artist: the one in your library with that name, or the
   // one most results online are by. Their songs you don't have come first.
   const qk = artistKey(query);
@@ -471,19 +474,24 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const extOther = extShown.filter((h) => !DOWNLOADABLE.has(h.service));
   const songSites = [...new Set(extSongs.map((h) => EXTERNAL_NAMES[h.service] ?? h.service))].join(" and ");
   const freeList = loose ? freeRanked.map((x) => x.v) : freeClose;
-  type Best =
-    | { t: "track"; v: Track; src: string; n: number }
-    | { t: "ext"; v: ExternalHit; src: string; n: number };
-  const bests: Best[] = [
-    // Your own copy wins a tie.
-    ...songs.map((v) => ({ t: "track" as const, v, src: "Your library", n: score(v.title, v.artist) + 0.05 })),
-    ...extRanked.filter((x) => !owned(x.v)).map((x) => ({ t: "ext" as const, v: x.v, src: EXTERNAL_NAMES[x.v.service] ?? x.v.service, n: x.n })),
-    ...freeRanked.map((x) => ({ t: "track" as const, v: x.v, src: x.v.external?.source ?? "Free music", n: x.n })),
-  ];
-  const best = (f.kind ?? "All") === "All" || f.kind === "Song"
-    ? bests.filter((b) => b.n >= CLOSE).sort((a, b) => b.n - a.n)[0]
-    : undefined;
+  // Your own copy comes before the ones online when it fits what you typed at least as well.
+  const libFirst = songTop >= CLOSE && songTop >= (extRanked.find((x) => DOWNLOADABLE.has(x.v.service))?.n ?? 0);
   const sources = new Set(hits.map((h) => h.src)).size;
+
+  const librarySection = songs.length > 0 && (
+    <section>
+      <div class="sec-h">
+        <h2>{extSongs.length ? "In your library" : "Songs"}</h2>
+        <span class="sec-s">Your library</span>
+      </div>
+      <TrackList list={allSongs ? songs : songs.slice(0, 10)} showAlbum />
+      {songs.length > 10 && (
+        <button class="b lnk" onClick={() => setAllSongs(!allSongs)}>
+          {allSongs ? "Show fewer" : `Show all ${songs.length}`}
+        </button>
+      )}
+    </section>
+  );
 
   return (
     <div class={`page search-res${stale ? " stale" : ""}`} aria-busy={stale}>
@@ -630,45 +638,6 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
           filter.
         </p>
       )}
-      {best && (
-        <section>
-          <div class="sec-h">
-            <h2>Best match</h2>
-          </div>
-          <div class="best-hit">
-            <span class="best-art">
-              {best.t === "track" ? (
-                <TrackCover t={best.v} size={72} radius={8} />
-              ) : (
-                <Cover
-                  src={best.v.image ? (api.value?.mediaImageUrl(best.v.image) ?? null) : null}
-                  trackId={null}
-                  seed={best.v.title}
-                  size={72}
-                  radius={8}
-                />
-              )}
-            </span>
-            <span class="tt">
-              <span class="tn">{best.v.title}</span>
-              <span class="ta">
-                {[best.v.artist, best.src, best.v.duration_ms ? fmtTime(best.v.duration_ms / 1000) : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </span>
-            <button
-              class="b best-play"
-              aria-label={`Play ${best.v.title}`}
-              onClick={() =>
-                best.t === "ext" ? playExternal(best.v) : playTracks([best.v])
-              }
-            >
-              <Icon name="play" size={18} fill />
-            </button>
-          </div>
-        </section>
-      )}
       {artistName && (artistNew.length > 0 || artistFree.length > 0) && (
         <section>
           <div class="sec-h">
@@ -696,6 +665,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
           )}
         </section>
       )}
+      {libFirst && librarySection}
       {extSongs.length > 0 && (
         <section>
           <div class="sec-h">
@@ -705,20 +675,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
           <FoundList list={extSongs} first={8} open={!!open.ext} onOpen={opener("ext")} />
         </section>
       )}
-      {songs.length > 0 && (
-        <section>
-          <div class="sec-h">
-            <h2>{extSongs.length ? "In your library" : "Songs"}</h2>
-            <span class="sec-s">Your library</span>
-          </div>
-          <TrackList list={allSongs ? songs : songs.slice(0, 10)} showAlbum />
-          {songs.length > 10 && (
-            <button class="b lnk" onClick={() => setAllSongs(!allSongs)}>
-              {allSongs ? "Show fewer" : `Show all ${songs.length}`}
-            </button>
-          )}
-        </section>
-      )}
+      {!libFirst && librarySection}
       {(myLists.length > 0 || extLists.length > 0) && (
         <section>
           <div class="sec-h">

@@ -117,6 +117,24 @@ try {
       await p.keyboard.press('Escape');
     }
   }
+
+  // Recent searches: listed under the box, inside the window, and in Settings › Privacy.
+  const box = 'input[aria-label="Search"]';
+  for (const q of ['Sample Song 1', 'Harbor', 'Mira']) { await p.fill(box, q); await p.press(box, 'Enter'); }
+  for (const [name, w, h] of SHAPES) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.fill(box, '');
+    await p.waitForTimeout(400);
+    const list = await p.locator('.recents .recent-q').allInnerTexts();
+    check(list.slice(0, 2).join() === 'Mira,Harbor', `${name}: recent searches are ${list}`);
+    const b = await p.locator('.recents').boundingBox();
+    check(b && b.x >= 0 && b.x + b.width <= w && b.y + b.height <= h, `${name}: recent searches are cut off`);
+    if (name === 'narrow-tall' || name === 'wide') await p.screenshot({ path: path.join(OUT, `recent-searches-${name}.png`) });
+  }
+  await p.locator('.recents-all').click();
+  await p.waitForTimeout(300);
+  check(!(await p.locator('.recents').count()), 'recent searches stay open over Settings');
+  check(await p.locator('.search-log .recent-row').count(), 'Settings › Privacy has no search history');
 } catch (e) {
   fail.push(String(e));
 } finally {

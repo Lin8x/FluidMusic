@@ -11,6 +11,8 @@ import org.fluidmusic.android.data.copyQuery
 import org.fluidmusic.android.data.externalRequest
 import org.fluidmusic.android.data.CLOSE_MATCH
 import org.fluidmusic.android.data.matchScore
+import org.fluidmusic.android.data.SEARCH_SETTLE_MS
+import org.fluidmusic.android.data.rememberSearch
 import androidx.compose.material.icons.outlined.Info
 import org.fluidmusic.android.data.Filters
 import org.fluidmusic.android.data.Facet
@@ -49,6 +51,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -76,6 +79,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -371,6 +375,12 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
             finding = false
         }
     }
+    // Keep it in your recent searches once you stop typing, or leave.
+    LaunchedEffect(q) {
+        delay(SEARCH_SETTLE_MS)
+        app.rememberSearch(q)
+    }
+    DisposableEffect(Unit) { onDispose { app.rememberSearch(q) } }
     // Live radio too, when the server offers it.
     val radio = radio()
     var stations by remember { mutableStateOf<List<Station>>(emptyList()) }
@@ -433,13 +443,13 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist)) }
     }
     val shown = hits.filtered(f)
-    val songs = shown.filter { it.kind == Kind.Song && it.src == "Your library" }.map { it.ref as Track }
     val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
     val artists = shown.filter { it.kind == Kind.Artist }.map { it.ref as Artist }
     val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
     // Best first, across every source; loose matches fold away (see MatchScore.kt).
     var loose by remember(q) { mutableStateOf(false) }
     val score = { t: Track -> matchScore(q, t.title, t.artist) }
+    val songs = shown.filter { it.kind == Kind.Song && it.src == "Your library" }.map { it.ref as Track }.sortedByDescending(score)
     val freeAll = shown.filter { it.kind == Kind.Song && it.src != "Your library" && it.ref is Track && it.ref !in plugSet }.map { it.ref as Track }.sortedByDescending(score)
     val plugAll = shown.filter { it.ref in plugSet }.map { it.ref as Track }.sortedByDescending(score)
     val extAll = shown.mapNotNull { it.ref as? ExternalHit }.sortedByDescending { matchScore(q, it.title, it.artist) }
@@ -465,18 +475,28 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     var openFree by remember(q) { mutableStateOf(false) }
     val looseCount = (freeAll.size + plugAll.size + extAll.size) - listOf(freeAll, plugAll).sumOf { l -> l.count { score(it) >= CLOSE_MATCH } } -
         extAll.count { matchScore(q, it.title, it.artist) >= CLOSE_MATCH }
-    // The single best match: your own copy wins a tie.
-    val best: Any? = if (f.kind != null && f.kind != Kind.Song) null else listOf(
-        songs.map { it as Any to score(it) + 0.05 },
-        extAll.map { it as Any to matchScore(q, it.title, it.artist) },
-        (freeAll + plugAll).map { it as Any to score(it) },
-    ).flatten().filter { it.second >= CLOSE_MATCH }.maxByOrNull { it.second }?.first
+    // Your own copy comes before the ones online when it fits what you typed at least as well.
+    val songTop = songs.firstOrNull()?.let(score) ?: 0.0
+    val libFirst = songTop >= CLOSE_MATCH && songTop >= (extAll.firstOrNull { it.service in DOWNLOADABLE }?.let { matchScore(q, it.title, it.artist) } ?: 0.0)
+    fun LazyListScope.librarySongs() {
+        if (songs.isNotEmpty()) {
+            item { Section(if (extSongs.isNotEmpty()) "In your library" else "Songs", "Your library") {} }
+            itemsIndexed(if (allSongs) songs else songs.take(10)) { i, _ -> TrackRow(songs, i) }
+            if (songs.size > 10) item {
+                Box(Modifier.tappable { allSongs = !allSongs }.padding(10.dp)) {
+                    T(if (allSongs) "Show fewer" else "Show all ${songs.size}", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
+                }
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     Page {
         item {
             T("Search", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
-            if (LocalTv.current) TvTextField(q, { q = it }, "Songs, artists, albums, radio") else Field(q, { q = it }, "Songs, artists, albums, radio")
+            val done = { app.rememberSearch(q) }
+            if (LocalTv.current) TvTextField(q, { q = it }, "Songs, artists, albums, radio", onDone = done) else Field(q, { q = it }, "Songs, artists, albums, radio", onDone = done)
+            RecentSearches(q) { q = it }
         }
         if (q.isNotBlank() && hits.isNotEmpty()) item {
             Spacer(Modifier.height(10.dp))
@@ -501,7 +521,6 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         if (q.isNotBlank() && r != null && shown.isEmpty()) {
             item { Spacer(Modifier.height(16.dp)); Muted("Nothing matches. Check the spelling, try fewer words, or clear a filter.") }
         }
-        if (best != null) item { Section("Best match") { BestMatch(best) } }
         if (artistName != null && artistNew.isNotEmpty()) {
             item {
                 Section("More by $artistName", "Songs you don't have yet") {
@@ -515,6 +534,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
             items(list.size) { i -> ExtRow(list[i]) }
             if (artistNew.size > 10) item { SeeMore(openArtist, artistNew.size - 10) { openArtist = !openArtist } }
         }
+        if (libFirst) librarySongs()
         if (extSongs.isNotEmpty()) {
             item { Section("Songs", "From ${extSongs.map { EXTERNAL_NAMES[it.service] ?: it.service }.distinct().joinToString(" and ")}. Save one to keep it in your library") {} }
             val list = if (openSongs) extSongs else extSongs.take(8)
@@ -531,15 +551,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
                 Box(Modifier.tappable { loose = !loose }.padding(8.dp)) { T(if (loose) "Hide" else "Show", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color()) }
             }
         }
-        if (songs.isNotEmpty()) {
-            item { Section(if (extSongs.isNotEmpty()) "In your library" else "Songs", "Your library") {} }
-            itemsIndexed(if (allSongs) songs else songs.take(10)) { i, _ -> TrackRow(songs, i) }
-            if (songs.size > 10) item {
-                Box(Modifier.tappable { allSongs = !allSongs }.padding(10.dp)) {
-                    T(if (allSongs) "Show fewer" else "Show all ${songs.size}", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
-                }
-            }
-        }
+        if (!libFirst) librarySongs()
         if (albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(albums) } }
         if (artists.isNotEmpty()) item {
             Section("Artists") {
@@ -649,45 +661,6 @@ private fun FilterPanel(hits: List<Hit<Any>>, f: Filters, set: (Filters) -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Muted("${hits.filtered(f).size} results", 13.sp, Modifier.weight(1f))
             Btn("Done") { done() }
-        }
-    }
-}
-
-/** The best match across every source, big, with a play button. */
-@Composable
-private fun BestMatch(best: Any) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val title: String
-    val sub: String
-    val play: () -> Unit
-    when (best) {
-        is ExternalHit -> {
-            title = best.title
-            sub = listOfNotNull(best.artist, EXTERNAL_NAMES[best.service] ?: best.service).joinToString(" · ")
-            play = {
-                if (best.embed != null) Embed.play(best)
-                else runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(best.url))) }
-            }
-        }
-        is Track -> {
-            title = best.displayTitle
-            sub = listOfNotNull(best.displayArtist, best.external?.source ?: "Your library").joinToString(" · ")
-            play = { Playback.playTracks(listOf(best)) }
-        }
-        else -> return
-    }
-    Row(
-        Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(16.dp)).tappable(RoundedCornerShape(16.dp)) { play() }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (best is Track) TrackCover(best, 64.dp, 8.dp) else MediaArt((best as ExternalHit).image, title, 64.dp, 8.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            T(title, 17.sp, FontWeight.Bold, maxLines = 2)
-            Muted(sub, 13.sp, maxLines = 1)
-        }
-        Box(Modifier.size(48.dp).background(P.pal.accent.color(), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.PlayArrow, "Play $title", tint = Color.White)
         }
     }
 }
