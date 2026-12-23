@@ -239,3 +239,65 @@ struct LyricsPanel: View {
         }
     }
 }
+
+/// The lyrics card under the cover on Now playing: a few lines that follow the
+/// song. Tap it, or its button, for the full lyrics. It doesn't scroll by
+/// hand, so scrolling the page never gets stuck in it.
+struct LyricsCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let synced: [LrcLine]?
+    let plain: [String]?
+    let position: Double
+    let color: Color
+    let onExpand: () -> Void
+
+    var body: some View {
+        let cur = synced.map { activeLine($0, position) } ?? -1
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Lyrics").font(.headline)
+                Spacer()
+                Button(action: onExpand) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.bold())
+                        .frame(width: 40, height: 40).background(.black.opacity(0.3), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open full lyrics")
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let lines = synced {
+                            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                                Text(l.text.isEmpty ? "♪" : l.text)
+                                    .font(.title2.bold())
+                                    .opacity(i == cur ? 1 : (i < cur ? 0.75 : 0.55))
+                                    .id(i)
+                            }
+                        } else {
+                            ForEach(Array((plain ?? []).enumerated()), id: \.offset) { _, l in
+                                Text(l.isEmpty ? " " : l).font(.title3.weight(.semibold)).opacity(0.92)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollDisabled(true)
+                .onChange(of: cur) { _, c in
+                    guard c >= 0 else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { proxy.scrollTo(max(0, c - 1), anchor: .top) }
+                }
+                .onAppear { if cur > 0 { proxy.scrollTo(cur - 1, anchor: .top) } }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(EdgeInsets(top: 12, leading: 20, bottom: 14, trailing: 14))
+        .frame(height: 340)
+        .background {
+            RoundedRectangle(cornerRadius: 16).fill(color)
+                .overlay(RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.5)))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture(perform: onExpand)
+    }
+}
