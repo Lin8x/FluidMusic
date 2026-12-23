@@ -1,6 +1,15 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.23.0] - 2026-12-23
+
+### Added
+- Lyrics under the cover on Now playing: scroll down to follow them, or open them in full (#58)
+- Visuals that draw the instruments heard in each song, and colors from its cover (#60)
+- A song with several artists is listed under each of them; the first scan after updating reads every song again (#59)
+
+### Fixed
+- Now playing in narrow windows: the seek bar was missing and the lyrics button was cut off (#58)
 ## [0.22.0] - 2026-12-23
 
 ### Added

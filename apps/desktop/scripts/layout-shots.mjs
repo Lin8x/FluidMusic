@@ -91,6 +91,33 @@ try {
     check((await p.inputValue('input[aria-label="Search"]')) === 'Sample', `search text lost at ${w}x${h}`);
   }
 
+  // A song's three-dot menu opens beside its button, all of it on top and on screen.
+  for (const [name, w, h] of SHAPES) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300);
+    const dots = p.locator('.content button[aria-label^="More for"]');
+    const n = await dots.count();
+    check(n > 0, `${name}: no song menus in the search results`);
+    for (const i of new Set([0, n - 1])) {
+      if (n === 0) break;
+      await dots.nth(i).scrollIntoViewIfNeeded();
+      const b = await dots.nth(i).boundingBox();
+      await dots.nth(i).click();
+      await p.waitForTimeout(250);
+      const r = await p.evaluate(() => {
+        const m = document.querySelector('.rowmenu');
+        const q = m.getBoundingClientRect();
+        const seen = [[q.left + 8, q.top + 8], [q.right - 8, q.top + 8], [q.left + 8, q.bottom - 8], [q.right - 8, q.bottom - 8]];
+        return { x: q.left, right: q.right, top: q.top, bottom: q.bottom, whole: seen.every(([x, y]) => m.contains(document.elementFromPoint(x, y))) };
+      });
+      const gap = Math.min(Math.abs(r.top - (b.y + b.height)), Math.abs(b.y - r.bottom));
+      check(r.whole, `${name}: song menu ${i} is cut off or covered`);
+      check(gap <= 8 && r.x <= b.x + b.width && r.right >= b.x, `${name}: song menu ${i} is away from its button`);
+      if (i === 0) await p.screenshot({ path: path.join(OUT, `${name}-menu.png`) });
+      await p.keyboard.press('Escape');
+    }
+  }
+
   // Recent searches: listed under the box, inside the window, and in Settings › Privacy.
   const box = 'input[aria-label="Search"]';
   for (const q of ['Sample Song 1', 'Harbor', 'Mira']) { await p.fill(box, q); await p.press(box, 'Enter'); }

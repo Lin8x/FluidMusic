@@ -6,6 +6,7 @@ import { plural } from '../lib/format';
 import { inDecoy } from '../lib/profiles';
 import { dlJobs, jobLine, loadSiteDownloads, pendingJobs, removeSiteDownload, retrySiteDownload } from '../lib/siteDownloads';
 import { api } from '../lib/store';
+import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
 import { isAdmin } from './PasteLink';
 
@@ -43,11 +44,11 @@ export function LibDownloads() {
 }
 
 function JobRow({ j }: { j: DownloadJob }) {
-  const [menu, setMenu] = useState(false);
+  const [from, setFrom] = useState<HTMLElement | null>(null);
   const name = j.title ?? j.url;
   const live = j.state !== 'failed';
   const act = (f: (a: NonNullable<typeof api.value>) => Promise<void>) => () => {
-    setMenu(false);
+    setFrom(null);
     if (api.value) void f(api.value);
   };
   return (
@@ -62,26 +63,27 @@ function JobRow({ j }: { j: DownloadJob }) {
           </span>
         )}
       </span>
-      <span class="dl-more">
-        <button class="b hv round sm" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          <Icon name="more" size={18} stroke={3} />
-        </button>
-        {menu && (
-          <>
-            <div class="scrim clear" onClick={() => setMenu(false)} />
-            <div class="pop rowmenu" role="menu" onKeyDown={(e) => e.key === 'Escape' && setMenu(false)}>
-              {!live && (
-                <button role="menuitem" class="b hv menu-i" onClick={act((a) => retrySiteDownload(a, j))}>
-                  Try again
-                </button>
-              )}
-              <button role="menuitem" class="b hv menu-i bad" onClick={act((a) => removeSiteDownload(a, j))}>
-                {live ? 'Stop and remove' : 'Remove'}
-              </button>
-            </div>
-          </>
-        )}
-      </span>
+      <button
+        class="b hv round sm dl-more"
+        aria-label={`More for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={!!from}
+        onClick={(e) => setFrom(from ? null : e.currentTarget)}
+      >
+        <Icon name="more" size={18} stroke={3} />
+      </button>
+      {from && (
+        <FloatMenu from={from} onClose={() => setFrom(null)}>
+          {!live && (
+            <button role="menuitem" class="b hv menu-i" onClick={act((a) => retrySiteDownload(a, j))}>
+              Try again
+            </button>
+          )}
+          <button role="menuitem" class="b hv menu-i bad" onClick={act((a) => removeSiteDownload(a, j))}>
+            {live ? 'Stop and remove' : 'Remove'}
+          </button>
+        </FloatMenu>
+      )}
     </li>
   );
 }

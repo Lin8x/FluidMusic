@@ -1,5 +1,6 @@
 import { artistsOf } from '../lib/credits';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
 import { KIND_GROUPS, canHideFiles, moveOutOfMusic, putBackSong } from '../lib/hidden';
@@ -32,49 +33,30 @@ export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
 
 /** The three dots on a song, and the menu they open. */
 export function SongMore({ t, cls = 'ra', size = 18, onRemove }: { t: Track; cls?: string; size?: number; onRemove?: () => void }) {
-  // Where the button was when it was pressed: the menu floats over the page
-  // there, so a shelf that hides what doesn't fit can't cut it off.
-  const [at, setAt] = useState<DOMRect | null>(null);
+  // The button, while its menu is open beside it.
+  const [from, setFrom] = useState<HTMLElement | null>(null);
   return (
     <>
       <button
         class={`b hv round sm ${cls}`}
         aria-label={`More for ${trackTitle(t)}`}
         aria-haspopup="menu"
-        aria-expanded={!!at}
+        aria-expanded={!!from}
         onClick={(e) => {
           e.stopPropagation();
-          setAt(at ? null : (e.currentTarget as HTMLElement).getBoundingClientRect());
+          setFrom(from ? null : e.currentTarget);
         }}
       >
         <Icon name="more" size={size} stroke={3} />
       </button>
-      {at && <RowMenu t={t} at={at} onClose={() => setAt(null)} onRemove={onRemove} />}
+      {from && <RowMenu t={t} from={from} onClose={() => setFrom(null)} onRemove={onRemove} />}
     </>
   );
 }
 
-/** Under the button when there's more room below it, else above; never off the side. */
-function menuPlace(at: DOMRect) {
-  const below = window.innerHeight - at.bottom;
-  const room = Math.max(below, at.top) - 16;
-  return {
-    position: 'fixed' as const,
-    right: 'auto',
-    left: Math.max(8, Math.min(at.right, window.innerWidth - 8) - 250),
-    maxHeight: Math.min(460, room),
-    ...(below >= at.top ? { top: at.bottom + 4, bottom: 'auto' } : { top: 'auto', bottom: window.innerHeight - at.top + 4 }),
-  };
-}
-
-function RowMenu({ t, at, onClose, onRemove }: { t: Track; at: DOMRect; onClose: () => void; onRemove?: () => void }) {
+function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; onClose: () => void; onRemove?: () => void }) {
   // One level at a time: the menu, the playlists, or "Move out of music".
   const [sub, setSub] = useState<'menu' | 'playlist' | 'hide'>('menu');
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, []);
   const act = (f: () => void) => () => {
     onClose();
     f();
@@ -88,113 +70,110 @@ function RowMenu({ t, at, onClose, onRemove }: { t: Track; at: DOMRect; onClose:
     </button>
   );
   return (
-    <>
-      <div class="scrim clear" onClick={onClose} />
-      <div class="pop rowmenu" role="menu" style={menuPlace(at)} onDblClick={(e) => e.stopPropagation()}>
-        {sub === 'playlist' && (
-          <>
-            {back('Add to playlist')}
-            <button
-              role="menuitem"
-              class="b hv menu-i"
-              onClick={act(() => {
-                const name = prompt('Name the new playlist', 'New playlist');
-                if (name !== null) createPlaylist(name, [t]);
-              })}
-            >
-              <Icon name="plus" size={14} /> New playlist
+    <FloatMenu from={from} onClose={onClose}>
+      {sub === 'playlist' && (
+        <>
+          {back('Add to playlist')}
+          <button
+            role="menuitem"
+            class="b hv menu-i"
+            onClick={act(() => {
+              const name = prompt('Name the new playlist', 'New playlist');
+              if (name !== null) createPlaylist(name, [t]);
+            })}
+          >
+            <Icon name="plus" size={14} /> New playlist
+          </button>
+          {viewData.value.playlists.map((p) => (
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => addToPlaylist(p.id, [t]))}>
+              {p.name}
             </button>
-            {viewData.value.playlists.map((p) => (
-              <button role="menuitem" class="b hv menu-i" onClick={act(() => addToPlaylist(p.id, [t]))}>
-                {p.name}
-              </button>
-            ))}
-          </>
-        )}
-        {sub === 'hide' && (
-          <>
-            {back(`${trackTitle(t)} isn't a song?`)}
-            <p class="menu-note">It leaves Home, mixes and your music, and goes to Your Library › Hidden. Nothing is deleted.</p>
-            {KIND_GROUPS.map(([k]) => (
-              <button role="menuitem" class="b hv menu-i" onClick={act(() => void moveOutOfMusic(t, k))}>
-                {KIND_PHRASE[k]}
-              </button>
-            ))}
-          </>
-        )}
-        {sub === 'menu' && (
-          <>
-            <button role="menuitem" class="b hv menu-i" onClick={act(() => addNext([t]))}>Play next</button>
-            <button role="menuitem" class="b hv menu-i" onClick={act(() => addToQueue([t]))}>Add to queue</button>
-            {mine && (
-              <button role="menuitem" class="b hv menu-i" aria-haspopup="menu" onClick={() => setSub('playlist')}>
-                Add to playlist <span class="menu-arrow"><Icon name="fwd" size={14} stroke={2.2} /></span>
-              </button>
-            )}
-            <button
-              role="menuitem"
-              class="b hv menu-i"
-              onClick={act(async () => {
-                const list = await songMix(t);
-                playTracks(list, 0);
-                showToast(`Playing a mix from ${trackTitle(t)}`);
-              })}
-            >
-              Start a mix from this song
+          ))}
+        </>
+      )}
+      {sub === 'hide' && (
+        <>
+          {back(`${trackTitle(t)} isn't a song?`)}
+          <p class="menu-note">It leaves Home, mixes and your music, and goes to Your Library › Hidden. Nothing is deleted.</p>
+          {KIND_GROUPS.map(([k]) => (
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => void moveOutOfMusic(t, k))}>
+              {KIND_PHRASE[k]}
             </button>
-            {onRemove && (
-              <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
-            )}
-            <div class="menu-sep" role="separator" />
-            {artistsOf(t).map((a, _, all) => (
-              <button key={a.id} role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: a.id }))}>
-                {all.length > 1 ? `Go to ${a.name}` : 'Go to artist'}
-              </button>
-            ))}
-            {t.album_id != null && (
-              <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>
-            )}
-            {t.external?.page && (
-              <a role="menuitem" class="b hv menu-i" href={t.external.page} target="_blank" rel="noreferrer noopener" onClick={onClose}>
-                Open on {t.external.source}
-              </a>
-            )}
-            {video && (
-              <button role="menuitem" class="b hv menu-i" onClick={act(() => (watching.value = video))}>
-                {tr('videos.watchVideo')}
-              </button>
-            )}
-            <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t))}>
-              {isLibraryTrack(t) ? 'Song info and edit' : tr('info.open')}
+          ))}
+        </>
+      )}
+      {sub === 'menu' && (
+        <>
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => addNext([t]))}>Play next</button>
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => addToQueue([t]))}>Add to queue</button>
+          {mine && (
+            <button role="menuitem" class="b hv menu-i" aria-haspopup="menu" onClick={() => setSub('playlist')}>
+              Add to playlist <span class="menu-arrow"><Icon name="fwd" size={14} stroke={2.2} /></span>
             </button>
-            {isLibraryTrack(t) && (
-              <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t, 'lyrics'))}>
-                {tr('lyrics.findOrEdit')}
-              </button>
-            )}
-            {mine && (
-              <>
-                <div class="menu-sep" role="separator" />
-                {marked ? (
-                  <button role="menuitem" class="b hv menu-i" onClick={act(() => putBackSong(t))}>
-                    It's a song: put it back in my music
-                  </button>
-                ) : (
-                  <button role="menuitem" class="b hv menu-i" aria-haspopup="menu" onClick={() => setSub('hide')}>
-                    Move out of music <span class="menu-arrow"><Icon name="fwd" size={14} stroke={2.2} /></span>
-                  </button>
-                )}
-                {canHideFiles.value && (
-                  <button role="menuitem" class="b hv menu-i bad" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
-                    Remove from library
-                  </button>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </>
+          )}
+          <button
+            role="menuitem"
+            class="b hv menu-i"
+            onClick={act(async () => {
+              const list = await songMix(t);
+              playTracks(list, 0);
+              showToast(`Playing a mix from ${trackTitle(t)}`);
+            })}
+          >
+            Start a mix from this song
+          </button>
+          {onRemove && (
+            <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
+          )}
+          <div class="menu-sep" role="separator" />
+          {artistsOf(t).map((a, _, all) => (
+            <button key={a.id} role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: a.id }))}>
+              {all.length > 1 ? `Go to ${a.name}` : 'Go to artist'}
+            </button>
+          ))}
+          {t.album_id != null && (
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>
+          )}
+          {t.external?.page && (
+            <a role="menuitem" class="b hv menu-i" href={t.external.page} target="_blank" rel="noreferrer noopener" onClick={onClose}>
+              Open on {t.external.source}
+            </a>
+          )}
+          {video && (
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => (watching.value = video))}>
+              {tr('videos.watchVideo')}
+            </button>
+          )}
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t))}>
+            {isLibraryTrack(t) ? 'Song info and edit' : tr('info.open')}
+          </button>
+          {isLibraryTrack(t) && (
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => openInfo(t, 'lyrics'))}>
+              {tr('lyrics.findOrEdit')}
+            </button>
+          )}
+          {mine && (
+            <>
+              <div class="menu-sep" role="separator" />
+              {marked ? (
+                <button role="menuitem" class="b hv menu-i" onClick={act(() => putBackSong(t))}>
+                  It's a song: put it back in my music
+                </button>
+              ) : (
+                <button role="menuitem" class="b hv menu-i" aria-haspopup="menu" onClick={() => setSub('hide')}>
+                  Move out of music <span class="menu-arrow"><Icon name="fwd" size={14} stroke={2.2} /></span>
+                </button>
+              )}
+              {canHideFiles.value && (
+                <button role="menuitem" class="b hv menu-i bad" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
+                  Remove from library
+                </button>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </FloatMenu>
   );
 }
 
