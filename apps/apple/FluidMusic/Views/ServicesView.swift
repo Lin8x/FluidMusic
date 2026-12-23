@@ -233,7 +233,7 @@ struct EmbedSheet: View {
                 if let img = hit.image, let u = app.api?.mediaImageURL(img) {
                     AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
                 }
-                Text("Loading from YouTube…").font(.caption).foregroundStyle(.white)
+                Text("Getting it from YouTube, this takes a few seconds…").font(.caption).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.black.opacity(0.6), in: Capsule()).padding(10)
             }

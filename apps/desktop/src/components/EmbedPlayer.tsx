@@ -79,7 +79,7 @@ export function EmbedPlayer() {
         <div class="muted">{[h.artist, name].filter(Boolean).join(' · ')}</div>
         {w === 'loading' ? (
           <div class="embed-frame embed-wait" style={poster ? { backgroundImage: `url("${poster}")` } : undefined} aria-busy="true">
-            <span class="embed-wait-l">Loading from {name}…</span>
+            <span class="embed-wait-l">Getting it from {name}, this takes a few seconds…</span>
           </div>
         ) : 'stream' in w && a ? (
           <video

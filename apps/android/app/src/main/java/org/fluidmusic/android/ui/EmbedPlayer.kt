@@ -113,7 +113,7 @@ fun EmbedHost() {
                 when (val w = watch) {
                     Watch.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         MediaArt(h.image, h.title, null, 0.dp)
-                        Muted("Loading from $name…", 12.sp, modifier = Modifier.padding(10.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp).align(Alignment.BottomStart))
+                        Muted("Getting it from $name, this takes a few seconds…", 12.sp, modifier = Modifier.padding(10.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp).align(Alignment.BottomStart))
                     }
                     is Watch.Failed -> Column(
                         Modifier.fillMaxSize().padding(14.dp),

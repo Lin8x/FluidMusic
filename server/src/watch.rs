@@ -33,6 +33,8 @@ const INFO_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_WAIT: Duration = Duration::from_secs(10);
 /// How long a stream that still answers 403 is tried again before giving up.
 const RETRY_FOR: Duration = Duration::from_secs(8);
+/// Times yt-dlp is run when YouTube answers with its bot check.
+const BOT_TRIES: u32 = 2;
 
 /// Picture and sound in one file (what a `<video>` can play), 720p at most to
 /// keep it light; failing that, sound only.
@@ -188,21 +190,28 @@ async fn resolve(
     argv.extend(d.common_args());
     argv.push("--".into());
     argv.push(page);
-    let run = crate::host::command(&tool)
-        .args(&argv)
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let out = tokio::time::timeout(INFO_TIMEOUT, run)
-        .await
-        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "YouTube took too long to answer"))?
-        .map_err(|e| {
-            ApiError::new(
-                StatusCode::BAD_GATEWAY,
-                format!("couldn't start yt-dlp: {e}"),
-            )
-        })?;
-    if !out.status.success() {
+    // YouTube's bot check comes and goes: a second try a few seconds later
+    // often gets through.
+    let mut attempt = 0;
+    let out = loop {
+        attempt += 1;
+        let run = crate::host::command(&tool)
+            .args(&argv)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output();
+        let out = tokio::time::timeout(INFO_TIMEOUT, run)
+            .await
+            .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "YouTube took too long to answer"))?
+            .map_err(|e| {
+                ApiError::new(
+                    StatusCode::BAD_GATEWAY,
+                    format!("couldn't start yt-dlp: {e}"),
+                )
+            })?;
+        if out.status.success() {
+            break out;
+        }
         let err = String::from_utf8_lossy(&out.stderr);
         let why = err
             .lines()
@@ -210,8 +219,12 @@ async fn resolve(
             .find(|l| l.starts_with("ERROR:"))
             .map(|l| l.trim_start_matches("ERROR:").trim().to_owned())
             .unwrap_or_else(|| "yt-dlp couldn't read that video".into());
+        if attempt < BOT_TRIES && is_bot_check(&why) {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            continue;
+        }
         return Err(ApiError::new(StatusCode::BAD_GATEWAY, friendly(&why)));
-    }
+    };
     let text = String::from_utf8_lossy(&out.stdout);
     let chosen: Chosen = text
         .lines()
@@ -238,10 +251,15 @@ fn ready_at(id: &str) -> Option<Instant> {
     m.get(id).map(|v| v.ready_at)
 }
 
+/// YouTube asking to sign in to prove this isn't a bot.
+fn is_bot_check(why: &str) -> bool {
+    let l = why.to_ascii_lowercase();
+    l.contains("not a bot") || l.contains("confirm you")
+}
+
 /// yt-dlp's error, said plainly.
 pub fn friendly(why: &str) -> String {
-    let l = why.to_ascii_lowercase();
-    if l.contains("not a bot") || l.contains("confirm you") {
+    if is_bot_check(why) {
         "YouTube wants to check that this server isn't a bot. Try again in a few minutes, or open it on YouTube".into()
     } else {
         crate::downloader::friendly(why)
