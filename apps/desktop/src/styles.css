@@ -1753,40 +1753,47 @@ span.cover {
   color: var(--muted);
 }
 
-@media (max-width: 860px) {
-  /* Narrow windows: the section list scrolls sideways above the panel. */
-  .set-layout {
-    flex-direction: column;
-    gap: 16px;
-  }
-  .set-nav {
-    position: static;
-    flex: none;
-    width: 100%;
-  }
-  .set-nav-list {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-bottom: 4px;
-  }
-  .set-nav-group {
-    flex-direction: row;
-    gap: 6px;
-  }
-  .set-nav-h {
-    display: none;
-  }
-  .set-nav-i {
-    flex: none;
-  }
-  .set-header .set-tile.lg {
-    display: none;
-  }
-  .set-card {
-    padding: 0 14px;
-  }
+/* Was @media (max-width: 860px): now follows the shared window classes (design/layout.json). */
+/* Narrow windows: the section list scrolls sideways above the panel. */
+:root:is([data-w='compact'],[data-w='medium']) .set-layout {
+  flex-direction: column;
+  gap: 16px;
 }
+
+:root:is([data-w='compact'],[data-w='medium']) .set-nav {
+  position: static;
+  flex: none;
+  width: 100%;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .set-nav-list {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .set-nav-group {
+  flex-direction: row;
+  gap: 6px;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .set-nav-h {
+  display: none;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .set-nav-i {
+  flex: none;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .set-header .set-tile.lg {
+  display: none;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .set-card {
+  padding: 0 14px;
+}
+
 
 .set-row {
   display: flex;
@@ -2061,130 +2068,159 @@ kbd {
   }
 }
 
-@media (max-width: 1100px) {
-  .vol {
-    width: 100px;
-  }
-  .fmt {
-    display: none;
-  }
-  .tracks.with-album .tr {
-    grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 64px 40px;
-  }
-  .tracks .c-fmt {
-    display: none;
-  }
+/* Was @media (max-width: 1100px): now follows the shared window classes (design/layout.json). */
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded']) .vol {
+  width: 100px;
 }
 
-/* Narrow: the sidebar becomes a drawer (the mockup hides it below 860px). */
-@media (max-width: 860px) {
-  .side {
-    position: fixed;
-    z-index: 46;
-    inset: 0 auto 0 0;
-    width: 260px;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease-out;
-    box-shadow: 0 0 60px rgba(0, 0, 0, 0.5);
-  }
-  .side.open {
-    transform: none;
-  }
-  .side-scrim {
-    z-index: 45;
-  }
-  .menu-btn {
-    display: inline-grid;
-  }
-  .top {
-    padding: 10px 14px;
-  }
-  .page {
-    padding: 18px 16px 32px;
-  }
-  .hero {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .hero-art {
-    width: min(220px, 60vw);
-  }
-  .player {
-    grid-template-columns: minmax(0, 1fr) auto;
-    height: auto;
-    padding: 10px 12px;
-  }
-  .ctl {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .seek {
-    display: none;
-  }
-  .right {
-    display: none;
-  }
-  .ctl-row {
-    gap: 6px;
-  }
-  .ctl-row .sm {
-    display: none;
-  }
-  .tracks.with-album .tr,
-  .tr {
-    grid-template-columns: 32px minmax(0, 1fr) 52px 36px;
-    gap: 8px;
-    padding: 0 6px;
-  }
-  .tracks .c-album {
-    display: none;
-  }
-  .grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 16px 14px;
-  }
-  .kbd-hint {
-    display: none;
-  }
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded']) .fmt {
+  display: none;
 }
+
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded']) .tracks.with-album .tr {
+  grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 64px 40px;
+}
+
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded']) .tracks .c-fmt {
+  display: none;
+}
+
+
+/* Phone layout (narrow and tall windows): the sidebar becomes a drawer behind the menu button,
+   with bottom tabs for the main places. Medium windows use the rail instead (see below). */
+:root[data-w='compact'] .side {
+  position: fixed;
+  z-index: 46;
+  inset: 0 auto 0 0;
+  width: 260px;
+  transform: translateX(-100%);
+  transition: transform 0.2s ease-out;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-w='compact'] .side.open {
+  transform: none;
+}
+
+:root[data-w='compact'] .side-scrim {
+  z-index: 45;
+}
+
+:root[data-w='compact'] .menu-btn {
+  display: inline-grid;
+}
+
+:root[data-w='compact'] .top {
+  padding: 10px 14px;
+}
+
+:root[data-w='compact'] .page {
+  padding: 18px 16px 32px;
+}
+
+:root[data-w='compact'] .hero {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+:root[data-w='compact'] .hero-art {
+  width: min(220px, 60vw);
+}
+
+:root[data-w='compact'] .player {
+  grid-template-columns: minmax(0, 1fr) auto;
+  height: auto;
+  padding: 10px 12px;
+}
+
+:root[data-w='compact'] .ctl {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:root[data-w='compact'] .seek {
+  display: none;
+}
+
+:root[data-w='compact'] .right {
+  display: none;
+}
+
+:root[data-w='compact'] .ctl-row {
+  gap: 6px;
+}
+
+:root[data-w='compact'] .ctl-row .sm {
+  display: none;
+}
+
+:root[data-w='compact'] .tracks.with-album .tr,
+:root[data-w='compact'] .tr {
+  grid-template-columns: 32px minmax(0, 1fr) 52px 36px;
+  gap: 8px;
+  padding: 0 6px;
+}
+
+:root[data-w='compact'] .tracks .c-album {
+  display: none;
+}
+
+:root[data-w='compact'] .grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px 14px;
+}
+
+:root[data-w='compact'] .kbd-hint {
+  display: none;
+}
+
 
 /* Short windows: shrink the chrome so content still has room. */
-@media (max-height: 560px) {
-  .top {
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-  .player {
-    height: 62px;
-  }
-  .np-cover img,
-  .np-cover span {
-    width: 40px !important;
-    height: 40px !important;
-  }
-  .page {
-    padding-top: 14px;
-  }
-  .hero-art {
-    width: 140px;
-  }
-  .brand {
-    padding-bottom: 8px;
-  }
-  .nav {
-    height: 30px;
-  }
-  .playon {
-    bottom: 70px;
-  }
-  .np-body {
-    padding: 24px;
-    gap: 24px;
-  }
-  .np-art {
-    width: min(260px, 45vh);
-  }
+/* Was @media (max-height: 560px): now follows the shared window classes (design/layout.json). */
+:root:is([data-h='short'],[data-h='tiny']) .top {
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
+
+:root:is([data-h='short'],[data-h='tiny']) .player {
+  height: 62px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .np-cover img,
+:root:is([data-h='short'],[data-h='tiny']) .np-cover span {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .page {
+  padding-top: 14px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .hero-art {
+  width: 140px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .brand {
+  padding-bottom: 8px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .nav {
+  height: 30px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .playon {
+  bottom: 70px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .np-body {
+  padding: 24px;
+  gap: 24px;
+}
+
+:root:is([data-h='short'],[data-h='tiny']) .np-art {
+  width: min(260px, 45vh);
+}
+
 
 /* ---------- profiles, lock and decoy ---------- */
 
@@ -2812,12 +2848,12 @@ kbd {
   color: var(--muted);
 }
 
-@media (max-width: 860px) {
-  .log-row {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
+/* Was @media (max-width: 860px): now follows the shared window classes (design/layout.json). */
+:root:is([data-w='compact'],[data-w='medium']) .log-row {
+  grid-template-columns: 1fr;
+  gap: 2px;
 }
+
 
 /* About and updates */
 .set-h {
@@ -3806,17 +3842,19 @@ kbd {
   place-items: center;
 }
 
-@media (max-width: 860px) {
-  .np-pick span {
-    display: none;
-  }
-  .np-pick button {
-    padding: 0 8px;
-  }
-  .np-top-t {
-    display: none;
-  }
+/* Was @media (max-width: 860px): now follows the shared window classes (design/layout.json). */
+:root:is([data-w='compact'],[data-w='medium']) .np-pick span {
+  display: none;
 }
+
+:root:is([data-w='compact'],[data-w='medium']) .np-pick button {
+  padding: 0 8px;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .np-top-t {
+  display: none;
+}
+
 
 /* ---------- song info panel ---------- */
 
@@ -5958,12 +5996,12 @@ kbd {
   background: #fff;
   transform: translateY(-1px) scale(1.03);
 }
-@media (max-width: 480px) {
-  .intro-btn {
-    min-width: 0;
-    padding: 13px 20px;
-  }
+/* Was @media (max-width: 480px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .intro-btn {
+  min-width: 0;
+  padding: 13px 20px;
 }
+
 .intro-count {
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
@@ -5990,15 +6028,16 @@ kbd {
 .sc-split.rev > :first-child {
   order: 2;
 }
-@media (max-width: 760px) {
-  .sc-split {
-    grid-template-columns: 1fr;
-    gap: 22px;
-  }
-  .sc-split.rev > :first-child {
-    order: 0;
-  }
+/* Was @media (max-width: 760px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .sc-split {
+  grid-template-columns: 1fr;
+  gap: 22px;
 }
+
+:root[data-w='compact'] .sc-split.rev > :first-child {
+  order: 0;
+}
+
 .intro-copy > * {
   animation: sc-in 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -7142,21 +7181,24 @@ kbd {
 }
 
 /* Narrow windows: the state goes under the name, lined up with it. */
-@media (max-width: 560px) {
-  .src-row {
-    align-items: flex-start;
-  }
-  .src-t {
-    flex-basis: calc(100% - 46px);
-  }
-  .src-state {
-    margin-left: 46px;
-    align-self: center;
-  }
-  .src-row .btn {
-    margin-left: auto;
-  }
+/* Was @media (max-width: 560px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .src-row {
+  align-items: flex-start;
 }
+
+:root[data-w='compact'] .src-t {
+  flex-basis: calc(100% - 46px);
+}
+
+:root[data-w='compact'] .src-state {
+  margin-left: 46px;
+  align-self: center;
+}
+
+:root[data-w='compact'] .src-row .btn {
+  margin-left: auto;
+}
+
 
 /* first run: folders */
 
@@ -7588,11 +7630,11 @@ kbd {
   align-self: flex-end;
   opacity: 0.9;
 }
-@media (max-width: 760px) {
-  .start-card {
-    grid-template-columns: 1fr;
-  }
+/* Was @media (max-width: 760px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .start-card {
+  grid-template-columns: 1fr;
 }
+
 
 /* ---------- Your Library ---------- */
 
@@ -7754,40 +7796,47 @@ kbd {
   overflow: hidden;
 }
 
-@media (max-width: 1100px) {
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* Was @media (max-width: 1100px): now follows the shared window classes (design/layout.json). */
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded']) .tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-@media (max-width: 560px) {
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .tile {
-    height: 48px;
-  }
-  .tile-main .cover,
-  .tile-main .liked-cover {
-    width: 48px !important;
-    height: 48px !important;
-  }
-  .tile-p {
-    display: none;
-  }
-  .tile-t {
-    padding-right: 8px;
-  }
-  .rail {
-    grid-auto-columns: 136px;
-  }
-  .lib-count {
-    display: none;
-  }
-  .lib-find {
-    flex: 1;
-  }
+
+/* Was @media (max-width: 560px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+:root[data-w='compact'] .tile {
+  height: 48px;
+}
+
+:root[data-w='compact'] .tile-main .cover,
+:root[data-w='compact'] .tile-main .liked-cover {
+  width: 48px !important;
+  height: 48px !important;
+}
+
+:root[data-w='compact'] .tile-p {
+  display: none;
+}
+
+:root[data-w='compact'] .tile-t {
+  padding-right: 8px;
+}
+
+:root[data-w='compact'] .rail {
+  grid-auto-columns: 136px;
+}
+
+:root[data-w='compact'] .lib-count {
+  display: none;
+}
+
+:root[data-w='compact'] .lib-find {
+  flex: 1;
+}
+
 
 @media (pointer: coarse) {
   .tile-p,
@@ -8318,11 +8367,11 @@ kbd {
   min-width: 0;
 }
 
-@media (max-width: 560px) {
-  .lib-pinned {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* Was @media (max-width: 560px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .lib-pinned {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
 
 /* A section's one-line description, under its title so a phone never squeezes the two together. */
 .sec-lead {
@@ -8332,15 +8381,16 @@ kbd {
   line-height: 1.45;
 }
 
-@media (max-width: 560px) {
-  .sec-h {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .sec-h h2 {
-    min-width: 0;
-  }
+/* Was @media (max-width: 560px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .sec-h {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
+
+:root[data-w='compact'] .sec-h h2 {
+  min-width: 0;
+}
+
 
 /* Podcasts › Browse */
 
@@ -8754,11 +8804,11 @@ kbd {
   font-size: 12px;
   line-height: 1.45;
 }
-@media (max-width: 640px) {
-  .same-card {
-    flex-wrap: wrap;
-  }
+/* Was @media (max-width: 640px): now follows the shared window classes (design/layout.json). */
+:root[data-w='compact'] .same-card {
+  flex-wrap: wrap;
 }
+
 
 /* Artist page › Edit artist */
 .artist-edit {
@@ -8883,4 +8933,196 @@ kbd {
 .about-links a.btn,
 .artist-edit a.btn {
   text-decoration: none;
+}
+
+/* ---------- adaptive layout ----------
+   lib/layout/shape.ts puts the window's width class (compact, medium, expanded,
+   large, xlarge) and height class (regular, short, tiny) on <html>, from the
+   breakpoints in design/layout.json. Only the arrangement changes: every layout
+   can do everything the others can. */
+
+.side {
+  transition: flex-basis 0.2s ease, padding 0.2s ease;
+}
+
+.tabbar {
+  display: none;
+}
+
+/* Phone layout: bottom tabs, larger touch targets, the player sits above the tabs. */
+:root[data-w='compact'] .tabbar {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+}
+
+:root[data-w='compact'] .tab {
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+:root[data-w='compact'] .tab-ic {
+  width: 56px;
+  height: 30px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+}
+
+:root[data-w='compact'] .tab.cur {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+:root[data-w='compact'] .tab.cur .tab-ic {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+:root[data-w='compact'] .top .round,
+:root[data-w='compact'] .ctl-row .round {
+  width: 40px;
+  height: 40px;
+}
+
+:root[data-w='compact'] .searchbox {
+  height: 40px;
+  margin-left: 0;
+}
+
+:root[data-w='compact'] .add-music-btn {
+  font-size: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+:root[data-w='compact'] .add-music-btn span {
+  font-size: 20px;
+}
+
+:root[data-w='compact'] .top [aria-label='Forward'] {
+  display: none;
+}
+
+/* Keep what you're typing in view above the on-screen keyboard. */
+:root[data-w='compact'] .app {
+  padding-bottom: var(--kb, 0px);
+}
+
+/* Side rail: medium windows, and short windows that aren't phone-shaped.
+   Playlists move to Your Library, which is in the rail. */
+:root[data-nav='rail'] .side {
+  flex-basis: 84px;
+  padding: 10px 6px;
+  scrollbar-width: none;
+}
+
+:root[data-nav='rail'] .nav {
+  flex-direction: column;
+  justify-content: center;
+  height: auto;
+  min-height: 56px;
+  padding: 6px 2px;
+  gap: 3px;
+  font-size: 11px;
+  text-align: center;
+}
+
+:root[data-nav='rail'] .brand {
+  justify-content: center;
+  padding: 4px 0 10px;
+}
+
+:root[data-nav='rail'] .brand span,
+:root[data-nav='rail'] .side-h,
+:root[data-nav='rail'] .nav.pl,
+:root[data-nav='rail'] .srv span:not(.dot) {
+  display: none;
+}
+
+:root[data-nav='rail'] .side-foot {
+  padding: 10px 0 4px;
+  display: flex;
+  justify-content: center;
+}
+
+:root[data-nav='rail'] .srv {
+  margin: 0;
+}
+
+:root[data-w='medium'] .page {
+  padding: 20px 22px 32px;
+}
+
+:root[data-w='medium'] .top {
+  padding: 10px 16px;
+}
+
+:root[data-w='medium'] .add-music-btn {
+  font-size: 0;
+  padding: 0;
+  width: 34px;
+  justify-content: center;
+}
+
+:root[data-w='medium'] .add-music-btn span {
+  font-size: 17px;
+}
+
+/* Very wide: a roomier sidebar, more columns, and content kept at a readable width. */
+:root[data-w='xlarge'] .side {
+  flex-basis: 264px;
+}
+
+:root[data-w='xlarge'] .page {
+  max-width: none;
+  padding-inline: max(28px, calc((100% - 1480px) / 2));
+}
+
+:root[data-nav='rail'] .kbd-hint {
+  display: none;
+}
+
+/* Very short: decorations and secondary controls go first; everything still scrolls and works. */
+:root[data-h='tiny'] .nav {
+  min-height: 40px;
+  font-size: 0;
+  gap: 0;
+}
+
+:root[data-h='tiny'] .brand,
+:root[data-h='tiny'] .side-foot,
+:root[data-h='tiny'] .kbd-hint,
+:root[data-h='tiny'] .seek,
+:root[data-h='tiny'] .top [aria-label='Forward'],
+:root[data-h='tiny'] .hero-art {
+  display: none;
+}
+
+:root[data-h='tiny'] .player {
+  height: 52px;
+}
+
+:root[data-h='tiny'] .page {
+  padding: 10px 16px 16px;
+}
+
+:root[data-h='tiny'] .page section {
+  margin-top: 18px;
+}
+
+:root[data-calm='true'] .side {
+  transition: none;
 }

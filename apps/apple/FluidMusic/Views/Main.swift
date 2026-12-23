@@ -75,10 +75,13 @@ enum AppSection: String, CaseIterable, Identifiable {
 
 struct MainView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.horizontalSizeClass) private var size
     @Environment(\.pal) private var pal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var section: AppSection? = .home
     @State private var path = NavigationPath()
+    /// The phone layout's tabs, each with its own stack.
+    @State private var tab: AppSection = .home
+    @State private var paths: [AppSection: NavigationPath] = [:]
 
     /// Radio and Podcasts aren't in decoy mode.
     private var sidebar: [AppSection] {
@@ -86,70 +89,136 @@ struct MainView: View {
         return app.inDecoy ? all.filter { $0 != .radio && $0 != .podcasts } : all
     }
 
-    /// iPhone tabs, like the mockup.
+    /// The slim rail: the main places, with albums, artists, songs and playlists in Your Library.
+    private var rail: [AppSection] {
+        let all: [AppSection] = [.home, .search, .library, .radio, .podcasts, .settings]
+        return app.inDecoy ? all.filter { $0 != .radio && $0 != .podcasts } : all
+    }
+
+    /// Phone-layout tabs, like the mockup.
     private var tabs: [AppSection] {
         app.inDecoy ? [.home, .search, .library] : [.home, .search, .library, .radio, .podcasts]
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if app.active?.preview == true {
-                HStack {
-                    Text("Previewing decoy mode. This is what someone sees with your decoy PIN.").font(.footnote).foregroundStyle(.white)
-                    Spacer()
-                    FMButton(title: "Exit preview") { app.exitPreview() }
+        // The layout follows the window, not the device: it's picked from the space the app
+        // actually has, and changes live as the window is resized, split or rotated.
+        GeometryReader { geo in
+            let shape = WindowShape.of(geo.size)
+            VStack(spacing: 0) {
+                if app.active?.preview == true {
+                    HStack {
+                        Text("Previewing decoy mode. This is what someone sees with your decoy PIN.").font(.footnote).foregroundStyle(.white)
+                        Spacer()
+                        FMButton(title: "Exit preview") { app.exitPreview() }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 8).background(pal.accent)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8).background(pal.accent)
-            }
-            if size == .regular {
-                // iPad: a sidebar like the desktop app.
-                NavigationSplitView {
-                    List(selection: $section) {
-                        ForEach(sidebar) { s in Label(s.rawValue, systemImage: s.icon).tag(s as AppSection?) }
-                        if !app.viewData.playlists.isEmpty {
-                            Section("Playlists") {
-                                ForEach(app.viewData.playlists) { p in
-                                    Button { path.append(Dest.playlist(p.id)) } label: { Label(p.name, systemImage: "music.note.list") }
-                                }
-                            }
-                        }
-                        SwiftUI.Section { ProfileRow() }
-                    }
-                    .navigationTitle("FluidMusic")
-                } detail: {
-                    NavigationStack(path: $path) {
-                        screen(section ?? .home).navigationDestination(for: Dest.self) { DestView(dest: $0) }
-                    }
-                }
-                .safeAreaInset(edge: .bottom) { MiniPlayer() }
-            } else {
-                // iPhone: tabs.
-                TabView {
-                    ForEach(tabs) { s in
-                        NavigationStack {
-                            screen(s)
-                                .navigationDestination(for: Dest.self) { DestView(dest: $0) }
-                                .toolbar {
-                                    // Settings live behind the gear on iPhone, like the mockup.
-                                    if s == .home || s == .library {
-                                        ToolbarItem(placement: .topBarTrailing) {
-                                            NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
-                                                .accessibilityLabel("Settings")
-                                        }
-                                    }
-                                }
-                        }
-                        .safeAreaInset(edge: .bottom) { MiniPlayer() }
-                        .tabItem { Label(s.rawValue, systemImage: s.icon) }
-                    }
+                switch shape.nav {
+                case .tabs: tabLayout
+                case .rail: railLayout(shape)
+                case .sidebar: sidebarLayout(shape)
                 }
             }
+            .environment(\.windowShape, shape)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: shape.nav)
+            // Moving between the phone layout and the others keeps the open screen and what's on its stack.
+            .onChange(of: shape.nav) { old, new in handOff(from: old, to: new) }
         }
+        // The keyboard doesn't change the layout; screens make room for it themselves.
+        .ignoresSafeArea(.keyboard)
         .background(pal.bg)
         .foregroundStyle(pal.ink)
         .onChange(of: app.inDecoy) { _, on in
             if on && (section == .radio || section == .podcasts) { section = .home }
+            if on && (tab == .radio || tab == .podcasts) { tab = .home }
         }
+    }
+
+    private func handOff(from old: WindowShape.Nav, to new: WindowShape.Nav) {
+        if new == .tabs && old != .tabs {
+            let s = section ?? .home
+            let inLibrary: [AppSection] = [.albums, .artists, .songs, .liked]
+            let t: AppSection = inLibrary.contains(s) ? .library : tabs.contains(s) ? s : .home
+            tab = t
+            paths[t] = path
+        } else if old == .tabs && new != .tabs {
+            section = tab
+            path = paths[tab] ?? NavigationPath()
+        }
+    }
+
+    private func pathBinding(_ s: AppSection) -> Binding<NavigationPath> {
+        Binding(get: { paths[s] ?? NavigationPath() }, set: { paths[s] = $0 })
+    }
+
+    /// Very wide windows keep the content at a readable width instead of stretching it.
+    @ViewBuilder private func readable(_ shape: WindowShape, _ v: some View) -> some View {
+        if shape.width == .xlarge {
+            v.frame(maxWidth: Breakpoints.readableWidth).frame(maxWidth: .infinity)
+        } else {
+            v
+        }
+    }
+
+    /// Phone layout: tabs, one pane, sheets.
+    private var tabLayout: some View {
+        TabView(selection: $tab) {
+            ForEach(tabs) { s in
+                NavigationStack(path: pathBinding(s)) {
+                    screen(s)
+                        .navigationDestination(for: Dest.self) { DestView(dest: $0) }
+                        .toolbar {
+                            // Settings live behind the gear in the phone layout, like the mockup.
+                            if s == .home || s == .library {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                                        .accessibilityLabel("Settings")
+                                }
+                            }
+                        }
+                }
+                .safeAreaInset(edge: .bottom) { MiniPlayer() }
+                .tabItem { Label(s.rawValue, systemImage: s.icon) }
+                .tag(s)
+            }
+        }
+    }
+
+    /// Medium and short windows: a slim rail beside one pane.
+    private func railLayout(_ shape: WindowShape) -> some View {
+        HStack(spacing: 0) {
+            SlimRail(items: rail, selection: $section, tiny: shape.height == .tiny) { path = NavigationPath() }
+            Divider()
+            NavigationStack(path: $path) {
+                readable(shape, screen(section ?? .home)).navigationDestination(for: Dest.self) { DestView(dest: $0) }
+            }
+            .safeAreaInset(edge: .bottom) { MiniPlayer() }
+        }
+    }
+
+    /// Wide windows: a sidebar like the desktop app, with the list and its detail side by side.
+    private func sidebarLayout(_ shape: WindowShape) -> some View {
+        NavigationSplitView {
+            List(selection: $section) {
+                ForEach(sidebar) { s in Label(s.rawValue, systemImage: s.icon).tag(s as AppSection?) }
+                if !app.viewData.playlists.isEmpty {
+                    Section("Playlists") {
+                        ForEach(app.viewData.playlists) { p in
+                            Button { path.append(Dest.playlist(p.id)) } label: { Label(p.name, systemImage: "music.note.list") }
+                        }
+                    }
+                }
+                SwiftUI.Section { ProfileRow() }
+            }
+            .navigationTitle("FluidMusic")
+            .navigationSplitViewColumnWidth(min: 220, ideal: shape.width == .xlarge ? Breakpoints.sidebarWidth + 20 : Breakpoints.sidebarWidth)
+        } detail: {
+            NavigationStack(path: $path) {
+                readable(shape, screen(section ?? .home)).navigationDestination(for: Dest.self) { DestView(dest: $0) }
+            }
+        }
+        .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }
 
     @ViewBuilder private func screen(_ s: AppSection) -> some View {
@@ -165,6 +234,56 @@ struct MainView: View {
         case .podcasts: PodcastsView()
         case .settings: SettingsView()
         }
+    }
+}
+
+/// The slim rail: icons with short labels, for medium windows and short ones
+/// (iPhone in landscape, narrow Split View). On very short windows the labels go.
+struct SlimRail: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    let items: [AppSection]
+    @Binding var selection: AppSection?
+    let tiny: Bool
+    let onPick: () -> Void
+
+    private func isOn(_ s: AppSection) -> Bool {
+        let cur = selection ?? .home
+        let library: [AppSection] = [.library, .albums, .artists, .songs, .liked]
+        if s == .library { return library.contains(cur) }
+        return cur == s
+    }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: tiny ? 2 : 6) {
+                ForEach(items) { s in
+                    Button {
+                        selection = s
+                        onPick()
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: s.icon)
+                                .frame(width: 52, height: 30)
+                                .background(isOn(s) ? pal.accent.opacity(0.38) : .clear, in: Capsule())
+                            if !tiny { Text(s == .library ? "Library" : s.rawValue).font(.caption2.weight(isOn(s) ? .bold : .medium)).lineLimit(1) }
+                        }
+                        .foregroundStyle(isOn(s) ? pal.ink : pal.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(s.rawValue)
+                    .accessibilityAddTraits(isOn(s) ? .isSelected : [])
+                }
+                if let p = app.activeProfile {
+                    Button { app.switchProfile() } label: { AvatarView(name: p.name, color: p.color, photo: p.photo, size: 30) }
+                        .buttonStyle(.plain).padding(.top, 8).accessibilityLabel("Switch profile")
+                }
+            }
+            .padding(.vertical, tiny ? 4 : 10)
+        }
+        .frame(width: Breakpoints.railWidth)
+        .background(pal.side)
     }
 }
 
@@ -464,7 +583,11 @@ struct SearchView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
-    @State private var q = ""
+    /// Kept in the app model, so what you typed survives the layout changing with the window.
+    private var q: String {
+        get { app.searchText }
+        nonmutating set { app.searchText = newValue }
+    }
     @State private var res: SearchResults?
     @State private var ext: ExternalResult?
     @State private var playing: ExternalHit?
@@ -555,7 +678,7 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Search")
-        .searchable(text: $q, prompt: "Songs, artists, albums")
+        .searchable(text: Binding(get: { app.searchText }, set: { app.searchText = $0 }), prompt: "Songs, artists, albums")
         .task(id: "\(q)-\(app.inDecoy)") {
             let text = q.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { res = nil; return }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { EmbedPlayer } from './components/EmbedPlayer';
 import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
-import { Sidebar, TopBar } from './components/Shell';
+import { Sidebar, TabBar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
 import { LyricsTools } from './components/LyricsTools';
 import { UpdateNotice } from './components/UpdateNotice';
@@ -173,6 +173,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
         </main>
       </div>
       <PlayerBar />
+      <TabBar />
       <UpdateNotice />
       <BrowserAccess />
       {ov === 'playon' && <PlayOn />}
