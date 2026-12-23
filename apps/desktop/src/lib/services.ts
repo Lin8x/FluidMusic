@@ -135,6 +135,9 @@ export interface ExternalRequest {
   limit?: number;
   /** Look for playlists too (an older server ignores it). */
   playlists?: boolean;
+  /** Artists you play most or follow, and artists that sound like them: your server ranks their songs a little higher and sends them nowhere. */
+  taste?: string[];
+  alike?: string[];
 }
 
 /** Results Search asks each service for: enough to show more than the first few. */

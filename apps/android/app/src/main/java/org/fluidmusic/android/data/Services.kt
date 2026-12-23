@@ -89,7 +89,7 @@ val SERVICES = listOf(
     Service(
         ServiceIds.YOUTUBE, "YouTube", "Songs, live sessions and covers",
         "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
-        "The words you type in Search.",
+        "The words you type in Search. To rank what it finds, the names of the artists you play most, to Deezer (to find artists that sound like them).",
         listOf("Search", "Play"), 0xFFFF453A, searchable = true, optIn = true,
     ),
     Service(

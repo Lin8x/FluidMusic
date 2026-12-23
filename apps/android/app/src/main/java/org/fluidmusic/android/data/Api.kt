@@ -225,6 +225,10 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun externalSearch(req: ExternalRequest): ExternalResult =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/search", json.encodeToString(ExternalRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())
 
+    /** Artists that sound like yours (Deezer, through your server), leaving out [SimilarRequest.skip]. */
+    suspend fun externalSimilar(req: SimilarRequest): SimilarResult =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/external/similar", json.encodeToString(SimilarRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())
+
     /** Finds a YouTube video's stream on your server, without saving anything (newer servers, downloads on). */
     suspend fun watchYoutube(videoId: String): WatchStream = Api(conn, slow).get("/api/watch/youtube/${enc(videoId)}")
     fun watchStreamUrl(id: String) = "${conn.url}/api/watch/stream/${enc(id)}?token=${enc(conn.token)}"
