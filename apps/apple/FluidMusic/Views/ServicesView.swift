@@ -1,9 +1,13 @@
+import AVKit
 import SafariServices
 import SwiftUI
 import WebKit
 
-// Settings › Services, and playing YouTube, Spotify and SoundCloud results in
-// each service's own player. Same rules as the desktop and Android apps.
+// Settings › Services, and playing YouTube, Spotify and SoundCloud results.
+// YouTube videos stream through your server (yt-dlp finds the stream, server
+// watch.rs) into the system video player; YouTube's own embedded player is
+// only offered when that fails, since it often refuses to play in apps (its
+// error 153). Same rules as the desktop and Android apps.
 
 private struct ServiceTile: View {
     let s: Service
@@ -186,24 +190,91 @@ private struct EmbedWeb: UIViewRepresentable {
     }
 }
 
+/// What the YouTube area shows.
+private enum WatchState: Equatable {
+    case loading
+    case stream(URL)
+    case failed(String)
+    case embed
+}
+
 struct EmbedSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     let hit: ExternalHit
     var findCopy: (String) -> Void
+    @State private var watch: WatchState = .loading
+    @State private var tries = 0
+    @State private var player: AVPlayer?
+
+    private var isYouTube: Bool { hit.service == ServiceIds.youtube }
+
+    private func resolve() async {
+        guard isYouTube, let api = app.api else { watch = .embed; return }
+        watch = .loading
+        do {
+            let s = try await api.watchYoutube(hit.id)
+            guard let u = api.watchStreamURL(s.id) else { watch = .failed("the stream's address didn't work"); return }
+            let p = AVPlayer(url: u)
+            player = p
+            watch = .stream(u)
+            p.play()
+        } catch {
+            let why = (error as? ApiError)?.message ?? error.localizedDescription
+            watch = .failed(why.trimmingCharacters(in: CharacterSet(charactersIn: ".")))
+        }
+    }
+
+    @ViewBuilder private var youtubeArea: some View {
+        switch watch {
+        case .loading:
+            ZStack(alignment: .bottomLeading) {
+                Color.black
+                if let img = hit.image, let u = app.api?.mediaImageURL(img) {
+                    AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
+                }
+                Text("Loading from YouTube…").font(.caption).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.black.opacity(0.6), in: Capsule()).padding(10)
+            }
+        case .stream:
+            VideoPlayer(player: player)
+        case .failed(let why):
+            VStack(spacing: 10) {
+                Text("Can't play this here: \(why).").font(.footnote).multilineTextAlignment(.center).foregroundStyle(.white)
+                HStack {
+                    Button("Try again") { tries += 1 }.buttonStyle(.borderedProminent)
+                    Button("Use YouTube's player") { watch = .embed }.buttonStyle(.bordered)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+        case .embed:
+            if let e = hit.embed { EmbedWeb(src: e) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
-                if let e = hit.embed {
+                if isYouTube {
+                    youtubeArea
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 230)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .task(id: tries) { await resolve() }
+                        .onDisappear { player?.pause() }
+                } else if let e = hit.embed {
                     EmbedWeb(src: e)
                         .frame(maxWidth: .infinity)
-                        .frame(height: hit.service == ServiceIds.youtube ? 230 : 352)
+                        .frame(height: 352)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(hit.title).font(.headline)
                     if let a = hit.artist { Text(a).foregroundStyle(.secondary) }
-                    Text("Plays in \(externalNames[hit.service] ?? hit.service)'s own player. Nothing is saved.").font(.footnote).foregroundStyle(.secondary)
+                    Text(isYouTube ? "Streams through your server. Nothing is saved." : "Plays in \(externalNames[hit.service] ?? hit.service)'s own player. Nothing is saved.").font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack {

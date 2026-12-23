@@ -13,11 +13,13 @@ import { api, go } from '../lib/store';
 
 export const embedOpen = signal<ExternalHit | null>(null);
 
-type Watch = 'loading' | { stream: WatchStream } | { embed: string | null };
+type Watch = 'loading' | { stream: WatchStream } | { failed: string } | { embed: null };
 
-/** Streams a YouTube result through the server; falls back to YouTube's player. */
-function useWatch(h: ExternalHit | null): [Watch, (why: string) => void] {
-  const key = h ? `${h.service}:${h.id}` : '';
+/** Streams a YouTube result through the server. YouTube's own player is only a
+ * choice after that fails, since it shows error 153 inside the desktop app. */
+function useWatch(h: ExternalHit | null): [Watch, { fail: (why: string) => void; retry: () => void; embed: () => void }] {
+  const [n, setN] = useState(0);
+  const key = h ? `${h.service}:${h.id}:${n}` : '';
   const [w, setW] = useState<{ key: string; w: Watch } | null>(null);
   useEffect(() => {
     const a = api.value;
@@ -26,14 +28,21 @@ function useWatch(h: ExternalHit | null): [Watch, (why: string) => void] {
     a.watchYoutube(h.id).then(
       (stream) => live && setW({ key, w: { stream } }),
       // Older server, downloads off, or YouTube said no.
-      (e: Error) => live && setW({ key, w: { embed: e?.message || null } }),
+      (e: Error) => live && setW({ key, w: { failed: e?.message || 'Your server couldn’t reach YouTube.' } }),
     );
     return () => {
       live = false;
     };
   }, [key]);
   const cur: Watch = h?.service !== 'youtube' || !api.value ? { embed: null } : w?.key === key ? w.w : 'loading';
-  return [cur, (why) => setW({ key, w: { embed: why } })];
+  return [
+    cur,
+    {
+      fail: (why) => setW({ key, w: { failed: why } }),
+      retry: () => setN((x) => x + 1),
+      embed: () => setW({ key, w: { embed: null } }),
+    },
+  ];
 }
 
 const HOSTS = ['https://www.youtube-nocookie.com/embed/', 'https://open.spotify.com/embed/', 'https://w.soundcloud.com/player/'];
@@ -50,7 +59,7 @@ export function playExternal(h: ExternalHit): void {
 
 export function EmbedPlayer() {
   const h = embedOpen.value;
-  const [w, fail] = useWatch(h);
+  const [w, act] = useWatch(h);
   if (!h?.embed) return null;
   const name = EXTERNAL_NAMES[h.service] ?? h.service;
   const close = () => (embedOpen.value = null);
@@ -81,24 +90,31 @@ export function EmbedPlayer() {
             controls
             autoplay
             playsInline
-            onError={() => fail('Your server couldn’t stream this one.')}
+            onError={() => act.fail('Your server couldn’t stream this one.')}
           />
-        ) : (
-          <>
-            <iframe
-              class={`embed-frame${tall ? ' tall' : ''}`}
-              src={h.embed}
-              title={`${name} player`}
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              referrerpolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-            />
-            {h.service === 'youtube' && 'embed' in w && w.embed && (
-              <div class="muted embed-note">
-                Showing YouTube’s player instead ({w.embed.replace(/\.$/, '')}). If it shows an error, use Open in YouTube.
+        ) : 'failed' in w ? (
+          <div class="embed-frame embed-wait embed-failed" style={poster ? { backgroundImage: `url("${poster}")` } : undefined} role="alert">
+            <div class="embed-failed-box">
+              <p>Can’t play this here: {w.failed.replace(/\.$/, '')}.</p>
+              <div class="embed-failed-acts">
+                <button class="b btn sm primary" onClick={act.retry}>
+                  Try again
+                </button>
+                <button class="b btn sm" onClick={act.embed}>
+                  Use YouTube’s player
+                </button>
               </div>
-            )}
-          </>
+            </div>
+          </div>
+        ) : (
+          <iframe
+            class={`embed-frame${tall ? ' tall' : ''}`}
+            src={h.embed}
+            title={`${name} player`}
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
         )}
         {h.service === 'spotify' && <div class="muted embed-note">Spotify plays a short preview here unless you're signed in to Spotify.</div>}
         <div class="modal-foot">

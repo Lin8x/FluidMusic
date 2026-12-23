@@ -27,6 +27,12 @@ use crate::state::AppState;
 const KEEP: Duration = Duration::from_secs(2 * 3600);
 const MAX_ITEMS: usize = 200;
 const INFO_TIMEOUT: Duration = Duration::from_secs(90);
+/// YouTube's stream addresses only open a few seconds after it hands them out
+/// (yt-dlp's `available_at`); before that they answer 403. Wait this long at
+/// most for that.
+const MAX_WAIT: Duration = Duration::from_secs(10);
+/// How long a stream that still answers 403 is tried again before giving up.
+const RETRY_FOR: Duration = Duration::from_secs(8);
 
 /// Picture and sound in one file (what a `<video>` can play), 720p at most to
 /// keep it light; failing that, sound only.
@@ -57,6 +63,8 @@ struct Item {
     headers: Vec<(String, String)>,
     watch: Watch,
     added: Instant,
+    /// When YouTube starts serving the address.
+    ready_at: Instant,
 }
 
 fn items() -> &'static Mutex<HashMap<String, Item>> {
@@ -88,12 +96,25 @@ pub struct Chosen {
     pub title: Option<String>,
     #[serde(default)]
     pub duration: Option<f64>,
+    /// When the address starts working (Unix seconds); YouTube refuses it
+    /// before then.
+    #[serde(default)]
+    pub available_at: Option<f64>,
     /// Set instead of `url` when the choice needs two files merged.
     #[serde(default)]
     pub requested_formats: Option<Vec<serde_json::Value>>,
 }
 
 impl Chosen {
+    /// How long from now until the address works, capped at `MAX_WAIT`.
+    pub fn wait(&self, now_unix: f64) -> Duration {
+        self.available_at
+            .map(|t| t - now_unix)
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .map(|d| Duration::from_secs_f64(d).min(MAX_WAIT))
+            .unwrap_or_default()
+    }
+
     fn has(codec: &Option<String>) -> bool {
         codec
             .as_deref()
@@ -189,10 +210,7 @@ async fn resolve(
             .find(|l| l.starts_with("ERROR:"))
             .map(|l| l.trim_start_matches("ERROR:").trim().to_owned())
             .unwrap_or_else(|| "yt-dlp couldn't read that video".into());
-        return Err(ApiError::new(
-            StatusCode::BAD_GATEWAY,
-            crate::downloader::friendly(&why),
-        ));
+        return Err(ApiError::new(StatusCode::BAD_GATEWAY, friendly(&why)));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let chosen: Chosen = text
@@ -208,7 +226,26 @@ async fn resolve(
             "YouTube didn't offer a version this app can play",
         )
     })?;
+    // Answer once the stream opens, so the player's first request works.
+    if let Some(at) = ready_at(&w.id) {
+        tokio::time::sleep_until(at.into()).await;
+    }
     Ok(Json(w))
+}
+
+fn ready_at(id: &str) -> Option<Instant> {
+    let m = items().lock().unwrap_or_else(|p| p.into_inner());
+    m.get(id).map(|v| v.ready_at)
+}
+
+/// yt-dlp's error, said plainly.
+pub fn friendly(why: &str) -> String {
+    let l = why.to_ascii_lowercase();
+    if l.contains("not a bot") || l.contains("confirm you") {
+        "YouTube wants to check that this server isn't a bot. Try again in a few minutes, or open it on YouTube".into()
+    } else {
+        crate::downloader::friendly(why)
+    }
 }
 
 fn cached(video: &str) -> Option<Watch> {
@@ -221,6 +258,11 @@ fn cached(video: &str) -> Option<Watch> {
 /// Keeps what yt-dlp chose and hands out an id for it.
 pub fn remember(video: &str, c: Chosen) -> Option<Watch> {
     let video_ok = c.playable()?;
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or_default();
+    let ready_at = Instant::now() + c.wait(now_unix);
     let url = c.url.clone()?;
     let watch = Watch {
         id: crate::sync::random_hex(),
@@ -255,6 +297,7 @@ pub fn remember(video: &str, c: Chosen) -> Option<Watch> {
             headers,
             watch: watch.clone(),
             added: Instant::now(),
+            ready_at,
         },
     );
     Some(watch)
@@ -275,17 +318,27 @@ async fn stream(
     crate::media::check_public(&parsed)
         .await
         .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e))?;
-    let mut req = s.inner.open_http.get(parsed);
-    for (k, v) in &item.headers {
-        req = req.header(k.as_str(), v.as_str());
-    }
-    if let Some(r) = headers.get(header::RANGE) {
-        req = req.header(reqwest::header::RANGE, r.as_bytes());
-    }
-    let up = req
-        .send()
-        .await
-        .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "YouTube didn't answer"))?;
+    tokio::time::sleep_until(item.ready_at.into()).await;
+    let started = Instant::now();
+    let up = loop {
+        let mut req = s.inner.open_http.get(parsed.clone());
+        for (k, v) in &item.headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        if let Some(r) = headers.get(header::RANGE) {
+            req = req.header(reqwest::header::RANGE, r.as_bytes());
+        }
+        let up = req
+            .send()
+            .await
+            .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "YouTube didn't answer"))?;
+        // A fresh address can still be refused for a moment: try again.
+        if up.status() == reqwest::StatusCode::FORBIDDEN && started.elapsed() < RETRY_FOR {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            continue;
+        }
+        break up;
+    };
     let status = StatusCode::from_u16(up.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     if !status.is_success() {
         // The address may have run out: ask yt-dlp again next time.
@@ -350,6 +403,27 @@ mod tests {
         let m = items().lock().unwrap();
         let it = m.get(&w.id).unwrap();
         assert_eq!(it.headers, vec![("User-Agent".to_owned(), "UA".to_owned())]);
+    }
+
+    #[test]
+    fn waits_for_the_address_to_open() {
+        let c = chosen(
+            r#"{"url":"https://x.googlevideo.com/a","vcodec":"avc1","acodec":"mp4a","available_at":1004}"#,
+        );
+        assert_eq!(c.wait(1000.0), Duration::from_secs(4));
+        assert_eq!(c.wait(1010.0), Duration::ZERO);
+        assert_eq!(c.wait(900.0), MAX_WAIT);
+        let none =
+            chosen(r#"{"url":"https://x.googlevideo.com/a","vcodec":"avc1","acodec":"mp4a"}"#);
+        assert_eq!(none.wait(1000.0), Duration::ZERO);
+    }
+
+    #[test]
+    fn explains_the_bot_check() {
+        assert!(
+            friendly("[youtube] x: Sign in to confirm you’re not a bot. Use --cookies")
+                .contains("isn't a bot")
+        );
     }
 
     #[test]
