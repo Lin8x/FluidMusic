@@ -148,7 +148,8 @@ describe('Songs and downloads in Your Library', () => {
     expect(titles(root, '.tr.row .tn').sort()).toEqual(['Tide 1', 'Tide 2', 'Tide 3']);
     expect(titles(root, '.lrow .tn')).toContain('Salt & Static');
     act(() => (root.querySelector('[aria-label="More for Tide 2"]') as HTMLButtonElement).click());
-    const menu = titles(root, '[role=menuitem]');
+    // The menu is on the page's body, so nothing in the list can cut it off.
+    const menu = titles(document.body, '[role=menuitem]');
     expect(menu).toContain('Song info and edit');
     expect(menu).toContain('Remove from library');
   });
