@@ -317,9 +317,9 @@ fun ArtistScreen(id: Long) {
                 T(if (allSongs) "Show fewer" else "Show all ${a.tracks.size}", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
             }
         }
-        if (a.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(a.albums) } }
         // Their songs online that you don't have yet, to play or save.
         if (!app.inDecoy) item(key = "more-${a.artist.name}") { Section("More by ${a.artist.name}") { FindOnline(a.artist.name, a.tracks) } }
+        if (a.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(a.albums) } }
     }
 }
 
