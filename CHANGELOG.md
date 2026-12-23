@@ -1,6 +1,11 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.22.0] - 2026-12-23
+
+### Added
+- Layouts adapt to the window's width and height: phone layout in narrow windows, a side rail on medium and short ones, readable width on very wide ones (#53)
+- Every song in Your Library, with download progress and a menu on each (#54)
 ## [0.21.0] - 2026-12-18
 
 ### Added
