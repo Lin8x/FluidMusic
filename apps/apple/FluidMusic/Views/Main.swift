@@ -776,6 +776,7 @@ struct QueueView: View {
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(LyricsEngine.self) private var lyrics
     @Environment(\.pal) private var theme
     /// The playing song's main cover colours; nil without a cover.
     @State private var cover: [String]?
@@ -790,12 +791,7 @@ struct NowPlayingView: View {
 
     var body: some View {
         if let t = player.current {
-            ViewThatFits {
-                HStack(spacing: 48) { art(t).frame(maxWidth: 420); info(t).frame(maxWidth: 460) }
-                VStack(spacing: 24) { art(t).frame(maxWidth: 360); info(t) }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            GeometryReader { geo in screen(t, geo.size) }
             .background {
                 ZStack {
                     pal.bg
@@ -819,16 +815,63 @@ struct NowPlayingView: View {
             .sheet(isPresented: $showQueue) { NavigationStack { QueueView() } }
             .sheet(item: Binding(get: { infoFor.map(InfoId.init) }, set: { infoFor = $0?.id })) { x in NavigationStack { SongInfoView(id: x.id) } }
             .sheet(isPresented: $showPlayOn) { PlayOnSheet() }
+            // Lyrics load with Now playing, for the card under the cover.
+            .task(id: "\(t.id)-\(lyrics.online)") { await lyrics.load(t) }
         } else {
             Text("Nothing is playing.").padding(32)
         }
     }
 
-    @ViewBuilder private func art(_ t: Track) -> some View {
-        if showLyrics && t.isLibrary {
-            LyricsPanel(track: t).frame(minHeight: 280).aspectRatio(1, contentMode: .fit)
+    private func found(_ st: LyricsState?) -> Bool {
+        if case .some(.ok) = st { return true }
+        return false
+    }
+
+    /// The cover and controls fill the screen. Lyrics sit under them: scroll
+    /// down for the card, or open them in full in the cover's place.
+    @ViewBuilder private func screen(_ t: Track, _ size: CGSize) -> some View {
+        let wide = size.width > size.height
+        let full = showLyrics && t.isLibrary
+        let w = max(0, size.width - 48), h = max(0, size.height - 48)
+        if full && !wide {
+            VStack(spacing: 20) {
+                LyricsPanel(track: t)
+                info(t)
+            }
+            .frame(maxWidth: 560)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            TrackCoverView(t: t, radius: 14).shadow(radius: 30)
+            let state = full ? nil : lyrics.state(t)
+            let hasCard = found(state)
+            ScrollView {
+                VStack(spacing: 16) {
+                    Group {
+                        if wide {
+                            let side = min(420, w * 0.45, h)
+                            HStack(spacing: 48) { art(t, full: full, side: side); info(t).frame(maxWidth: 460) }
+                        } else {
+                            VStack(spacing: 24) { art(t, full: false, side: min(360, w)); info(t) }
+                        }
+                    }
+                    // Leaves room for the top of the card to show, so you know it's there.
+                    .frame(maxWidth: .infinity, minHeight: hasCard ? max(0, h - 40) : h)
+                    if case let .some(.ok(_, synced, plain)) = state {
+                        LyricsCard(synced: synced, plain: plain, position: player.position, color: look.map { Color(hex: $0.card) } ?? pal.accent) { showLyrics = true }
+                            .frame(maxWidth: 720)
+                            .id(t.id)
+                    }
+                }
+                .padding(24)
+            }
+        }
+    }
+
+    @ViewBuilder private func art(_ t: Track, full: Bool, side: CGFloat) -> some View {
+        if full {
+            LyricsPanel(track: t).frame(width: side, height: side)
+        } else {
+            TrackCoverView(t: t, size: side, radius: 14).shadow(radius: 30)
         }
     }
 

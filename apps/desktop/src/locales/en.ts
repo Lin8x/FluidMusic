@@ -97,6 +97,8 @@ export const en = {
   'lyrics.title': 'Lyrics',
   'lyrics.show': 'Show lyrics',
   'lyrics.hide': 'Hide lyrics',
+  'lyrics.expand': 'Open full lyrics',
+  'lyrics.collapse': 'Close full lyrics',
   'lyrics.loading': 'Looking for lyrics…',
   'lyrics.none': 'No lyrics for this song.',
   'lyrics.noneOffline': 'No lyrics saved for this song. Turn on Find lyrics online in Settings › Privacy to look on LRCLIB.',

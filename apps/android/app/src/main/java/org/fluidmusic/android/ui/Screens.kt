@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -76,6 +78,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +90,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import org.fluidmusic.android.R
@@ -962,6 +966,45 @@ fun LyricsPanel(t: Track, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The lyrics card under the cover on Now playing: a few lines that follow the
+ * song. Tap it, or its button, for the full lyrics. It doesn't scroll by hand,
+ * so scrolling the page never gets stuck in it.
+ */
+@Composable
+fun LyricsCard(st: LyricsState.Ok, positionMs: Float, modifier: Modifier = Modifier, color: Color = P.pal.accent.color(), onExpand: () -> Unit) {
+    val synced = st.synced
+    val listState = rememberLazyListState()
+    val active = if (synced != null) activeLine(synced, positionMs / 1000.0) else -1
+    val motion = motionAllowed()
+    LaunchedEffect(active, synced) {
+        val to = maxOf(0, active - 1)
+        if (motion) listState.animateScrollToItem(to) else listState.scrollToItem(to)
+    }
+    val expand = stringResource(R.string.lyrics_expand)
+    Column(
+        modifier.fillMaxWidth().height(340.dp).tappable(RoundedCornerShape(16.dp), onExpand)
+            .background(lerp(color, Color.Black, .5f), RoundedCornerShape(16.dp)).padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T(stringResource(R.string.lyrics_title), 16.sp, FontWeight.Bold, Color.White, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(40.dp).tappable(CircleShape, onExpand).background(Color.Black.copy(alpha = .3f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.OpenInFull, expand, tint = Color.White, modifier = Modifier.size(16.dp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, userScrollEnabled = false) {
+            if (synced != null) itemsIndexed(synced) { i, l ->
+                val alpha = if (i == active) 1f else if (i < active) .75f else .55f
+                T(l.text.ifEmpty { "♪" }, 22.sp, FontWeight.Bold, Color.White.copy(alpha = alpha), modifier = Modifier.padding(vertical = 6.dp))
+            } else itemsIndexed(st.plain ?: emptyList()) { _, l ->
+                T(l.ifEmpty { " " }, 18.sp, FontWeight.SemiBold, Color.White.copy(alpha = .92f), modifier = Modifier.padding(vertical = 3.dp))
+            }
+        }
+    }
+}
+
 /** Now playing, washed in the colours of the song's cover. */
 @Composable
 fun NowPlaying() {
@@ -980,6 +1023,8 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
     var playOn by remember { mutableStateOf(false) }
     if (playOn) PlayOnDialog { playOn = false }
     val store = lyricsStore()
+    // Lyrics load with Now playing, for the card under the cover.
+    LaunchedEffect(t.id, store.online, app.api) { store.load(t) }
     var showVisual by rememberSaveable { mutableStateOf(false) }
     var pickVisual by remember { mutableStateOf(false) }
     val api = app.api
@@ -1065,12 +1110,44 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                     }
                 }
             }
-            if (wide) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally)) { art(); info() }
+            val fullLyrics = store.open && t.isLibrary
+            // Lyrics sit under the cover: scroll down for them, or open them in full.
+            val card = if (fullLyrics) null else store.state(t) as? LyricsState.Ok
+            // The cover and controls fill the screen, with the top of the card showing below them.
+            val mainHeight = if (card != null) maxHeight - 40.dp else maxHeight
+            if (fullLyrics && !wide && maxHeight > 560.dp) Column(
+                // Full lyrics take the cover's place and all the room above the controls.
+                Modifier.fillMaxSize().padding(top = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                LyricsPanel(t, Modifier.weight(1f).widthIn(max = 480.dp).fillMaxWidth())
+                info()
+            }
             else Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-            ) { art(); info() }
+            ) {
+                if (wide) Row(
+                    Modifier.fillMaxWidth().heightIn(min = mainHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally),
+                ) { art(); info() }
+                else Column(
+                    Modifier.fillMaxWidth().heightIn(min = mainHeight),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                ) { art(); info() }
+                if (card != null) {
+                    Spacer(Modifier.height(16.dp))
+                    key(t.id) {
+                        LyricsCard(card, pos, Modifier.widthIn(max = 720.dp), color = (look?.card ?: P.pal.accent).color()) {
+                            store.open = true
+                            showVisual = false
+                        }
+                    }
+                }
+            }
         }
         // Now playing covers the whole screen on phones, so it has its own way
         // back. It comes last so it sits on top: under the scrolling page, the

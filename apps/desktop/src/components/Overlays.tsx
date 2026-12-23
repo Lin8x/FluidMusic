@@ -42,7 +42,7 @@ import { isLibraryTrack, publishedMs } from '../lib/api';
 import { t } from '../lib/i18n';
 import { lyricsOpen } from '../lib/lyrics';
 import { Visualiser } from './Visualiser';
-import { LyricsPanel, currentLines, useLyrics } from './Lyrics';
+import { LyricsCard, LyricsPanel, currentLines, useLyrics } from './Lyrics';
 import { THEMES } from '../lib/theme';
 import { coverVars, useCoverLook } from '../lib/coverColors';
 import { FAMILIES } from '../lib/instruments/families';
@@ -386,6 +386,9 @@ export function NowPlaying() {
   const lib = !!tr && isLibraryTrack(tr);
   // Lyrics load while Now playing is open (for the line under the title too).
   const lyr = useLyrics(lib ? tr : null);
+  const body = useRef<HTMLDivElement>(null);
+  // Opening or closing the full lyrics starts from the top, not where the card was.
+  useEffect(() => void body.current?.scrollTo({ top: 0 }), [lyricsOpen.value]);
   const { look, light, vis: colors } = useCoverLook(tr);
   if (!tr) return null;
   const vis = visualSetting(settings.value);
@@ -395,10 +398,12 @@ export function NowPlaying() {
   const live = !!tr.radio;
   const showLyrics = lib && lyricsOpen.value;
   const lines = showLyrics ? null : currentLines(lyr);
+  // Lyrics sit under the cover: scroll down for them, or open them in full.
+  const hasCard = lib && !showLyrics && lyr?.status === 'ok';
   const top = tr.radio ? t('radio.liveRadio') : tr.podcast ? tr.podcast.show : (tr.album ?? '');
   const video = lib ? videoByTrack.value.get(tr.id) : undefined;
   return (
-    <div role="dialog" aria-label="Now playing" class={`nowplaying${showLyrics ? ' with-lyrics' : ''}`}
+    <div role="dialog" aria-label="Now playing" class={`nowplaying${showLyrics ? ' with-lyrics' : ''}${hasCard ? ' has-card' : ''}`}
       style={coverVars(look)}
     >
       <div class="np-bg">
@@ -442,66 +447,69 @@ export function NowPlaying() {
           </button>
         )}
       </div>
-      <div class="np-body scr">
-        <div class="np-art">
-          <TrackCover t={tr} radius={14} />
-        </div>
-        <div class="np-info">
-          <div class="np-big">{trackTitle(tr)}</div>
-          <div class="np-sub">
+      <div ref={body} class="np-body scr">
+        <div class="np-main">
+          <div class="np-art">
+            <TrackCover t={tr} radius={14} />
+          </div>
+          <div class="np-info">
+            <div class="np-big">{trackTitle(tr)}</div>
+            <div class="np-sub">
+              {live ? (
+                <span class="live-tag">
+                  <span class="live-dot" />
+                  {playing.value ? t('live.playing') : t('live')}
+                </span>
+              ) : null}
+              {trackArtist(tr)}
+              {!live && !tr.podcast && tr.album ? ` · ${tr.album}` : ''}
+            </div>
+            {lines && (
+              <div class="np-line" aria-live="off">
+                <div class="np-line-now">{lines.now}</div>
+                {lines.next && <div class="np-line-next">{lines.next}</div>}
+              </div>
+            )}
             {live ? (
-              <span class="live-tag">
-                <span class="live-dot" />
-                {playing.value ? t('live.playing') : t('live')}
-              </span>
-            ) : null}
-            {trackArtist(tr)}
-            {!live && !tr.podcast && tr.album ? ` · ${tr.album}` : ''}
-          </div>
-          {lines && (
-            <div class="np-line" aria-live="off">
-              <div class="np-line-now">{lines.now}</div>
-              {lines.next && <div class="np-line-next">{lines.next}</div>}
+              <LiveBar big />
+            ) : (
+              <div class="seek big">
+                <span class="t">{fmtTime(position.value)}</span>
+                <Slider value={position.value} max={duration.value} onChange={seek} label="Seek" />
+                <span class="t">{fmtTime(duration.value)}</span>
+              </div>
+            )}
+            <div class="ctl-row big">
+              <PodcastButtons which="before" />
+              <button class="b hv round" aria-label="Previous" onClick={prevTrack} disabled={live}>
+                <Icon name="prev" size={24} fill />
+              </button>
+              <button class="b playbtn big" aria-label={playing.value ? 'Pause' : 'Play'} onClick={toggle}>
+                <Icon name={playing.value ? 'pause' : 'play'} size={26} fill />
+              </button>
+              <button class="b hv round" aria-label="Next" onClick={nextTrack} disabled={live}>
+                <Icon name="next" size={24} fill />
+              </button>
+              <PodcastButtons which="after" />
             </div>
-          )}
-          {live ? (
-            <LiveBar big />
-          ) : (
-            <div class="seek big">
-              <span class="t">{fmtTime(position.value)}</span>
-              <Slider value={position.value} max={duration.value} onChange={seek} label="Seek" />
-              <span class="t">{fmtTime(duration.value)}</span>
+            <div class="np-tech">
+              {tr.radio
+                ? [tr.radio.codec, tr.radio.bitrate ? t('radio.kbps', { n: tr.radio.bitrate }) : null, tr.genre].filter(Boolean).join(' · ')
+                : tr.podcast
+                  ? [publishedMs(tr.podcast.published) ? new Date(publishedMs(tr.podcast.published)!).toLocaleDateString() : null, tr.album].filter(Boolean).join(' · ')
+                  : (
+                    <>
+                      {tr.external ? `${tr.external.source} · ${tr.external.license}` : fmtFormat(tr)}
+                      {tr.sample_rate ? ` · ${(tr.sample_rate / 1000).toLocaleString()} kHz` : ''}
+                      {tr.year ? ` · ${tr.year}` : ''}
+                      {tr.genre ? ` · ${tr.genre}` : ''}
+                    </>
+                  )}
             </div>
-          )}
-          <div class="ctl-row big">
-            <PodcastButtons which="before" />
-            <button class="b hv round" aria-label="Previous" onClick={prevTrack} disabled={live}>
-              <Icon name="prev" size={24} fill />
-            </button>
-            <button class="b playbtn big" aria-label={playing.value ? 'Pause' : 'Play'} onClick={toggle}>
-              <Icon name={playing.value ? 'pause' : 'play'} size={26} fill />
-            </button>
-            <button class="b hv round" aria-label="Next" onClick={nextTrack} disabled={live}>
-              <Icon name="next" size={24} fill />
-            </button>
-            <PodcastButtons which="after" />
           </div>
-          <div class="np-tech">
-            {tr.radio
-              ? [tr.radio.codec, tr.radio.bitrate ? t('radio.kbps', { n: tr.radio.bitrate }) : null, tr.genre].filter(Boolean).join(' · ')
-              : tr.podcast
-                ? [publishedMs(tr.podcast.published) ? new Date(publishedMs(tr.podcast.published)!).toLocaleDateString() : null, tr.album].filter(Boolean).join(' · ')
-                : (
-                  <>
-                    {tr.external ? `${tr.external.source} · ${tr.external.license}` : fmtFormat(tr)}
-                    {tr.sample_rate ? ` · ${(tr.sample_rate / 1000).toLocaleString()} kHz` : ''}
-                    {tr.year ? ` · ${tr.year}` : ''}
-                    {tr.genre ? ` · ${tr.genre}` : ''}
-                  </>
-                )}
-          </div>
+          {showLyrics && <LyricsPanel tr={tr} onCollapse={() => (lyricsOpen.value = false)} />}
         </div>
-        {showLyrics && <LyricsPanel tr={tr} />}
+        {hasCard && <LyricsCard key={tr.id} st={lyr} onExpand={() => (lyricsOpen.value = true)} />}
       </div>
     </div>
   );

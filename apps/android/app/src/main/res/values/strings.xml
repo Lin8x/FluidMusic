@@ -164,6 +164,7 @@
 
     <!-- Lyrics -->
     <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_expand">Open full lyrics</string>
     <string name="lyrics_loading">Looking for lyrics…</string>
     <string name="lyrics_none">No lyrics for this song.</string>
     <string name="lyrics_none_offline">No lyrics saved for this song. Turn on Find lyrics online in Settings › Privacy to look on LRCLIB.</string>

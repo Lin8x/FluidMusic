@@ -1435,13 +1435,23 @@ span.cover {
 .np-body {
   position: relative;
   flex: 1;
+  overflow-y: auto;
+}
+
+/* The cover and controls fill the screen; the lyrics card peeks in below. */
+.np-main {
+  min-height: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   justify-content: center;
   gap: 48px;
   padding: 48px;
-  overflow-y: auto;
+}
+
+.has-card .np-main {
+  min-height: calc(100% - 76px);
 }
 
 .np-art {
@@ -2228,7 +2238,7 @@ kbd {
   bottom: 70px;
 }
 
-:root:is([data-h='short'],[data-h='tiny']) .np-body {
+:root:is([data-h='short'],[data-h='tiny']) .np-main {
   padding: 24px;
   gap: 24px;
 }
@@ -3266,6 +3276,161 @@ kbd {
   background: rgba(0, 0, 0, 0.25);
   border-radius: 16px;
   padding: 14px 6px 12px 20px;
+}
+
+.np-card-h {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.np-card-h h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.np-card-x {
+  width: 36px;
+  height: 36px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.np-card-x:hover {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.np-lyrics .np-card-h {
+  padding-right: 8px;
+}
+
+/* The lyrics card under the cover. Takes the cover's color when it's known. */
+.np-card {
+  width: min(928px, 100% - 48px);
+  height: min(440px, 72vh);
+  margin: 0 auto 40px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 14px 24px;
+  border-radius: 16px;
+  color: #fff;
+  background: color-mix(in srgb, var(--cover-color, var(--accent)) 50%, #000);
+  cursor: pointer;
+}
+
+.np-card-lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin-top: 8px;
+  mask-image: linear-gradient(180deg, transparent, #000 8%, #000 82%, transparent);
+}
+
+.np-card-lines p {
+  margin: 0;
+  padding: 7px 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.55);
+  transition: color 0.3s;
+}
+
+.np-card-lines p.past {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.np-card-lines p.on {
+  color: #fff;
+}
+
+.np-card-lines.plain {
+  mask-image: linear-gradient(180deg, #000 82%, transparent);
+}
+
+.np-card-lines.plain p {
+  padding: 3px 0;
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.np-card-src {
+  flex: none;
+  padding-top: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Full lyrics sit beside the cover and controls, never below them. */
+.with-lyrics .np-main {
+  height: 100%;
+  flex-wrap: nowrap;
+}
+
+.with-lyrics .np-art,
+.with-lyrics .np-info {
+  min-width: 0;
+}
+
+.with-lyrics .np-lyrics {
+  min-width: 300px;
+  height: min(720px, 100%);
+}
+
+/* No room for all three: the lyrics matter more than the cover. */
+:root:is([data-w='compact'],[data-w='medium'],[data-w='expanded'],[data-h='short'],[data-h='tiny']) .with-lyrics .np-art {
+  display: none;
+}
+
+:root[data-w='compact'] .np-main {
+  padding: 24px;
+  gap: 28px;
+}
+
+:root[data-w='compact'] .np-card {
+  width: calc(100% - 32px);
+  margin-bottom: 24px;
+}
+
+/* The player bar hides its seek bar on phones, but Now playing keeps it. */
+:root[data-w='compact'] .nowplaying .seek.big {
+  display: flex;
+}
+
+:root[data-w='compact'] .np-pick {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:root[data-w='compact'] .np-pick button {
+  flex: none;
+}
+
+:root[data-w='compact'] .np-x {
+  flex: none;
+}
+
+/* Narrow windows: full lyrics on top, with the controls under them. */
+:root:is([data-w='compact'],[data-w='medium']) .with-lyrics .np-main {
+  min-height: 560px;
+  padding: 24px;
+  flex-direction: column;
+  gap: 20px;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .with-lyrics .np-lyrics {
+  order: -1;
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+:root:is([data-w='compact'],[data-w='medium']) .with-lyrics .np-info {
+  flex: none;
 }
 
 .lyr-box {
