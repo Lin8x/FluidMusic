@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { EmbedPlayer } from './components/EmbedPlayer';
-import { signal } from '@preact/signals';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar, TabBar, TopBar } from './components/Shell';
 import { CommandPalette, NowPlaying, PlayOn, ProfileMenu, Toast } from './components/Overlays';
@@ -30,13 +29,8 @@ import './lib/videos';
 import { startFollowChecks } from './lib/following';
 import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
-import { back, conn, forward, overlay, refreshLibrary, route, settings } from './lib/store';
+import { back, conn, forward, overlay, prefersLight, refreshLibrary, route, settings } from './lib/store';
 import { isLight, themeVars } from './lib/theme';
-
-const prefersLight = signal(typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
-if (typeof matchMedia === 'function') {
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => (prefersLight.value = e.matches));
-}
 
 function applyTheme(): void {
   const s = settings.value;

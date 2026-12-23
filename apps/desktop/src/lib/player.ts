@@ -871,8 +871,19 @@ function updateMediaSession(t: Track): void {
 
 // ---------- levels for the visualiser (Web Audio) ----------
 
-let graph: { ctx: AudioContext; analyser: AnalyserNode } | null = null;
+let graph: { ctx: AudioContext; analyser: AnalyserNode; ears: Ears } | null = null;
 let graphFailed = false;
+
+/** For the instrument visuals: `bands` hears each part of the sound finely, `wave` keeps its last moments. */
+export interface Ears {
+  bands: AnalyserNode;
+  wave: AnalyserNode;
+}
+
+/** The [Ears] on the sound playing; null whenever [audioAnalyser] is. */
+export function audioEars(): Ears | null {
+  return audioAnalyser() && graph ? graph.ears : null;
+}
 
 /**
  * An AnalyserNode fed by both decks, created the first time the visualiser
@@ -902,9 +913,15 @@ export function audioAnalyser(): AnalyserNode | null {
     analyser.fftSize = 256;
     analyser.smoothingTimeConstant = 0.55;
     analyser.connect(ctx.destination);
+    const ears: Ears = { bands: ctx.createAnalyser(), wave: ctx.createAnalyser() };
+    ears.bands.fftSize = 4096;
+    ears.bands.smoothingTimeConstant = 0.4;
+    ears.wave.fftSize = 32768;
+    analyser.connect(ears.bands);
+    analyser.connect(ears.wave);
     for (const d of allDecks()) ctx.createMediaElementSource(d.el).connect(analyser);
     if (outputId.value !== 'default') void (ctx as AudioContext & Sinkable).setSinkId?.(outputId.value).catch(() => undefined);
-    graph = { ctx, analyser };
+    graph = { ctx, analyser, ears };
     resumeGraph();
     return analyser;
   } catch {

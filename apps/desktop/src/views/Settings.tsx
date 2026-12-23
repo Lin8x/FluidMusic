@@ -38,6 +38,7 @@ import {
   settings,
   showToast,
   updateSettings,
+  visualSetting,
   type Settings as S,
 } from '../lib/store';
 import { APPEARANCES, THEMES, THEME_PARTS, contrast, hexToHsl, hslToHex, isHex, themeColors, type ThemePart } from '../lib/theme';
@@ -364,9 +365,9 @@ function Playback() {
         <Row title={t('visual.title')} sub={t('visual.sub')}>
           <Seg<S['visual']>
             label={t('visual.title')}
-            value={s.visual}
-            options={['Off', 'Waves', 'Bars', 'Pulse', 'Orbit']}
-            onPick={(v) => updateSettings({ visual: v })}
+            value={visualSetting(s)}
+            options={['Auto', 'Waves', 'Bars', 'Pulse', 'Orbit', 'Off']}
+            onPick={(v) => updateSettings({ visual: v, visualPicked: true })}
           />
         </Row>
         {s.visual !== 'Off' && (

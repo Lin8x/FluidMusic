@@ -24,7 +24,8 @@ function pwa(): Plugin {
         }
       };
       walk(outDir);
-      const assets = files.filter((f) => f !== 'sw.js' && f !== 'version.json').map((f) => './' + f);
+      // The instrument model is big and only sharpens the visuals: it loads when they first need it.
+      const assets = files.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('models/')).map((f) => './' + f);
       const sw = join(outDir, 'sw.js');
       writeFileSync(sw, readFileSync(sw, 'utf8').replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assets)));
       writeFileSync(join(outDir, 'version.json'), JSON.stringify({ version }) + '\n');
