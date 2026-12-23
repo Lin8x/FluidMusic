@@ -1269,12 +1269,16 @@ span.cover {
   white-space: nowrap;
 }
 
+/* On the page's body, over everything a song list can sit in, dialogs too. */
+.menu-scrim {
+  z-index: 53;
+}
+
 .rowmenu {
-  right: 0;
-  top: 34px;
+  position: fixed;
+  z-index: 54;
   width: 250px;
-  max-height: min(70vh, 460px);
-  overflow-y: auto;
+  outline: none;
 }
 
 /* A submenu's arrow sits at the end of its line. */
@@ -9167,7 +9171,6 @@ kbd {
   overflow: visible;
 }
 .dl-more {
-  position: relative;
   flex: none;
 }
 .dl-track,
