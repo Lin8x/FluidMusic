@@ -423,7 +423,7 @@ object Playback {
     /** Adds a mix like the last song (your library, plus suggestions when they're on) and plays on. */
     private suspend fun autoplayAfter(last: Track) {
         val mix = runCatching { discovery?.songMix(last) }.getOrNull()
-            ?: (listOf(last) + state.visibleTracks.filter { it.id != last.id && it.artist == last.artist }.shuffled())
+            ?: (listOf(last) + state.visibleTracks.filter { it.id != last.id && it.artistNames.any { a -> a in last.artistNames } }.shuffled())
         if (current?.id != last.id || player.playbackState != Player.STATE_ENDED) return
         val had = queue.map { it.id }.toMutableSet()
         var picks = mix.filter { had.add(it.id) }.take(20)

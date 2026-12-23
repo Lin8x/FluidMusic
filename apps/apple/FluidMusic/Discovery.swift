@@ -47,14 +47,18 @@ final class DiscoveryEngine {
     }
 
     private func top(_ items: [Track], _ n: Int, _ key: (Track) -> String?) -> [String] {
+        topNames(items.compactMap(key), n)
+    }
+
+    private func topNames(_ names: [String], _ n: Int) -> [String] {
         var count: [String: Int] = [:]
-        for t in items { if let k = key(t), !k.isEmpty { count[k, default: 0] += 1 } }
+        for k in names where !k.isEmpty { count[k, default: 0] += 1 }
         return count.sorted { $0.value > $1.value }.prefix(n).map(\.key)
     }
 
     func tastes() -> ([String], [String]) {
         let weighted = app.visibleTracks.flatMap { t in Array(repeating: t, count: 1 + min(20, plays(t))) }
-        return (top(weighted, 3, genre), top(weighted, 2) { $0.artist })
+        return (top(weighted, 3, genre), topNames(weighted.flatMap(\.artistNames), 2))
     }
 
     struct Mix: Identifiable { var id: String { name }; let name: String; let sub: String; let tracks: [Track]; let newToYou: Int }
@@ -64,9 +68,10 @@ final class DiscoveryEngine {
         guard !list.isEmpty else { return [] }
         let extra = allowed ? suggestions.map(\.track) : []
         func artists(_ ts: [Track]) -> String {
-            let a = top(ts, 2) { $0.artist }
+            let names = ts.flatMap(\.artistNames)
+            let a = topNames(names, 2)
             if a.isEmpty { return "Your library" }
-            return a.joined(separator: ", ") + (Set(ts.compactMap(\.artist)).count > 2 ? " and more" : "")
+            return a.joined(separator: ", ") + (Set(names).count > 2 ? " and more" : "")
         }
         func withNew(_ own: [Track], _ g: String?) -> ([Track], Int) {
             let fresh = Array(extra.filter { g == nil || ($0.external?.because.hasSuffix(g!) ?? false) }.prefix(3))
@@ -105,10 +110,11 @@ final class DiscoveryEngine {
     }
 
     func songMix(_ t: Track) async -> [Track] {
-        let own = app.visibleTracks.filter { $0.id != t.id && ((t.artist != nil && $0.artist == t.artist) || (t.genre != nil && $0.genre == t.genre)) }
+        let by = t.artistNames
+        let own = app.visibleTracks.filter { $0.id != t.id && ($0.artistNames.contains { by.contains($0) } || (t.genre != nil && $0.genre == t.genre)) }
         let local = [t] + Array(own.shuffled().prefix(24))
         guard let a = app.api, allowed, t.isLibrary else { return local }
-        guard let r = try? await a.discover(genres: genre(t).map { [$0] } ?? [], artists: t.artist.map { [$0] } ?? [], limit: 6) else { return local }
+        guard let r = try? await a.discover(genres: genre(t).map { [$0] } ?? [], artists: Array(by.prefix(2)), limit: 6) else { return local }
         note("your server", "Asked for songs like “\(t.displayTitle)” (genres and artist names only)")
         log(r.lookups)
         var out = local

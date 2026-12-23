@@ -3,6 +3,7 @@
 // app: lists, search, artist pages and the queue.
 import { computed } from '@preact/signals';
 import type { Album, Artist, SearchResults, Track } from './api';
+import { artistsOf } from './credits';
 import { albums, artists, tracks } from './store';
 import { trackKey, visibleAlbumIds } from './profiles';
 import { notMusic } from './fileKinds';
@@ -33,7 +34,7 @@ export const visibleAlbums = computed(() => filterAlbums(albums.value));
 export function filterArtists(list: Artist[]): Artist[] {
   if (visibleAlbumIds.value === null) return list;
   const ids = new Set<number>();
-  for (const t of visibleTracks.value) if (t.artist_id != null) ids.add(t.artist_id);
+  for (const t of visibleTracks.value) for (const a of artistsOf(t)) ids.add(a.id);
   for (const a of visibleAlbums.value) if (a.album_artist_id != null) ids.add(a.album_artist_id);
   return list.filter((a) => ids.has(a.id));
 }

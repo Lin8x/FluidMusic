@@ -21,6 +21,10 @@ pub struct Track {
     pub path: PathBuf,
     pub title: Option<String>,
     pub artist: Option<String>,
+    /// The artists one by one, when the file lists them that way (several
+    /// artist tags, or an `ARTISTS` tag). Empty for a plain artist tag.
+    #[serde(skip_serializing)]
+    pub artists: Vec<String>,
     pub album: Option<String>,
     pub album_artist: Option<String>,
     pub track_no: Option<u32>,
@@ -244,6 +248,27 @@ pub fn read_track(path: &Path) -> Result<Track> {
     Ok(track)
 }
 
+/// The artist text of a tag, and the artists one by one when it lists them.
+fn artists_from(tag: &Tag) -> (Option<String>, Vec<String>) {
+    let all = |key| -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        tag.get_strings(key)
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty() && seen.insert(s.clone()))
+            .collect()
+    };
+    let artist = all(ItemKey::TrackArtist);
+    let mut names = all(ItemKey::TrackArtists);
+    if names.is_empty() && artist.len() > 1 {
+        names.clone_from(&artist);
+    }
+    let text = Some(artist.join(", ")).filter(|s| !s.is_empty());
+    if text.is_none() {
+        names.clear();
+    }
+    (text, names)
+}
+
 fn read_tagged(path: &Path, tagged: &lofty::file::TaggedFile) -> Result<Track> {
     let props = tagged.properties();
     let codec = codec_name(path, tagged.file_type())?;
@@ -260,7 +285,7 @@ fn read_tagged(path: &Path, tagged: &lofty::file::TaggedFile) -> Result<Track> {
 
     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
         track.title = non_empty(tag.title());
-        track.artist = non_empty(tag.artist());
+        (track.artist, track.artists) = artists_from(tag);
         track.album = non_empty(tag.album());
         track.genre = non_empty(tag.genre());
         track.source = source_from(tag);
@@ -371,12 +396,17 @@ pub fn write_track(track: &Track) -> Result<()> {
         Tag::set_title,
         Tag::remove_title,
     );
-    set_or_remove(
-        tag,
-        track.artist.as_deref(),
-        Tag::set_artist,
-        Tag::remove_artist,
-    );
+    // A file that lists its artists one by one keeps its list until the
+    // artist is changed.
+    if artists_from(tag).0 != track.artist {
+        tag.remove_key(ItemKey::TrackArtists);
+        set_or_remove(
+            tag,
+            track.artist.as_deref(),
+            Tag::set_artist,
+            Tag::remove_artist,
+        );
+    }
     set_or_remove(
         tag,
         track.album.as_deref(),

@@ -16,13 +16,14 @@ import { MusicSources } from '../components/MusicSources';
 import { ArtistAdd, ArtistMore, canManage } from '../components/ArtistAdd';
 import { ArtistEdit, SameArtistPrompt } from '../components/ArtistEdit';
 import { ArtistCover } from '../components/Cover';
+import { artistsOf } from '../lib/credits';
 import { FollowButton } from '../components/Follow';
 
 function useCoverForArtist() {
   return useMemo(() => {
     const m = new Map<number, number>();
     for (const a of visibleAlbums.value) if (a.album_artist_id != null && a.cover_track_id != null && !m.has(a.album_artist_id)) m.set(a.album_artist_id, a.cover_track_id);
-    for (const t of visibleTracks.value) if (t.artist_id != null && !m.has(t.artist_id)) m.set(t.artist_id, t.id);
+    for (const t of visibleTracks.value) for (const a of artistsOf(t)) if (!m.has(a.id)) m.set(a.id, t.id);
     return (id: number) => m.get(id) ?? null;
   }, [visibleAlbums.value, visibleTracks.value]);
 }

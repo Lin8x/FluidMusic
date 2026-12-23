@@ -21,7 +21,8 @@ extension AppModel {
         let h = viewData.history ?? []
         guard let y = year ?? rewindYears(h).first else { return nil }
         let genres = Dictionary(visibleTracks.map { ($0.id, $0.genre) }, uniquingKeysWith: { a, _ in a })
-        return buildRewind(h, year: y, genreOf: { genres[$0] ?? nil })
+        let artists = Dictionary(visibleTracks.map { ($0.id, ($0.artists ?? []).map(\.name)) }, uniquingKeysWith: { a, _ in a })
+        return buildRewind(h, year: y, genreOf: { genres[$0] ?? nil }, artistsOf: { artists[$0] ?? [] })
     }
 }
 

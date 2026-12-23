@@ -2,6 +2,7 @@
 // free and Creative Commons catalogues (through your server). Only genre and
 // artist names leave, every lookup is written to the Privacy log, and
 // nothing is looked up in decoy mode.
+import { artistNames } from './credits';
 import { computed, signal } from '@preact/signals';
 import { suggestionTrack, type Lookup, type Suggestion, type Track } from './api';
 import { visibleTracks } from './library';
@@ -51,7 +52,7 @@ export function tastes(): { genres: string[]; artists: string[] } {
   const weighted = list.flatMap((t) => Array(1 + Math.min(20, plays(t))).fill(t) as Track[]);
   return {
     genres: topBy(weighted, (t) => t.genre?.split(/[,;/]/)[0], 3),
-    artists: topBy(weighted, (t) => t.artist, 2),
+    artists: topBy(weighted.flatMap(artistNames), (a) => a, 2),
   };
 }
 
@@ -86,8 +87,9 @@ export const mixes = computed<Mix[]>(() => {
   const extra = discoveryAllowed.value ? suggestions.value.map(suggestionTrack) : [];
   const out: Mix[] = [];
   const artistsOf = (ts: Track[]) => {
-    const a = topBy(ts, (t) => t.artist, 2);
-    return a.length ? `${a.join(', ')}${new Set(ts.map((t) => t.artist)).size > 2 ? ' and more' : ''}` : 'Your library';
+    const names = ts.flatMap(artistNames);
+    const a = topBy(names, (x) => x, 2);
+    return a.length ? `${a.join(', ')}${new Set(names).size > 2 ? ' and more' : ''}` : 'Your library';
   };
   const withNew = (own: Track[], genre: string | null) => {
     const fresh = extra.filter((e) => !genre || e.external?.because.endsWith(genre)).slice(0, 3);
@@ -109,8 +111,8 @@ export const mixes = computed<Mix[]>(() => {
   }
   // Too few songs for genre mixes yet: a mix per artist, from the very first song.
   if (!out.length) {
-    for (const a of topBy(list, (t) => t.artist ?? t.album_artist ?? undefined, 3)) {
-      const own = list.filter((t) => (t.artist ?? t.album_artist) === a);
+    for (const a of topBy(list.flatMap(artistNames), (x) => x, 3)) {
+      const own = list.filter((t) => artistNames(t).includes(a));
       const fresh = extra.filter((e) => e.external?.because.includes(a)).slice(0, 4);
       const tracks = [...own, ...fresh];
       out.push({ id: `artist:${a}`, name: `${a} mix`, sub: fresh.length ? `${own.length} of yours + ${fresh.length} new` : `${own.length === 1 ? '1 song' : `${own.length} songs`} · grows as you add music`, tracks, newToYou: fresh.length });
@@ -154,12 +156,13 @@ export async function loadSuggestions(force = false): Promise<void> {
 
 /** Songs like this one: similar songs you have, plus a few you don't. */
 export async function songMix(t: Track): Promise<Track[]> {
-  const own = visibleTracks.value.filter((x) => x.id !== t.id && ((t.artist && x.artist === t.artist) || (t.genre && x.genre === t.genre)));
+  const by = artistNames(t);
+  const own = visibleTracks.value.filter((x) => x.id !== t.id && (artistNames(x).some((a) => by.includes(a)) || (t.genre && x.genre === t.genre)));
   const local = [t, ...shuffle(own).slice(0, 24)];
   const a = api.value;
   if (!a || !discoveryAllowed.value || t.external) return local;
   const genres = t.genre ? [t.genre.split(/[,;/]/)[0]] : [];
-  const artists = t.artist ? [t.artist] : [];
+  const artists = by.slice(0, 2);
   if (!genres.length && !artists.length) return local;
   try {
     const r = await a.discover(genres, artists, 6);

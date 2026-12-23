@@ -112,4 +112,12 @@ class HistoryTest {
         assertEquals(ListeningStyle.Night, r.style)
         assertEquals(4, r.months[2])
     }
+
+    @Test
+    fun rewindCountsAPlayForEveryArtist() {
+        val h = listOf(e("1", at(2026, 3, 2, 23), 120_000), e("2", at(2026, 3, 3, 22), 120_000, track = 2))
+        val r = buildRewind(h, 2026, zone = utc, artistsOf = { if (it == 1L) listOf("Jamie Paige", "Tobuscus") else listOf("Jamie Paige") })
+        assertEquals(listOf("Jamie Paige" to 2, "Tobuscus" to 1), r.topArtists.map { it.name to it.plays })
+        assertEquals("Jamie Paige", r.topAlbums.single().artist)
+    }
 }

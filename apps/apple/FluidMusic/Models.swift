@@ -3,6 +3,12 @@ import Foundation
 // Server models use the server's JSON names (snake_case) as property names, so
 // no key-conversion strategy is involved.
 
+/// One of a song's artists.
+struct ArtistRef: Codable, Identifiable, Hashable {
+    let id: Int64
+    var name: String
+}
+
 struct Track: Codable, Identifiable, Hashable {
     let id: Int64
     var album_id: Int64?
@@ -31,6 +37,20 @@ struct Track: Codable, Identifiable, Hashable {
     var radio: RadioRef?
     /// Set for a podcast episode played through your server.
     var podcast: EpisodeRef?
+    /// Everyone the song is by (`artist_id` is the first). Missing from older servers.
+    var artists: [ArtistRef]?
+
+    /// The artists whose pages this song is on.
+    var allArtists: [ArtistRef] {
+        if let artists, !artists.isEmpty { return artists }
+        return artist_id.map { [ArtistRef(id: $0, name: artist ?? "Unknown artist")] } ?? []
+    }
+    /// The names of everyone the song is by (the album's artist when it has none).
+    var artistNames: [String] {
+        if let artists, !artists.isEmpty { return artists.map(\.name) }
+        return (artist ?? album_artist).map { [$0] } ?? []
+    }
+    func isByArtist(_ id: Int64) -> Bool { allArtists.contains { $0.id == id } }
 
     var displayTitle: String { title ?? "Unknown song" }
     var displayArtist: String { artist ?? album_artist ?? "Unknown artist" }

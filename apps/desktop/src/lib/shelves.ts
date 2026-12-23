@@ -3,6 +3,7 @@
 // tested, and so Home grows with the library: nothing, one song, a few songs
 // or a big collection each get their own layout.
 import type { Album, Artist, Track } from './api';
+import { artistsOf } from './credits';
 import type { HistoryEntry } from './history';
 import type { Playlist } from './profiles';
 
@@ -69,7 +70,7 @@ export function lastPlayed(history: HistoryEntry[], tracks: Track[]) {
     if (!t) continue;
     if (!song.has(t.id)) song.set(t.id, e.at);
     if (t.album_id != null && !album.has(t.album_id)) album.set(t.album_id, e.at);
-    if (t.artist_id != null && !artist.has(t.artist_id)) artist.set(t.artist_id, e.at);
+    for (const a of artistsOf(t)) if (!artist.has(a.id)) artist.set(a.id, e.at);
   }
   return { song, album, artist };
 }
@@ -138,9 +139,9 @@ export function libraryItems(i: LibInput): LibItem[] {
   }
   const artistCover = new Map<number, number>();
   for (const a of i.albums) if (a.album_artist_id != null && a.cover_track_id != null && !artistCover.has(a.album_artist_id)) artistCover.set(a.album_artist_id, a.cover_track_id);
-  for (const t of i.tracks) if (t.artist_id != null && !artistCover.has(t.artist_id)) artistCover.set(t.artist_id, t.id);
+  for (const t of i.tracks) for (const a of artistsOf(t)) if (!artistCover.has(a.id)) artistCover.set(a.id, t.id);
   const newestByArtist = new Map<number, number>();
-  for (const t of i.tracks) if (t.artist_id != null) newestByArtist.set(t.artist_id, Math.max(newestByArtist.get(t.artist_id) ?? 0, t.id));
+  for (const t of i.tracks) for (const a of artistsOf(t)) newestByArtist.set(a.id, Math.max(newestByArtist.get(a.id) ?? 0, t.id));
   for (const a of i.artists) {
     out.push({
       kind: 'artist',
@@ -281,8 +282,8 @@ export function topArtists(items: LibItem[], history: HistoryEntry[], tracks: Tr
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const plays = new Map<number, number>();
   for (const e of history) {
-    const a = e.track_id != null ? byId.get(e.track_id)?.artist_id : null;
-    if (a != null) plays.set(a, (plays.get(a) ?? 0) + 1);
+    const t = e.track_id != null ? byId.get(e.track_id) : undefined;
+    if (t) for (const a of artistsOf(t)) plays.set(a.id, (plays.get(a.id) ?? 0) + 1);
   }
   return items
     .filter((x) => x.kind === 'artist')

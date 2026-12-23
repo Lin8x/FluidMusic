@@ -8,6 +8,7 @@
 //! - [`decode`]: decode the start of a file to prove it plays.
 //! - [`lock`]: profile lock secrets (PIN or password) hashed with Argon2id.
 
+mod credits;
 pub mod db;
 pub mod decode;
 pub mod error;

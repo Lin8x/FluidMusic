@@ -94,4 +94,17 @@ describe('Rewind', () => {
     expect(r.peakHour).toBe(-1);
     expect(r.streak).toBe(0);
   });
+
+  it('counts a play for everyone the song is by', () => {
+    const both = play(9, 'Together', 'Jamie Paige, Tobuscus', 'Tape', at(2026, 1, 1, 12));
+    const solo = play(8, 'Solo', 'Jamie Paige', 'Tape', at(2026, 1, 2, 12));
+    const jamie = { id: 1, name: 'Jamie Paige' };
+    const r = buildRewind([both, solo], 2026, [
+      { id: 9, genre: null, artists: [jamie, { id: 2, name: 'Tobuscus' }] },
+      { id: 8, genre: null, artists: [jamie] },
+    ]);
+    expect(r.topArtists.map((a) => [a.name, a.plays])).toEqual([['Jamie Paige', 2], ['Tobuscus', 1]]);
+    expect(r.topAlbums.map((a) => [a.name, a.artist, a.plays])).toEqual([['Tape', 'Jamie Paige', 2]]);
+    expect(r.topSongs.find((s) => s.title === 'Together')?.artist).toBe('Jamie Paige, Tobuscus');
+  });
 });

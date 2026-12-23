@@ -221,6 +221,7 @@ mod tests {
             id,
             album_id: None,
             artist_id: None,
+            artists: Vec::new(),
             track: fluidmusic_core::tags::Track {
                 title: Some(title.into()),
                 artist: Some(artist.into()),

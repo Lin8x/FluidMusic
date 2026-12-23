@@ -1,3 +1,4 @@
+import { artistsOf } from '../lib/credits';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
@@ -145,9 +146,11 @@ function RowMenu({ t, at, onClose, onRemove }: { t: Track; at: DOMRect; onClose:
               <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
             )}
             <div class="menu-sep" role="separator" />
-            {t.artist_id != null && (
-              <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: t.artist_id! }))}>Go to artist</button>
-            )}
+            {artistsOf(t).map((a, _, all) => (
+              <button key={a.id} role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: a.id }))}>
+                {all.length > 1 ? `Go to ${a.name}` : 'Go to artist'}
+              </button>
+            ))}
             {t.album_id != null && (
               <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'album', id: t.album_id! }))}>Go to album</button>
             )}

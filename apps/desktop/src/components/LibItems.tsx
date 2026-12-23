@@ -1,5 +1,6 @@
 // The pieces Home and Your Library are built from: tiles, cards, rows and
 // sideways-scrolling shelves, all for one kind of thing (`LibItem`).
+import { isByArtist } from '../lib/credits';
 import { computed } from '@preact/signals';
 import { toChildArray, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -43,7 +44,7 @@ export function itemTracks(x: LibItem): Track[] {
     case 'album':
       return all.filter((t) => t.album_id === x.id).sort(byDisc);
     case 'artist':
-      return all.filter((t) => t.artist_id === x.id);
+      return all.filter((t) => isByArtist(t, x.id));
     case 'song':
       return all.filter((t) => t.id === x.id);
   }
@@ -75,7 +76,7 @@ function isPlayingFrom(x: LibItem): boolean {
     case 'album':
       return t.album_id === x.id;
     case 'artist':
-      return t.artist_id === x.id;
+      return isByArtist(t, x.id);
     case 'song':
       return t.id === x.id;
     default:

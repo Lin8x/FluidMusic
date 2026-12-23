@@ -93,7 +93,8 @@ fun rememberRewind(year: Int? = null): Rewind? {
     return remember(history, tracks, year) {
         val y = year ?: rewindYears(history).firstOrNull() ?: return@remember null
         val genres = tracks.associate { it.id to it.genre }
-        buildRewind(history, y, { genres[it] })
+        val artists = tracks.associate { t -> t.id to t.artists.orEmpty().map { it.name } }
+        buildRewind(history, y, { genres[it] }, artistsOf = { artists[it].orEmpty() })
     }
 }
 

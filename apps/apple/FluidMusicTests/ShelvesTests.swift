@@ -26,4 +26,14 @@ final class ShelvesTests: XCTestCase {
         XCTAssertEqual(filterItems(items, .all, query: "tidal").map(\.title), ["Tidal"])
         XCTAssertEqual(availableFilters(items, songCount: 3), [.playlists, .albums, .songs])
     }
+
+    func testASongIsUnderEveryArtist() {
+        var both = t(1, album: nil, title: "Together")
+        both.artists = [ArtistRef(id: 1, name: "Jamie Paige"), ArtistRef(id: 2, name: "Tobuscus")]
+        let solo = t(2, album: nil, title: "Solo")
+        XCTAssertEqual(both.allArtists.map(\.id), [1, 2])
+        XCTAssertTrue(both.isByArtist(2))
+        XCTAssertFalse(solo.isByArtist(2))
+        XCTAssertEqual(solo.artistNames, ["Mira Vale"])
+    }
 }

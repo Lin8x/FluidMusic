@@ -512,7 +512,7 @@ struct ArtistsView: View {
         List(app.visibleArtists) { a in
             NavigationLink(value: Dest.artist(a.id)) {
                 HStack {
-                    CoverView(trackId: app.visibleAlbums.first { $0.album_artist_id == a.id }?.cover_track_id ?? app.visibleTracks.first { $0.artist_id == a.id }?.id,
+                    CoverView(trackId: app.visibleAlbums.first { $0.album_artist_id == a.id }?.cover_track_id ?? app.visibleTracks.first { $0.isByArtist(a.id) }?.id,
                               seed: a.name, size: 48, round: true)
                     VStack(alignment: .leading) {
                         Text(a.name).font(.body.weight(.semibold))
