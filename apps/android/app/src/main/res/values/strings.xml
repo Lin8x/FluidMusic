@@ -130,7 +130,7 @@
 
     <!-- Visuals -->
     <string name="visual_title">Visual in Now playing</string>
-    <string name="visual_sub">Moves with the song itself, its beats and its sound, behind Now playing. Auto picks one that fits each song, and you can choose one for a song in Now playing. Calm mode and Android\'s Remove animations setting turn it off.</string>
+    <string name="visual_sub">Moves with the song itself, its beats and its sound, behind Now playing, in the colours of the cover. Auto listens for the instruments in each song and draws each one its own way, and you can choose one for a song in Now playing. Calm mode and Android\'s Remove animations setting turn it off.</string>
     <string name="visual_react_title">Reacts to music</string>
     <string name="visual_react_sub">How much the visual moves with the song. Steady keeps a calm beat instead.</string>
     <string name="visual_chip">Visual: %1$s</string>
@@ -144,7 +144,17 @@
     <string name="visual_song_kept">Kept with the song in your library file, so it comes back after a reinstall.</string>
     <string name="visual_song_admin">Only the server\'s admin can choose a visual for a song.</string>
     <string name="visual_all_songs">FOR ALL SONGS</string>
-    <string name="visual_auto_sub">Auto picks one that fits each song: Pulse for a steady heavy beat, Bars for loud and bright, Waves for quiet and flowing, Orbit for the rest.</string>
+    <string name="visual_auto_sub">Auto listens for the instruments in the song: drums throw out rings, guitar strings ring, piano notes rise, voices glow. It listens on this device only.</string>
+    <string name="visual_hearing">Hearing: %1$s</string>
+    <string name="instrument_drums">Drums</string>
+    <string name="instrument_bass">Bass</string>
+    <string name="instrument_guitar">Guitar</string>
+    <string name="instrument_keys">Piano and keys</string>
+    <string name="instrument_synth">Synth</string>
+    <string name="instrument_strings">Strings</string>
+    <string name="instrument_winds">Brass and wind</string>
+    <string name="instrument_bells">Bells and mallets</string>
+    <string name="instrument_voice">Voice</string>
     <string name="visual_waves">Waves</string>
     <string name="visual_bars">Bars</string>
     <string name="visual_pulse">Pulse</string>

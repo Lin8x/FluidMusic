@@ -29,6 +29,7 @@ import { go, overlay, route, settings, updateSettings } from '../lib/store';
 import { isLibraryTrack, type Track } from '../lib/api';
 import { t as tr } from '../lib/i18n';
 import { lyricsOpen } from '../lib/lyrics';
+import { useCoverLook } from '../lib/coverColors';
 import { nextSpeed, speedLabel } from '../lib/playback';
 
 function openSource(t: Track): void {
@@ -118,9 +119,10 @@ export function PlayerBar() {
   const sm = shuffleMode.value;
   const rep: IconName = 'repeat';
   const live = !!t?.radio;
+  const { look } = useCoverLook(t);
   return (
     <div class="playerwrap">
-      <footer class="player" aria-label="Player">
+      <footer class={`player${look ? ' tinted' : ''}`} style={look ? { '--cover-wash': look.wash } : undefined} aria-label="Player">
         <div class="np">
           {t ? (
             <>

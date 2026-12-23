@@ -24,8 +24,10 @@ export interface Settings {
   podcastSpeed: PodcastSpeed;
   /** Look for lyrics on LRCLIB (through your server) when a song has none. */
   lyricsOnline: boolean;
-  /** Animated visual on Now playing. */
-  visual: 'Off' | 'Waves' | 'Bars' | 'Pulse' | 'Orbit';
+  /** Animated visual on Now playing: Auto draws the instruments in each song. */
+  visual: 'Auto' | 'Off' | 'Waves' | 'Bars' | 'Pulse' | 'Orbit';
+  /** The visual was picked by hand (before Auto, everyone had Waves without picking it). */
+  visualPicked?: boolean;
   /** How strongly the visual follows the music ('Steady' ignores it and keeps a steady beat). */
   visualReact: VisualReact;
   /** Reduce motion regardless of OS setting. */
@@ -63,7 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfade: 0,
   podcastSpeed: 1,
   lyricsOnline: true,
-  visual: 'Waves',
+  visual: 'Auto',
   visualReact: DEFAULT_REACT,
   calm: false,
   discover: true,
@@ -80,6 +82,17 @@ export const DEFAULT_SETTINGS: Settings = {
 export const settings = signal<Settings>(loadJson('fm.settings', DEFAULT_SETTINGS));
 export function forgetLegacySettings(): void {
   saveJson('fm.settings', null);
+}
+
+/** The system's light or dark mode, for "Match system". */
+export const prefersLight = signal(typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+if (typeof matchMedia === 'function') {
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => (prefersLight.value = e.matches));
+}
+
+/** The visual in effect: Waves that was never picked becomes Auto (as in the Android app). */
+export function visualSetting(s: Settings): Settings['visual'] {
+  return !s.visualPicked && s.visual === 'Waves' ? 'Auto' : s.visual;
 }
 
 export function updateSettings(patch: Partial<Settings>): void {

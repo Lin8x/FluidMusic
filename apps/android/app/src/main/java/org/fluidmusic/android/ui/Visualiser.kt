@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.SongVisuals
 import org.fluidmusic.android.data.VISUAL_CHOICES
+import org.fluidmusic.android.data.CoverLook
 import org.fluidmusic.android.data.Envelope
 import org.fluidmusic.android.data.reactGain
 import org.fluidmusic.android.data.shapeReact
@@ -43,11 +44,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import org.fluidmusic.android.R
-import org.fluidmusic.android.data.SoundCharacter
 import org.fluidmusic.android.data.Track
-import org.fluidmusic.android.data.resolveVisual
 import org.fluidmusic.android.playback.AudioTap
 import kotlin.math.PI
 import kotlin.math.abs
@@ -57,7 +55,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-// The Now playing visuals: Waves, Bars, Pulse and Orbit. They hear the song
+// The Now playing visuals. Auto draws the instruments in the song (see
+// InstrumentVisual.kt); the others are Waves, Bars, Pulse and Orbit. They hear the song
 // itself (AudioTap, the sound on its way to the speaker): bars follow the
 // frequencies, rings go out on each beat, waves swell with the loudness and
 // the orbit spins faster when the song gets busy. With nothing to hear
@@ -79,29 +78,6 @@ fun motionAllowed(): Boolean {
     val app = LocalApp.current
     val scale = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) }
     return !app.settings.calm && scale > 0f
-}
-
-/**
- * The visual to show for [t] now: its own choice, else the setting, with
- * Auto worked out from its genre and, as it plays, its sound.
- */
-@Composable
-fun visualFor(t: Track?, songChoice: String?, setting: String): String {
-    var sound by remember(t?.id) { mutableStateOf<SoundCharacter?>(null) }
-    val needsSound = (songChoice ?: setting).equals("Auto", ignoreCase = true)
-    // Auto settles once there's enough of the song to go on, then stays put.
-    LaunchedEffect(t?.id, needsSound) {
-        if (!needsSound) return@LaunchedEffect
-        while (true) {
-            val c = AudioTap.character()
-            if (c != null && c.seconds >= 10) {
-                sound = c
-                return@LaunchedEffect
-            }
-            delay(1000)
-        }
-    }
-    return resolveVisual(songChoice, setting, t?.genre, sound)
 }
 
 /** What a visual looks like right now; changed every frame. */
@@ -189,9 +165,19 @@ private class VisState {
     }
 }
 
+/** The four colours a visual is drawn in: from the cover, else the theme's. */
 @Composable
-fun Visualiser(style: String, playing: Boolean, color: Color, modifier: Modifier = Modifier, bpm: Float = 100f) {
-    if (style == "Off" || style == "Auto" || !motionAllowed()) return
+fun visualColors(look: CoverLook?): List<Color> {
+    val pal = P.pal
+    return (look?.vis ?: listOf(pal.accent, pal.accentInk, pal.accent, pal.accentInk)).map { it.color() }
+}
+
+/** Shows [style] for [t]. [colors] are four (see [visualColors]); only Auto uses them all. */
+@Composable
+fun Visualiser(style: String, t: Track?, playing: Boolean, colors: List<Color>, modifier: Modifier = Modifier, bpm: Float = 100f) {
+    if (style == "Off" || !motionAllowed()) return
+    if (style == "Auto") return InstrumentVisual(t, playing, colors, modifier, bpm)
+    val color = colors.first()
     val st = remember { VisState() }
     st.gain = reactGain(LocalApp.current.settings.visualReact)
     var frame by remember { mutableIntStateOf(0) }
@@ -335,6 +321,10 @@ fun VisualPicker(t: Track, songChoice: String?, onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Muted(stringResource(R.string.visual_auto_sub), 12.sp)
+                hearing(t)?.let {
+                    Spacer(Modifier.height(6.dp))
+                    T(it, 12.sp, FontWeight.SemiBold)
+                }
             }
         },
     )

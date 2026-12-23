@@ -729,10 +729,8 @@ private fun AppearanceSection() {
                 VisualChoices(VISUAL_CHOICES, s.visualSetting) { v ->
                     if (!readOnly) app.updateSettings { it.copy(visual = v, visualPicked = true) }
                 }
-                // Auto shows what it picked for the song playing.
-                val preview = visualFor(Playback.current, null, s.visualSetting)
-                if (preview != "Off") Box(Modifier.padding(top = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.ctl.color(), RoundedCornerShape(10.dp))) {
-                    Visualiser(preview, true, P.pal.accent.color(), Modifier.matchParentSize())
+                if (s.visualSetting != "Off") Box(Modifier.padding(top = 10.dp).size(width = 260.dp, height = 90.dp).background(P.pal.ctl.color(), RoundedCornerShape(10.dp))) {
+                    Visualiser(s.visualSetting, Playback.current, true, visualColors(rememberCoverLook(Playback.current)), Modifier.matchParentSize())
                 }
             }
         },

@@ -62,6 +62,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // The instrument model for the visuals, shared with the web app (scripts/instruments-model.py).
+    sourceSets.getByName("main").assets.srcDir("../../desktop/public/models")
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

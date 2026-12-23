@@ -6,7 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import org.fluidmusic.android.data.AudioAnalyser
 import org.fluidmusic.android.data.AudioFrame
-import org.fluidmusic.android.data.SoundCharacter
+import org.fluidmusic.android.data.LISTEN_SECONDS
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -28,7 +28,12 @@ object AudioTap : TeeAudioProcessor.AudioBufferSink {
     private val frames = ArrayDeque<AudioFrame>()
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
-    private var newSong = true
+
+    /** The last moments of sound, for hearing which instruments play: a ring, [ringAt] next to write. */
+    private var ring = FloatArray(0)
+    private var ringAt = 0
+    private var ringFill = 0
+    private var sampleRate = 0
 
     /** Seconds of sound analysed since the last flush (the end of what's queued for the speaker). */
     private var queuedTo = 0.0
@@ -40,15 +45,17 @@ object AudioTap : TeeAudioProcessor.AudioBufferSink {
     /** No sound since the last flush yet: the clock starts with the first. */
     private var waiting = true
     @Volatile private var lastSoundAt = 0L
-    @Volatile private var character: SoundCharacter? = null
 
     override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
         synchronized(lock) {
             this.encoding = encoding
             channels = channelCount
-            analyser.reset(sampleRateHz, newSong)
-            if (newSong) character = null
-            newSong = false
+            analyser.reset(sampleRateHz)
+            sampleRate = sampleRateHz
+            val size = (LISTEN_SECONDS * sampleRateHz).toInt() + 64
+            if (ring.size != size) ring = FloatArray(size)
+            ringAt = 0
+            ringFill = 0
             frames.clear()
             queuedTo = 0.0
             clock = 0.0
@@ -67,7 +74,13 @@ object AudioTap : TeeAudioProcessor.AudioBufferSink {
             while (b.remaining() >= ch * bytes) {
                 var sum = 0f
                 for (c in 0 until ch) sum += if (bytes == 2) b.short / 32768f else b.float
-                if (analyser.add(sum / ch)) made += analyser.frame()
+                val mono = sum / ch
+                if (ring.isNotEmpty()) {
+                    ring[ringAt] = mono
+                    ringAt = (ringAt + 1) % ring.size
+                    if (ringFill < ring.size) ringFill++
+                }
+                if (analyser.add(mono)) made += analyser.frame()
             }
             if (made.isEmpty()) return
             if (waiting) {
@@ -80,7 +93,6 @@ object AudioTap : TeeAudioProcessor.AudioBufferSink {
             }
             // Nobody's reading (the app is in the background): keep only the last few seconds.
             while (frames.size > 400) frames.removeFirst()
-            character = analyser.character()
         }
         lastSoundAt = System.nanoTime()
     }
@@ -95,13 +107,9 @@ object AudioTap : TeeAudioProcessor.AudioBufferSink {
         }
     }
 
-    /** A new song starts: forget what the last one sounded like. */
+    /** A new song starts: its instruments aren't the last one's. */
     fun songChanged() {
-        synchronized(lock) {
-            newSong = true
-            analyser.forgetSong()
-            character = null
-        }
+        synchronized(lock) { ringFill = 0 }
     }
 
     private fun clockNow(now: Long): Double =
@@ -139,6 +147,12 @@ object AudioTap : TeeAudioProcessor.AudioBufferSink {
         }
     }
 
-    /** What the song playing sounds like so far, or null before any sound. */
-    fun character(): SoundCharacter? = character
+    /** The last [LISTEN_SECONDS] of sound (mono) and its sample rate, or null until there's that much. */
+    fun recent(): Pair<FloatArray, Int>? {
+        if (System.nanoTime() - lastSoundAt > 1_500_000_000L) return null
+        synchronized(lock) {
+            if (ring.isEmpty() || ringFill < ring.size) return null
+            return FloatArray(ring.size) { ring[(ringAt + it) % ring.size] } to sampleRate
+        }
+    }
 }

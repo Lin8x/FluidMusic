@@ -1,4 +1,5 @@
-// The Now playing visuals from the mockup: Waves, Bars, Pulse and Orbit.
+// The Now playing visuals: Auto draws the instruments in the song (see
+// InstrumentVisual); Waves, Bars, Pulse and Orbit are from the mockup.
 // They follow the real audio through a Web Audio AnalyserNode when the
 // browser allows it, and otherwise move to a steady beat (the mockup's
 // animation). Calm motion and the system's reduce-motion setting turn them off.
@@ -6,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audioAnalyser } from '../lib/player';
 import { Envelope, reactGain, shape } from '../lib/reactivity';
 import { settings, type Settings } from '../lib/store';
+import { InstrumentVisual } from './InstrumentVisual';
 
 const reduceQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -62,15 +64,24 @@ function barBins(bins: number, n: number): [number, number][] {
   return out;
 }
 
-export function Visualiser({ style, playing, bpm = 100 }: { style: Settings['visual']; playing: boolean; bpm?: number }) {
+/** What Auto draws from: the song, and the colours to draw it in (four, from its cover or the theme). */
+export interface VisualSong {
+  id: string;
+  genre?: string | null;
+  colors: string[];
+  light: boolean;
+}
+
+export function Visualiser({ style, playing, song, bpm = 100 }: { style: Settings['visual']; playing: boolean; song: VisualSong; bpm?: number }) {
   const motion = useMotionAllowed();
   const root = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState(false);
   const on = style !== 'Off' && motion;
+  const auto = style === 'Auto';
   const gain = reactGain(settings.value.visualReact);
 
   useEffect(() => {
-    if (!on || !playing || gain === 0) {
+    if (!on || auto || !playing || gain === 0) {
       setLive(false);
       return;
     }
@@ -146,6 +157,13 @@ export function Visualiser({ style, playing, bpm = 100 }: { style: Settings['vis
     [beat],
   );
   if (!on) return null;
+  if (auto) {
+    return (
+      <div class="vis" aria-hidden="true" data-style="Auto">
+        <InstrumentVisual song={song.id} genre={song.genre} playing={playing} colors={song.colors} light={song.light} gain={gain} bpm={bpm} />
+      </div>
+    );
+  }
   const mode = live && playing ? 'live' : 'beat';
   return (
     <div ref={root} class={`vis ${mode}${playing ? '' : ' paused'}`} style={vars} aria-hidden="true" data-style={style}>

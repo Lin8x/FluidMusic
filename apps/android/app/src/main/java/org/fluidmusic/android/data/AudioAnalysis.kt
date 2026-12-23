@@ -1,7 +1,6 @@
 package org.fluidmusic.android.data
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.max
@@ -11,8 +10,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 // Listening to what's playing, for the Now playing visuals: how loud each
-// part of the sound is, where the beats fall, and what the song is like
-// overall (which picks a visual for "Auto"). Pure Kotlin, so it's tested on
+// part of the sound is and where the beats fall. Pure Kotlin, so it's tested on
 // the JVM; the player feeds it in playback/AudioTap.kt.
 
 /** One slice of sound (about 23 ms): band levels 0..1 from low to high, overall level, bass, and whether a beat starts in it. */
@@ -26,71 +24,14 @@ class AudioFrame(
     val beat: Boolean,
 )
 
-/** What a song sounds like so far, for picking its visual. */
-data class SoundCharacter(
-    /** Seconds of sound heard. */
-    val seconds: Double,
-    /** Average loudness, 0..1. */
-    val level: Float,
-    /** How much the bass stands out, 0..1 (.5: as loud as the rest). */
-    val bass: Float,
-    /** How much the highs stand out, 0..1 (.5: as loud as the rest). */
-    val brightness: Float,
-    /** Beats a second. */
-    val beatRate: Float,
-    /** How evenly the beats are spaced, 0 (loose) to 1 (like a metronome). */
-    val steadiness: Float,
-    /** Beats a minute, when there's a steady beat. */
-    val bpm: Float?,
-)
-
-/** Visuals that can be chosen, in the order they're offered. "Auto" picks one per song. */
+/** Visuals that can be chosen, in the order they're offered. "Auto" draws the instruments in each song. */
 val VISUAL_CHOICES = listOf("Auto", "Waves", "Bars", "Pulse", "Orbit", "Off")
-
-/** The visuals Auto can pick. */
-val MOVING_VISUALS = listOf("Waves", "Bars", "Pulse", "Orbit")
 
 /** A visual name as the app uses it, or null for one it doesn't know. */
 fun visualOrNull(v: String?): String? = VISUAL_CHOICES.firstOrNull { it.equals(v?.trim(), ignoreCase = true) }
 
-/**
- * The visual to show for a song: its own choice, else the app's setting;
- * "Auto" becomes the one that fits the song (see [fittingVisual]).
- */
-fun resolveVisual(songChoice: String?, setting: String, genre: String?, sound: SoundCharacter?): String {
-    val choice = visualOrNull(songChoice) ?: visualOrNull(setting) ?: "Auto"
-    return if (choice == "Auto") fittingVisual(genre, sound) else choice
-}
-
-/** The genre's usual feel, when the genre tag says enough. */
-fun visualForGenre(genre: String?): String? {
-    val g = genre?.lowercase() ?: return null
-    fun has(vararg words: String) = words.any { g.contains(it) }
-    return when {
-        has("ambient", "classical", "piano", "new age", "drone", "soundtrack", "score", "orchestral", "meditation", "sleep") -> "Waves"
-        has("lo-fi", "lofi", "chill", "jazz", "soul", "r&b", "rnb", "acoustic", "folk", "singer", "bossa", "downtempo", "trip hop", "trip-hop") -> "Orbit"
-        has("house", "techno", "trance", "edm", "electro", "dance", "disco", "dubstep", "drum and bass", "drum & bass", "dnb", "hip hop", "hip-hop", "rap", "trap", "reggaeton", "garage", "grime", "phonk", "afrobeat") -> "Pulse"
-        has("rock", "metal", "punk", "grunge", "hardcore", "pop", "indie", "alternative", "emo", "k-pop", "kpop", "funk") -> "Bars"
-        else -> null
-    }
-}
-
-/**
- * The visual that fits a song. The genre tag decides when it says enough;
- * otherwise the sound does, once there's ten seconds of it: quiet and loose
- * flows (Waves), a steady heavy beat thumps (Pulse), loud and bright jumps
- * (Bars), the rest circles (Orbit). Waves until then.
- */
-fun fittingVisual(genre: String?, sound: SoundCharacter?): String {
-    visualForGenre(genre)?.let { return it }
-    val s = sound?.takeIf { it.seconds >= 10 } ?: return "Waves"
-    return when {
-        s.level < .3f || (s.beatRate < .8f && s.steadiness < .5f) -> "Waves"
-        s.steadiness >= .6f && s.bass >= .4f && s.beatRate >= 1.4f -> "Pulse"
-        s.level >= .45f && (s.brightness >= .4f || s.beatRate >= 2f) -> "Bars"
-        else -> "Orbit"
-    }
-}
+/** The visual to show for a song: its own choice, else the app's setting. */
+fun resolveVisual(songChoice: String?, setting: String): String = visualOrNull(songChoice) ?: visualOrNull(setting) ?: "Auto"
 
 /**
  * Turns samples (mono, -1..1) into [AudioFrame]s: a 1024-point FFT per
@@ -117,22 +58,13 @@ class AudioAnalyser(private val bandCount: Int = 40) {
     private var historyLen = 0
     private var historyAt = 0
     private var lastBeat = -1.0
-    private val intervals = ArrayDeque<Double>()
-
-    // The song so far.
-    private var heard = 0.0
-    private var levelSum = 0.0
-    private var bassSum = 0.0
-    private var highSum = 0.0
-    private var allSum = 0.0
-    private var beats = 0
 
     init {
         reset(44100)
     }
 
-    /** Starts over (after a seek or a new format). [newSong] also forgets the song's character. */
-    fun reset(rate: Int, newSong: Boolean = false) {
+    /** Starts over (after a seek, a new song or a new format). */
+    fun reset(rate: Int) {
         sampleRate = if (rate > 0) rate else 44100
         fill = 0
         position = 0.0
@@ -152,18 +84,6 @@ class AudioAnalyser(private val bandCount: Int = 40) {
         }
         bassBins = 1..max(1, (150 / hz).toInt())
         fluxBins = 1..max(2, (2500 / hz).toInt()).coerceAtMost(half - 1)
-        if (newSong) forgetSong()
-    }
-
-    /** Forgets what the song sounded like (a new song started). */
-    fun forgetSong() {
-        heard = 0.0
-        levelSum = 0.0
-        bassSum = 0.0
-        highSum = 0.0
-        allSum = 0.0
-        beats = 0
-        intervals.clear()
     }
 
     /** Adds a sample; true when a slice is full and [frame] should be called. */
@@ -230,63 +150,8 @@ class AudioAnalyser(private val bandCount: Int = 40) {
         history[historyAt] = flux
         historyAt = (historyAt + 1) % history.size
         historyLen = min(historyLen + 1, history.size)
-        if (beat) {
-            if (lastBeat >= 0) {
-                val gap = at - lastBeat
-                if (gap < 2) {
-                    intervals.addLast(gap)
-                    if (intervals.size > 24) intervals.removeFirst()
-                }
-            }
-            lastBeat = at
-            beats++
-        }
-
-        heard += length
-        levelSum += level * length
-        var all = 0f
-        var high = 0f
-        var low = 0f
-        for (b in 0 until bandCount) {
-            all += bands[b]
-            if (b >= bandCount * 3 / 4) high += bands[b]
-            if (b < max(1, bandCount / 6)) low += bands[b]
-        }
-        allSum += all * length
-        highSum += high * length
-        bassSum += low * length
+        if (beat) lastBeat = at
         return AudioFrame(at, length, bands, level, bass, beat)
-    }
-
-    /** What the song sounds like so far. */
-    fun character(): SoundCharacter {
-        val secs = max(heard, 1e-6)
-        val all = max(allSum, 1e-6)
-        val sorted = intervals.sorted()
-        val median = sorted.getOrNull(sorted.size / 2)
-        val steadiness = if (sorted.size >= 4 && median != null && median > 0) {
-            // Share of gaps within 12% of the usual gap (or twice or half of it).
-            val near = sorted.count { g -> listOf(median, median * 2, median / 2).any { abs(g - it) <= it * .12 } }
-            near.toFloat() / sorted.size
-        } else 0f
-        val bpm = median?.let {
-            var b = (60 / it).toFloat()
-            while (b < 70) b *= 2
-            while (b > 180) b /= 2
-            b
-        }
-        val sixth = max(1, bandCount / 6).toFloat()
-        return SoundCharacter(
-            seconds = heard,
-            level = (levelSum / secs).toFloat(),
-            // How much louder the bass is than the average band: even is .5, twice as loud is 1.
-            bass = ((bassSum / sixth) / (all / bandCount)).toFloat().let { (it - 1f) / 2f + .5f }.coerceIn(0f, 1f),
-            // The highs against the average band: even is .5.
-            brightness = (highSum / all * 2).toFloat().coerceIn(0f, 1f),
-            beatRate = (beats / secs).toFloat(),
-            steadiness = steadiness,
-            bpm = bpm?.takeIf { steadiness >= .5f },
-        )
     }
 
     companion object {

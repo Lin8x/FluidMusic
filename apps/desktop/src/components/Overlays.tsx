@@ -34,6 +34,7 @@ import {
   settings,
   toast,
   updateSettings,
+  visualSetting,
   type Route,
   type Settings as S,
 } from '../lib/store';
@@ -43,6 +44,9 @@ import { lyricsOpen } from '../lib/lyrics';
 import { Visualiser } from './Visualiser';
 import { LyricsCard, LyricsPanel, currentLines, useLyrics } from './Lyrics';
 import { THEMES } from '../lib/theme';
+import { coverVars, useCoverLook } from '../lib/coverColors';
+import { FAMILIES } from '../lib/instruments/families';
+import { heard } from '../lib/instruments/listen';
 import { activeProfile, inDecoy, lockNow, switchProfile } from '../lib/profiles';
 import { otherPlayers, refreshPlayers } from '../lib/remote';
 import { Avatar } from '../views/Profiles';
@@ -374,7 +378,7 @@ export function ProfileMenu() {
 
 // ---------- Now playing ----------
 
-const VISUALS: S['visual'][] = ['Off', 'Waves', 'Bars', 'Pulse', 'Orbit'];
+const VISUALS: S['visual'][] = ['Auto', 'Waves', 'Bars', 'Pulse', 'Orbit', 'Off'];
 
 export function NowPlaying() {
   useEscape(close);
@@ -385,8 +389,12 @@ export function NowPlaying() {
   const body = useRef<HTMLDivElement>(null);
   // Opening or closing the full lyrics starts from the top, not where the card was.
   useEffect(() => void body.current?.scrollTo({ top: 0 }), [lyricsOpen.value]);
+  const { look, light, vis: colors } = useCoverLook(tr);
   if (!tr) return null;
-  const vis = settings.value.visual;
+  const vis = visualSetting(settings.value);
+  const songKey = `${tr.id}|${tr.title}`;
+  const mix = heard.value?.song === songKey ? heard.value.mix : null;
+  const hearing = mix && FAMILIES.filter((f) => mix[f] > 0).sort((a, b) => mix[b] - mix[a]).map((f) => t(`instrument.${f}`)).join(', ');
   const live = !!tr.radio;
   const showLyrics = lib && lyricsOpen.value;
   const lines = showLyrics ? null : currentLines(lyr);
@@ -395,12 +403,15 @@ export function NowPlaying() {
   const top = tr.radio ? t('radio.liveRadio') : tr.podcast ? tr.podcast.show : (tr.album ?? '');
   const video = lib ? videoByTrack.value.get(tr.id) : undefined;
   return (
-    <div role="dialog" aria-label="Now playing" class={`nowplaying${showLyrics ? ' with-lyrics' : ''}${hasCard ? ' has-card' : ''}`}>
+    <div role="dialog" aria-label="Now playing" class={`nowplaying${showLyrics ? ' with-lyrics' : ''}${hasCard ? ' has-card' : ''}`}
+      style={coverVars(look)}
+    >
       <div class="np-bg">
         <TrackCover t={tr} radius={0} />
       </div>
+      <div class="np-wash" />
       <div class="np-vis">
-        <Visualiser style={vis} playing={playing.value} bpm={live ? 104 : 100} />
+        <Visualiser style={vis} playing={playing.value} song={{ id: songKey, genre: tr.genre, colors, light }} bpm={live ? 104 : 100} />
       </div>
       <div class="np-shade" />
       <div class="np-top">
@@ -411,7 +422,7 @@ export function NowPlaying() {
         <div class="np-pick" role="group" aria-label={t('visual.title')}>
           <span>{t('visual.title')}</span>
           {VISUALS.map((v) => (
-            <button class={`b${vis === v ? ' on' : ''}`} aria-pressed={vis === v} onClick={() => updateSettings({ visual: v })}>
+            <button class={`b${vis === v ? ' on' : ''}`} aria-pressed={vis === v} title={v === 'Auto' && vis === 'Auto' && hearing ? t('visual.hearing', { list: hearing }) : undefined} onClick={() => updateSettings({ visual: v, visualPicked: true })}>
               {t(`visual.${v}`)}
             </button>
           ))}
