@@ -69,7 +69,8 @@ func libraryItems(albums: [Album], artists: [Artist], tracks: [Track], playlists
                            creator: a.album_artist ?? "", coverTrack: a.cover_track_id, added: ts.map(\.id).max() ?? a.cover_track_id ?? 0,
                            played: sum(ts), count: a.track_count))
     }
-    let byArtist = Dictionary(grouping: tracks.filter { $0.artist_id != nil }, by: { $0.artist_id! })
+    var byArtist: [Int64: [Track]] = [:]
+    for t in tracks { for a in t.allArtists { byArtist[a.id, default: []].append(t) } }
     for a in artists {
         let ts = byArtist[a.id] ?? []
         let cover = albums.first { $0.album_artist_id == a.id && $0.cover_track_id != nil }?.cover_track_id ?? ts.first?.id

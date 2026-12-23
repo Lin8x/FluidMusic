@@ -10,6 +10,10 @@ val json = Json {
     encodeDefaults = true
 }
 
+/** One of a song's artists. */
+@Serializable
+data class ArtistRef(val id: Long, val name: String)
+
 @Serializable
 data class Track(
     val id: Long,
@@ -39,7 +43,19 @@ data class Track(
     val radio: RadioRef? = null,
     /** Set for a podcast episode played through your server. */
     val podcast: EpisodeRef? = null,
+    /** Everyone the song is by ([artist_id] is the first). Missing from older servers. */
+    val artists: List<ArtistRef>? = null,
 ) {
+    /** The artists whose pages this song is on. */
+    val allArtists: List<ArtistRef>
+        get() = artists?.takeIf { it.isNotEmpty() } ?: listOfNotNull(artist_id?.let { ArtistRef(it, artist ?: "Unknown artist") })
+
+    /** The names of everyone the song is by (the album's artist when it has none). */
+    val artistNames: List<String>
+        get() = artists?.takeIf { it.isNotEmpty() }?.map { it.name } ?: listOfNotNull(artist ?: album_artist)
+
+    fun isByArtist(id: Long) = allArtists.any { it.id == id }
+
     val displayTitle get() = title ?: "Unknown song"
     val displayArtist get() = artist ?: album_artist ?: "Unknown artist"
 

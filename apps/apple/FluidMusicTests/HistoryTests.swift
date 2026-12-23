@@ -90,4 +90,12 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(r.style, .night)
         XCTAssertEqual(r.months[2], 4)
     }
+
+    func testRewindCountsAPlayForEveryArtist() {
+        let h = [e("1", at(2026, 3, 2, 23), ms: 120_000), e("2", at(2026, 3, 3, 22), ms: 120_000, track: 2)]
+        let r = buildRewind(h, year: 2026, calendar: utc, artistsOf: { $0 == 1 ? ["Jamie Paige", "Tobuscus"] : ["Jamie Paige"] })
+        XCTAssertEqual(r.topArtists.map(\.name), ["Jamie Paige", "Tobuscus"])
+        XCTAssertEqual(r.topArtists.map(\.plays), [2, 1])
+        XCTAssertEqual(r.topAlbums.map(\.artist), ["Jamie Paige"])
+    }
 }

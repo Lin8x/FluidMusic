@@ -111,8 +111,9 @@ private func trimmed(_ s: String?) -> String? {
     return x.isEmpty ? nil : x
 }
 
-/// Builds the year's summary. `genreOf` gives a library song's genre (history doesn't store them).
-func buildRewind(_ history: [HistoryEntry], year: Int, genreOf: (Int64) -> String? = { _ in nil }, n: Int = 5, calendar: Calendar = .current) -> Rewind {
+/// Builds the year's summary. `genreOf` and `artistsOf` give a library song's genre and artists (history doesn't store them).
+func buildRewind(_ history: [HistoryEntry], year: Int, genreOf: (Int64) -> String? = { _ in nil }, n: Int = 5, calendar: Calendar = .current,
+                 artistsOf: (Int64) -> [String] = { _ in [] }) -> Rewind {
     let plays = history.filter { parts($0.at, calendar).year == year }
     var months = [Double](repeating: 0, count: 12)
     var songs: [String: Acc] = [:], songArtist: [String: String] = [:]
@@ -131,12 +132,16 @@ func buildRewind(_ history: [HistoryEntry], year: Int, genreOf: (Int64) -> Strin
         let s = songs[sk] ?? Acc(title, nil, e.track_id)
         s.plays += 1; s.minutes += min; songs[sk] = s
         if songArtist[sk] == nil { songArtist[sk] = artist }
-        let ak = artist.lowercased()
-        let a = artists[ak] ?? Acc(artist, nil, e.track_id)
-        a.plays += 1; a.minutes += min; if a.trackId == nil { a.trackId = e.track_id }; artists[ak] = a
+        // A play counts for everyone the song is by; its album is the first one's.
+        let known = e.track_id.map(artistsOf) ?? []
+        let by = known.isEmpty ? [artist] : known
+        for name in by {
+            let a = artists[name.lowercased()] ?? Acc(name, nil, e.track_id)
+            a.plays += 1; a.minutes += min; if a.trackId == nil { a.trackId = e.track_id }; artists[name.lowercased()] = a
+        }
         if let album = trimmed(e.album) {
-            let bk = "\(album.lowercased())|\(ak)"
-            let b = albums[bk] ?? Acc(album, artist, e.track_id)
+            let bk = "\(album.lowercased())|\(by[0].lowercased())"
+            let b = albums[bk] ?? Acc(album, by[0], e.track_id)
             b.plays += 1; b.minutes += min; if b.trackId == nil { b.trackId = e.track_id }; albums[bk] = b
         }
         if let id = e.track_id, let g = firstGenre(genreOf(id)) {

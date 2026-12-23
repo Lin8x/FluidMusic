@@ -438,7 +438,12 @@ pub fn apply_edits(edits: &BTreeMap<String, Value>, t: &mut Track) -> bool {
         let n = v.as_u64();
         match k.as_str() {
             "title" => t.title = s,
-            "artist" => t.artist = s,
+            "artist" => {
+                if t.artist != s {
+                    t.artists.clear();
+                }
+                t.artist = s;
+            }
             "album" => t.album = s,
             "album_artist" => t.album_artist = s,
             "genre" => t.genre = s,

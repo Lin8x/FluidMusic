@@ -98,7 +98,10 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                 })
                 if (onRemove != null) DropdownMenuItem({ Text("Remove from this playlist") }, { close(); onRemove() })
                 HorizontalDivider()
-                t.artist_id?.let { id -> DropdownMenuItem({ Text("Go to artist") }, { close(); Nav.go(Route.Artist(id)) }) }
+                val by = t.allArtists
+                by.forEach { a ->
+                    DropdownMenuItem({ Text(if (by.size > 1) "Go to ${a.name}" else "Go to artist") }, { close(); Nav.go(Route.Artist(a.id)) })
+                }
                 t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { close(); Nav.go(Route.Album(id)) }) }
                 DropdownMenuItem({ Text(if (t.isLibrary && canManage(app)) "Song info and edit" else "Song info") }, { close(); Nav.go(Route.SongInfo(t.id)) })
                 if (t.isLibrary) DropdownMenuItem({ Text("Lyrics: find or edit") }, { close(); Nav.go(Route.Lyrics(t.id)) })

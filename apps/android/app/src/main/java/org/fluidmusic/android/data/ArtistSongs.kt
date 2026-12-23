@@ -38,7 +38,7 @@ fun creditable(all: List<Track>, name: String, words: String): List<Track> {
     val n = name.trim().lowercase()
     val w = foldText(words).split(Regex("\\s+")).filter { it.isNotEmpty() }
     return all.filter { t ->
-        if ((t.artist ?: "").trim().lowercase() == n) return@filter false
+        if (t.artist != null && t.artistNames.any { it.trim().lowercase() == n }) return@filter false
         if (w.isEmpty()) return@filter true
         val hay = foldText("${t.title ?: ""} ${t.artist ?: ""} ${t.album ?: ""}")
         w.all { it in hay }

@@ -14,7 +14,8 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::{ARTIST_SELECT, ArtistSummary, Library, artist_from_row};
+use super::links::relink;
+use super::{ARTIST_SELECT, ArtistSummary, Library, artist_from_row, prune_orphans};
 use crate::Result;
 
 /// What people filled in about an artist, by hand or from a service.
@@ -190,45 +191,6 @@ impl Library {
         )?;
         tx.execute("DELETE FROM artist_aliases WHERE alias = name", [])?;
 
-        tx.execute(
-            "UPDATE tracks SET artist_id = ?2 WHERE artist_id = ?1",
-            params![from, into],
-        )?;
-        let albums: Vec<(i64, String)> = {
-            let mut stmt = tx.prepare("SELECT id, title FROM albums WHERE album_artist_id = ?1")?;
-            let rows = stmt.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
-        for (album, title) in albums {
-            let same: Option<i64> = tx
-                .query_row(
-                    "SELECT id FROM albums WHERE title = ?1 AND album_artist_id = ?2",
-                    params![title, into],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            match same {
-                Some(keep) => {
-                    tx.execute(
-                        "UPDATE albums SET year = COALESCE(year, (SELECT year FROM albums WHERE id = ?2))
-                         WHERE id = ?1",
-                        params![keep, album],
-                    )?;
-                    tx.execute(
-                        "UPDATE tracks SET album_id = ?2 WHERE album_id = ?1",
-                        params![album, keep],
-                    )?;
-                    tx.execute("DELETE FROM albums WHERE id = ?1", [album])?;
-                }
-                None => {
-                    tx.execute(
-                        "UPDATE albums SET album_artist_id = ?2 WHERE id = ?1",
-                        params![album, into],
-                    )?;
-                }
-            }
-        }
-
         // Keep what was filled in about `from` where `into` has nothing.
         tx.execute(
             "INSERT OR IGNORE INTO artist_info(name, info, picture) VALUES (?1, '{}', NULL)",
@@ -247,7 +209,9 @@ impl Library {
             "DELETE FROM artist_not_same WHERE a = ?1 OR b = ?1",
             [&from_name],
         )?;
-        tx.execute("DELETE FROM artists WHERE id = ?1", [from])?;
+        // Songs and albums move over; `from` is left with nothing and goes.
+        relink(&tx)?;
+        prune_orphans(&tx)?;
         tx.commit()?;
         Ok(true)
     }
@@ -303,6 +267,8 @@ impl Library {
             "UPDATE OR IGNORE artist_not_same SET b = ?2 WHERE b = ?1",
             params![old, name],
         )?;
+        relink(&tx)?;
+        prune_orphans(&tx)?;
         tx.commit()?;
         Ok(Some(id))
     }
@@ -326,7 +292,8 @@ impl Library {
         // Reading the files again puts each song under the name in its tags.
         tx.execute(
             "UPDATE tracks SET mtime_ns = 0
-             WHERE artist_id IN (SELECT id FROM artists WHERE name = ?1)
+             WHERE id IN (SELECT ta.track_id FROM track_artists ta JOIN artists ar
+                          ON ar.id = ta.artist_id WHERE ar.name = ?1)
                 OR album_id IN (SELECT al.id FROM albums al JOIN artists ar
                                 ON ar.id = al.album_artist_id WHERE ar.name = ?1)",
             [&into],
@@ -374,7 +341,7 @@ impl Library {
         {
             let mut stmt = self
                 .conn
-                .prepare("SELECT artist_id, title FROM tracks WHERE artist_id IS NOT NULL AND title IS NOT NULL")?;
+                .prepare("SELECT ta.artist_id, t.title FROM track_artists ta JOIN tracks t ON t.id = ta.track_id WHERE t.title IS NOT NULL")?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
                 let (id, title) = row?;
@@ -384,6 +351,15 @@ impl Library {
                 }
             }
         }
+        // Artists on a song together are two artists.
+        let together: HashSet<(i64, i64)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT DISTINCT a.artist_id, b.artist_id FROM track_artists a
+                 JOIN track_artists b ON b.track_id = a.track_id AND a.artist_id < b.artist_id",
+            )?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
         let keys: Vec<String> = artists.iter().map(|a| artist_key(&a.name)).collect();
         let mut out = Vec::new();
         let mut paired: HashSet<i64> = HashSet::new();
@@ -391,7 +367,10 @@ impl Library {
             for j in (i + 1)..artists.len() {
                 let (a, b) = (&artists[i], &artists[j]);
                 let (ka, kb) = (&keys[i], &keys[j]);
-                if ka.is_empty() || kb.is_empty() {
+                if ka.is_empty()
+                    || kb.is_empty()
+                    || together.contains(&(a.id.min(b.id), a.id.max(b.id)))
+                {
                     continue;
                 }
                 let pair = if a.name <= b.name {

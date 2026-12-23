@@ -256,7 +256,7 @@ fun Artists() {
         itemsIndexed(app.visibleArtists) { _, a ->
             Row(Modifier.fillMaxWidth().tappable { Nav.go(Route.Artist(a.id)) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val cover = app.visibleAlbums.firstOrNull { it.album_artist_id == a.id }?.cover_track_id
-                    ?: app.visibleTracks.firstOrNull { it.artist_id == a.id }?.id
+                    ?: app.visibleTracks.firstOrNull { it.isByArtist(a.id) }?.id
                 Cover(cover, a.name, 52.dp, round = true)
                 Spacer(Modifier.width(14.dp))
                 Column {

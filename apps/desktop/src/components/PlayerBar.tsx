@@ -1,3 +1,4 @@
+import { artistsOf, creditParts } from '../lib/credits';
 import { Icon, type IconName } from './Icon';
 import { TrackCover } from './Cover';
 import { LikeButton } from './Lists';
@@ -131,9 +132,17 @@ export function PlayerBar() {
                 <button class="b lnk np-title" onClick={() => openSource(t)}>
                   {trackTitle(t)}
                 </button>
-                <button class="b lnk np-artist" onClick={() => t.artist_id != null && go({ name: 'artist', id: t.artist_id })}>
-                  {trackArtist(t)}
-                </button>
+                <span class="np-artist">
+                  {creditParts(trackArtist(t), artistsOf(t)).map((p) =>
+                    p.artist ? (
+                      <button class="b lnk" onClick={() => go({ name: 'artist', id: p.artist!.id })}>
+                        {p.text}
+                      </button>
+                    ) : (
+                      p.text
+                    ),
+                  )}
+                </span>
               </div>
               <LikeButton t={t} size={18} />
             </>

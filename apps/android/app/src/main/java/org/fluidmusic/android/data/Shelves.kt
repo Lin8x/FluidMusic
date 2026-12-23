@@ -69,7 +69,7 @@ fun libraryItems(
             a.cover_track_id, ts.maxOfOrNull { it.id } ?: a.cover_track_id ?: 0, sum(ts), a.track_count,
         )
     }
-    val byArtist = tracks.filter { it.artist_id != null }.groupBy { it.artist_id!! }
+    val byArtist = tracks.flatMap { t -> t.allArtists.map { it.id to t } }.groupBy({ it.first }, { it.second })
     for (a in artists) {
         val ts = byArtist[a.id].orEmpty()
         val cover = albums.firstOrNull { it.album_artist_id == a.id && it.cover_track_id != null }?.cover_track_id ?: ts.firstOrNull()?.id

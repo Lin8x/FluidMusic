@@ -30,6 +30,8 @@ describe('adding songs to an artist', () => {
       { id: 4, title: 'Wind', artist: 'Other', album: 'Demos' },
     ];
     expect(creditable(all, 'Björk', '').map((t) => t.id)).toEqual([2, 3, 4]);
+    const both = { id: 5, title: 'Dawn', artist: 'Other, Björk', artists: [{ id: 1, name: 'Other' }, { id: 2, name: 'Björk' }], album: null };
+    expect(creditable([both], 'Björk', '')).toEqual([]);
     expect(creditable(all, 'Björk', 'demos rain').map((t) => t.id)).toEqual([2]);
   });
 });

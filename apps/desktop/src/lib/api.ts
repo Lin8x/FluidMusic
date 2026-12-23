@@ -67,10 +67,19 @@ export interface DownloadJob {
   duplicate: boolean;
 }
 
+/** One of a song's artists. */
+export interface ArtistRef {
+  id: number;
+  name: string;
+}
+
 export interface Track {
   id: number;
   album_id: number | null;
+  /** The first artist. */
   artist_id: number | null;
+  /** Everyone the song is by (see credits.ts). Missing from older servers. */
+  artists?: ArtistRef[];
   title: string | null;
   artist: string | null;
   album: string | null;

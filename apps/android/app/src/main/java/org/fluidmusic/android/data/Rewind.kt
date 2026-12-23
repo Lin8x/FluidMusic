@@ -64,13 +64,14 @@ private class Acc(val name: String, val artist: String?, var trackId: Long?) {
 private fun top(m: Map<String, Acc>, n: Int): List<Acc> =
     m.values.sortedWith(compareByDescending<Acc> { it.plays }.thenByDescending { it.minutes }.thenBy { it.name }).take(n)
 
-/** Builds the year's summary. [genreOf] gives a library song's genre (history doesn't store them). */
+/** Builds the year's summary. [genreOf] and [artistsOf] give a library song's genre and artists (history doesn't store them). */
 fun buildRewind(
     history: List<HistoryEntry>,
     year: Int,
     genreOf: (Long) -> String? = { null },
     n: Int = 5,
     zone: ZoneId = ZoneId.systemDefault(),
+    artistsOf: (Long) -> List<String> = { emptyList() },
 ): Rewind {
     val plays = history.filter { local(it.at, zone).year == year }
     val months = DoubleArray(12)
@@ -92,10 +93,13 @@ fun buildRewind(
         val sk = e.track_id?.let { "#$it" } ?: "${title.lowercase()}|${artist.lowercase()}"
         songs.getOrPut(sk) { Acc(title, null, e.track_id) }.apply { this.plays++; minutes += min }
         songArtist[sk] = songArtist[sk] ?: artist
-        val ak = artist.lowercase()
-        artists.getOrPut(ak) { Acc(artist, null, e.track_id) }.apply { this.plays++; minutes += min; if (trackId == null) trackId = e.track_id }
+        // A play counts for everyone the song is by; its album is the first one's.
+        val by = e.track_id?.let(artistsOf)?.takeIf { it.isNotEmpty() } ?: listOf(artist)
+        for (name in by) {
+            artists.getOrPut(name.lowercase()) { Acc(name, null, e.track_id) }.apply { this.plays++; minutes += min; if (trackId == null) trackId = e.track_id }
+        }
         e.album?.trim()?.takeIf { it.isNotEmpty() }?.let { album ->
-            albums.getOrPut("${album.lowercase()}|$ak") { Acc(album, artist, e.track_id) }
+            albums.getOrPut("${album.lowercase()}|${by.first().lowercase()}") { Acc(album, by.first(), e.track_id) }
                 .apply { this.plays++; minutes += min; if (trackId == null) trackId = e.track_id }
         }
         e.track_id?.let(genreOf)?.let(::firstGenre)?.let { g ->

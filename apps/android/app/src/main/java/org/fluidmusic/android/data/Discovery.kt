@@ -46,14 +46,17 @@ class Discovery(private val s: AppState) {
     }
 
     private fun top(items: List<Track>, n: Int, key: (Track) -> String?): List<String> =
-        items.mapNotNull { key(it)?.trim()?.takeIf(String::isNotEmpty) }.groupingBy { it }.eachCount()
+        topNames(items.mapNotNull(key), n)
+
+    private fun topNames(names: List<String>, n: Int): List<String> =
+        names.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.take(n).map { it.key }
 
     private fun genreOf(t: Track) = t.genre?.split(',', ';', '/')?.firstOrNull()
 
     fun tastes(): Pair<List<String>, List<String>> {
         val weighted = s.visibleTracks.flatMap { t -> List(1 + minOf(20, plays(t))) { t } }
-        return top(weighted, 3, ::genreOf) to top(weighted, 2) { it.artist }
+        return top(weighted, 3, ::genreOf) to topNames(weighted.flatMap { it.artistNames }, 2)
     }
 
     data class Mix(val name: String, val sub: String, val tracks: List<Track>, val newToYou: Int)
@@ -63,8 +66,9 @@ class Discovery(private val s: AppState) {
         if (list.isEmpty()) return emptyList()
         val extra = if (homeAllowed) suggestions.map { it.toTrack() } else emptyList()
         fun artists(ts: List<Track>): String {
-            val a = top(ts, 2) { it.artist }
-            return if (a.isEmpty()) "Your library" else a.joinToString(", ") + if (ts.mapNotNull { it.artist }.toSet().size > 2) " and more" else ""
+            val names = ts.flatMap { it.artistNames }
+            val a = topNames(names, 2)
+            return if (a.isEmpty()) "Your library" else a.joinToString(", ") + if (names.toSet().size > 2) " and more" else ""
         }
         fun withNew(own: List<Track>, genre: String?): Pair<List<Track>, Int> {
             val fresh = extra.filter { genre == null || it.external!!.because.endsWith(genre) }.take(3)
@@ -87,8 +91,8 @@ class Discovery(private val s: AppState) {
         }
         // Too few songs for genre mixes yet: a mix per artist, from the very first song.
         if (out.isEmpty()) {
-            for (a in top(list, 3) { it.artist ?: it.album_artist }) {
-                val own = list.filter { (it.artist ?: it.album_artist) == a }
+            for (a in topNames(list.flatMap { it.artistNames }, 3)) {
+                val own = list.filter { a in it.artistNames }
                 val fresh = extra.filter { it.external!!.because.contains(a) }.take(4)
                 val sub = if (fresh.isNotEmpty()) "${own.size} of yours + ${fresh.size} new" else "${if (own.size == 1) "1 song" else "${own.size} songs"} · grows as you add music"
                 out += Mix("$a mix", sub, own + fresh, fresh.size)
@@ -165,12 +169,12 @@ class Discovery(private val s: AppState) {
     }
 
     suspend fun songMix(t: Track): List<Track> {
-        val own = s.visibleTracks.filter { it.id != t.id && ((t.artist != null && it.artist == t.artist) || (t.genre != null && it.genre == t.genre)) }
+        val own = s.visibleTracks.filter { it.id != t.id && (it.artistNames.any { a -> a in t.artistNames } || (t.genre != null && it.genre == t.genre)) }
         val local = listOf(t) + own.shuffled().take(24)
         val a = s.api
         if (a == null || !allowed || t.external != null) return local
         return try {
-            val r = a.discover(listOfNotNull(genreOf(t)), listOfNotNull(t.artist), 6)
+            val r = a.discover(listOfNotNull(genreOf(t)), t.artistNames.take(2), 6)
             note("your server", "Asked for songs like “${t.displayTitle}” (genres and artist names only)")
             log(r.lookups)
             val out = local.toMutableList()

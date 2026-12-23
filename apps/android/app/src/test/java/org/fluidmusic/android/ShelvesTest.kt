@@ -2,6 +2,8 @@ package org.fluidmusic.android
 
 import org.fluidmusic.android.data.Album
 import org.fluidmusic.android.data.Artist
+import org.fluidmusic.android.data.ArtistRef
+import org.fluidmusic.android.data.ItemKind
 import org.fluidmusic.android.data.LibFilter
 import org.fluidmusic.android.data.LibSize
 import org.fluidmusic.android.data.LibSort
@@ -82,5 +84,13 @@ class ShelvesTest {
         assertEquals(listOf("album:11", "playlist:p1", "liked", "song:4", "album:10"), homeTiles(all).map { it.key })
         assertEquals(false, homeTiles(items()).any { it.key == "liked" })
         assertEquals(listOf("101", "100", "102"), topArtists(all).map { it.id })
+    }
+
+    @Test
+    fun aSongIsUnderEveryArtist() {
+        val both = tr(9, null, 100, "Together", "Harbor Lights, Ola Brandt").copy(artists = listOf(ArtistRef(100, "Harbor Lights"), ArtistRef(102, "Ola Brandt")))
+        val list = items(plays = mapOf(9L to 3), lib = libTracks + both).filter { it.kind == ItemKind.Artist }
+        assertEquals(mapOf("Harbor Lights" to 3, "Juniper Vale" to 0, "Ola Brandt" to 3), list.associate { it.title to it.played })
+        assertEquals(listOf(100L), tracks[0].allArtists.map { it.id })
     }
 }

@@ -6,6 +6,7 @@
 // Privacy log. Songs play in YouTube's own player; nothing is downloaded.
 import { computed, signal } from '@preact/signals';
 import type { Api, ExternalHit, Track } from './api';
+import { artistNames } from './credits';
 import { isBy } from './artistSongs';
 import { logLookups, playsOf } from './discovery';
 import { followed } from './following';
@@ -52,19 +53,26 @@ export const recsAllowed = computed(() => onHome(settings.value, 'youtube') && !
  * Your artists, most first: each song counts once, plus how often you play
  * it, and artists you follow count as much as a well played song.
  */
-export function seedArtists<T extends Pick<Track, 'artist' | 'album_artist'>>(tracks: T[], plays: (t: T) => number, follow: string[], n = SEEDS): string[] {
+export function seedArtists<T extends Pick<Track, 'artist' | 'album_artist' | 'artists'>>(tracks: T[], plays: (t: T) => number, follow: string[], n = SEEDS): string[] {
   const score = new Map<string, { name: string; n: number }>();
-  const add = (name: string | null | undefined, w: number) => {
+  const count = (name: string, w: number) => {
     const k = artistKey(name);
-    if (!k || !name) return;
+    const cur = score.get(k);
+    if (cur) cur.n += w;
+    else if (k) score.set(k, { name, n: w });
+  };
+  const add = (name: string | null | undefined, w: number) => {
+    if (!artistKey(name) || !name) return;
     // "Artist feat. Other": the first named artist.
     const first = name.split(/\s+(?:feat\.?|ft\.?|featuring|&|x|with)\s+|,\s*/i)[0].trim() || name;
-    const key = artistKey(first) || k;
-    const cur = score.get(key);
-    if (cur) cur.n += w;
-    else score.set(key, { name: first, n: w });
+    count(first, w);
   };
-  for (const t of tracks) add(t.artist ?? t.album_artist, 1 + Math.min(20, plays(t)));
+  for (const t of tracks) {
+    const w = 1 + Math.min(20, plays(t));
+    // Your server already told the artists apart ("Tyler, The Creator" is one).
+    if (t.artists?.length) for (const a of t.artists) count(a.name, w);
+    else add(t.artist ?? t.album_artist, w);
+  }
   for (const a of follow) add(a, 10);
   return [...score.values()].sort((a, b) => b.n - a.n).slice(0, n).map((x) => x.name);
 }
@@ -141,7 +149,7 @@ async function lookFor(a: Api, s: Settings, seeds: string[]): Promise<Rec[]> {
   // Artists that sound like yours, leaving out every artist you already have.
   let similar: { name: string; like: string }[] = [];
   try {
-    const have = [...new Set(tracks.map((t) => t.artist ?? t.album_artist).filter((x): x is string => !!x))];
+    const have = [...new Set(tracks.flatMap(artistNames))];
     const r = await a.externalSimilar(seeds, have);
     logLookups(r.lookups ?? [], 'your server');
     similar = r.artists.slice(0, SIMILAR);

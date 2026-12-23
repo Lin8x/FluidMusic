@@ -99,7 +99,7 @@ private fun itemTracks(app: AppState, x: LibItem): List<Track> = when (x.kind) {
     ItemKind.Liked -> app.resolve(app.viewData.likes)
     ItemKind.Playlist -> app.resolve(app.viewData.playlists.firstOrNull { it.id == x.id }?.tracks ?: emptyList())
     ItemKind.Album -> app.visibleTracks.filter { it.album_id?.toString() == x.id }.sortedWith(byDisc)
-    ItemKind.Artist -> app.visibleTracks.filter { it.artist_id?.toString() == x.id }
+    ItemKind.Artist -> app.visibleTracks.filter { it.isByArtist(x.id.toLong()) }
     ItemKind.Song -> app.visibleTracks.filter { it.id.toString() == x.id }
 }
 
@@ -117,7 +117,7 @@ private fun playingFrom(x: LibItem): Boolean {
     if (!t.isLibrary) return false
     return when (x.kind) {
         ItemKind.Album -> t.album_id?.toString() == x.id
-        ItemKind.Artist -> t.artist_id?.toString() == x.id
+        ItemKind.Artist -> t.isByArtist(x.id.toLong())
         ItemKind.Song -> t.id.toString() == x.id
         else -> false
     }

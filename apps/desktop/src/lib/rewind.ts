@@ -92,9 +92,10 @@ export function longestStreak(days: Iterable<number>): number {
   return best;
 }
 
-/** Builds the year's summary. `library` gives genres (history doesn't store them). */
-export function buildRewind(history: HistoryEntry[], year: number, library: Pick<Track, 'id' | 'genre'>[] = [], n = 5): Rewind {
+/** Builds the year's summary. `library` gives genres and each song's artists (history doesn't store them). */
+export function buildRewind(history: HistoryEntry[], year: number, library: Pick<Track, 'id' | 'genre' | 'artists'>[] = [], n = 5): Rewind {
   const genreOf = new Map(library.map((t) => [t.id, firstGenre(t.genre)]));
+  const artistsOf = new Map(library.map((t) => [t.id, t.artists?.map((a) => a.name) ?? []]));
   const plays = history.filter((e) => new Date(e.at).getFullYear() === year);
   const months = Array(12).fill(0) as number[];
   const songs = new Map<string, RewindSong>();
@@ -120,15 +121,19 @@ export function buildRewind(history: HistoryEntry[], year: number, library: Pick
     s.plays++;
     s.minutes += min;
     songs.set(sk, s);
-    const ak = artist.toLowerCase();
-    const a = artists.get(ak) ?? { name: artist, plays: 0, minutes: 0, track_id: e.track_id };
-    a.plays++;
-    a.minutes += min;
-    a.track_id ??= e.track_id;
-    artists.set(ak, a);
+    // A play counts for everyone the song is by; its album is the first one's.
+    const known = e.track_id != null ? artistsOf.get(e.track_id) : null;
+    const by = known?.length ? known : [artist];
+    for (const name of by) {
+      const a = artists.get(name.toLowerCase()) ?? { name, plays: 0, minutes: 0, track_id: e.track_id };
+      a.plays++;
+      a.minutes += min;
+      a.track_id ??= e.track_id;
+      artists.set(name.toLowerCase(), a);
+    }
     if (e.album?.trim()) {
-      const bk = `${e.album.trim().toLowerCase()}|${ak}`;
-      const b = albums.get(bk) ?? { name: e.album.trim(), artist, plays: 0, minutes: 0, track_id: e.track_id };
+      const bk = `${e.album.trim().toLowerCase()}|${by[0].toLowerCase()}`;
+      const b = albums.get(bk) ?? { name: e.album.trim(), artist: by[0], plays: 0, minutes: 0, track_id: e.track_id };
       b.plays++;
       b.minutes += min;
       b.track_id ??= e.track_id;

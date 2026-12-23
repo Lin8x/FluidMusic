@@ -2,6 +2,8 @@
 // files, answering the same JSON calls a FluidMusic server does. Pure code
 // (no browser storage), so it's easy to test.
 import type { Album, AlbumDetail, Artist, ArtistDetail, SearchResults, Stats, Track } from '../api';
+import { knownArtists, splitCredit } from './credits';
+import { isByArtist } from '../credits';
 import type { Tags } from './tags';
 
 export interface FileRef {
@@ -52,16 +54,18 @@ export function buildIndex(items: Scanned[], id: string, now = Date.now()): Inde
     if (!artists.has(aid)) artists.set(aid, { id: aid, name, album_count: 0, track_count: 0, albums: new Set() });
     return artists.get(aid)!;
   };
+  const known = knownArtists(new Set(items.flatMap((x) => [x.tags.artist, x.tags.album_artist]).filter((x) => x !== null)));
   for (const it of items) {
     const t = it.tags;
     const tid = stableId(it.file.source + '/' + it.file.path.join('/'));
     if (files[tid]) continue;
     files[tid] = it.file;
-    const ar = t.artist ? artist(t.artist) : null;
-    const albumArtistName = t.album_artist ?? t.artist;
+    const by = t.artist ? splitCredit(t.artist, known).map(artist) : [];
+    // No album artist: the song's first artist, so a song with a guest stays on the album.
+    const albumArtistName = t.album_artist ?? by[0]?.name ?? null;
     let albumId: number | null = null;
     if (t.album) {
-      const aa = albumArtistName ? artist(albumArtistName) : null;
+      const aa = albumArtistName ? artist(splitCredit(albumArtistName, known)[0]) : null;
       albumId = stableId('album|' + (albumArtistName ?? '').toLowerCase() + '|' + t.album.toLowerCase());
       const al = albums.get(albumId) ?? {
         id: albumId,
@@ -81,15 +85,16 @@ export function buildIndex(items: Scanned[], id: string, now = Date.now()): Inde
       if (!covers[albumId] && t.picture) covers[albumId] = { track: tid };
       if (!covers[albumId] && it.folderCover) covers[albumId] = { file: it.folderCover };
     }
-    if (ar) ar.track_count += 1;
+    for (const a of new Set(by)) a.track_count += 1;
     tracks.push({
       id: tid,
       album_id: albumId,
-      artist_id: ar?.id ?? null,
+      artist_id: by[0]?.id ?? null,
+      artists: [...new Set(by)].map((a) => ({ id: a.id, name: a.name })),
       title: t.title,
       artist: t.artist,
       album: t.album,
-      album_artist: t.album_artist ?? (t.album ? t.artist : null),
+      album_artist: t.album_artist ?? (t.album ? albumArtistName : null),
       track_no: t.track_no,
       disc_no: t.disc_no,
       year: t.year,
@@ -160,7 +165,7 @@ export function answer(ix: Index, method: string, path: string, name = 'This bro
     if (m) {
       const artist = ix.artists.find((a) => a.id === Number(m![1]));
       if (!artist) return json({ error: 'artist not found' }, 404);
-      const tracks = ix.tracks.filter((t) => t.artist_id === artist.id || ix.albums.find((a) => a.id === t.album_id)?.album_artist_id === artist.id);
+      const tracks = ix.tracks.filter((t) => isByArtist(t, artist.id) || ix.albums.find((a) => a.id === t.album_id)?.album_artist_id === artist.id);
       const d: ArtistDetail = { artist, albums: ix.albums.filter((a) => a.album_artist_id === artist.id), tracks };
       return json(d);
     }

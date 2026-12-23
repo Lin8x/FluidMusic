@@ -1,6 +1,7 @@
 // Adding songs to an artist's page: credit songs you already have to the
 // artist, or find their songs online that you don't have yet. Kept free of the
 // UI so it can be tested; the same rules as Android's ArtistSongs.kt.
+import type { ArtistRef } from './api';
 import { fold } from './searchFilters';
 
 /** A song's name for comparing: folded, with "(Live)", "[Remastered]", "- 2011 Remaster" and the like left out. */
@@ -33,7 +34,7 @@ export function alreadyHave(owned: (string | null | undefined)[], title: string 
 }
 
 /** Songs you could credit to the artist: not theirs yet, matching the typed words (in the title, artist or album). */
-export function creditable<T extends { id: number; title: string | null; artist: string | null; album: string | null }>(
+export function creditable<T extends { id: number; title: string | null; artist: string | null; artists?: ArtistRef[]; album: string | null }>(
   all: T[],
   name: string,
   words: string,
@@ -42,7 +43,8 @@ export function creditable<T extends { id: number; title: string | null; artist:
   const n = name.trim().toLowerCase();
   const w = fold(words).split(/\s+/).filter(Boolean);
   return all.filter((t) => {
-    if ((t.artist ?? '').trim().toLowerCase() === n) return false;
+    const by = t.artists?.length ? t.artists.map((a) => a.name) : [t.artist ?? ''];
+    if (by.some((a) => a.trim().toLowerCase() === n)) return false;
     if (!w.length) return true;
     const hay = fold(`${t.title ?? ''} ${t.artist ?? ''} ${t.album ?? ''}`);
     return w.every((x) => hay.includes(x));

@@ -541,7 +541,7 @@ final class AppModel {
     }
     var visibleArtists: [Artist] {
         guard visibleIds != nil else { return artists }
-        let ids = Set(visibleTracks.compactMap(\.artist_id) + visibleAlbums.compactMap(\.album_artist_id))
+        let ids = Set(visibleTracks.flatMap { $0.allArtists.map(\.id) } + visibleAlbums.compactMap(\.album_artist_id))
         return artists.filter { ids.contains($0.id) }
     }
 

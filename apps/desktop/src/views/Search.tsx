@@ -1,6 +1,7 @@
 // Search: one box for your library, radio and free music. Each result says
 // what it is and where it's from; kind chips and a Filters panel narrow it by
 // every factor the results have (see lib/searchFilters.ts).
+import { artistsOf } from "../lib/credits";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AlbumGrid, ArtistGrid, TrackList } from "../components/Lists";
 import { Cover, TrackCover } from "../components/Cover";
@@ -114,7 +115,7 @@ function useCoverForArtist() {
       )
         m.set(a.album_artist_id, a.cover_track_id);
     for (const t of visibleTracks.value)
-      if (t.artist_id != null && !m.has(t.artist_id)) m.set(t.artist_id, t.id);
+      for (const a of artistsOf(t)) if (!m.has(a.id)) m.set(a.id, t.id);
     return (id: number) => m.get(id) ?? null;
   }, [visibleAlbums.value, visibleTracks.value]);
 }

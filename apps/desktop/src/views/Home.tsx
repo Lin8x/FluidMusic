@@ -2,6 +2,7 @@
 // laid out the same way whether you have one song or thousands. Shelves only
 // appear when they have something in them, so Home fills up as the library
 // grows. With no songs it shows where to add music.
+import { artistNames } from '../lib/credits';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover, TrackCover } from '../components/Cover';
@@ -190,7 +191,7 @@ function Shelves() {
   const yours = [...songs].sort((a, b) => (playsOf(b) - playsOf(a)) || b.id - a.id).slice(0, 8);
   // Music from your top artists: needs some listening and more than one artist.
   const topNames = history.value.length ? artists.slice(0, 3).map((a) => a.title) : [];
-  const fromTop = topNames.length >= 2 ? songs.filter((t) => topNames.includes(t.artist ?? t.album_artist ?? '')).sort((a, b) => playsOf(b) - playsOf(a)).slice(0, 14) : [];
+  const fromTop = topNames.length >= 2 ? songs.filter((t) => artistNames(t).some((a) => topNames.includes(a))).sort((a, b) => playsOf(b) - playsOf(a)).slice(0, 14) : [];
   // New releases from an artist you play: suggestions by that same artist.
   const fresh = discoveryAllowed.value ? suggestions.value.map(suggestionTrack) : [];
   const relArtist = artists.map((a) => a.title).find((n) => fresh.some((t) => t.artist === n));

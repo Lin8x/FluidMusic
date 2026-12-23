@@ -40,4 +40,19 @@ describe('browser library index', () => {
     expect(answer(ix, 'GET', '/local/api/radio/search').status).toBe(404);
     expect(answer(ix, 'POST', '/local/api/scan').status).toBe(404);
   });
+
+  it('lists a song under every artist', async () => {
+    const ix = buildIndex(
+      [
+        item('1.mp3', { title: 'Solo', artist: 'Jamie Paige', album: 'Tape' }),
+        item('2.mp3', { title: 'Together', artist: 'Jamie Paige, Tobuscus', album: 'Tape' }),
+      ],
+      'lib2',
+      0,
+    );
+    expect(ix.artists.map((a) => [a.name, a.track_count])).toEqual([['Jamie Paige', 2], ['Tobuscus', 1]]);
+    expect(ix.albums).toHaveLength(1);
+    const d = await answer(ix, 'GET', `/local/api/artists/${ix.artists[1].id}`).json();
+    expect(d.tracks.map((t: { artist: string }) => t.artist)).toEqual(['Jamie Paige, Tobuscus']);
+  });
 });

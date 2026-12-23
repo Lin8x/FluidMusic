@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use crate::credits::stored;
 use crate::scan::{ScannedFile, scan_dir};
 use crate::tags::{Track, read_track};
 use crate::{Error, Result};
 
 mod artists;
+mod links;
 pub use artists::{ArtistInfo, SameArtist, artist_key};
 
 /// Migrations, applied in order. `PRAGMA user_version` records how many have
@@ -113,6 +115,30 @@ const MIGRATIONS: &[&str] = &[
         picture BLOB
     );
     "#,
+    // 7: songs with several artists. A song's artist and album tags are kept
+    // as they are in the file, and `track_artists` says who that is, so a
+    // song shows up under each of them (see `links`). Clearing mtime reads
+    // every file again, for files that list their artists one by one.
+    r#"
+    ALTER TABLE tracks ADD COLUMN artist_tag TEXT;
+    ALTER TABLE tracks ADD COLUMN album_artist_tag TEXT;
+    ALTER TABLE tracks ADD COLUMN album_tag TEXT;
+    ALTER TABLE albums ADD COLUMN credit TEXT;
+    CREATE TABLE track_artists (
+        track_id  INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE ON UPDATE CASCADE,
+        pos       INTEGER NOT NULL,
+        artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+        before    TEXT NOT NULL,
+        after     TEXT NOT NULL,
+        PRIMARY KEY (track_id, pos)
+    ) WITHOUT ROWID;
+    CREATE INDEX track_artists_artist ON track_artists(artist_id);
+    UPDATE tracks SET mtime_ns = 0,
+        artist_tag = (SELECT name FROM artists WHERE id = artist_id),
+        album_tag = (SELECT title FROM albums WHERE id = album_id),
+        album_artist_tag = (SELECT ar.name FROM albums al JOIN artists ar ON ar.id = al.album_artist_id
+                            WHERE al.id = album_id AND ar.id IS NOT artist_id);
+    "#,
 ];
 
 /// A file kept out of the library.
@@ -190,9 +216,19 @@ pub struct RescanReport {
 pub struct TrackRow {
     pub id: i64,
     pub album_id: Option<i64>,
+    /// The first artist.
     pub artist_id: Option<i64>,
+    /// Everyone the song is by, in the order they're named.
+    pub artists: Vec<ArtistRef>,
     #[serde(flatten)]
     pub track: Track,
+}
+
+/// One of a song's artists.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ArtistRef {
+    pub id: i64,
+    pub name: String,
 }
 
 /// An album with totals.
@@ -256,10 +292,13 @@ pub struct LibraryStats {
     pub duration_ms: u64,
 }
 
-const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name, al.title, aa.name,
+const TRACK_SELECT: &str = "SELECT t.id, t.path, t.title, ar.name, al.title, COALESCE(al.credit, aa.name),
         t.track_no, t.disc_no, t.year, t.genre, t.duration_ms,
         t.codec, t.sample_rate, t.bit_depth, t.bitrate, t.album_id, t.artist_id,
-        t.gain_track, t.gain_album, t.source
+        t.gain_track, t.gain_album, t.source,
+        (SELECT group_concat(ta.artist_id || char(31) || ta.before || char(31) || a.name || char(31) || ta.after,
+                             char(30) ORDER BY ta.pos)
+         FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id)
      FROM tracks t
      LEFT JOIN artists ar ON ar.id = t.artist_id
      LEFT JOIN albums al ON al.id = t.album_id
@@ -269,14 +308,17 @@ const TRACK_ORDER: &str = "ORDER BY aa.name COLLATE NOCASE, al.title COLLATE NOC
         t.disc_no, t.track_no, t.title COLLATE NOCASE, t.id";
 
 fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
+    let (credit, artists) = credit_from(&r.get::<_, Option<String>>(20)?.unwrap_or_default());
     Ok(TrackRow {
+        artists,
         id: r.get(0)?,
         album_id: r.get(15)?,
         artist_id: r.get(16)?,
         track: Track {
             path: PathBuf::from(r.get::<_, String>(1)?),
             title: r.get(2)?,
-            artist: r.get(3)?,
+            artist: credit.or(r.get(3)?),
+            artists: Vec::new(),
             album: r.get(4)?,
             album_artist: r.get(5)?,
             track_no: r.get(6)?,
@@ -295,7 +337,31 @@ fn track_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
     })
 }
 
-const ALBUM_SELECT: &str = "SELECT al.id, al.title, aa.name, al.album_artist_id, al.year,
+/// A song's credit ("Jamie Paige, Tobuscus") and artists, from the packed
+/// column of [`TRACK_SELECT`].
+fn credit_from(packed: &str) -> (Option<String>, Vec<ArtistRef>) {
+    let mut credit = String::new();
+    let mut artists = Vec::new();
+    for one in packed.split('\u{1e}') {
+        let mut f = one.split('\u{1f}');
+        let (Some(id), Some(before), Some(name), Some(after)) =
+            (f.next(), f.next(), f.next(), f.next())
+        else {
+            continue;
+        };
+        credit.extend([before, name, after]);
+        if let Ok(id) = id.parse() {
+            artists.push(ArtistRef {
+                id,
+                name: name.to_owned(),
+            });
+        }
+    }
+    (Some(credit).filter(|c| !c.is_empty()), artists)
+}
+
+const ALBUM_SELECT: &str =
+    "SELECT al.id, al.title, COALESCE(al.credit, aa.name), al.album_artist_id, al.year,
         COUNT(t.id), COALESCE(SUM(t.duration_ms), 0), MIN(t.id)
      FROM albums al
      LEFT JOIN artists aa ON aa.id = al.album_artist_id
@@ -316,7 +382,7 @@ fn album_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AlbumSummary> {
 
 const ARTIST_SELECT: &str = "SELECT ar.id, ar.name,
         (SELECT COUNT(*) FROM albums al WHERE al.album_artist_id = ar.id),
-        (SELECT COUNT(*) FROM tracks t WHERE t.artist_id = ar.id),
+        (SELECT COUNT(*) FROM track_artists ta WHERE ta.artist_id = ar.id),
         EXISTS(SELECT 1 FROM artist_info i WHERE i.name = ar.name AND i.picture IS NOT NULL)
      FROM artists ar";
 
@@ -368,7 +434,13 @@ impl Library {
     fn init(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        migrate(&mut conn)?;
+        if migrate(&mut conn)? {
+            let tx = conn.transaction()?;
+            links::forget_shared_merges(&tx)?;
+            links::relink(&tx)?;
+            prune_orphans(&tx)?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
@@ -445,6 +517,9 @@ impl Library {
             report.removed += tx.execute("DELETE FROM tracks WHERE path = ?1", [p])?;
         }
 
+        if report.added + report.updated + report.removed > 0 {
+            links::relink(&tx)?;
+        }
         prune_orphans(&tx)?;
         sync_videos(&tx, root)?;
         tx.commit()?;
@@ -524,6 +599,7 @@ impl Library {
         for p in &videos {
             tx.execute("DELETE FROM videos WHERE path = ?1", [p])?;
         }
+        links::relink(&tx)?;
         prune_orphans(&tx)?;
         tx.commit()?;
         Ok(n)
@@ -550,6 +626,7 @@ impl Library {
         }
         let tx = self.conn.transaction()?;
         upsert_track(&tx, &track, &file)?;
+        links::relink(&tx)?;
         prune_orphans(&tx)?;
         tx.commit()?;
         self.track_by_path(path)
@@ -635,6 +712,7 @@ impl Library {
             params![p, h.title, h.artist, h.hidden_at],
         )?;
         tx.execute("DELETE FROM tracks WHERE path = ?1", [&p])?;
+        links::relink(&tx)?;
         prune_orphans(&tx)?;
         tx.commit()?;
         Ok(())
@@ -797,7 +875,9 @@ impl Library {
         let albums = stmt
             .query_map([id], album_from_row)?
             .collect::<rusqlite::Result<_>>()?;
-        let sql = format!("{TRACK_SELECT} WHERE t.artist_id = ?1 {TRACK_ORDER}");
+        let sql = format!(
+            "{TRACK_SELECT} WHERE t.id IN (SELECT track_id FROM track_artists WHERE artist_id = ?1) {TRACK_ORDER}"
+        );
         let mut stmt = self.conn.prepare(&sql)?;
         let tracks = stmt
             .query_map([id], track_from_row)?
@@ -822,7 +902,9 @@ impl Library {
         }
         let pat = like_pattern(q);
         let sql = format!(
-            "{TRACK_SELECT} WHERE t.title LIKE ?1 ESCAPE '\\' OR ar.name LIKE ?1 ESCAPE '\\'
+            "{TRACK_SELECT} WHERE t.title LIKE ?1 ESCAPE '\\' OR t.artist_tag LIKE ?1 ESCAPE '\\'
+                OR t.id IN (SELECT ta.track_id FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+                            WHERE a.name LIKE ?1 ESCAPE '\\')
                 OR al.title LIKE ?1 ESCAPE '\\' {TRACK_ORDER} LIMIT ?2"
         );
         let mut stmt = self.conn.prepare(&sql)?;
@@ -831,6 +913,7 @@ impl Library {
             .collect::<rusqlite::Result<_>>()?;
         let sql = format!(
             "{ALBUM_SELECT} WHERE al.title LIKE ?1 ESCAPE '\\' OR aa.name LIKE ?1 ESCAPE '\\'
+                OR al.credit LIKE ?1 ESCAPE '\\'
              GROUP BY al.id ORDER BY al.title COLLATE NOCASE LIMIT ?2"
         );
         let mut stmt = self.conn.prepare(&sql)?;
@@ -870,7 +953,8 @@ impl Library {
     }
 }
 
-fn migrate(conn: &mut Connection) -> Result<()> {
+/// Runs pending migrations. Returns whether there were any.
+fn migrate(conn: &mut Connection) -> Result<bool> {
     let current: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
         let tx = conn.transaction()?;
@@ -882,72 +966,22 @@ fn migrate(conn: &mut Connection) -> Result<()> {
         )?;
         tx.commit()?;
     }
-    Ok(())
+    Ok((current as usize) < MIGRATIONS.len())
 }
 
-fn artist_id(tx: &Transaction<'_>, name: Option<&str>) -> Result<Option<i64>> {
-    let Some(name) = name else { return Ok(None) };
-    // A name people merged into another artist counts as that artist.
-    let merged: Option<String> = tx
-        .query_row(
-            "SELECT name FROM artist_aliases WHERE alias = ?1",
-            [name],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let name = merged.as_deref().unwrap_or(name);
-    tx.execute("INSERT OR IGNORE INTO artists(name) VALUES (?1)", [name])?;
-    Ok(Some(tx.query_row(
-        "SELECT id FROM artists WHERE name = ?1",
-        [name],
-        |r| r.get(0),
-    )?))
-}
-
-fn album_id(tx: &Transaction<'_>, track: &Track) -> Result<Option<i64>> {
-    let Some(title) = track.album.as_deref() else {
-        return Ok(None);
-    };
-    // Group by album artist, falling back to the track artist.
-    let aa = artist_id(
-        tx,
-        track.album_artist.as_deref().or(track.artist.as_deref()),
-    )?;
-    let found: Option<i64> = tx
-        .query_row(
-            "SELECT id FROM albums WHERE title = ?1 AND album_artist_id IS ?2",
-            params![title, aa],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if let Some(id) = found {
-        if track.year.is_some() {
-            tx.execute(
-                "UPDATE albums SET year = COALESCE(year, ?2) WHERE id = ?1",
-                params![id, track.year],
-            )?;
-        }
-        return Ok(Some(id));
-    }
-    tx.execute(
-        "INSERT INTO albums(title, album_artist_id, year) VALUES (?1, ?2, ?3)",
-        params![title, aa, track.year],
-    )?;
-    Ok(Some(tx.last_insert_rowid()))
-}
-
+/// Saves a song's row. Its artists and album are worked out by
+/// [`links::relink`], which has to run afterwards.
 fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Result<()> {
     let path = path_str(&file.path)?;
-    let artist = artist_id(tx, track.artist.as_deref())?;
-    let album = album_id(tx, track)?;
     tx.execute(
-        "INSERT INTO tracks(path, mtime_ns, size, title, artist_id, album_id, track_no, disc_no,
-                            year, genre, duration_ms, codec, sample_rate, bit_depth, bitrate,
-                            gain_track, gain_album, source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+        "INSERT INTO tracks(path, mtime_ns, size, title, artist_tag, album_artist_tag, album_tag,
+                            track_no, disc_no, year, genre, duration_ms, codec, sample_rate, bit_depth,
+                            bitrate, gain_track, gain_album, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
          ON CONFLICT(path) DO UPDATE SET
             mtime_ns = excluded.mtime_ns, size = excluded.size, title = excluded.title,
-            artist_id = excluded.artist_id, album_id = excluded.album_id,
+            artist_tag = excluded.artist_tag, album_artist_tag = excluded.album_artist_tag,
+            album_tag = excluded.album_tag,
             track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
             genre = excluded.genre, duration_ms = excluded.duration_ms, codec = excluded.codec,
             sample_rate = excluded.sample_rate, bit_depth = excluded.bit_depth,
@@ -958,8 +992,9 @@ fn upsert_track(tx: &Transaction<'_>, track: &Track, file: &ScannedFile) -> Resu
             file.mtime_ns,
             i64::try_from(file.size).unwrap_or(i64::MAX),
             track.title,
-            artist,
-            album,
+            stored(track.artist.as_deref(), &track.artists),
+            stored(track.album_artist.as_deref(), &[]),
+            track.album,
             track.track_no,
             track.disc_no,
             track.year,
@@ -1026,7 +1061,8 @@ fn prune_orphans(tx: &Transaction<'_>) -> Result<()> {
         [],
     )?;
     tx.execute(
-        "DELETE FROM artists WHERE id NOT IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)
+        "DELETE FROM artists WHERE id NOT IN (SELECT artist_id FROM track_artists)
+           AND id NOT IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)
            AND id NOT IN (SELECT album_artist_id FROM albums WHERE album_artist_id IS NOT NULL)",
         [],
     )?;
@@ -1048,5 +1084,56 @@ mod tests {
         let lib = Library::open(&db).unwrap();
         assert_eq!(lib.schema_version().unwrap() as usize, MIGRATIONS.len());
         assert_eq!(lib.counts().unwrap(), (0, 0, 0));
+    }
+
+    /// A library from before songs could have several artists.
+    #[test]
+    fn collabs_are_separated_when_upgrading() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("lib.sqlite");
+        let conn = Connection::open(&db).unwrap();
+        for sql in &MIGRATIONS[..6] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 6).unwrap();
+        conn.execute_batch(
+            "INSERT INTO artists VALUES (1, 'Jamie Paige'), (2, 'Jamie Paige, Tobuscus'), (3, 'Various');
+             INSERT INTO albums VALUES (1, 'Solo', 1, 2020), (2, 'Both', 2, 2021), (3, 'Hits', 3, NULL);
+             INSERT INTO tracks(id, path, mtime_ns, size, title, artist_id, album_id, duration_ms, codec) VALUES
+                (1, '/m/1', 5, 1, 'One', 1, 1, 1, 'MP3'),
+                (2, '/m/2', 5, 1, 'Two', 2, 2, 1, 'MP3'),
+                (3, '/m/3', 5, 1, 'Three', 2, 3, 1, 'MP3'),
+                (4, '/m/4', 5, 1, 'Four', NULL, NULL, 1, 'MP3');
+             INSERT INTO artist_aliases VALUES ('Jamie Paige', 'Jamie Paige, Tobuscus');",
+        )
+        .unwrap();
+        drop(conn);
+        let lib = Library::open(&db).unwrap();
+        let names: Vec<_> = lib.artists().unwrap();
+        let names: Vec<_> = names
+            .iter()
+            .map(|a| (a.name.as_str(), a.track_count))
+            .collect();
+        assert_eq!(names, [("Jamie Paige", 3), ("Tobuscus", 2), ("Various", 0)]);
+        // Albums keep their ids, and the shared one is by the first artist.
+        let albums = lib.albums().unwrap();
+        let mut ids: Vec<_> = albums
+            .iter()
+            .map(|a| (a.id, a.album_artist.as_deref()))
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(
+            ids,
+            [
+                (1, Some("Jamie Paige")),
+                (2, Some("Jamie Paige")),
+                (3, Some("Various"))
+            ]
+        );
+        assert_eq!(
+            lib.track(3).unwrap().unwrap().track.artist.as_deref(),
+            Some("Jamie Paige, Tobuscus")
+        );
+        assert_eq!(lib.track(4).unwrap().unwrap().artists, []);
     }
 }
