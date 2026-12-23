@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.24.1] - 2026-12-23
+
+### Fixed
+- **desktop:** The profile window and Play on close when you click anywhere else, and so do song menus, the sort menu and song info (#66)
 ## [0.24.0] - 2026-12-23
 
 ### Added
