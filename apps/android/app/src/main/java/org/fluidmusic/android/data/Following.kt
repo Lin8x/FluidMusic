@@ -82,7 +82,7 @@ fun likedArtists(tracks: List<Track>, plays: (Track) -> Int, liked: (Track) -> B
         var likes = 0
         var plays = 0
         var songs = 0
-        val score get() = likes * 5 + plays + songs
+        val score: Int get() = likes * 5 + this.plays + songs
     }
     val by = LinkedHashMap<String, Tally>()
     for (t in tracks) for (name in t.artistNames) {
