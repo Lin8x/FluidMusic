@@ -7888,12 +7888,9 @@ kbd {
 .card-when {
   top: 8px;
   bottom: auto;
-  max-width: calc(100% - 56px);
+  max-width: calc(100% - 46px);
 }
 
-.new-none {
-  grid-column: 1 / -1;
-}
 
 @media (hover: none) {
   .card-save {

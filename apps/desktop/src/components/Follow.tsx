@@ -41,6 +41,7 @@ export function NewFromFollowed() {
   useEffect(() => void checkFollowed(), [followed.value.length, visibleArtists.value.length, canLook.value]);
   if (inDecoy.value || !followed.value.length) return null;
   const items = feedItems.value;
+  if (!items.length) return null;
   const free = items.filter((x) => x.free).map((x) => x.free!);
   const n = followed.value.length;
   return (
@@ -58,17 +59,9 @@ export function NewFromFollowed() {
         </>
       }
     >
-      {items.length ? (
-        items.map((x) => <NewCard key={x.key} x={x} onPlayFree={() => playTracks(free, free.indexOf(x.free!))} />)
-      ) : (
-        <p class="empty-s new-none">
-          {checking.value
-            ? 'Looking for new songs…'
-            : canLook.value
-              ? "Nothing new that you don't already have."
-              : 'Turn on YouTube, SoundCloud or Spotify in Settings › Sources to see new songs here.'}
-        </p>
-      )}
+      {items.map((x) => (
+        <NewCard key={x.key} x={x} onPlayFree={() => playTracks(free, free.indexOf(x.free!))} />
+      ))}
     </Shelf>
   );
 }

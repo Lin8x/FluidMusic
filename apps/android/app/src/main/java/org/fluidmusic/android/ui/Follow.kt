@@ -2,6 +2,7 @@ package org.fluidmusic.android.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +12,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,78 +73,89 @@ fun NewFromFollowed() {
     // Also when an artist is added, and once the library is there to tell who you like.
     LaunchedEffect(artists.size, app.visibleTracks.size, f.canLook) { f.check() }
     if (app.inDecoy || artists.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
     val items = f.items(app.owned)
-    val online = items.filter { it.free == null }
     val free = items.mapNotNull { it.free?.toTrack() }
-    Section(
+    CardShelf(
         "New from artists you like",
         "${if (f.checking) "Looking…" else checkedLine(System.currentTimeMillis(), f.feed.checked)} · ${artists.size} artist${if (artists.size == 1) "" else "s"}",
-    ) {
-        Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(if (f.checking) "Looking…" else "Refresh", enabled = !f.checking) { scope.launch { f.check(force = true) } }
-                Btn("Manage") { Nav.go(Route.Settings("Following")) }
+        null,
+        items,
+        acts = {
+            Box(Modifier.tappable { if (!f.checking) scope.launch { f.check(force = true) } }.padding(horizontal = 8.dp, vertical = 6.dp)) { Muted("Refresh", 13.sp) }
+        },
+    ) { x -> NewCard(x) { Playback.playTracks(free, items.filter { it.free != null }.indexOf(x)) } }
+}
+
+/** One new song: tap to play it, and three dots that can save it or hide its artist from the list. */
+@Composable
+private fun NewCard(x: FollowItem, playFree: () -> Unit) {
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    val d = rememberDownloads()
+    val h = x.ext
+    val title = x.song?.title ?: h?.title ?: x.free?.title ?: return
+    fun openPage(url: String?) {
+        if (url != null) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+    fun play() = when {
+        h?.embed != null -> Embed.play(h)
+        x.free != null -> playFree()
+        else -> openPage(h?.url ?: x.song?.url)
+    }
+    fun save(url: String, video: Boolean) {
+        app.scope.launch {
+            try {
+                d.start(url, video)
+            } catch (e: Exception) {
+                app.showToast(e.message ?: "That download didn't start")
             }
-            Spacer(Modifier.height(8.dp))
-            if (items.isEmpty()) Muted(
-                when {
-                    f.checking -> "Looking for new songs…"
-                    f.canLook -> "Nothing new that you don't already have."
-                    else -> "Turn on YouTube, SoundCloud or Spotify in Settings › Sources to see new songs here."
-                },
-            )
-            (if (open) online else online.take(6)).forEach { NewRow(it) }
-            if (online.size > 6) SeeMore(open, online.size - 6) { open = !open }
-            if (free.isNotEmpty()) {
-                free.take(if (open) 30 else 4).indices.forEach { i -> FoundRow(free, i) }
-                Box(Modifier.tappable { Playback.playTracks(free, 0) }.padding(10.dp)) { T("Play all ${free.size} free songs", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color()) }
+        }
+    }
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().tappable { play() }.padding(6.dp)) {
+        Box {
+            MediaArt(x.song?.image ?: h?.image, title)
+            x.song?.let { Chip(releasedLine(it.date), Modifier.align(Alignment.TopStart)) }
+            Chip(if (h != null) EXTERNAL_NAMES[h.service] ?: h.service else if (x.free != null) "Free" else "On Deezer", Modifier.align(Alignment.BottomStart))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(title, 14.sp, FontWeight.SemiBold, maxLines = 1)
+                Muted(x.artist, 12.sp, maxLines = 1)
+            }
+            Box {
+                Box(Modifier.size(32.dp).tappable(CircleShape) { menu = true }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.MoreVert, "More for $title", tint = P.pal.muted.color(), modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    if (h != null || x.free != null) DropdownMenuItem({ Text("Play") }, { menu = false; play() })
+                    if (h != null && d.ready && d.admin && h.service in DOWNLOADABLE) {
+                        DropdownMenuItem({ Text("Save song") }, { menu = false; save(h.url, false) })
+                        if (h.service == "youtube") DropdownMenuItem({ Text("Save video") }, { menu = false; save(h.url, true) })
+                    }
+                    app.visibleTracks.firstNotNullOfOrNull { t -> t.allArtists.firstOrNull { artistKey(it.name) == artistKey(x.artist) } }?.let { a ->
+                        DropdownMenuItem({ Text("Go to ${x.artist}") }, { menu = false; Nav.go(Route.Artist(a.id)) })
+                    }
+                    if (x.song != null) DropdownMenuItem({ Text("Open on Deezer") }, { menu = false; openPage(x.song.url) })
+                    HorizontalDivider()
+                    DropdownMenuItem({ Text("Hide ${x.artist} from this list") }, {
+                        menu = false
+                        app.following.hide(x.artist)
+                        app.showToast("${x.artist} is hidden from this list. Bring them back in Settings › Following")
+                    })
+                    DropdownMenuItem({ Text("Choose artists") }, { menu = false; Nav.go(Route.Settings("Following")) })
+                }
             }
         }
     }
 }
 
-/** One new song: tap to play it, and three dots that can hide its artist from the list. */
+/** A small label on a card's cover. */
 @Composable
-private fun NewRow(x: FollowItem) {
-    val app = LocalApp.current
-    val ctx = LocalContext.current
-    val h = x.ext
-    val title = x.song?.title ?: h?.title ?: return
-    val page = x.song?.url ?: h?.url
-    fun openPage(url: String?) {
-        if (url != null) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    }
-    fun play() {
-        if (h?.embed != null) Embed.play(h) else openPage(h?.url ?: page)
-    }
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().tappable { play() }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        MediaArt(x.song?.image ?: h?.image, title, 44.dp, 4.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            T(title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            val where = if (h != null) EXTERNAL_NAMES[h.service] ?: h.service else "On Deezer"
-            Muted(listOfNotNull(x.artist, x.song?.let { releasedLine(it.date) }, where).joinToString(" · "), maxLines = 1)
-        }
-        if (h != null) SaveMenuButton(h.service, h.url, title)
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for $title", tint = P.pal.muted.color()) }
-            DropdownMenu(menu, { menu = false }) {
-                if (h != null) DropdownMenuItem({ Text("Play") }, { menu = false; play() })
-                app.visibleTracks.firstNotNullOfOrNull { t -> t.allArtists.firstOrNull { artistKey(it.name) == artistKey(x.artist) } }?.let { a ->
-                    DropdownMenuItem({ Text("Go to ${x.artist}") }, { menu = false; Nav.go(Route.Artist(a.id)) })
-                }
-                if (x.song != null) DropdownMenuItem({ Text("Open on Deezer") }, { menu = false; openPage(x.song.url) })
-                HorizontalDivider()
-                DropdownMenuItem({ Text("Hide ${x.artist} from this list") }, {
-                    menu = false
-                    app.following.hide(x.artist)
-                    app.showToast("${x.artist} is hidden from this list. Bring them back with Manage")
-                })
-                DropdownMenuItem({ Text("Choose artists") }, { menu = false; Nav.go(Route.Settings("Following")) })
-            }
-        }
+private fun Chip(text: String, modifier: Modifier) {
+    Box(modifier.padding(6.dp).background(Color.Black.copy(alpha = .62f), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+        T(text, 11.sp, FontWeight.Bold, Color.White, maxLines = 1)
     }
 }
 
