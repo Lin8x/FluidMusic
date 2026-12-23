@@ -425,7 +425,7 @@ input::placeholder {
   font-size: 13px;
 }
 
-.clear {
+button.clear {
   color: var(--muted);
   width: 20px;
   height: 20px;

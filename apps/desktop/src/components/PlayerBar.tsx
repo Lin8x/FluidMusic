@@ -224,6 +224,7 @@ export function PlayerBar() {
             aria-label={`Play on: ${outputName()}`}
             title={`Play on: ${outputName()}`}
             aria-expanded={overlay.value === 'playon'}
+            data-opens="playon"
             onClick={() => (overlay.value = overlay.value === 'playon' ? null : 'playon')}
           >
             <Icon name="cast" size={17} />

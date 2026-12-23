@@ -263,6 +263,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           class="b avatar-btn"
           aria-label="Account and profiles"
           aria-expanded={overlay.value === 'profile'}
+          data-opens="profile"
           onClick={() => (overlay.value = overlay.value === 'profile' ? null : 'profile')}
         >
           {prof ? <Avatar p={prof} size={34} /> : <span class="avatar">?</span>}
