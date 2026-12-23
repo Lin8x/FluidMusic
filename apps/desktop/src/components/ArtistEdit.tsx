@@ -5,6 +5,7 @@
 //   says "Harbor Lights - Topic") becomes one, so their songs go together.
 // - SameArtistPrompt: asks about artists that look like the same one.
 // Nothing here changes a music file: the server keeps names and merges.
+import { isByArtist } from '../lib/credits';
 import { signal } from '@preact/signals';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -118,7 +119,7 @@ export function SameArtistPrompt({ only, onMerged }: { only?: number; onMerged?:
 }
 
 function coverTrack(artistId: number): number | null {
-  return tracks.value.find((t) => t.artist_id === artistId)?.id ?? null;
+  return tracks.value.find((t) => isByArtist(t, artistId))?.id ?? null;
 }
 
 // ---------- Edit artist ----------
