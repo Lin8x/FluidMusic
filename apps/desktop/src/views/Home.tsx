@@ -199,6 +199,7 @@ function Shelves() {
   return (
     <>
       <RewindCard />
+      <NewFromFollowed />
       <section>
         <div class="sec-h">
           <h2>Your songs</h2>
@@ -210,7 +211,6 @@ function Shelves() {
         </div>
         <TrackList list={yours} />
       </section>
-      <NewFromFollowed />
       {back.length > 0 && (
         <Shelf title="Jump back in" sub="What you played lately">
           {back.map((x) => (

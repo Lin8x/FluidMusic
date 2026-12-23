@@ -34,6 +34,37 @@ data class ExternalHit(
     val embed: String? = null,
 )
 
+/** One song from a new release (server external.rs). */
+@Serializable
+data class NewSong(
+    /** The artist it was looked up for. */
+    val artist: String,
+    val title: String,
+    /** The single, EP or album it's on. */
+    val release: String = "",
+    /** single, ep or album. */
+    val kind: String = "single",
+    /** The day it came out, as YYYY-MM-DD. */
+    val date: String,
+    val duration_ms: Long? = null,
+    val image: String? = null,
+    /** The release's page on Deezer. */
+    val url: String,
+)
+
+@Serializable
+data class NewSongsRequest(val artists: List<String>, val days: Int)
+
+@Serializable
+data class NewSongs(
+    val songs: List<NewSong> = emptyList(),
+    /** Artists Deezer doesn't know. */
+    val unknown: List<String> = emptyList(),
+    /** Artists whose lookup failed. */
+    val failed: List<String> = emptyList(),
+    val lookups: List<Lookup> = emptyList(),
+)
+
 /** A YouTube video your server streams to the app (server watch.rs). */
 @Serializable
 data class WatchStream(

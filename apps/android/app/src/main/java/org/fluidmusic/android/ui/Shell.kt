@@ -277,7 +277,7 @@ fun Shell(sync: Sync, backups: Backups) {
     UpdateDialog()
     EmbedHost()
     RewindHost()
-    // New from artists you follow: looks when it's due, then every half hour while the app is open.
+    // New from artists you like: looks when it's due, then every half hour while the app is open.
     androidx.compose.runtime.LaunchedEffect(app.api, app.inDecoy) {
         kotlinx.coroutines.delay(20_000)
         while (true) {

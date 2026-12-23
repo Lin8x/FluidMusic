@@ -1,5 +1,5 @@
-// Settings › Following: the artists you follow, how often FluidMusic looks
-// for their new songs, and where it looks.
+// Settings › Following: whose new songs Home shows, whether artists you like
+// are added on their own, how often FluidMusic looks, and where.
 import { useState } from 'preact/hooks';
 import { Group, Row, Seg, Toggle } from '../components/SettingsUi';
 import {
@@ -8,9 +8,11 @@ import {
   checkFollowed,
   checkedLine,
   checking,
+  followArtist,
   followPrefs,
   setFollow,
-  toggleFollow,
+  hideArtist,
+  isFollowing,
   type FollowEvery,
 } from '../lib/following';
 import { inSearch, serviceOf } from '../lib/services';
@@ -22,20 +24,26 @@ export function FollowingSection() {
   const [name, setName] = useState('');
   const add = () => {
     const n = name.trim();
-    if (n && !p.artists.some((a) => a.toLowerCase() === n.toLowerCase())) toggleFollow(n);
+    if (n && !isFollowing(n)) followArtist(n);
     setName('');
   };
   const usable = (id: string) => (id === 'free' ? discoveryAllowed.value : inSearch(settings.value, id));
   return (
     <>
       <Group
-        title="New from artists you follow"
-        foot="Only the artists' names are sent, through your server. Songs you already have are left out. Home shows what's found."
+        title="New from artists you like"
+        foot="Artist names go to Deezer to see what's new, and artist names and song titles to the services below to find each song, all through your server. Songs you already have are left out. Home shows what's found."
       >
+        <Row
+          title="Add artists I like on their own"
+          sub="Artists whose songs you like, play or have a few of. Turn it off to choose every artist yourself; the ones already here stay."
+        >
+          <Toggle label="Add artists I like on their own" on={p.auto} onFlip={() => setFollow((x) => ({ ...x, auto: !x.auto }))} />
+        </Row>
         <Row title="Look for new songs" sub={`Never each time the app opens. ${checkedLine()}.`}>
           <Seg<FollowEvery> label="How often" value={p.every} options={FOLLOW_EVERY} onPick={(v) => setFollow((x) => ({ ...x, every: v }))} />
         </Row>
-        <Row title="Look now" sub="Checks every artist you follow right away.">
+        <Row title="Look now" sub="Checks every artist below right away.">
           <button class="b btn" disabled={checking.value || !p.artists.length} onClick={() => void checkFollowed(true)}>
             {checking.value ? 'Looking…' : 'Refresh'}
           </button>
@@ -60,7 +68,7 @@ export function FollowingSection() {
           );
         })}
       </Group>
-      <Group title={`Artists you follow (${p.artists.length})`} foot="Follow an artist from their page, or from Search.">
+      <Group title={`Artists on the list (${p.artists.length})`} foot="You can also press Follow on an artist's page or in Search, or hide an artist from the three dots on their song on Home.">
         <form
           class="follow-add"
           onSubmit={(e) => {
@@ -75,12 +83,23 @@ export function FollowingSection() {
         </form>
         {p.artists.map((a) => (
           <Row title={a}>
-            <button class="b btn sm" onClick={() => toggleFollow(a)}>
-              Unfollow
+            <button class="b btn sm" aria-label={`Hide ${a}`} onClick={() => hideArtist(a)}>
+              Hide
             </button>
           </Row>
         ))}
       </Group>
+      {p.hidden.length > 0 && (
+        <Group title={`Hidden artists (${p.hidden.length})`} foot="Never added on their own.">
+          {p.hidden.map((a) => (
+            <Row title={a}>
+              <button class="b btn sm" aria-label={`Show ${a} again`} onClick={() => followArtist(a)}>
+                Show again
+              </button>
+            </Row>
+          ))}
+        </Group>
+      )}
     </>
   );
 }

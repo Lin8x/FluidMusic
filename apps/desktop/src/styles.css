@@ -7882,7 +7882,35 @@ kbd {
   background: var(--accent);
 }
 
+/* A new song's three dots, in the cover's other top corner. */
+.card-more {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.card:hover .card-more,
+.card-more:focus-visible,
+.card-more.on {
+  opacity: 1;
+}
+
+.new-none {
+  grid-column: 1 / -1;
+}
+
 @media (hover: none) {
+  .card-more,
   .card-save {
     opacity: 1;
   }

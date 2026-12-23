@@ -40,7 +40,7 @@ export interface Settings {
   listenbrainzToken: string;
   /** Settings › Sources, by service id (see services.ts). Missing ones use the defaults. */
   services: Record<string, Partial<import('./services').ServicePrefs>>;
-  /** Artists you follow, and how often to look for their new songs (see following.ts). */
+  /** Artists whose new songs Home shows, and how often to look for them (see following.ts). */
   follow?: Partial<import('./following').FollowPrefs>;
   /** When the queue runs out, keep playing similar songs. */
   autoplay?: boolean;
