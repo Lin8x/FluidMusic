@@ -1564,7 +1564,23 @@ span.cover {
 }
 
 .np-info {
+  position: relative;
+  isolation: isolate;
   width: min(440px, 90vw);
+}
+
+/* Blurs the visual behind the title, lyrics line and controls, so its lines
+   don't run through the words. The edges fade, so it doesn't look like a box. */
+.np-info::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -20px;
+  pointer-events: none;
+  backdrop-filter: blur(22px);
+  mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent),
+    linear-gradient(180deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  mask-composite: intersect;
 }
 
 .np-big {
@@ -8252,6 +8268,9 @@ kbd {
 
 /* Add music: one full-screen page */
 .add-music-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 34px;
   padding: 0 14px;
   border-radius: 17px;
@@ -9357,6 +9376,7 @@ kbd {
 
 :root[data-w='compact'] .add-music-btn {
   font-size: 0;
+  gap: 0;
   width: 40px;
   height: 40px;
   padding: 0;
@@ -9427,6 +9447,7 @@ kbd {
 
 :root[data-w='medium'] .add-music-btn {
   font-size: 0;
+  gap: 0;
   padding: 0;
   width: 34px;
   justify-content: center;
