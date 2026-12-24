@@ -11,10 +11,12 @@ describe('artists you follow', () => {
   it('looks now and then, never on every open', () => {
     const p = { ...DEFAULT_FOLLOW, artists: ['Paper Lanterns'] };
     const now = 10 * 24 * 3600_000;
-    const feed = (checked: number) => ({ checked, items: [], seen: [] });
+    const feed = (checked: number) => ({ checked, items: [], seen: [], pictures: {} });
     expect(due(now, feed(0), p)).toBe(true);
     expect(due(now, feed(now - 3600_000), p)).toBe(false);
     expect(due(now, feed(now - 25 * 3600_000), p)).toBe(true);
+    // A list from before artists' photos.
+    expect(due(now, { checked: now, items: [], seen: [] }, p)).toBe(true);
     expect(due(now, feed(0), { ...p, every: 'Only when I refresh' })).toBe(false);
     expect(due(now, feed(0), { ...p, artists: [] })).toBe(false);
   });

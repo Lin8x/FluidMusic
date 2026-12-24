@@ -676,13 +676,13 @@ button.clear {
 span.cover {
   display: grid;
   place-items: center;
+  container-type: inline-size;
 }
 
 .cover-initial {
   font-weight: 800;
   font-size: clamp(12px, 35cqw, 64px);
   color: rgba(255, 255, 255, 0.85);
-  container-type: inline-size;
 }
 
 .grid {
@@ -9317,6 +9317,11 @@ kbd {
 .card-more:hover,
 .card-more[aria-expanded='true'] {
   color: var(--ink);
+}
+.new-card .card-s .cover {
+  display: inline-grid;
+  vertical-align: -4px;
+  margin-right: 6px;
 }
 .card.has-more :is(.card-t, .card-s) {
   padding-right: 26px;

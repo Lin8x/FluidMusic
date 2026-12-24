@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { artistPhoto } from '../lib/following';
 import { api, artists, coverVersion } from '../lib/store';
 
 // Deterministic gradient for items without artwork, so the grid never has holes.
@@ -76,13 +77,19 @@ export function TrackCover({ t, size, radius = 4 }: { t: Track; size?: number | 
 }
 
 /**
- * An artist's picture: the one saved for them (Edit artist), otherwise the
+ * An artist's picture: the one saved for them (Edit artist), otherwise their
+ * photo if they're on the "New from artists you like" list, otherwise the
  * cover of one of their songs (`trackId`).
  */
 export function ArtistCover({ id, name, trackId, size, radius }: { id: number; name: string; trackId: number | null | undefined; size?: number | string; radius?: number }) {
   const own = artists.value.find((a) => a.id === id)?.has_picture;
   if (own && api.value) {
     return <Cover src={api.value.artistPictureUrl(id, coverVersion.value)} trackId={null} seed={name} size={size} radius={radius} round />;
+  }
+  const photo = artistPhoto(name);
+  if (photo && api.value) {
+    const cover = trackId != null && trackId > 0 ? [api.value.coverUrl(trackId)] : [];
+    return <Cover src={[...pictures([photo]), ...cover]} trackId={null} seed={name} size={size} radius={radius} round />;
   }
   return <Cover trackId={trackId} seed={name} size={size} radius={radius} round />;
 }

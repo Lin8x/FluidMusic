@@ -123,7 +123,13 @@ private fun NewCard(x: FollowItem, playFree: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(title, 14.sp, FontWeight.SemiBold, maxLines = 1)
-                Muted(x.artist, 12.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    app.following.photo(x.artist)?.let {
+                        MediaArt(it, x.artist, 18.dp, 9.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Muted(x.artist, 12.sp, maxLines = 1)
+                }
             }
             Box {
                 Box(Modifier.size(32.dp).tappable(CircleShape) { menu = true }, contentAlignment = Alignment.Center) {
@@ -160,18 +166,18 @@ private fun Chip(text: String, modifier: Modifier) {
     }
 }
 
-/** An artist on the list: the cover of a song of theirs you have, or else of a new one. */
+/** An artist on the list: their photo, the cover of a song of theirs you have, or else of a new one. */
 @Composable
 private fun ArtistArt(name: String) {
     val app = LocalApp.current
     val key = artistKey(name)
     val mine = remember(key, app.visibleTracks) { app.visibleTracks.firstOrNull { t -> t.allArtists.any { artistKey(it.name) == key } } }
     if (mine != null) {
-        Cover(mine.id, name, 36.dp, round = true)
+        ArtistCover(mine.id, name, 36.dp)
     } else {
         val items = app.following.feed.items
         val images = remember(key, items) { items.firstOrNull { artistKey(it.artist) == key && it.pictureIds().isNotEmpty() }?.pictureIds() ?: emptyList() }
-        MediaArt(images, name, 36.dp, 18.dp)
+        MediaArt(listOfNotNull(app.following.photo(name)) + images, name, 36.dp, 18.dp)
     }
     Spacer(Modifier.width(12.dp))
 }

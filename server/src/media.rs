@@ -156,7 +156,7 @@ pub struct Catalog {
 
 /// Picture hosts whose addresses are one name between fixed parts, as
 /// (id prefix, before the name, after it).
-const PICTURES: [(&str, &str, &str); 5] = [
+const PICTURES: [(&str, &str, &str); 6] = [
     ("yt-", "https://i.ytimg.com/vi/", "/hqdefault.jpg"),
     (
         "ytm-",
@@ -168,6 +168,11 @@ const PICTURES: [(&str, &str, &str); 5] = [
     (
         "dz-",
         "https://cdn-images.dzcdn.net/images/cover/",
+        "/500x500-000000-80-0-0.jpg",
+    ),
+    (
+        "dza-",
+        "https://cdn-images.dzcdn.net/images/artist/",
         "/500x500-000000-80-0-0.jpg",
     ),
 ];
@@ -792,6 +797,10 @@ mod tests {
             (
                 "https://cdn-images.dzcdn.net/images/cover/0f1e/500x500-000000-80-0-0.jpg",
                 "dz-0f1e",
+            ),
+            (
+                "https://cdn-images.dzcdn.net/images/artist/0f1e/500x500-000000-80-0-0.jpg",
+                "dza-0f1e",
             ),
         ] {
             assert_eq!(Catalog::default().put(url), id);

@@ -1,7 +1,7 @@
 // Follow an artist, and Home's "New from artists you like".
 import { useEffect, useState } from 'preact/hooks';
 import type { Track } from '../lib/api';
-import { canLook, checkFollowed, checkedLine, checking, feedItems, followed, hideArtist, isFollowing, pictureIds, releasedLine, toggleFollow, type FeedItem } from '../lib/following';
+import { artistPhoto, canLook, checkFollowed, checkedLine, checking, feedItems, followed, hideArtist, isFollowing, pictureIds, releasedLine, toggleFollow, type FeedItem } from '../lib/following';
 import { visibleArtists } from '../lib/library';
 import { artistKey } from '../lib/owned';
 import { playTracks } from '../lib/player';
@@ -70,6 +70,7 @@ export function NewFromFollowed() {
 function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
   const h = x.ext;
   const title = x.song?.title ?? h?.title ?? x.free?.title ?? '';
+  const photo = artistPhoto(x.artist);
   const source = h ? (EXTERNAL_NAMES[h.service] ?? h.service) : x.song ? 'On Deezer' : x.free?.external?.source;
   const open = () => (h ? playExternal(h) : x.free ? onPlayFree() : window.open(x.song!.url, '_blank', 'noopener'));
   const on = x.song && x.song.kind !== 'single' ? `${title}, from ${x.song.release}` : title;
@@ -82,7 +83,10 @@ function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
           {source && <span class={`card-src${h ? ` src-${h.service}` : ''}`}>{source}</span>}
         </span>
         <span class="card-t">{title}</span>
-        <span class="card-s">{x.artist}</span>
+        <span class="card-s">
+          {photo && <Cover src={pictures([photo])} trackId={null} seed={x.artist} size={18} round />}
+          {x.artist}
+        </span>
       </button>
       {(h || x.free) && (
         <span class="cp static" aria-hidden="true">
