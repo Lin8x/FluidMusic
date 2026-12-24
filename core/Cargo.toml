@@ -16,6 +16,7 @@ quick-xml = "0.42.0"
 symphonia = { version = "0.6.1", features = ["all"] }
 thiserror = "2.0.21"
 walkdir = "2.5.1"
+unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 serde_json = "1.0.154"

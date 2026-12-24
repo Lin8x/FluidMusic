@@ -664,10 +664,11 @@ struct SearchView: View {
             guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             if Task.isCancelled { return }
-            if let r = try? await api.externalSearch(req) {
+            if let r = try? await api.externalSearch(SearchTaste.shared.with(req, app: app)) {
                 ext = r
                 app.logLookups(r.lookups)
             }
+            if !Task.isCancelled { await SearchTaste.shared.refresh(app: app) }
         }
         .task(id: "plug-\(q)-\(app.inDecoy)") {
             // Free music sources from Settings › Plugins (an older server has none).

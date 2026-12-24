@@ -27,6 +27,7 @@ import org.fluidmusic.android.data.qualityOf
 import org.fluidmusic.android.data.toggle
 import org.fluidmusic.android.data.Within
 import org.fluidmusic.android.data.formatOf
+import org.fluidmusic.android.data.isName
 import org.fluidmusic.android.data.matchesWithin
 import org.fluidmusic.android.data.withinCounts
 import org.fluidmusic.android.data.Station
@@ -409,12 +410,13 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         delay(700)
         extBusy = true
         try {
-            ext = app.api!!.externalSearch(req).also { disc?.log(it.lookups) }
+            ext = app.api!!.externalSearch(app.searchTaste.with(req)).also { disc?.log(it.lookups) }
         } catch (e: Exception) {
             ext = ExternalResult(sources = listOf(ExternalSource("all", 0, if (e is org.fluidmusic.android.data.ApiException && (e.status == 403 || e.status == 404)) "your server doesn't offer this search yet" else "couldn't be reached")))
         } finally {
             extBusy = false
         }
+        app.searchTaste.refresh { disc?.log(it) }
     }
     // "Search in" stays as you set it while you type; the other filters start over.
     var within by remember(initialWithin) { mutableStateOf(initialWithin) }
@@ -431,7 +433,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     // not only the first results the server sends.
     val libTracks = r?.tracks.orEmpty().let { first ->
         if (r == null || within == Within.Everything) first
-        else first + app.visibleTracks.filter { t -> first.none { it.id == t.id } && matchesWithin(t.title, t.artist ?: t.album_artist, t.album, within, q.trim()) }
+        else first + app.visibleTracks.filter { t -> first.none { it.id == t.id } && matchesWithin(t.title, t.artist ?: t.album_artist, t.album, within, q.trim(), typos = false) }
     }
     val hits = buildList<Hit<Any>> {
         libTracks.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre, title = it.title, artist = it.artist ?: it.album_artist, album = it.album, format = formatOf(it.codec))) }
@@ -448,20 +450,30 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
     // Best first, across every source; loose matches fold away (see MatchScore.kt).
     var loose by remember(q) { mutableStateOf(false) }
-    val score = { t: Track -> matchScore(q, t.title, t.artist) }
+    val meant = ext?.corrected
+    fun fits(title: String?, artist: String?) = maxOf(matchScore(q, title, artist), if (meant == null) 0.0 else matchScore(meant, title, artist))
+    val score = { t: Track -> fits(t.title, t.artist) }
+    // Your server also weighs plays, songs over other videos, and your taste.
+    val extScore = { h: ExternalHit -> h.score?.let { it / 100.0 } ?: fits(h.title, h.artist) }
     val songs = shown.filter { it.kind == Kind.Song && it.src == "Your library" }.map { it.ref as Track }.sortedByDescending(score)
     val freeAll = shown.filter { it.kind == Kind.Song && it.src != "Your library" && it.ref is Track && it.ref !in plugSet }.map { it.ref as Track }.sortedByDescending(score)
     val plugAll = shown.filter { it.ref in plugSet }.map { it.ref as Track }.sortedByDescending(score)
-    val extAll = shown.mapNotNull { it.ref as? ExternalHit }.sortedByDescending { matchScore(q, it.title, it.artist) }
+    val extAll = shown.mapNotNull { it.ref as? ExternalHit }.sortedByDescending(extScore)
     val freeShown = if (loose) freeAll else freeAll.filter { score(it) >= CLOSE_MATCH }
     val plugShown = if (loose) plugAll else plugAll.filter { score(it) >= CLOSE_MATCH }
-    val extShownAll = if (loose) extAll else extAll.filter { matchScore(q, it.title, it.artist) >= CLOSE_MATCH }
-    // Searching for an artist: the one in your library with that name, or the one most results online are by.
+    val extShownAll = if (loose) extAll else extAll.filter { extScore(it) >= CLOSE_MATCH }
+    // Searching for an artist: the one in your library with that name, or the one most results online are by
+    // (a typo in the name is fine).
     // Their songs you don't have show first.
     val qk = artistKey(q)
     val libArtist = app.visibleArtists.firstOrNull { artistKey(it.name) == qk }
-    val byQuery = extAll.count { isBy(q, it.artist, it.title) }
-    val artistName = libArtist?.name ?: if (qk.isNotEmpty() && byQuery >= 3 && byQuery >= extAll.size * 0.4) extAll.firstOrNull { artistKey(it.artist) == qk }?.artist ?: q.trim() else null
+    fun named(n: String?) = isName(q, n) || (meant != null && isName(meant, n))
+    val typedArtist = extAll.firstOrNull { artistKey(it.artist) == qk }?.artist
+        ?: app.visibleArtists.firstOrNull { a -> named(a.name) && extAll.any { isBy(a.name, it.artist) } }?.name
+        ?: extAll.firstOrNull { named(it.artist) }?.artist
+        ?: q.trim()
+    val byQuery = extAll.count { isBy(typedArtist, it.artist, it.title) }
+    val artistName = libArtist?.name ?: if (qk.isNotEmpty() && byQuery >= 3 && byQuery >= extAll.size * 0.4) typedArtist else null
     val owned = app.owned
     val artistNew = if (artistName == null) emptyList() else extAll.filter { isBy(artistName, it.artist, it.title) && owned.copyOf(it) == null }
     val artistNewSet = artistNew.toSet()
@@ -474,10 +486,10 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     var openOther by remember(q) { mutableStateOf(false) }
     var openFree by remember(q) { mutableStateOf(false) }
     val looseCount = (freeAll.size + plugAll.size + extAll.size) - listOf(freeAll, plugAll).sumOf { l -> l.count { score(it) >= CLOSE_MATCH } } -
-        extAll.count { matchScore(q, it.title, it.artist) >= CLOSE_MATCH }
+        extAll.count { extScore(it) >= CLOSE_MATCH }
     // Your own copy comes before the ones online when it fits what you typed at least as well.
     val songTop = songs.firstOrNull()?.let(score) ?: 0.0
-    val libFirst = songTop >= CLOSE_MATCH && songTop >= (extAll.firstOrNull { it.service in DOWNLOADABLE }?.let { matchScore(q, it.title, it.artist) } ?: 0.0)
+    val libFirst = songTop >= CLOSE_MATCH && songTop >= (extAll.firstOrNull { it.service in DOWNLOADABLE }?.let { fits(it.title, it.artist) } ?: 0.0)
     fun LazyListScope.librarySongs() {
         if (songs.isNotEmpty()) {
             item { Section(if (extSongs.isNotEmpty()) "In your library" else "Songs", "Your library") {} }

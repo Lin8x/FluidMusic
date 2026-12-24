@@ -48,4 +48,11 @@ final class ServicesTests: XCTestCase {
         let h = ExternalHit(service: "youtube", id: "x", title: "Harbor Lights (2023 Remaster)", artist: "Mira Vale, Juniper", url: "https://example.org")
         XCTAssertEqual(h.copyQuery, "Mira Vale Harbor Lights")
     }
+
+    func testTasteIsTheArtistsYouPlay() {
+        func t(_ id: Int64, _ artist: String) -> Track { Track(id: id, title: "Song \(id)", artist: artist, duration_ms: 1000, codec: "FLAC") }
+        let tracks = [t(1, "Okon"), t(2, "Mira Vale"), t(3, "Kite"), t(4, "KITE")]
+        XCTAssertEqual(tasteArtists(tracks, plays: { $0.id == 2 ? 15 : 0 }), ["Mira Vale", "Kite", "Okon"])
+        XCTAssertEqual(tasteArtists(tracks, plays: { $0.id == 2 ? 15 : 0 }, max: 1), ["Mira Vale"])
+    }
 }

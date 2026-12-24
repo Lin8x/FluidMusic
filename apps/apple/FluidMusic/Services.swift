@@ -95,7 +95,7 @@ let allServices: [Service] = [
             caps: ["Metadata"], color: "#30D158"),
     Service(id: ServiceIds.youtube, name: "YouTube", line: "Songs, live sessions and covers",
             what: "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
-            sends: "The words you type in Search.",
+            sends: "The words you type in Search. To rank what it finds, the names of the artists you play most, to Deezer (to find artists that sound like them).",
             caps: ["Search", "Play"], color: "#FF453A", searchable: true, optIn: true),
     Service(id: ServiceIds.spotify, name: "Spotify", line: "Spotify's catalogue",
             what: "Finds songs on Spotify with its official search. Play the preview in Spotify's player, or let FluidMusic find a copy in your library or free music. Audio isn't downloaded.",
@@ -156,6 +156,23 @@ struct ExternalRequest: Codable, Equatable {
     var youtube = false
     var spotify: ExternalKey?
     var soundcloud: ExternalKey?
+    /// Artists you play most, and artists that sound like them: your server ranks their songs a little higher and sends them nowhere.
+    var taste: [String]?
+    var alike: [String]?
+}
+
+struct SimilarRequest: Codable, Equatable {
+    var artists: [String]
+    var skip: [String] = []
+}
+
+struct SimilarArtist: Codable, Equatable {
+    var name: String
+}
+
+struct SimilarResult: Codable {
+    var artists: [SimilarArtist] = []
+    var lookups: [Lookup] = []
 }
 
 /// A YouTube video your server streams to the app (server watch.rs).

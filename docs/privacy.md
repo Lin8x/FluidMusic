@@ -11,6 +11,8 @@ unless you turn it on.
 | Requests for your music, likes, playlists | Your FluidMusic server | Always |
 | Sync data and backups | Your server (and its mirrors) | End-to-end encrypted; the server can't read them |
 | Genre and artist names (at most 5 of each) | Openverse, through your server | Only for "New to you" and discovery shuffle; never in decoy mode |
+| What you type in Search | YouTube, Spotify and SoundCloud, through your server | Only for the ones you turn on in Settings › Sources; never in decoy mode |
+| The names of the artists you play most (at most 5) | Deezer, through your server, to find artists that sound like them | With YouTube on, at most daily, for recommendations and to rank searches. The ranking itself happens on your server |
 | Suggested songs and covers | Openverse's hosts, through your server | When you play a suggestion |
 | A song's title and artist, or what you type | MusicBrainz, iTunes, Deezer, TheAudioDB and LRCLIB (and Last.fm, Discogs or AcoustID when the server has their keys), through your server | Only when you tap Search in a song's Edit details; turn it off with `[lookups] metadata = false` |
 | An artist's name, or what you type | MusicBrainz, Deezer, TheAudioDB, iTunes (and YouTube, when Services are on), through your server | Only when you tap Search in an artist's Edit artist; turn it off with `[lookups] metadata = false` |
