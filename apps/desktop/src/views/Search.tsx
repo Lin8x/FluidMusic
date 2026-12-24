@@ -33,12 +33,13 @@ import { FoundList, useOwned } from "../components/Found";
 import { FollowButton } from "../components/Follow";
 import { isBy } from "../lib/artistSongs";
 import { artistKey } from "../lib/owned";
+import { searchTaste } from "../lib/recommend";
 import { DOWNLOADABLE, dlTool, startPlaylistDownload } from "../lib/siteDownloads";
 import { isAdmin } from "../components/PasteLink";
 import { visibleArtists } from "../lib/library";
 import { loadSiteDownloads } from "../lib/siteDownloads";
 import { plural } from "../lib/format";
-import { CLOSE, matchScore } from "../lib/matchScore";
+import { CLOSE, isName, matchScore } from "../lib/matchScore";
 import { Icon } from "../components/Icon";
 import {
   FACETS,
@@ -79,6 +80,8 @@ interface Found {
   ext: ExternalHit[];
   lists: ExternalPlaylist[];
   extErr: string[];
+  /** What YouTube thinks was meant, when the search looks misspelled. */
+  meant: string | null;
   /** Sources still searching: ext, free, plugins. Radio isn't waited for. */
   pending: string[];
 }
@@ -91,6 +94,7 @@ const emptyFound = (q: string): Found => ({
   ext: [],
   lists: [],
   extErr: [],
+  meant: null,
   pending: [],
 });
 
@@ -296,7 +300,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
           () => upd(done("plugins")),
         );
       if (a && req && useExt)
-        a.externalSearch({ ...req, playlists: true }).then(
+        a.externalSearch({ ...req, playlists: true, ...searchTaste() }).then(
           (r) => {
             if (live) logLookups(r.lookups ?? [], "your server");
             upd((x) =>
@@ -304,6 +308,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
                 ...x,
                 ext: r.results,
                 lists: r.playlists ?? [],
+                meant: r.corrected ?? null,
                 extErr: r.sources
                   .filter((s) => s.error)
                   .map(
@@ -338,7 +343,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   if (ready) lastReady.current = cur;
   const view = ready ? cur : lastReady.current;
   const stale = !ready;
-  const { lib, stations, free, ext, lists, extErr } = view ?? emptyFound(query);
+  const { lib, stations, free, ext, lists, extErr, meant } = view ?? emptyFound(query);
   const coverFor = useCoverForArtist();
   const owned = useOwned();
 
@@ -398,6 +403,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
                 { title: t.title ?? undefined, artist: t.artist ?? t.album_artist ?? undefined, album: t.album ?? undefined },
                 f.within,
                 query,
+                false,
               ),
           ),
         ],
@@ -419,7 +425,10 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const extLists = of("list").map((h) => h.ref.v as ExternalPlaylist);
   // Best first, across every source; loose matches fold away (see matchScore.ts).
   const score = (title: string | null | undefined, artist?: string | null) =>
-    matchScore(query, title, artist);
+    Math.max(matchScore(query, title, artist), meant ? matchScore(meant, title, artist) : 0);
+  // Your server also weighs plays, songs over other videos, and your taste.
+  const extScore = (h: ExternalHit) =>
+    h.score != null ? h.score / 100 : score(h.title, h.artist);
   const byScore = <T,>(list: T[], sc: (x: T) => number) =>
     list
       .map((v) => ({ v, n: sc(v) }))
@@ -433,15 +442,23 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const songs = songsRanked.map((x) => x.v);
   const songTop = songsRanked[0]?.n ?? 0;
   // Searching for an artist: the one in your library with that name, or the
-  // one most results online are by. Their songs you don't have come first.
+  // one most results online are by (a typo in the name is fine). Their songs
+  // you don't have come first.
   const qk = artistKey(query);
   const libArtist = visibleArtists.value.find((a) => artistKey(a.name) === qk);
   const allExt = of("ext").map((h) => h.ref.v as ExternalHit);
-  const byQuery = allExt.filter((h) => isBy(query, h.artist, h.title)).length;
+  const named = (n: string | null | undefined) =>
+    isName(query, n) || (!!meant && isName(meant, n));
+  const typedArtist =
+    allExt.find((h) => artistKey(h.artist) === qk)?.artist ??
+    visibleArtists.value.find((a) => named(a.name) && allExt.some((h) => isBy(a.name, h.artist)))?.name ??
+    allExt.find((h) => named(h.artist))?.artist ??
+    query;
+  const byQuery = allExt.filter((h) => isBy(typedArtist, h.artist, h.title)).length;
   const artistName =
     libArtist?.name ??
     (byQuery >= 3 && byQuery >= allExt.length * 0.4
-      ? (allExt.find((h) => artistKey(h.artist) === qk)?.artist ?? query)
+      ? typedArtist
       : null);
   const artistNew = artistName
     ? allExt.filter((h) => isBy(artistName, h.artist, h.title) && !owned(h))
@@ -457,7 +474,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const inArtistFree = new Set(artistFree);
   const extRanked = byScore(
     allExt.filter((h) => !inArtist.has(h)),
-    (h) => score(h.title, h.artist),
+    extScore,
   );
   const freeRanked = byScore(
     freeShown.filter((t) => !inArtistFree.has(t)),
@@ -474,8 +491,11 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const extOther = extShown.filter((h) => !DOWNLOADABLE.has(h.service));
   const songSites = [...new Set(extSongs.map((h) => EXTERNAL_NAMES[h.service] ?? h.service))].join(" and ");
   const freeList = loose ? freeRanked.map((x) => x.v) : freeClose;
+  // The words alone, as for your own songs.
+  const bestOnline = extRanked.find((x) => DOWNLOADABLE.has(x.v.service))?.v;
+  const topOnline = bestOnline ? score(bestOnline.title, bestOnline.artist) : 0;
   // Your own copy comes before the ones online when it fits what you typed at least as well.
-  const libFirst = songTop >= CLOSE && songTop >= (extRanked.find((x) => DOWNLOADABLE.has(x.v.service))?.n ?? 0);
+  const libFirst = songTop >= CLOSE && songTop >= topOnline;
   const sources = new Set(hits.map((h) => h.src)).size;
 
   const librarySection = songs.length > 0 && (
@@ -649,7 +669,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
                   In your library
                 </button>
               )}
-              <FollowButton name={artistName} />
+              <FollowButton name={artistName} sm />
             </span>
           </div>
           {artistNew.length > 0 && (

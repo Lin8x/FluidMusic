@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::credits::stored;
+use crate::matching::Query;
 use crate::scan::{ScannedFile, scan_dir};
 use crate::tags::{Track, read_track};
 use crate::{Error, Result};
@@ -396,18 +397,37 @@ fn artist_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ArtistSummary> {
     })
 }
 
-/// Escapes `%`, `_` and `\` for a `LIKE ... ESCAPE '\'` pattern.
-fn like_pattern(q: &str) -> String {
-    let mut out = String::with_capacity(q.len() + 2);
-    out.push('%');
-    for c in q.chars() {
-        if matches!(c, '%' | '_' | '\\') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out.push('%');
-    out
+/// What search looks at in one song, album or artist.
+struct Searchable {
+    id: i64,
+    /// Title or name, artists, and the album or other names. Several names in
+    /// one field are split by the unit separator.
+    fields: [String; 3],
+}
+
+/// The ids of the rows that match what was typed, best first, then by
+/// artist, album and the order they were added in.
+fn best_of(rows: &[Searchable], q: &Query, typed: &str, fuzzy: bool, limit: u32) -> Vec<i64> {
+    let mut found: Vec<(&Searchable, f64)> = rows
+        .iter()
+        .filter_map(|r| {
+            let [title, artists, more] = &r.fields;
+            // Exactly what was typed always counts, even inside a word, or
+            // when it's all punctuation.
+            let has = |f: &String| f.to_lowercase().contains(typed);
+            let literal = r.fields.iter().any(has).then_some(0.5);
+            let words = q.find(title, artists, more, fuzzy);
+            let score = words.into_iter().chain(literal).reduce(f64::max)?;
+            Some((r, (score * 50.0).round()))
+        })
+        .collect();
+    let order = |r: &Searchable| (r.fields[1].to_lowercase(), r.fields[2].to_lowercase(), r.id);
+    found.sort_by(|a, b| {
+        b.1.total_cmp(&a.1)
+            .then_with(|| order(a.0).cmp(&order(b.0)))
+    });
+    found.truncate(limit as usize);
+    found.into_iter().map(|(r, _)| r.id).collect()
 }
 
 /// The FluidMusic library database.
@@ -893,47 +913,92 @@ impl Library {
         }))
     }
 
-    /// Case-insensitive substring search over track titles, album titles and
-    /// artist names. At most `limit` results of each kind.
+    /// Search over track titles, albums and artists, best match first. The
+    /// words can be in any order and spread over the title, artist and album,
+    /// and the last one can be half typed. Typos are only allowed for when
+    /// nothing is spelled that way. At most `limit` results of each kind.
     pub fn search(&self, query: &str, limit: u32) -> Result<SearchResults> {
-        let q = query.trim();
-        if q.is_empty() {
+        let typed = query.trim().to_lowercase();
+        if typed.is_empty() {
             return Ok(SearchResults::default());
         }
-        let pat = like_pattern(q);
-        let sql = format!(
-            "{TRACK_SELECT} WHERE t.title LIKE ?1 ESCAPE '\\' OR t.artist_tag LIKE ?1 ESCAPE '\\'
-                OR t.id IN (SELECT ta.track_id FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
-                            WHERE a.name LIKE ?1 ESCAPE '\\')
-                OR al.title LIKE ?1 ESCAPE '\\' {TRACK_ORDER} LIMIT ?2"
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let tracks = stmt
-            .query_map(params![pat, limit], track_from_row)?
-            .collect::<rusqlite::Result<_>>()?;
-        let sql = format!(
-            "{ALBUM_SELECT} WHERE al.title LIKE ?1 ESCAPE '\\' OR aa.name LIKE ?1 ESCAPE '\\'
-                OR al.credit LIKE ?1 ESCAPE '\\'
-             GROUP BY al.id ORDER BY al.title COLLATE NOCASE LIMIT ?2"
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let albums = stmt
-            .query_map(params![pat, limit], album_from_row)?
-            .collect::<rusqlite::Result<_>>()?;
-        let sql = format!(
-            "{ARTIST_SELECT} WHERE ar.name LIKE ?1 ESCAPE '\\'
-                OR ar.name IN (SELECT name FROM artist_aliases WHERE alias LIKE ?1 ESCAPE '\\')
-             ORDER BY ar.name COLLATE NOCASE LIMIT ?2"
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let artists = stmt
-            .query_map(params![pat, limit], artist_from_row)?
-            .collect::<rusqlite::Result<_>>()?;
+        let q = Query::new(&typed);
+        let songs = self.searchable(
+            "SELECT t.id, t.title,
+                COALESCE(t.artist_tag, '') || char(31) || COALESCE(
+                    (SELECT group_concat(a.name, char(31)) FROM track_artists ta
+                     JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id), ''),
+                al.title
+             FROM tracks t
+             LEFT JOIN albums al ON al.id = t.album_id",
+        )?;
+        let albums = self.searchable(
+            "SELECT al.id, al.title, COALESCE(al.credit || char(31), '') || COALESCE(aa.name, ''), NULL
+             FROM albums al LEFT JOIN artists aa ON aa.id = al.album_artist_id",
+        )?;
+        let artists = self.searchable(
+            "SELECT ar.id, ar.name, NULL,
+                (SELECT group_concat(alias, char(31)) FROM artist_aliases WHERE name = ar.name)
+             FROM artists ar",
+        )?;
+        let find =
+            |fuzzy| [&songs, &albums, &artists].map(|rows| best_of(rows, &q, &typed, fuzzy, limit));
+        let mut found = find(false);
+        if found.iter().all(Vec::is_empty) {
+            found = find(true);
+        }
+        let [songs, albums, artists] = found;
         Ok(SearchResults {
-            tracks,
-            albums,
-            artists,
+            tracks: self.by_ids(
+                &format!("{TRACK_SELECT} WHERE t.id = ?1"),
+                &songs,
+                track_from_row,
+            )?,
+            albums: self.by_ids(
+                &format!("{ALBUM_SELECT} WHERE al.id = ?1 GROUP BY al.id"),
+                &albums,
+                album_from_row,
+            )?,
+            artists: self.by_ids(
+                &format!("{ARTIST_SELECT} WHERE ar.id = ?1"),
+                &artists,
+                artist_from_row,
+            )?,
         })
+    }
+
+    /// The words of each row to search in: id, title, artists, and the album
+    /// or other names.
+    fn searchable(&self, sql: &str) -> Result<Vec<Searchable>> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(Searchable {
+                    id: r.get(0)?,
+                    fields: [
+                        r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                    ],
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The rows with these ids, in this order.
+    fn by_ids<T>(
+        &self,
+        sql: &str,
+        ids: &[i64],
+        row: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            out.extend(stmt.query_row([id], row).optional()?);
+        }
+        Ok(out)
     }
 
     /// Library totals.

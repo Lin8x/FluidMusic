@@ -62,7 +62,7 @@ export const SERVICES: Service[] = [
   {
     id: 'youtube', name: 'YouTube', line: 'Songs, live sessions and covers', color: '#FF453A', searchable: true, optIn: true,
     what: "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. Home also recommends songs from it, by the artists you play and ones that sound like them. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
-    sends: "The words you type in Search. For Home's recommendations, the names of the artists you play most, to Deezer (to find artists that sound like them) and to YouTube.",
+    sends: "The words you type in Search. For Home's recommendations, the names of the artists you play most, to Deezer (to find artists that sound like them) and to YouTube. For new songs by artists you like, those artists' names, to Deezer (to see what's new), and the new songs' titles.",
     caps: ['Search', 'Play'],
   },
   {
@@ -135,6 +135,9 @@ export interface ExternalRequest {
   limit?: number;
   /** Look for playlists too (an older server ignores it). */
   playlists?: boolean;
+  /** Artists you play most or follow, and artists that sound like them: your server ranks their songs a little higher and sends them nowhere. */
+  taste?: string[];
+  alike?: string[];
 }
 
 /** Results Search asks each service for: enough to show more than the first few. */

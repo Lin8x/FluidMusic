@@ -111,9 +111,11 @@ export function DownloadList() {
 }
 
 /** Save song / Save video for a search result from a site yt-dlp can read. */
+/** Whether songs from this service can be saved: downloads are ready, and you manage this library. */
+export const canSave = (service: string) => !!dlTool.value?.ready && DOWNLOADABLE.has(service) && isAdmin() && !!api.value;
+
 export function SaveButtons({ service, url }: { service: string; url: string }) {
-  const tool = dlTool.value;
-  if (!tool?.ready || !DOWNLOADABLE.has(service) || !isAdmin() || !api.value) return null;
+  if (!canSave(service)) return null;
   return (
     <>
       <SaveSong url={url} />
@@ -127,7 +129,7 @@ export function SaveButtons({ service, url }: { service: string; url: string }) 
 }
 
 /** Save song, then how it's going: Saving 40%, Saved, or already yours. */
-function SaveSong({ url }: { url: string }) {
+export function SaveSong({ url }: { url: string }) {
   const j = jobFor(url);
   if (j && !j.video && j.state !== 'failed') {
     const text = j.state === 'done' ? (j.duplicate ? 'Already in your library' : 'Saved') : j.state === 'running' && j.progress > 0 ? `Saving ${Math.round(j.progress)}%` : 'Saving…';

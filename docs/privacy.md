@@ -11,10 +11,14 @@ unless you turn it on.
 | Requests for your music, likes, playlists | Your FluidMusic server | Always |
 | Sync data and backups | Your server (and its mirrors) | End-to-end encrypted; the server can't read them |
 | Genre and artist names (at most 5 of each) | Openverse, through your server | Only for "New to you" and discovery shuffle; never in decoy mode |
+| What you type in Search | YouTube, Spotify and SoundCloud, through your server | Only for the ones you turn on in Settings › Sources; never in decoy mode |
+| The names of the artists you play most (at most 5) | Deezer, through your server, to find artists that sound like them | With YouTube on, at most daily, for recommendations and to rank searches. The ranking itself happens on your server |
 | Suggested songs and covers | Openverse's hosts, through your server | When you play a suggestion |
 | A song's title and artist, or what you type | MusicBrainz, iTunes, Deezer, TheAudioDB and LRCLIB (and Last.fm, Discogs or AcoustID when the server has their keys), through your server | Only when you tap Search in a song's Edit details; turn it off with `[lookups] metadata = false` |
 | An artist's name, or what you type | MusicBrainz, Deezer, TheAudioDB, iTunes (and YouTube, when Services are on), through your server | Only when you tap Search in an artist's Edit artist; turn it off with `[lookups] metadata = false` |
 | A song's title and artist, or what you type, and the address of the page it was downloaded from | LRCLIB, your lyrics plugins, and that page (YouTube or another site, for its description and captions), through your server | Only when you open Find lyrics; never in decoy mode; turn it off with `[lookups] lyrics = false` or Find lyrics online in Settings › Privacy |
+| The names of the artists on your "New from artists you like" list | Deezer, through your server | Daily, or as often as you pick in Settings › Following, while YouTube, SoundCloud or Spotify is on; never in decoy mode; turn it off with `[lookups] external = false` |
+| The artist and title of each new song found that way, or an artist's name when Deezer doesn't know them | YouTube, SoundCloud, Spotify and free music sites, the ones you turned on, through your server | The same |
 | A request for the speech model | huggingface.co, from your server | Once, the first time you use Listen to the song with whisper.cpp; the song itself never leaves your server |
 
 Every discovery lookup is listed in Settings › Privacy. Turn discovery off

@@ -98,10 +98,10 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
       {
         id: 'following',
         label: 'Following',
-        sub: 'Artists you follow, and how often to look for their new songs.',
+        sub: 'Whose new songs Home shows, and how often to look for them.',
         icon: 'artist',
         tile: '#FF9F0A',
-        words: 'follow artists new releases release radar refresh youtube soundcloud',
+        words: 'follow artists like hide hidden add automatically new releases release radar refresh youtube soundcloud',
       },
       {
         id: 'appearance',

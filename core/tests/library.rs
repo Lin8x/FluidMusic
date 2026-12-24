@@ -257,6 +257,24 @@ fn browse_and_search() {
     assert_eq!(lib.search("e_T", 50).unwrap().tracks.len(), 1);
     assert_eq!(lib.search("%", 50).unwrap().tracks.len(), 1);
     assert!(lib.search("   ", 50).unwrap().tracks.is_empty());
+    // The title and artist together, half typed, or with a typo.
+    let first = |q: &str| {
+        let r = lib.search(q, 50).unwrap();
+        r.tracks.first().and_then(|t| t.track.title.clone())
+    };
+    for q in [
+        "static bloom",
+        "Static Bloom harbor lights",
+        "harbor static bl",
+        "statc bloom",
+        "staticbloom",
+        "satic blom harbor",
+    ] {
+        assert_eq!(first(q).as_deref(), Some("Static Bloom"), "{q}");
+    }
+    assert_eq!(first("static zebra"), None);
+    assert_eq!(lib.search("mira okafro", 50).unwrap().artists.len(), 1);
+    assert_eq!(lib.search("static", 1).unwrap().tracks.len(), 1);
 
     let page = lib.tracks(2, 1).unwrap();
     assert_eq!(page.len(), 2);

@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.25.0",
+          "buildVersion": "25000",
+          "date": "2026-12-24",
+          "localizedDescription": "### Added\n- New from artists you like: real new releases on Home, with your own list of artists (#70)\n- More of an artist's songs on their page, in the same rows as yours (#71)\n- Search finds songs and artists despite typos and half-typed names, and ranks popular songs and artists you like higher (#72)\n\n### Fixed\n- On phone-sized screens a song's menu opens as a sheet at the bottom (#69)\n- **desktop:** Small windows: Add music's + is centered, song menus fit, and visuals stay off the words (#67)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.25.0/FluidMusic-iOS.ipa",
+          "size": 14921788,
+          "minOSVersion": "17.0",
+          "sha256": "966a49764718482a52ccb38c3d6acc0408f46a72b3eebefe9532005eb0f6b530"
+        },
+        {
           "version": "0.21.0",
           "buildVersion": "21000",
           "date": "2026-12-18",
@@ -213,16 +223,6 @@
           "size": 10655405,
           "minOSVersion": "17.0",
           "sha256": "ab77b43e74f53efb60778bdaf184cb85cf2ad42a0e7241bbd32a9397f8657a20"
-        },
-        {
-          "version": "0.3.0",
-          "buildVersion": "3000",
-          "date": "2026-12-08",
-          "localizedDescription": "### Added\n- New app icon on every platform\n- **web:** Cinematic first-run intro\n- **android:** Cinematic first-run intro, on phones, tablets and TV\n- **ios:** Cinematic first-run intro\n- **web:** Twelve intro scenes, one for each big feature\n- **android:** Twelve intro scenes, one for each big feature\n- **ios:** Twelve intro scenes, one for each big feature\n- Clear Back and Next buttons in the intro\n- Intro buttons at the corners, \"Take the tour\" to start, TV focus ring\n\n### Fixed\n- **server:** Explain unreadable folders instead of \"internal error\"\n- Intro scenes wait for you, and Next on the last one finishes",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.3.0/FluidMusic-iOS.ipa",
-          "size": 10879436,
-          "minOSVersion": "17.0",
-          "sha256": "673926710ca08bbe6a12939255ddaa732ee8022011635c7feaca971673bd9beb"
         }
       ]
     }

@@ -17,7 +17,19 @@ data class ExternalRequest(
     val soundcloud: ExternalKey? = null,
     /** Results per service (the server's default is 12, at most 40). */
     val limit: Int? = null,
+    /** Artists you play most or follow, and artists that sound like them: your server ranks their songs a little higher and sends them nowhere. */
+    val taste: List<String> = emptyList(),
+    val alike: List<String> = emptyList(),
 )
+
+@Serializable
+data class SimilarRequest(val artists: List<String>, val skip: List<String> = emptyList())
+
+@Serializable
+data class SimilarArtist(val name: String, val like: String = "")
+
+@Serializable
+data class SimilarResult(val artists: List<SimilarArtist> = emptyList(), val lookups: List<Lookup> = emptyList())
 
 /** Results Search asks each service for: enough to show more than the first few. */
 const val SEARCH_LIMIT = 30
@@ -32,6 +44,39 @@ data class ExternalHit(
     val image: String? = null,
     val url: String,
     val embed: String? = null,
+    /** How good a result it is, in percent; under 60 is a loose match (none from an older server). */
+    val score: Int? = null,
+)
+
+/** One song from a new release (server external.rs). */
+@Serializable
+data class NewSong(
+    /** The artist it was looked up for. */
+    val artist: String,
+    val title: String,
+    /** The single, EP or album it's on. */
+    val release: String = "",
+    /** single, ep or album. */
+    val kind: String = "single",
+    /** The day it came out, as YYYY-MM-DD. */
+    val date: String,
+    val duration_ms: Long? = null,
+    val image: String? = null,
+    /** The release's page on Deezer. */
+    val url: String,
+)
+
+@Serializable
+data class NewSongsRequest(val artists: List<String>, val days: Int)
+
+@Serializable
+data class NewSongs(
+    val songs: List<NewSong> = emptyList(),
+    /** Artists Deezer doesn't know. */
+    val unknown: List<String> = emptyList(),
+    /** Artists whose lookup failed. */
+    val failed: List<String> = emptyList(),
+    val lookups: List<Lookup> = emptyList(),
 )
 
 /** A YouTube video your server streams to the app (server watch.rs). */
@@ -53,6 +98,8 @@ data class ExternalResult(
     val results: List<ExternalHit> = emptyList(),
     val sources: List<ExternalSource> = emptyList(),
     val lookups: List<Lookup> = emptyList(),
+    /** What YouTube thinks was meant, when the search looks misspelled. */
+    val corrected: String? = null,
 )
 
 val EXTERNAL_NAMES = mapOf(ServiceIds.YOUTUBE to "YouTube", ServiceIds.SPOTIFY to "Spotify", ServiceIds.SOUNDCLOUD to "SoundCloud")

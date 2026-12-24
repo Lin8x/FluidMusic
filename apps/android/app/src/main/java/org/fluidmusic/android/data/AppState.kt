@@ -531,6 +531,7 @@ class AppState(private val ctx: Context) {
     }
     /** Artists you follow and their new songs (see Following.kt). */
     val following by lazy { Following(this) }
+    val searchTaste by lazy { SearchTaste(this) }
 
     /** Your songs, to tell which songs found online you already have (see Owned.kt). */
     val owned by derivedStateOf { OwnedIndex(visibleTracks) }

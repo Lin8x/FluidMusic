@@ -12,10 +12,11 @@
 //! Only the words typed are sent. Every request is listed in the app's
 //! Privacy log. Covers go through this server like every other image.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use fluidmusic_core::matching;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -80,6 +81,13 @@ pub struct Request {
     /// Look for playlists too (in `Response::playlists`). Older apps don't ask.
     #[serde(default)]
     pub playlists: bool,
+    /// Artists the person plays most or follows, and artists that sound like
+    /// them. Only used here to put their songs a little higher: they're never
+    /// sent on. Older apps don't send any.
+    #[serde(default)]
+    pub taste: Vec<String>,
+    #[serde(default)]
+    pub alike: Vec<String>,
 }
 
 /// Results per service when the app doesn't say.
@@ -102,6 +110,13 @@ pub struct Hit {
     pub url: String,
     /// The service's own embedded player, to play it in the app.
     pub embed: Option<String>,
+    /// The service lists it as a song, not just any video.
+    pub song: bool,
+    /// How often it was played or watched, when the service says.
+    pub plays: Option<u64>,
+    /// How good a result it is, in percent (see [`rank`]). Results come best
+    /// first; under 60 is a loose match.
+    pub score: u32,
 }
 
 /// How one service did.
@@ -138,6 +153,8 @@ pub struct Response {
     pub playlists: Vec<PlaylistHit>,
     pub sources: Vec<Source>,
     pub lookups: Vec<Lookup>,
+    /// What YouTube thinks was meant, when the search looks misspelled.
+    pub corrected: Option<String>,
 }
 
 /// A YouTube uploader's name as the artist: "Velvet Comet - Topic" is Velvet Comet.
@@ -164,6 +181,33 @@ fn count_in(s: &str) -> Option<u32> {
         .filter(char::is_ascii_digit)
         .collect();
     digits.parse().ok()
+}
+
+/// "1,234,567 views", "1.2M views" or "2.3B plays" as a number.
+fn plays_in(s: &str) -> Option<u64> {
+    let first = s.split_whitespace().next()?.replace(',', "");
+    let (n, times) = match first.chars().last()?.to_ascii_uppercase() {
+        'K' => (&first[..first.len() - 1], 1e3),
+        'M' => (&first[..first.len() - 1], 1e6),
+        'B' => (&first[..first.len() - 1], 1e9),
+        c if c.is_ascii_digit() => (first.as_str(), 1.0),
+        _ => return None,
+    };
+    let n: f64 = n.parse().ok()?;
+    (n >= 0.0 && n.is_finite()).then_some((n * times) as u64)
+}
+
+/// The words YouTube corrected a misspelled search to, from "Showing results
+/// for" or "Did you mean".
+fn corrected_query(v: &Value) -> Option<String> {
+    match v {
+        Value::Object(o) => ["showingResultsForRenderer", "didYouMeanRenderer"]
+            .iter()
+            .find_map(|k| o.get(*k)?.get("correctedQuery").and_then(text))
+            .or_else(|| o.values().find_map(corrected_query)),
+        Value::Array(a) => a.iter().find_map(corrected_query),
+        _ => None,
+    }
 }
 
 /// "5:59" or "1:02:03" in milliseconds.
@@ -263,6 +307,11 @@ pub fn youtube_hits(html: &str, catalog: &Catalog, limit: usize) -> Vec<Hit> {
                 embed: Some(format!(
                     "https://www.youtube-nocookie.com/embed/{id}?autoplay=1"
                 )),
+                song: false,
+                plays: ["viewCountText", "shortViewCountText"]
+                    .iter()
+                    .find_map(|k| plays_in(&text(v.get(*k)?)?)),
+                score: 0,
             });
             if out.len() >= limit {
                 return out;
@@ -569,6 +618,14 @@ pub fn youtube_music_songs(v: &Value, catalog: &Catalog, limit: usize) -> Vec<Hi
             embed: Some(format!(
                 "https://www.youtube-nocookie.com/embed/{id}?autoplay=1"
             )),
+            song: true,
+            plays: (1..5).find_map(|col| {
+                let s: String = ytm_runs(it, col).iter().map(run_text).collect();
+                s.split('•')
+                    .find(|p| p.trim_end().ends_with(" plays"))
+                    .and_then(plays_in)
+            }),
+            score: 0,
         });
         if out.len() >= limit {
             break;
@@ -716,6 +773,9 @@ pub fn spotify_hits(v: &Value, catalog: &Catalog, limit: usize) -> Vec<Hit> {
                 image,
                 url: format!("https://open.spotify.com/track/{id}"),
                 embed: Some(format!("https://open.spotify.com/embed/track/{id}")),
+                song: true,
+                plays: None,
+                score: 0,
                 id,
             })
         })
@@ -771,6 +831,9 @@ pub fn soundcloud_hits(v: &Value, catalog: &Catalog, limit: usize) -> Vec<Hit> {
                 image: art,
                 url: page.to_owned(),
                 embed,
+                song: false,
+                plays: t.get("playback_count").and_then(Value::as_u64),
+                score: 0,
             })
         })
         .take(limit)
@@ -911,7 +974,7 @@ async fn youtube_music(
     q: &str,
     catalog: &Catalog,
     limit: usize,
-) -> Result<Vec<Hit>, String> {
+) -> Result<(Vec<Hit>, Option<String>), String> {
     let body = serde_json::json!({
         "context": {"client": {
             "clientName": "WEB_REMIX",
@@ -934,30 +997,34 @@ async fn youtube_music(
         .json(&body),
     )
     .await?;
-    Ok(youtube_music_songs(&v, catalog, limit))
+    Ok((youtube_music_songs(&v, catalog, limit), corrected_query(&v)))
 }
 
 /// Songs from YouTube: YouTube Music's songs and the regular search page's
-/// videos, together. Either one alone is enough.
+/// videos, together, and what YouTube corrected the search to. Either one
+/// alone is enough.
 async fn youtube(
     http: &reqwest::Client,
     ep: &Endpoints,
     q: &str,
     catalog: &Catalog,
     limit: usize,
-) -> Result<Vec<Hit>, String> {
+) -> Result<(Vec<Hit>, Option<String>), String> {
     let (music, web) = tokio::join!(youtube_music(http, ep, q, catalog, limit), async {
-        youtube_page(http, ep, q, None)
-            .await
-            .map(|html| youtube_hits(&html, catalog, limit))
+        youtube_page(http, ep, q, None).await.map(|html| {
+            (
+                youtube_hits(&html, catalog, limit),
+                yt_initial_data(&html).as_ref().and_then(corrected_query),
+            )
+        })
     },);
     match (music, web) {
         (Err(_), Err(e)) => Err(e),
-        (m, w) => Ok(merge_youtube(
-            m.unwrap_or_default(),
-            w.unwrap_or_default(),
-            limit,
-        )),
+        (m, w) => {
+            let (music, meant) = m.unwrap_or_default();
+            let (web, web_meant) = w.unwrap_or_default();
+            Ok((merge_youtube(music, web, limit), meant.or(web_meant)))
+        }
     }
 }
 
@@ -1047,6 +1114,98 @@ async fn soundcloud(
     Ok((tracks, sets))
 }
 
+/// The most artists looked at in `Request::taste` and `Request::alike`.
+const MAX_TASTE: usize = 200;
+
+/// Names in the form [`by_one_of`] compares them in.
+fn artist_keys(names: &[String]) -> HashSet<String> {
+    names
+        .iter()
+        .take(MAX_TASTE)
+        .map(|n| matching::words(n).concat())
+        .filter(|k| !k.is_empty())
+        .collect()
+}
+
+/// Whether one of the artists credited ("Mira Vale, Okon & Kite") is in `keys`.
+fn by_one_of(artist: &str, keys: &HashSet<String>) -> bool {
+    if keys.is_empty() {
+        return false;
+    }
+    let has = |name: &str| {
+        let k = matching::words(name).concat();
+        keys.contains(&k) || k.strip_suffix("vevo").is_some_and(|k| keys.contains(k))
+    };
+    has(artist)
+        || artist
+            .replace(" feat. ", ",")
+            .replace(" ft. ", ",")
+            .replace(" x ", ",")
+            .split([',', '&', ';'])
+            .any(has)
+}
+
+/// Scores the results and puts the best first. How well a result matches
+/// what was typed (or what YouTube says was meant) counts most. Then come
+/// what the service lists as a song, how often it was played, artists the
+/// person plays or that sound like them, and the service's own order. A
+/// video that isn't listed as a song goes down.
+///
+/// YouTube Music finds songs by more than their name (a line from the
+/// lyrics, say), so its first few count as close when nothing else does.
+pub fn rank(
+    results: &mut [Hit],
+    q: &str,
+    corrected: Option<&str>,
+    taste: &[String],
+    alike: &[String],
+) {
+    let typed = matching::Query::new(q);
+    let meant = corrected.map(matching::Query::new);
+    let (taste, alike) = (artist_keys(taste), artist_keys(alike));
+    let matches: Vec<f64> = results
+        .iter()
+        .map(|h| {
+            let artist = h.artist.as_deref().unwrap_or("");
+            let m = typed.score(&h.title, artist);
+            let c = meant.as_ref().map_or(0.0, |x| x.score(&h.title, artist));
+            m.max(c * 0.98)
+        })
+        .collect();
+    let any_close = matches.iter().any(|m| *m >= matching::CLOSE);
+    let mut place: HashMap<&'static str, usize> = HashMap::new();
+    for (h, m) in results.iter_mut().zip(matches) {
+        let nth = place.entry(h.service).or_default();
+        let trusted = h.service == "youtube" && h.song && *nth < 3 && !any_close;
+        let artist = h.artist.as_deref().unwrap_or("");
+        let mut s = if trusted { m.max(matching::CLOSE) } else { m };
+        let close = s >= matching::CLOSE;
+        if h.song {
+            s += 0.1;
+        } else if h.service == "youtube" {
+            s *= 0.85;
+        }
+        // A thousand plays says nothing yet, a billion is as popular as it gets.
+        let plays = h.plays.unwrap_or(0).max(1) as f64;
+        s += ((plays.log10() - 3.0) / 6.0).clamp(0.0, 1.0) * 0.15;
+        if by_one_of(artist, &taste) {
+            s += 0.1;
+        } else if by_one_of(artist, &alike) {
+            s += 0.06;
+        }
+        s += 0.05 / (1.0 + *nth as f64 / 4.0);
+        *nth += 1;
+        // Popular doesn't make it what was typed, and the reverse.
+        s = if close {
+            s.max(matching::CLOSE)
+        } else {
+            s.min(matching::CLOSE - 0.01)
+        };
+        h.score = (s * 100.0).round() as u32;
+    }
+    results.sort_by_key(|h| std::cmp::Reverse(h.score));
+}
+
 fn done(
     service: &'static str,
     r: Result<(Vec<Hit>, Vec<PlaylistHit>), String>,
@@ -1110,6 +1269,7 @@ pub async fn search(
     if sc.is_some() {
         lookups.push(lookup("soundcloud.com", format!("search: {q}")));
     }
+    let mut corrected = None;
     let (yt, spr, scr) = tokio::join!(
         async {
             if req.youtube && !q.is_empty() {
@@ -1122,7 +1282,10 @@ pub async fn search(
                         Vec::new()
                     }
                 });
-                Some(songs.map(|s| (s, pl)))
+                Some(songs.map(|(s, c)| {
+                    corrected = c;
+                    (s, pl)
+                }))
             } else {
                 None
             }
@@ -1168,11 +1331,20 @@ pub async fn search(
             error: Some("needs a client ID and secret".into()),
         });
     }
+    let corrected = corrected.filter(|c: &String| matching::words(c) != matching::words(&q));
+    rank(
+        &mut results,
+        &q,
+        corrected.as_deref(),
+        &req.taste,
+        &req.alike,
+    );
     Response {
         results,
         playlists,
         sources,
         lookups,
+        corrected,
     }
 }
 
@@ -1300,6 +1472,219 @@ pub async fn similar(
         artists: out,
         lookups,
     }
+}
+
+/// One song from a new release.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct NewSong {
+    /// The artist asked about, as the app wrote it.
+    pub artist: String,
+    pub title: String,
+    /// The single, EP or album it's on.
+    pub release: String,
+    /// single, ep or album.
+    pub kind: String,
+    /// The day it came out, as YYYY-MM-DD.
+    pub date: String,
+    pub duration_ms: Option<u64>,
+    /// Image id for /api/media/image/{id}.
+    pub image: String,
+    /// The release's page on Deezer.
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Releases {
+    pub songs: Vec<NewSong>,
+    /// The artists Deezer has no exact match for, so nothing is known about
+    /// what they release.
+    pub unknown: Vec<String>,
+    /// The artists whose lookup failed: ask again later.
+    pub failed: Vec<String>,
+    pub lookups: Vec<Lookup>,
+}
+
+/// The most artists asked about at once.
+pub const MAX_RELEASE_ARTISTS: usize = 10;
+/// The newest releases looked at per artist.
+const RELEASES_PER_ARTIST: usize = 3;
+/// Songs taken from an EP or album, the most played first (a single gives one).
+const SONGS_PER_ALBUM: usize = 3;
+/// Deezer answers 50 requests in 5 seconds, so they go out one by one.
+const DEEZER_PAUSE: Duration = Duration::from_millis(110);
+
+/// The image id of a release's cover. It names the release instead of a
+/// catalog entry, so the apps can keep it for weeks and across restarts.
+fn deezer_cover(id: u64) -> String {
+    format!("deezer-{id}")
+}
+
+/// The address behind an id from `deezer_cover`; anything else is none.
+pub fn deezer_cover_url(image: &str) -> Option<String> {
+    let id = image.strip_prefix("deezer-")?;
+    (!id.is_empty() && id.len() < 20 && id.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("{DEEZER_API}/album/{id}/image?size=big"))
+}
+
+/// One release in Deezer's list of an artist's albums.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeezerRelease {
+    pub id: u64,
+    pub title: String,
+    pub kind: String,
+    pub date: String,
+}
+
+/// The releases that came out from `since` to `until` (YYYY-MM-DD), newest
+/// first. Compilations are left out: their songs are rarely new.
+pub fn deezer_releases(v: &Value, since: &str, until: &str) -> Vec<DeezerRelease> {
+    let s = |a: &Value, k: &str| a.get(k).and_then(Value::as_str).map(str::to_owned);
+    let mut out: Vec<DeezerRelease> = v
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            let date = s(a, "release_date")?;
+            let kind = s(a, "record_type").unwrap_or_else(|| "album".into());
+            if date.as_str() < since || date.as_str() > until || kind.starts_with("compil") {
+                return None;
+            }
+            Some(DeezerRelease {
+                id: a.get("id")?.as_u64()?,
+                title: s(a, "title").filter(|t| !t.trim().is_empty())?,
+                kind,
+                date,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.date.cmp(&a.date));
+    // The clean and explicit versions of one release are listed apart.
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|r| seen.insert(norm(&r.title)));
+    out
+}
+
+/// A release's songs to show, as (title, length): the most played ones first.
+pub fn deezer_songs(v: &Value, limit: usize) -> Vec<(String, Option<u64>)> {
+    let mut songs: Vec<&Value> = v
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    songs.sort_by_key(|t| std::cmp::Reverse(t.get("rank").and_then(Value::as_u64).unwrap_or(0)));
+    songs
+        .iter()
+        .filter_map(|t| {
+            let title = t.get("title")?.as_str()?.trim();
+            let secs = t.get("duration").and_then(Value::as_u64);
+            (!title.is_empty()).then(|| (title.to_owned(), secs.map(|s| s * 1000)))
+        })
+        .take(limit)
+        .collect()
+}
+
+/// A Deezer answer, one request at a time. Deezer reports errors, its rate
+/// limit included, as a normal answer with an `error` in it.
+async fn deezer(http: &reqwest::Client, url: reqwest::Url) -> Result<Value, String> {
+    let v = get_json(http.get(url)).await?;
+    tokio::time::sleep(DEEZER_PAUSE).await;
+    match v.get("error") {
+        Some(_) => Err("couldn't answer".into()),
+        None => Ok(v),
+    }
+}
+
+async fn artist_releases(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    name: &str,
+    since: &str,
+    until: &str,
+) -> Result<Option<Vec<NewSong>>, String> {
+    let at = |path: String, q: &[(&str, &str)]| {
+        reqwest::Url::parse_with_params(&format!("{}{path}", ep.deezer), q)
+            .map_err(|_| "isn't a valid address".to_owned())
+    };
+    let found = deezer(
+        http,
+        at("/search/artist".into(), &[("q", name), ("limit", "5")])?,
+    )
+    .await?;
+    let Some(id) = deezer_artist_id(&found, name) else {
+        return Ok(None);
+    };
+    let albums = deezer(
+        http,
+        at(format!("/artist/{id}/albums"), &[("limit", "100")])?,
+    )
+    .await?;
+    let mut out = Vec::new();
+    for r in deezer_releases(&albums, since, until)
+        .into_iter()
+        .take(RELEASES_PER_ARTIST)
+    {
+        let tracks = deezer(
+            http,
+            at(format!("/album/{}/tracks", r.id), &[("limit", "50")])?,
+        )
+        .await?;
+        let n = if r.kind == "single" {
+            1
+        } else {
+            SONGS_PER_ALBUM
+        };
+        for (title, duration_ms) in deezer_songs(&tracks, n) {
+            out.push(NewSong {
+                artist: name.to_owned(),
+                title,
+                release: r.title.clone(),
+                kind: r.kind.clone(),
+                date: r.date.clone(),
+                duration_ms,
+                image: deezer_cover(r.id),
+                url: format!("https://www.deezer.com/album/{}", r.id),
+            });
+        }
+    }
+    Ok(Some(out))
+}
+
+/// Songs the given artists released in the last `days` days (from Deezer,
+/// which needs no key), newest first. Only the artist names are sent.
+pub async fn releases(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    artists: &[String],
+    days: i64,
+) -> Releases {
+    let now = chrono::Utc::now().date_naive();
+    // A day ahead: it's already tomorrow somewhere.
+    let until = (now + chrono::Duration::days(1)).to_string();
+    let since = (now - chrono::Duration::days(days.clamp(1, 365))).to_string();
+    let mut r = Releases {
+        songs: Vec::new(),
+        unknown: Vec::new(),
+        failed: Vec::new(),
+        lookups: Vec::new(),
+    };
+    for name in artists.iter().take(MAX_RELEASE_ARTISTS) {
+        let q: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        if q.trim().is_empty() {
+            continue;
+        }
+        r.lookups
+            .push(lookup("api.deezer.com", format!("new releases by: {q}")));
+        // One artist failing doesn't stop the rest.
+        match artist_releases(http, ep, &q, &since, &until).await {
+            Ok(Some(songs)) => r.songs.extend(songs),
+            Ok(None) => r.unknown.push(name.clone()),
+            Err(_) => r.failed.push(name.clone()),
+        }
+    }
+    r.songs.sort_by(|a, b| b.date.cmp(&a.date));
+    r
 }
 
 async fn futures_join_all<F: std::future::Future>(fs: impl Iterator<Item = F>) -> Vec<F::Output> {
@@ -1482,7 +1867,136 @@ mod tests {
             image: None,
             url: String::new(),
             embed: None,
+            song: id.starts_with('m'),
+            plays: None,
+            score: 0,
         }
+    }
+
+    fn song(title: &str, artist: &str, plays: u64) -> Hit {
+        Hit {
+            title: title.into(),
+            artist: Some(artist.into()),
+            plays: Some(plays),
+            ..hit(&format!("m-{title}-{artist}"))
+        }
+    }
+
+    fn video(title: &str, artist: &str, plays: u64) -> Hit {
+        Hit {
+            song: false,
+            ..song(title, artist, plays)
+        }
+    }
+
+    fn ranked(mut hits: Vec<Hit>, q: &str, taste: &[&str], alike: &[&str]) -> Vec<Hit> {
+        let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        rank(&mut hits, q, None, &names(taste), &names(alike));
+        hits
+    }
+
+    #[test]
+    fn songs_and_popular_ones_rank_higher() {
+        let r = ranked(
+            vec![
+                video("Harbor Lights", "Boat Channel", 5_000_000),
+                song("Harbor Lights", "Tiny Band", 900),
+                song("Harbor Lights", "Mira Vale", 80_000_000),
+                video("My trip past the harbor", "Boat Channel", 900_000_000),
+            ],
+            "harbr lights",
+            &[],
+            &[],
+        );
+        let by: Vec<_> = r.iter().map(|h| h.artist.as_deref().unwrap()).collect();
+        assert_eq!(
+            by,
+            ["Mira Vale", "Tiny Band", "Boat Channel", "Boat Channel"]
+        );
+        // Plays don't turn a loose match into a close one.
+        assert!(r[2].score >= 60 && r[3].score < 60, "{r:?}");
+    }
+
+    #[test]
+    fn an_artists_own_songs_come_first_when_you_type_their_name() {
+        let r = ranked(
+            vec![
+                video("Mira Vale type beat", "Beats Daily", 40_000_000),
+                song("Quiet Water", "Mira Vale", 2_000),
+                song("Harbor Lights", "Mira Vale", 80_000_000),
+            ],
+            "mira vael",
+            &[],
+            &[],
+        );
+        let titles: Vec<_> = r.iter().map(|h| h.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["Harbor Lights", "Quiet Water", "Mira Vale type beat"]
+        );
+    }
+
+    #[test]
+    fn artists_you_like_and_ones_like_them_rank_higher() {
+        let hits = || {
+            vec![
+                song("Low Tide", "Nobody", 1_000_000),
+                song("Low Tide", "Kite, Someone", 1_000_000),
+                song("Low Tide", "OkonVEVO", 1_000_000),
+            ]
+        };
+        let by = |r: Vec<Hit>| r.into_iter().filter_map(|h| h.artist).collect::<Vec<_>>();
+        assert_eq!(
+            by(ranked(hits(), "low tide", &["Okon"], &["Kite"])),
+            ["OkonVEVO", "Kite, Someone", "Nobody"]
+        );
+        assert_eq!(by(ranked(hits(), "low tide", &[], &[]))[0], "Nobody");
+        // Not enough to beat the song that was typed.
+        let mut other = hits();
+        other.push(song("Low Tide Letters", "Okon", 1_000_000));
+        assert_eq!(
+            by(ranked(other, "low tide nobody", &["Okon"], &[]))[0],
+            "Nobody"
+        );
+    }
+
+    #[test]
+    fn reads_what_youtube_thinks_was_meant() {
+        let v = json!({"contents": [{"x": 1}, {"showingResultsForRenderer": {
+            "correctedQuery": {"runs": [{"text": "harbor"}, {"text": " lights"}]}}}]});
+        assert_eq!(corrected_query(&v).as_deref(), Some("harbor lights"));
+        assert_eq!(corrected_query(&json!({"a": []})), None);
+        let mut hits = vec![song("Harbor Lights", "Mira Vale", 0)];
+        rank(&mut hits, "habourlytes", Some("harbor lights"), &[], &[]);
+        assert!(hits[0].score > 90);
+        // A line from the lyrics matches no title: YouTube Music's first songs still show.
+        let hits = ranked(
+            (0..5)
+                .map(|i| song(&format!("Song {i}"), "Okon", 0))
+                .collect(),
+            "under a paper moon",
+            &[],
+            &[],
+        );
+        assert_eq!(hits.iter().filter(|h| h.score >= 60).count(), 3);
+    }
+
+    #[test]
+    fn reads_play_counts() {
+        assert_eq!(plays_in("1,234,567 views"), Some(1_234_567));
+        assert_eq!(plays_in("1.2M views"), Some(1_200_000));
+        assert_eq!(plays_in("2.5B plays"), Some(2_500_000_000));
+        assert_eq!(plays_in("No views"), None);
+        assert_eq!(plays_in(""), None);
+        let mut item = ytm_item("s1", "Low Tide", json!([artist_run("Okon")]));
+        item["musicResponsiveListItemRenderer"]["flexColumns"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "14M plays"}]}}}));
+        let v = json!({"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content":
+            {"sectionListRenderer": {"contents": [{"musicShelfRenderer": {"contents": [item]}}]}}}}]}}});
+        let h = youtube_music_songs(&v, &Catalog::default(), 5);
+        assert_eq!((h[0].song, h[0].plays), (true, Some(14_000_000)));
     }
 
     #[test]
@@ -1732,6 +2246,8 @@ mod tests {
             soundcloud: key("secret"),
             limit: None,
             playlists: false,
+            taste: Vec::new(),
+            alike: Vec::new(),
         };
         let r = search(&http, &ep, &c, &req).await;
         assert_eq!(
@@ -1742,8 +2258,9 @@ mod tests {
             vec![("youtube", 5), ("spotify", 1), ("soundcloud", 1)]
         );
         assert_eq!(r.results.len(), 7);
-        // YouTube Music's songs come before the videos.
-        assert_eq!(r.results[0].id, "ytmSong001");
+        // Best first: the only song by the artist typed.
+        assert_eq!(r.results[0].artist.as_deref(), Some("Harbor Lights"));
+        assert!(r.results.is_sorted_by(|a, b| a.score >= b.score));
         assert!(r.playlists.is_empty(), "not asked for");
         assert_eq!(r.lookups.len(), 4);
 
@@ -1786,6 +2303,8 @@ mod tests {
             soundcloud: key(""),
             limit: None,
             playlists: false,
+            taste: Vec::new(),
+            alike: Vec::new(),
         };
         let r = search(&http, &other, &c, &bad).await;
         assert_eq!(
@@ -1859,5 +2378,101 @@ mod tests {
             vec![("Tide Pool", "Okon"), ("Mirror Lake", "Okon")]
         );
         assert_eq!(r.lookups.len(), 3);
+    }
+
+    #[test]
+    fn reads_deezer_releases() {
+        let v = json!({"data": [
+            {"id": 1, "title": "Old Salt", "release_date": "2019-05-03", "record_type": "album"},
+            {"id": 2, "title": "Low Tide", "release_date": "2026-11-20", "record_type": "single"},
+            {"id": 3, "title": "Breakwater", "release_date": "2026-12-18", "record_type": "ep"},
+            {"id": 4, "title": "Low tide", "release_date": "2026-11-20", "record_type": "single"},
+            {"id": 5, "title": "Best Of", "release_date": "2026-12-01", "record_type": "compile"},
+            {"id": 6, "title": "Not Yet", "release_date": "2027-02-01", "record_type": "album"},
+            {"id": 7, "title": "No date"}
+        ]});
+        let r = deezer_releases(&v, "2026-10-01", "2026-12-24");
+        assert_eq!(r.iter().map(|x| x.id).collect::<Vec<_>>(), vec![3, 2]);
+        assert_eq!(
+            deezer_cover_url(&deezer_cover(302127)).as_deref(),
+            Some("https://api.deezer.com/album/302127/image?size=big")
+        );
+        for bad in ["deezer-", "deezer-1/../2", "302127", "deezer--1"] {
+            assert_eq!(deezer_cover_url(bad), None);
+        }
+        assert!(deezer_releases(&json!({}), "2026-10-01", "2026-12-24").is_empty());
+
+        let t = json!({"data": [
+            {"title": "Intro", "duration": 40, "rank": 10},
+            {"title": "Breakwater", "duration": 200, "rank": 900},
+            {"title": " ", "rank": 950}
+        ]});
+        assert_eq!(
+            deezer_songs(&t, 5),
+            vec![
+                ("Breakwater".to_owned(), Some(200_000)),
+                ("Intro".to_owned(), Some(40_000))
+            ]
+        );
+        assert_eq!(deezer_songs(&t, 1).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn finds_new_releases() {
+        use axum::{Router, extract::Path, extract::Query, routing::get};
+        let day = (chrono::Utc::now().date_naive() - chrono::Duration::days(3)).to_string();
+        let shown = day.clone();
+        let app = Router::new()
+            .route(
+                "/search/artist",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    axum::Json(match q["q"].as_str() {
+                        "Harbor Lights" => json!({"data": [{"id": 1, "name": "Harbor Lights"}]}),
+                        "Okon" => json!({"data": [{"id": 2, "name": "Okon"}]}),
+                        "Busy" => json!({"error": {"code": 4, "message": "Quota limit exceeded"}}),
+                        _ => json!({"data": [{"id": 3, "name": "Somebody Else"}]}),
+                    })
+                }),
+            )
+            .route(
+                "/artist/{id}/albums",
+                get(move |Path(id): Path<u64>| async move {
+                    axum::Json(if id == 1 {
+                        json!({"data": [
+                            {"id": 11, "title": "Breakwater", "release_date": day, "record_type": "single"},
+                            {"id": 12, "title": "Old", "release_date": "2001-01-01", "record_type": "album"}
+                        ]})
+                    } else {
+                        json!({"data": []})
+                    })
+                }),
+            )
+            .route(
+                "/album/{id}/tracks",
+                get(|Path(id): Path<u64>| async move {
+                    assert_eq!(id, 11);
+                    axum::Json(json!({"data": [
+                        {"title": "Breakwater", "duration": 200, "rank": 9},
+                        {"title": "Breakwater (Remix)", "duration": 240, "rank": 2}
+                    ]}))
+                }),
+            );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let ep = Endpoints {
+            deezer: base,
+            ..Endpoints::default()
+        };
+        let names = ["Harbor Lights", "Okon", "Nobody", "Busy", " "].map(String::from);
+        let r = releases(&reqwest::Client::new(), &ep, &names, 90).await;
+        assert_eq!(r.songs.len(), 1);
+        assert_eq!(r.songs[0].title, "Breakwater");
+        assert_eq!(r.songs[0].date, shown);
+        assert_eq!(r.songs[0].url, "https://www.deezer.com/album/11");
+        assert_eq!(r.songs[0].image, "deezer-11");
+        assert_eq!(r.unknown, vec!["Nobody"]);
+        assert_eq!(r.failed, vec!["Busy"]);
+        assert_eq!(r.lookups.len(), 4);
     }
 }

@@ -1366,6 +1366,7 @@ span.cover {
   border-radius: 8px;
   font-weight: 500;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 /* On the page's body, over everything a song list can sit in, dialogs too. */
@@ -7837,8 +7838,9 @@ kbd {
   grid-auto-rows: 0;
   gap: 0 8px;
   overflow: hidden;
-  padding: 10px 10px 14px;
-  margin: 0 -10px;
+  padding: 10px 10px 0;
+  /* Not padding: the tops of the hidden rows would show in it. */
+  margin: 0 -10px 14px;
 }
 
 .rail.open {
@@ -7927,6 +7929,14 @@ kbd {
 .card-save.done {
   background: var(--accent);
 }
+
+/* When a new song came out, on its cover. */
+.card-when {
+  top: 8px;
+  bottom: auto;
+  max-width: calc(100% - 46px);
+}
+
 
 @media (hover: none) {
   .card-save {
@@ -9086,6 +9096,18 @@ kbd {
 .follow-add input {
   flex: 1;
   min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: var(--ctl);
+  outline: none;
+}
+.follow-add input:focus {
+  border-color: var(--accent);
+}
+.follow-add .btn {
+  align-self: center;
 }
 .paste-whole {
   display: flex;

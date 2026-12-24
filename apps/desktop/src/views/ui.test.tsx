@@ -100,7 +100,7 @@ describe('Home and Your Library', () => {
     await lib(5);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
-    expect(root.textContent).toContain('Your songs');
+    expect(root.textContent).not.toContain('Your songs');
     expect(root.querySelectorAll('.tile').length).toBe(4);
     expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });
@@ -109,7 +109,7 @@ describe('Home and Your Library', () => {
     await lib(40);
     const { Home } = await import('./Home');
     const root = mount(<Home />);
-    expect(root.textContent).toContain('Your songs');
+    expect(root.textContent).not.toContain('Your songs');
     expect(root.textContent).toContain('Recently added');
     expect(root.querySelectorAll('.shelf').length).toBeGreaterThan(0);
   });

@@ -213,7 +213,12 @@ private fun SongDots(t: Track) {
  * the full list or, without one, expands the shelf in place.
  */
 @Composable
-private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = null, cards: List<LibItem>, app: AppState, subFor: (LibItem) -> String = { it.sub }) {
+private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = null, cards: List<LibItem>, app: AppState, subFor: (LibItem) -> String = { it.sub }) =
+    CardShelf(title, sub, onAll, cards) { ItemCard(app, it, Dp.Unspecified, subFor(it)) }
+
+/** A shelf of any cards. [acts] are extra header buttons, before Show all. */
+@Composable
+internal fun <C> CardShelf(title: String, sub: String?, onAll: (() -> Unit)?, cards: List<C>, acts: @Composable () -> Unit = {}, card: @Composable (C) -> Unit) {
     if (cards.isEmpty()) return
     var open by remember(title) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
@@ -227,6 +232,7 @@ private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = nul
                     T(title, 20.sp, FontWeight.Bold)
                     if (sub != null) Muted(sub, 12.sp)
                 }
+                acts()
                 if (onAll != null || more) Box(Modifier.tappable { if (onAll != null) onAll() else open = !open }.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Muted(if (onAll == null && open) "Show fewer" else "Show all", 13.sp)
                 }
@@ -234,7 +240,7 @@ private fun Shelf(title: String, sub: String? = null, onAll: (() -> Unit)? = nul
             Spacer(Modifier.height(6.dp))
             shown.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
-                    row.forEach { Box(Modifier.weight(1f)) { ItemCard(app, it, Dp.Unspecified, subFor(it)) } }
+                    row.forEach { Box(Modifier.weight(1f)) { card(it) } }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -326,15 +332,7 @@ fun Home() {
                         if (tiles.isNotEmpty()) Tiles(app, tiles)
                     }
                     item { RewindCard() }
-                    // Your songs: the ones you play most, then the newest, each with a heart.
-                    val yours = songs.sortedWith(compareByDescending<Track> { plays(app, it) }.thenByDescending { it.id }).take(8)
-                    item {
-                        Section("Your songs", null) {
-                            Column { yours.indices.forEach { i -> TrackRow(yours, i) } }
-                            if (songs.size > yours.size) Box(Modifier.tappable { Nav.go(Route.Songs) }.padding(8.dp)) { Muted("Show all ${songs.size} songs", 13.sp) }
-                        }
-                    }
-                    if (!app.inDecoy && app.following.prefs.artists.isNotEmpty()) item { NewFromFollowed() }
+                    if (!app.inDecoy) item { NewFromFollowed() }
                     val played = sortItems(items.filter { it.played > 0 && it.kind != ItemKind.Artist && it.kind != ItemKind.Liked }, LibSort.Played).take(14)
                     if (played.isNotEmpty()) item { Shelf("On repeat", "What you play the most", cards = played, app = app) }
                     item { DiscoverySections() }

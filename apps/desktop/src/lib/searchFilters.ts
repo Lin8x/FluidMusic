@@ -5,6 +5,8 @@
 // in the results (with counts), so the panel stays short however many sources
 // there are. Kept free of the UI so it can be tested.
 
+import { hasWords } from './matchScore';
+
 export type Kind = 'Song' | 'Album' | 'Artist' | 'Playlist' | 'Station';
 export const KIND_PLURAL: Record<Kind, string> = { Song: 'Songs', Album: 'Albums', Artist: 'Artists', Playlist: 'Playlists', Station: 'Stations' };
 
@@ -74,13 +76,13 @@ const value = (h: Hit, k: Facet): string | undefined => {
 /** Lower case, without accents, for matching typed words. */
 export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Whether every word of `q` is in the part of the result `within` names. */
-export function matchesWithin(h: Pick<Hit, 'title' | 'artist' | 'album'>, within: Within | undefined, q: string | undefined): boolean {
+/** Whether every word of `q` is in the part of the result `within` names. `typos` also takes misspelled words. */
+export function matchesWithin(h: Pick<Hit, 'title' | 'artist' | 'album'>, within: Within | undefined, q: string | undefined, typos = true): boolean {
   if (!within || within === 'Everything') return true;
   const words = fold(q ?? '').split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const field = fold((within === 'Song names' ? h.title : within === 'Artists' ? h.artist : h.album) ?? '');
-  return words.every((w) => field.includes(w));
+  return words.every((w) => field.includes(w)) || (typos && hasWords(q ?? '', field));
 }
 
 function fitsLength(d: number | undefined, l?: Length): boolean {

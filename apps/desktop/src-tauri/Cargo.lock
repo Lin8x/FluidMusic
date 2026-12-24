@@ -1613,7 +1613,7 @@ dependencies = [
 
 [[package]]
 name = "fluidmusic-core"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "fluidmusic-vault",
  "lofty",
@@ -1624,12 +1624,13 @@ dependencies = [
  "sha2",
  "symphonia",
  "thiserror 2.0.21",
+ "unicode-normalization",
  "walkdir",
 ]
 
 [[package]]
 name = "fluidmusic-server"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1667,7 +1668,7 @@ dependencies = [
 
 [[package]]
 name = "fluidmusic-vault"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -6211,7 +6212,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -6642,6 +6643,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-segmentation"

@@ -7,7 +7,6 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover, TrackCover } from '../components/Cover';
 import { ItemCard, Shelf, Tile, libItems } from '../components/LibItems';
-import { TrackList } from '../components/Lists';
 import { MusicSources } from '../components/MusicSources';
 import { RewindCard } from '../components/Rewind';
 import { FreeCard, NewFromFollowed } from '../components/Follow';
@@ -179,7 +178,7 @@ function NewToYou() {
   );
 }
 
-/** Shelves of what you played, mixes, what's new and your artists; each one shows up once it has a card. */
+/** Shelves of what you played, new songs by artists you like, mixes and your artists; each one shows up once it has a card. */
 function Shelves() {
   const items = libItems.value;
   const back = jumpBackIn(items, 14);
@@ -187,8 +186,6 @@ function Shelves() {
   const artists = topArtists(items, history.value, visibleTracks.value, 14);
   const lists = items.filter((x) => x.kind === 'playlist' || (x.kind === 'liked' && x.count > 0));
   const songs = visibleTracks.value;
-  // Your songs: the ones you play most, then the newest, each with a heart.
-  const yours = [...songs].sort((a, b) => (playsOf(b) - playsOf(a)) || b.id - a.id).slice(0, 8);
   // Music from your top artists: needs some listening and more than one artist.
   const topNames = history.value.length ? artists.slice(0, 3).map((a) => a.title) : [];
   const fromTop = topNames.length >= 2 ? songs.filter((t) => artistNames(t).some((a) => topNames.includes(a))).sort((a, b) => playsOf(b) - playsOf(a)).slice(0, 14) : [];
@@ -199,18 +196,6 @@ function Shelves() {
   return (
     <>
       <RewindCard />
-      <section>
-        <div class="sec-h">
-          <h2>Your songs</h2>
-          {songs.length > yours.length && (
-            <button class="b lnk see" onClick={() => go({ name: 'songs' })}>
-              Show all
-            </button>
-          )}
-        </div>
-        <TrackList list={yours} />
-      </section>
-      <NewFromFollowed />
       {back.length > 0 && (
         <Shelf title="Jump back in" sub="What you played lately">
           {back.map((x) => (
@@ -218,6 +203,7 @@ function Shelves() {
           ))}
         </Shelf>
       )}
+      <NewFromFollowed />
       <MadeForYou />
       <RecommendedFromYouTube />
       {added.length > 0 && (
