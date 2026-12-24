@@ -1,6 +1,20 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.26.0] - 2026-12-24
+
+### Added
+- A new 3D record icon, with five more to choose from in Settings › Appearance: dark, light, minimal, ocean and sunset (#77)
+- YouTube songs and videos play in the normal player, with Download song and Download video beside them. Your server downloads the sound first, so the first play takes a few seconds (#79)
+- Lyrics can be timed to the song automatically, and YouTube comments are checked for lyrics when the description has none (#81)
+
+### Changed
+- Settings icons, profile pictures without a photo and the empty library have the same 3D look, with one color for each settings section (#77)
+- YouTube search is on by default (#79)
+
+### Fixed
+- Pictures show on new releases, artists, stations and podcasts. Update your server too (#78)
+- Lyrics found online while a song plays are kept after a restart (#81)
 ## [0.25.0] - 2026-12-24
 
 ### Added
