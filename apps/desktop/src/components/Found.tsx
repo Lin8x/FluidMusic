@@ -1,6 +1,8 @@
 // A song found online (YouTube, SoundCloud, Spotify) as a row: play it in
 // the service's player, save it into your library with yt-dlp, or, when you
 // already have it, play your own copy instead of downloading it again.
+import { nameParts, openArtist } from '../lib/artistPages';
+import { ArtistNames } from './ArtistLink';
 import { useMemo, useState } from 'preact/hooks';
 import type { ExternalHit, Track } from '../lib/api';
 import { fmtTime } from '../lib/format';
@@ -32,7 +34,9 @@ export function FoundRow({ h, mine, extra }: { h: ExternalHit; mine: Track | nul
         </span>
         <span class="tt">
           <span class="tn">{h.title}</span>
-          <span class="ta">{[h.artist, name, h.duration_ms ? fmtTime(h.duration_ms / 1000) : null, extra].filter(Boolean).join(' · ')}</span>
+          <span class="ta">
+            <ArtistNames name={h.artist} rest={[name, h.duration_ms ? fmtTime(h.duration_ms / 1000) : null, extra]} />
+          </span>
         </span>
       </button>
       <span class="found-acts">
@@ -99,7 +103,9 @@ export function FoundTracks({ list }: { list: ExternalHit[] }) {
             <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} size={40} />
             <span class="tt">
               <span class="tn">{h.title}</span>
-              <span class="ta">{h.artist}</span>
+              <span class="ta">
+                <ArtistNames name={h.artist} />
+              </span>
             </span>
           </span>
           <span class="c-album" role="cell">{EXTERNAL_NAMES[h.service] ?? h.service}</span>
@@ -141,6 +147,13 @@ function FoundMore({ h }: { h: ExternalHit }) {
             <button role="menuitem" class="b hv menu-i" onClick={save(true)}>
               Save video
             </button>
+          )}
+          {nameParts(h.artist).map((p, _, all) =>
+            p.to ? (
+              <button role="menuitem" class="b hv menu-i" onClick={act(() => openArtist(p.to!))}>
+                {all.length > 1 ? `Go to ${p.to.name}` : 'Go to artist'}
+              </button>
+            ) : null,
           )}
           <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'search', q: copyQuery(h) }))}>
             Find a copy

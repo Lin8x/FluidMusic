@@ -1,10 +1,11 @@
 // Your Library › Hidden: every file kept out of your music, grouped by why,
 // each with Put back. Files you said aren't songs (per profile) and files
 // hidden on the server (admin) used to live in two Settings pages.
+import { ArtistNames, TrackArtists } from '../components/ArtistLink';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackCover } from '../components/Cover';
-import { fmtTime, plural, trackArtist, trackTitle } from '../lib/format';
+import { fmtTime, plural, trackTitle } from '../lib/format';
 import { playTracks } from '../lib/player';
 import { KIND_GROUPS, canHideFiles, hiddenCount, hiddenFiles, loadHidden, notSongs, putBackFile, putBackSong } from '../lib/hidden';
 import { back, canBack, go } from '../lib/store';
@@ -68,7 +69,9 @@ export function HiddenPage() {
                     </span>
                     <span class="tt">
                       <span class="tn">{f.title || f.name}</span>
-                      <span class="ta">{[f.artist, f.exists ? f.name : 'File not found'].filter(Boolean).join(' · ')}</span>
+                      <span class="ta">
+                        <ArtistNames name={f.artist} rest={[f.exists ? f.name : 'File not found']} />
+                      </span>
                     </span>
                     <button class="b btn sm" onClick={() => void putBackFile(f)}>
                       Put back
@@ -85,7 +88,7 @@ export function HiddenPage() {
                       <span class="tt">
                         <span class="tn">{trackTitle(t)}</span>
                         <span class="ta">
-                          {trackArtist(t)} · {fmtTime(t.duration_ms / 1000)}
+                          <TrackArtists t={t} /> · {fmtTime(t.duration_ms / 1000)}
                         </span>
                       </span>
                       <button class="b btn sm" onClick={() => putBackSong(t)}>

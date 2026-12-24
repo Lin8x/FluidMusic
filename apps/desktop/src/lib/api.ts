@@ -34,6 +34,27 @@ export interface NewSong {
   url: string;
 }
 
+/** One album, EP or single by an artist who may not be in your library. */
+export interface ArtistAlbum {
+  title: string;
+  /** single, ep or album. */
+  kind: string;
+  /** The day it came out, as YYYY-MM-DD. */
+  date: string;
+  /** Image id for mediaImageUrl. */
+  image: string;
+  /** Its page on Deezer. */
+  url: string;
+}
+
+/** An artist's photo and releases; empty when Deezer doesn't know them. */
+export interface ArtistProfile {
+  /** Image id for mediaImageUrl. */
+  picture: string | null;
+  albums: ArtistAlbum[];
+  lookups: Lookup[];
+}
+
 /** A playlist found on YouTube, Spotify or SoundCloud. */
 export interface ExternalPlaylist {
   service: string;
@@ -1062,6 +1083,9 @@ export class Api {
       "/api/external/releases",
       { artists, days },
     );
+
+  /** An artist's photo and releases (Deezer, through your server), for the page of one you have no songs by. */
+  externalArtist = (name: string) => this.req<ArtistProfile>("POST", "/api/external/artist", { name });
 
   // ---------- downloads with yt-dlp (see lib/siteDownloads.ts) ----------
 

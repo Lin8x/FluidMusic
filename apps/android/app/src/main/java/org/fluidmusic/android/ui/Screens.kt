@@ -1,6 +1,9 @@
 package org.fluidmusic.android.ui
 
 import androidx.compose.material.icons.filled.Search
+import org.fluidmusic.android.data.ArtistTarget
+import org.fluidmusic.android.data.NamePart
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.artistKey
@@ -206,6 +209,8 @@ fun Hero(
     onPlay: () -> Unit = {},
     onShuffle: () -> Unit = {},
     buttons: (@Composable () -> Unit)? = null,
+    /** Who it's by, each name opening the artist's page. */
+    by: List<NamePart> = emptyList(),
     extra: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints {
@@ -215,6 +220,7 @@ fun Hero(
                 Muted(eyebrow.uppercase(), 11.sp)
                 T(title, 30.sp, FontWeight.ExtraBold)
                 if (sub != null) T(sub, 17.sp, FontWeight.Bold, P.pal.accentInk.color())
+                if (by.isNotEmpty()) ArtistLine(by, size = 17.sp, weight = FontWeight.Bold, color = P.pal.accentInk.color(), maxLines = 2)
                 Muted(meta)
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -252,11 +258,12 @@ fun AlbumScreen(id: Long) {
     Page {
         item {
             Hero(
-                "Album", a.album.title, a.album.album_artist,
+                "Album", a.album.title, null,
                 listOfNotNull(a.album.year?.toString(), a.tracks.firstOrNull { it.genre != null }?.genre, "${a.tracks.size} songs").joinToString(" · "),
                 { Cover(a.album.cover_track_id, a.album.title, radius = 10.dp) },
                 { Playback.playTracks(a.tracks) }, { Playback.shufflePlay(a.tracks) },
                 extra = { DownloadButton(a.tracks) },
+                by = a.album.nameParts(app.knownArtists),
             )
             Spacer(Modifier.height(20.dp))
         }
@@ -538,7 +545,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
                 Section("More by $artistName", "Songs you don't have yet") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FollowButton(artistName)
-                        if (libArtist != null) Btn("In your library") { Nav.go(Route.Artist(libArtist.id)) }
+                        Btn("Artist page") { openArtist(app, ArtistTarget(artistName, libArtist?.id)) }
                     }
                 }
             }
@@ -692,7 +699,7 @@ internal fun ExtRow(h: ExternalHit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(h.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            Muted(listOfNotNull(h.artist, name).joinToString(" · "), maxLines = 1)
+            ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) name else " · $name")
         }
         h.duration_ms?.let { Muted(formatTime(it / 1000)) }
         val mine = LocalApp.current.owned.copyOf(h)
@@ -729,7 +736,7 @@ internal fun FoundRow(list: List<Track>, i: Int) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            Muted("${t.displayArtist} · ${e.source} · ${e.license}", maxLines = 1)
+            ArtistLine(t.nameParts(LocalApp.current.knownArtists), " · ${e.source} · ${e.license}")
         }
         if (t.duration_ms > 0) Muted(formatTime(t.duration_ms / 1000))
         if (d != null && d.canSave) {
@@ -795,7 +802,7 @@ fun QueueScreen() {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (i == Playback.index) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-                    Muted(t.displayArtist, maxLines = 1)
+                    ArtistLine(t.nameParts(LocalApp.current.knownArtists))
                 }
                 if (i == Playback.index) Muted("Now playing", 12.sp)
             }
@@ -1040,7 +1047,7 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
             val info = @Composable {
                 Column(Modifier.widthIn(max = 480.dp)) {
                     T(t.displayTitle, 26.sp, FontWeight.ExtraBold, maxLines = 2)
-                    T(t.displayArtist + (t.album?.let { " · $it" } ?: ""), 16.sp, color = P.pal.ink2.color(), maxLines = 2)
+                    ArtistLine(t.nameParts(app.knownArtists), t.album?.let { " · $it" } ?: "", size = 16.sp, color = P.pal.ink2.color(), maxLines = 2)
                     Spacer(Modifier.height(16.dp))
                     if (live) {
                         // Live radio: no seeking; a full red bar and LIVE instead of the time.

@@ -543,6 +543,10 @@ class AppState(private val ctx: Context) {
         }
     }
 
+    /** Your artists by name, for opening one from a song found online (see ArtistPages.kt). */
+    val artistsByName by derivedStateOf { visibleArtists.reversed().associateBy { nameKey(it.name) } }
+    val knownArtists by derivedStateOf { visibleArtists.map { it.name.lowercase() }.toSet() }
+
     fun filter(r: SearchResults) = if (visibleIds == null) r else SearchResults(
         r.tracks.filter { albumVisible(it.album_id) },
         r.albums.filter { albumVisible(it.id) },

@@ -1,3 +1,4 @@
+import { ArtistNames } from '../components/ArtistLink';
 import { Icon } from '../components/Icon';
 import { Cover } from '../components/Cover';
 import { videoTitle } from '../components/VideoPlayer';
@@ -22,7 +23,7 @@ export function VideosPage() {
               {v.duration_ms > 0 && <span class="video-dur">{fmtTime(v.duration_ms / 1000)}</span>}
             </span>
             <span class="card-t">{videoTitle(v)}</span>
-            <span class="card-s">{v.artist ?? t('videos.unknownArtist')}</span>
+            <span class="card-s">{v.artist ? <ArtistNames name={v.artist} /> : t('videos.unknownArtist')}</span>
           </button>
         ))}
       </div>

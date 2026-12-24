@@ -1,8 +1,8 @@
-import { artistsOf, creditParts } from '../lib/credits';
+import { TrackArtists } from './ArtistLink';
 import { Icon, type IconName } from './Icon';
 import { TrackCover } from './Cover';
 import { LikeButton } from './Lists';
-import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
+import { fmtFormat, fmtTime, trackTitle } from '../lib/format';
 import {
   buffering,
   cycleRepeat,
@@ -135,15 +135,7 @@ export function PlayerBar() {
                   {trackTitle(t)}
                 </button>
                 <span class="np-artist">
-                  {creditParts(trackArtist(t), artistsOf(t)).map((p) =>
-                    p.artist ? (
-                      <button class="b lnk" onClick={() => go({ name: 'artist', id: p.artist!.id })}>
-                        {p.text}
-                      </button>
-                    ) : (
-                      p.text
-                    ),
-                  )}
+                  <TrackArtists t={t} />
                 </span>
               </div>
               <LikeButton t={t} size={18} />

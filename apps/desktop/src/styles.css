@@ -93,6 +93,23 @@ input::placeholder {
   text-decoration: underline;
 }
 
+/* An artist's name, often inside a card or row that plays the song. */
+.ar-lnk {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.ar-lnk:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.ar-lnk:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -1px;
+}
+.hero-a .ar-lnk:hover {
+  color: inherit;
+}
+
 .scr {
   scrollbar-width: thin;
   scrollbar-color: var(--line2) transparent;
@@ -9646,4 +9663,21 @@ kbd {
 
 :root[data-calm='true'] .side {
   transition: none;
+}
+
+/* On a phone a found song's buttons go under its name, or they'd hide it. */
+@media (max-width: 600px) {
+  .found-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .found-main {
+    flex-basis: 100%;
+  }
+  .found-acts {
+    padding: 0 0 4px 60px;
+  }
+  .found-acts:empty {
+    display: none;
+  }
 }

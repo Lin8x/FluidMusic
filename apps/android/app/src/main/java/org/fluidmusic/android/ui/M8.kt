@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.fluidmusic.android.FluidApp
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.Discovery
 import org.fluidmusic.android.data.Remote
 import org.fluidmusic.android.playback.Playback
@@ -96,7 +97,7 @@ fun DiscoverySections() {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             T(t.displayTitle, 15.sp, FontWeight.SemiBold, maxLines = 1)
-                            Muted("${t.displayArtist} · ${t.external!!.source} · ${t.external.license}", 12.sp, maxLines = 1)
+                            ArtistLine(t.nameParts(LocalApp.current.knownArtists), " · ${t.external!!.source} · ${t.external.license}", size = 12.sp)
                             Muted(t.external.because, 12.sp, maxLines = 1)
                         }
                     }

@@ -215,7 +215,7 @@ fn mean(v: impl Iterator<Item = f64>) -> Option<f64> {
         sum += x;
         n += 1.0;
     }
-    (n > 0.0).then(|| sum / n)
+    (n > 0.0).then_some(sum / n)
 }
 
 /// What was typed, ready to be compared with many songs.

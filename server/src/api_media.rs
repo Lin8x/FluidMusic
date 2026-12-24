@@ -28,6 +28,7 @@ pub fn router() -> Router<AppState> {
         .route("/external/search", axum::routing::post(external_search))
         .route("/external/similar", axum::routing::post(external_similar))
         .route("/external/releases", axum::routing::post(external_releases))
+        .route("/external/artist", axum::routing::post(external_artist))
         .route(
             "/listenbrainz/submit",
             axum::routing::post(listenbrainz_submit),
@@ -181,6 +182,31 @@ async fn external_releases(
         req.days,
     )
     .await;
+    log(&r.lookups);
+    Ok(Json(r))
+}
+
+#[derive(Deserialize)]
+struct ArtistRequest {
+    name: String,
+}
+
+/// An artist's photo and releases, for the page of one you have no songs by.
+async fn external_artist(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<ArtistRequest>,
+) -> ApiResult<Json<crate::external::ArtistProfile>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let r = crate::external::artist_profile(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &req.name,
+    )
+    .await
+    .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, format!("Deezer {e}")))?;
     log(&r.lookups);
     Ok(Json(r))
 }

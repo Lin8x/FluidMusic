@@ -18,6 +18,9 @@ import { ArtistEdit, SameArtistPrompt } from '../components/ArtistEdit';
 import { ArtistCover } from '../components/Cover';
 import { artistsOf } from '../lib/credits';
 import { FollowButton } from '../components/Follow';
+import { TrackArtists } from '../components/ArtistLink';
+import { ArtistOnline } from '../components/ArtistOnline';
+import { libraryArtist } from '../lib/artistPages';
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -143,13 +146,9 @@ export function AlbumPage({ id }: { id: number }) {
         <div class="hero-info">
           <div class="eyebrow">Album</div>
           <h1 class="hero-t">{a.title}</h1>
-          {a.album_artist_id != null ? (
-            <button class="b lnk hero-a" onClick={() => go({ name: 'artist', id: a.album_artist_id! })}>
-              {a.album_artist}
-            </button>
-          ) : (
-            <div class="hero-a">{a.album_artist ?? 'Unknown artist'}</div>
-          )}
+          <div class="hero-a">
+            <TrackArtists t={{ artist: a.album_artist, artist_id: a.album_artist_id, album_artist: null }} />
+          </div>
           <div class="hero-m">
             {[a.year, genre, `${plural(a.track_count, 'song')}, ${fmtLength(a.duration_ms)}`].filter(Boolean).join(' · ')}
           </div>
@@ -288,6 +287,13 @@ export function ArtistPage({ id }: { id: number }) {
   );
 }
 
+/** An artist by name: their page in your library once they're there (after you save a song, say), else what's online. */
+export function NamedArtistPage({ name }: { name: string }) {
+  if (!libraryLoaded.value) return <Loading />;
+  const mine = libraryArtist(name);
+  return mine ? <ArtistPage id={mine.id} /> : <ArtistOnline name={name} />;
+}
+
 /** What people filled in about the artist (Edit artist), and the names merged into them. */
 function ArtistAbout({ d }: { d: ArtistDetail }) {
   const i = d.info ?? {};
@@ -388,7 +394,9 @@ export function QueuePage() {
                   <TrackCover t={t} size={36} />
                   <span class="tt">
                     <span class="tn">{t.title ?? 'Unknown song'}</span>
-                    <span class="ta">{t.artist ?? 'Unknown artist'}</span>
+                    <span class="ta">
+                      <TrackArtists t={t} />
+                    </span>
                   </span>
                 </button>
                 <button class="b hv round sm" aria-label={`Remove ${t.title} from the queue`} onClick={() => removeFromQueue(i)}>

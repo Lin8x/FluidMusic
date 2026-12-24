@@ -3,11 +3,12 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Track } from '../lib/api';
 import { artistPhoto, canLook, checkFollowed, checkedLine, checking, feedItems, followed, hideArtist, isFollowing, pictureIds, releasedLine, toggleFollow, type FeedItem } from '../lib/following';
 import { visibleArtists } from '../lib/library';
-import { artistKey } from '../lib/owned';
+import { openArtist } from '../lib/artistPages';
 import { playTracks } from '../lib/player';
 import { inDecoy } from '../lib/profiles';
 import { EXTERNAL_NAMES } from '../lib/services';
 import { go, showToast } from '../lib/store';
+import { ArtistLink, TrackArtists } from './ArtistLink';
 import { Cover, TrackCover, pictures } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
@@ -85,7 +86,7 @@ function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
         <span class="card-t">{title}</span>
         <span class="card-s">
           {photo && <Cover src={pictures([photo])} trackId={null} seed={x.artist} size={18} round />}
-          {x.artist}
+          <ArtistLink to={{ name: x.artist }} />
         </span>
       </button>
       {(h || x.free) && (
@@ -102,7 +103,6 @@ function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
 /** The three dots on a new song. */
 function NewMore({ x, title, open }: { x: FeedItem; title: string; open: () => void }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
-  const mine = visibleArtists.value.find((a) => artistKey(a.name) === artistKey(x.artist));
   const act = (f: () => void) => () => {
     setFrom(null);
     f();
@@ -125,11 +125,9 @@ function NewMore({ x, title, open }: { x: FeedItem; title: string; open: () => v
               Play
             </button>
           )}
-          {mine && (
-            <button role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: mine.id }))}>
-              Go to {x.artist}
-            </button>
-          )}
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => openArtist({ name: x.artist }))}>
+            Go to {x.artist}
+          </button>
           {x.song && (
             <a role="menuitem" class="b hv menu-i" href={x.song.url} target="_blank" rel="noreferrer noopener" onClick={() => setFrom(null)}>
               Open on Deezer
@@ -165,7 +163,9 @@ export function FreeCard({ t, onPlay }: { t: Track; onPlay: () => void }) {
           {t.external?.source && <span class="card-src">{t.external.source}</span>}
         </span>
         <span class="card-t">{t.title}</span>
-        <span class="card-s">{t.artist}</span>
+        <span class="card-s">
+          <TrackArtists t={t} />
+        </span>
       </button>
       <span class="cp static" aria-hidden="true">
         <Icon name="play" size={15} fill />

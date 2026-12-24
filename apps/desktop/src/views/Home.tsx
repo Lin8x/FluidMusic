@@ -2,6 +2,7 @@
 // laid out the same way whether you have one song or thousands. Shelves only
 // appear when they have something in them, so Home fills up as the library
 // grows. With no songs it shows where to add music.
+import { TrackArtists } from '../components/ArtistLink';
 import { artistNames } from '../lib/credits';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
@@ -266,7 +267,9 @@ function Shelves() {
                   <TrackCover t={t} radius={8} />
                 </span>
                 <span class="card-t">{t.title}</span>
-                <span class="card-s">{t.artist}</span>
+                <span class="card-s">
+                  <TrackArtists t={t} />
+                </span>
               </button>
             </div>
           ))}
@@ -332,7 +335,9 @@ function EmptyHome() {
                   <TrackCover t={t} radius={8} />
                 </span>
                 <span class="card-t">{t.title}</span>
-                <span class="card-s">{t.artist}</span>
+                <span class="card-s">
+                  <TrackArtists t={t} />
+                </span>
               </button>
             </div>
           ))}

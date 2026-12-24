@@ -1,6 +1,7 @@
 // Home's "Recommended from YouTube": cards like every other shelf, each a
 // song you don't have yet by an artist you play or one that sounds like them.
 // Tapping one plays it in YouTube's own player; nothing is downloaded.
+import { ArtistNames } from './ArtistLink';
 import { useEffect } from 'preact/hooks';
 import { loadRecs, recItems, recWhy, recsAllowed, recsBusy } from '../lib/recommend';
 import { api } from '../lib/store';
@@ -22,7 +23,9 @@ export function RecommendedFromYouTube() {
               <Cover src={r.hit.image ? (api.value?.mediaImageUrl(r.hit.image) ?? null) : null} trackId={null} seed={r.hit.title} radius={8} />
             </span>
             <span class="card-t">{r.hit.title}</span>
-            <span class="card-s">{r.artist} · {recWhy(r)}</span>
+            <span class="card-s">
+              <ArtistNames name={r.artist} rest={[recWhy(r)]} />
+            </span>
           </button>
         </div>
       ))}

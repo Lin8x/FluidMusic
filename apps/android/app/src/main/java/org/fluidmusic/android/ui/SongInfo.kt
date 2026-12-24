@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatFormat
@@ -114,7 +115,7 @@ fun SongInfo(id: Long) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     T("Song info", 24.sp, FontWeight.ExtraBold)
-                    Muted("${t.displayTitle} · ${t.displayArtist}", 13.sp, maxLines = 1)
+                    ArtistLine(t.nameParts(app.knownArtists), before = "${t.displayTitle} · ")
                 }
                 LikeButton(t)
             }

@@ -35,6 +35,8 @@ data class LibItem(
     /** How often songs in it were played. */
     val played: Int,
     val count: Int,
+    /** Who a song or album is by, to open their pages from the line under the title. */
+    val by: List<NamePart> = emptyList(),
 )
 
 private fun songs(n: Int) = "$n ${if (n == 1) "song" else "songs"}"
@@ -66,7 +68,7 @@ fun libraryItems(
         val ts = byAlbum[a.id].orEmpty()
         out += LibItem(
             ItemKind.Album, "album:${a.id}", a.id.toString(), a.title, "Album · ${a.album_artist ?: "Unknown artist"}", a.album_artist ?: "",
-            a.cover_track_id, ts.maxOfOrNull { it.id } ?: a.cover_track_id ?: 0, sum(ts), a.track_count,
+            a.cover_track_id, ts.maxOfOrNull { it.id } ?: a.cover_track_id ?: 0, sum(ts), a.track_count, a.nameParts(),
         )
     }
     val byArtist = tracks.flatMap { t -> t.allArtists.map { it.id to t } }.groupBy({ it.first }, { it.second })
@@ -81,7 +83,7 @@ fun libraryItems(
 
 fun songItem(t: Track, played: Int = 0): LibItem {
     val artist = t.artist ?: t.album_artist ?: "Unknown artist"
-    return LibItem(ItemKind.Song, "song:${t.id}", t.id.toString(), t.title ?: "Unknown song", "Song · $artist", artist, t.id, t.id, played, 1)
+    return LibItem(ItemKind.Song, "song:${t.id}", t.id.toString(), t.title ?: "Unknown song", "Song · $artist", artist, t.id, t.id, played, 1, t.nameParts())
 }
 
 enum class LibFilter(val label: String) { All("All"), Playlists("Playlists"), Albums("Albums"), Artists("Artists"), Songs("Songs") }

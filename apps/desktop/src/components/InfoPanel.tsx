@@ -1,3 +1,4 @@
+import { TrackArtists } from './ArtistLink';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { TrackCover } from './Cover';
@@ -5,7 +6,7 @@ import { LyricsPanel } from './Lyrics';
 import { openEditLyrics, openFindLyrics } from './LyricsTools';
 import { canEditLyrics, loadLyrics, lyricsState } from '../lib/lyrics';
 import { ApiError, isLibraryTrack, type FoundSong, type TagEdit, type Track } from '../lib/api';
-import { fmtFormat, fmtTime, plural, sourceName, trackArtist, trackTitle } from '../lib/format';
+import { fmtFormat, fmtTime, plural, sourceName, trackTitle } from '../lib/format';
 import { t } from '../lib/i18n';
 import { infoTab, infoTrack, type InfoTab } from '../lib/info';
 import { history } from '../lib/listening';
@@ -495,7 +496,9 @@ export function InfoPanel() {
           <TrackCover t={tr} size={88} radius={10} />
           <div class="info-head-t">
             <div class="info-title">{trackTitle(tr)}</div>
-            <div class="muted">{trackArtist(tr)}</div>
+            <div class="muted">
+              <TrackArtists t={tr} />
+            </div>
             <div class="muted info-fmt">
               {fmtFormat(tr)} · {fmtTime(tr.duration_ms / 1000)}
             </div>

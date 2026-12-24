@@ -33,6 +33,8 @@ struct LibItem: Identifiable, Equatable {
     /// How often songs in it were played.
     let played: Int
     let count: Int
+    /// The artists in `sub`, each opening their own page.
+    var by: [NamePart] = []
 
     var dest: Dest? {
         switch kind {
@@ -62,12 +64,13 @@ func libraryItems(albums: [Album], artists: [Artist], tracks: [Track], playlists
     }
     // An album shows once you have at least two of its songs; one song of an album is listed as that song.
     let byAlbum = Dictionary(grouping: tracks.filter { $0.album_id != nil }, by: { $0.album_id! })
+    let known = Set(artists.map { $0.name.lowercased() })
     func isAlbum(_ id: Int64?) -> Bool { id.map { (byAlbum[$0]?.count ?? 0) >= 2 } ?? false }
     for a in albums where isAlbum(a.id) {
         let ts = byAlbum[a.id] ?? []
         out.append(LibItem(kind: .album, id: "album:\(a.id)", ref: String(a.id), title: a.title, sub: "Album · \(a.album_artist ?? "Unknown artist")",
                            creator: a.album_artist ?? "", coverTrack: a.cover_track_id, added: ts.map(\.id).max() ?? a.cover_track_id ?? 0,
-                           played: sum(ts), count: a.track_count))
+                           played: sum(ts), count: a.track_count, by: a.nameParts(known: known)))
     }
     var byArtist: [Int64: [Track]] = [:]
     for t in tracks { for a in t.allArtists { byArtist[a.id, default: []].append(t) } }
@@ -77,14 +80,14 @@ func libraryItems(albums: [Album], artists: [Artist], tracks: [Track], playlists
         out.append(LibItem(kind: .artist, id: "artist:\(a.id)", ref: String(a.id), title: a.name, sub: "Artist", creator: a.name,
                            coverTrack: cover, added: ts.map(\.id).max() ?? 0, played: sum(ts), count: a.track_count))
     }
-    for t in tracks where !isAlbum(t.album_id) { out.append(songItem(t, played: plays(t))) }
+    for t in tracks where !isAlbum(t.album_id) { out.append(songItem(t, played: plays(t), known: known)) }
     return out
 }
 
-func songItem(_ t: Track, played: Int = 0) -> LibItem {
+func songItem(_ t: Track, played: Int = 0, known: Set<String> = []) -> LibItem {
     let artist = t.artist ?? t.album_artist ?? "Unknown artist"
     return LibItem(kind: .song, id: "song:\(t.id)", ref: String(t.id), title: t.title ?? "Unknown song", sub: "Song · \(artist)", creator: artist,
-                   coverTrack: t.id, added: t.id, played: played, count: 1)
+                   coverTrack: t.id, added: t.id, played: played, count: 1, by: t.nameParts(known: known))
 }
 
 enum LibFilter: String, CaseIterable { case all = "All", playlists = "Playlists", albums = "Albums", artists = "Artists", songs = "Songs" }

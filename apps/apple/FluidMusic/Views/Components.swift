@@ -49,6 +49,8 @@ struct CoverView: View {
     var size: CGFloat? = nil
     var radius: CGFloat = 6
     var round = false
+    /// A picture found online (server image id), instead of a song's cover.
+    var picture: String? = nil
 
     private var hue: Double { Double(abs(seed.hashValue) % 360) / 360 }
 
@@ -58,7 +60,7 @@ struct CoverView: View {
             LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.55), Color(hue: (hue + 0.11).truncatingRemainder(dividingBy: 1), saturation: 0.5, brightness: 0.3)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(seed.prefix(1)).uppercased()).font(.title.bold()).foregroundStyle(.white.opacity(0.85))
-            if let id = trackId, let url = app.api?.coverURL(id) {
+            if let url = picture.flatMap({ app.api?.mediaImageURL($0) }) ?? trackId.flatMap({ app.api?.coverURL($0) }) {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
             }
         }
@@ -251,6 +253,9 @@ struct SongMenu: View {
                 }
                 Button("New playlist with this song") { app.createPlaylist("New playlist", adding: [t]) }
             }
+            ForEach(t.nameParts(known: app.knownArtists).compactMap(\.to), id: \.self) { a in
+                Button { app.openArtist(a) } label: { Label("Go to \(plainName(a.name))", systemImage: "person") }
+            }
             NavigationLink(value: Dest.songInfo(t.id)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
             if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
             if app.canManage && t.isLibrary {
@@ -284,7 +289,7 @@ struct TrackRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
-                Text("\(t.displayArtist) · \(trackFormat(t))").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: " · \(trackFormat(t))", color: pal.muted).font(.footnote).lineLimit(1)
                 // Being kept on this device, or waiting its turn.
                 if let part = app.downloads.part(t) { ProgressLine(part: part, label: "Downloading \(t.displayTitle)") }
             }

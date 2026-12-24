@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.EditLine
 import org.fluidmusic.android.data.FoundLyrics
 import org.fluidmusic.android.data.LyricsState
@@ -225,7 +226,7 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     T(if (from != null && view != FIND) "Lyrics from $from" else "Lyrics", 24.sp, FontWeight.ExtraBold)
-                    Muted(track.displayTitle + " · " + track.displayArtist, 13.sp, maxLines = 1)
+                    ArtistLine(track.nameParts(app.knownArtists), before = track.displayTitle + " · ")
                 }
             }
             Spacer(Modifier.height(14.dp))

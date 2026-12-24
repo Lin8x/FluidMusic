@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.fluidmusic.android.data.ArtistTarget
+import org.fluidmusic.android.data.NamePart
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.FOLLOW_EVERY
 import org.fluidmusic.android.data.FOLLOW_SOURCES
@@ -128,7 +130,7 @@ private fun NewCard(x: FollowItem, playFree: () -> Unit) {
                         MediaArt(it, x.artist, 18.dp, 9.dp)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Muted(x.artist, 12.sp, maxLines = 1)
+                    ArtistLine(listOf(NamePart(x.artist, ArtistTarget(x.artist))), size = 12.sp)
                 }
             }
             Box {
@@ -141,9 +143,7 @@ private fun NewCard(x: FollowItem, playFree: () -> Unit) {
                         DropdownMenuItem({ Text("Save song") }, { menu = false; save(h.url, false) })
                         if (h.service == "youtube") DropdownMenuItem({ Text("Save video") }, { menu = false; save(h.url, true) })
                     }
-                    app.visibleTracks.firstNotNullOfOrNull { t -> t.allArtists.firstOrNull { artistKey(it.name) == artistKey(x.artist) } }?.let { a ->
-                        DropdownMenuItem({ Text("Go to ${x.artist}") }, { menu = false; Nav.go(Route.Artist(a.id)) })
-                    }
+                    DropdownMenuItem({ Text("Go to ${x.artist}") }, { menu = false; openArtist(app, ArtistTarget(x.artist)) })
                     if (x.song != null) DropdownMenuItem({ Text("Open on Deezer") }, { menu = false; openPage(x.song.url) })
                     HorizontalDivider()
                     DropdownMenuItem({ Text("Hide ${x.artist} from this list") }, {
@@ -228,7 +228,7 @@ fun FollowingSettings() {
         p.artists.forEach { a ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ArtistArt(a)
-                T(a, 15.sp, modifier = Modifier.weight(1f))
+                ArtistLine(listOf(NamePart(a, ArtistTarget(a))), size = 15.sp, color = P.pal.ink.color(), modifier = Modifier.weight(1f))
                 Btn("Hide") { f.hide(a) }
             }
         }
@@ -238,7 +238,7 @@ fun FollowingSettings() {
             p.hidden.forEach { a ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     ArtistArt(a)
-                    T(a, 15.sp, modifier = Modifier.weight(1f))
+                    ArtistLine(listOf(NamePart(a, ArtistTarget(a))), size = 15.sp, color = P.pal.ink.color(), modifier = Modifier.weight(1f))
                     Btn("Show again") { f.follow(a) }
                 }
             }

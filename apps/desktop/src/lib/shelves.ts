@@ -32,6 +32,8 @@ export interface LibItem {
   title: string;
   /** The line under the title, e.g. "Album · Harbor Lights". */
   sub: string;
+  /** Who a song or album is by, to open their pages from the line under the title. */
+  by?: Pick<Track, 'artist' | 'artist_id' | 'artists' | 'album_artist'>;
   /** Who made it, for the Creator sort. */
   creator: string;
   /** A track whose cover stands for it. */
@@ -130,6 +132,7 @@ export function libraryItems(i: LibInput): LibItem[] {
       id: a.id,
       title: a.title,
       sub: `Album · ${a.album_artist ?? 'Unknown artist'}`,
+      by: { artist: a.album_artist, artist_id: a.album_artist_id, album_artist: null },
       creator: a.album_artist ?? '',
       coverTrack: a.cover_track_id,
       added: newestInAlbum.get(a.id) ?? a.cover_track_id ?? 0,
@@ -171,6 +174,7 @@ export function songItem(t: Track, played = 0): LibItem {
     id: t.id,
     title: t.title ?? 'Unknown song',
     sub: `Song · ${artist}`,
+    by: { artist: t.artist, artist_id: t.artist_id, artists: t.artists, album_artist: t.album_artist },
     creator: artist,
     coverTrack: t.id,
     added: t.id,

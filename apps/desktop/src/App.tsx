@@ -7,7 +7,7 @@ import { LyricsTools } from './components/LyricsTools';
 import { UpdateNotice } from './components/UpdateNotice';
 import { BrowserAccess } from './components/BrowserLibrary';
 import { AddMusic } from './views/AddMusic';
-import { AlbumPage, Albums, ArtistPage, Artists, QueuePage, Search, Songs } from './views/Library';
+import { AlbumPage, Albums, ArtistPage, Artists, NamedArtistPage, QueuePage, Search, Songs } from './views/Library';
 import { Home } from './views/Home';
 import { YourLibrary } from './views/YourLibrary';
 import { HiddenPage } from './views/Hidden';
@@ -62,6 +62,8 @@ function View() {
       return <Artists />;
     case 'artist':
       return <ArtistPage id={r.id} />;
+    case 'artistNamed':
+      return <NamedArtistPage key={r.artist} name={r.artist} />;
     case 'songs':
       return <Songs />;
     case 'hidden':

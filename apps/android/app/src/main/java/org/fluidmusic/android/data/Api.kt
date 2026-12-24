@@ -229,6 +229,10 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun externalReleases(artists: List<String>, days: Int): NewSongs =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/releases", json.encodeToString(NewSongsRequest.serializer(), NewSongsRequest(artists, days)).toRequestBody(JSON)).second.decodeToString())
 
+    /** An artist's photo and releases (Deezer, through your server), for the page of one you have no songs by. */
+    suspend fun externalArtist(name: String): ArtistProfile =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/external/artist", json.encodeToString(ArtistRequest.serializer(), ArtistRequest(name)).toRequestBody(JSON)).second.decodeToString())
+
     /** Artists that sound like yours (Deezer, through your server), leaving out [SimilarRequest.skip]. */
     suspend fun externalSimilar(req: SimilarRequest): SimilarResult =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/similar", json.encodeToString(SimilarRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())

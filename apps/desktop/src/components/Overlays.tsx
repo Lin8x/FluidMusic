@@ -1,3 +1,4 @@
+import { TrackArtists } from './ArtistLink';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './Icon';
 import { TrackCover } from './Cover';
@@ -476,7 +477,7 @@ export function NowPlaying() {
                   {playing.value ? t('live.playing') : t('live')}
                 </span>
               ) : null}
-              {trackArtist(tr)}
+              <TrackArtists t={tr} />
               {!live && !tr.podcast && tr.album ? ` · ${tr.album}` : ''}
             </div>
             {lines && (

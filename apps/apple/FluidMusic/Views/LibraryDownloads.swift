@@ -81,7 +81,7 @@ struct HiddenView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(f.title ?? f.name).font(.body.weight(.semibold)).lineLimit(1)
-                            Text(f.artist ?? f.name).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                            ArtistLine(parts: nameParts(f.artist, known: app.knownArtists), before: f.artist == nil ? f.name : "", color: pal.muted).font(.footnote).lineLimit(1)
                         }
                         Spacer()
                         Button("Put back") { Task { await putBack(f) } }.buttonStyle(.bordered)

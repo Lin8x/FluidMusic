@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Palette
 import org.fluidmusic.android.data.ProfileRecord
@@ -124,11 +125,11 @@ fun Cover(trackId: Long?, seed: String, size: androidx.compose.ui.unit.Dp? = nul
 
 /** An artist: their photo if they're on the "New from artists you like" list, otherwise the cover of one of their songs. */
 @Composable
-fun ArtistCover(trackId: Long?, name: String, size: androidx.compose.ui.unit.Dp? = null) {
+fun ArtistCover(trackId: Long?, name: String, size: androidx.compose.ui.unit.Dp? = null, picture: String? = null) {
     val app = LocalApp.current
     Box {
         Cover(trackId, name, size, round = true)
-        val url = app.following.photo(name)?.let { app.api?.mediaImageUrl(it) }
+        val url = (picture ?: app.following.photo(name))?.let { app.api?.mediaImageUrl(it) }
         if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().clip(CircleShape))
     }
 }
@@ -321,7 +322,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            Muted("${t.displayArtist} · ${t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)}", maxLines = 1)
+            ArtistLine(t.nameParts(app.knownArtists), " · " + (t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)))
             // Being kept on this device, or waiting its turn.
             app.downloads.part(t)?.let { ProgressLine(it, Modifier.padding(top = 4.dp)) }
         }
@@ -340,7 +341,7 @@ fun AlbumCard(a: org.fluidmusic.android.data.Album, width: androidx.compose.ui.u
         Cover(a.cover_track_id, a.title, radius = 8.dp)
         Spacer(Modifier.height(8.dp))
         T(a.title, 14.sp, FontWeight.SemiBold, maxLines = 1)
-        Muted("${a.album_artist ?: "Unknown artist"}${a.year?.let { " · $it" } ?: ""}", maxLines = 1)
+        ArtistLine(a.nameParts(LocalApp.current.knownArtists), a.year?.let { " · $it" } ?: "")
     }
 }
 
