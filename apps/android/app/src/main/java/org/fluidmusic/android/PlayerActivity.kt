@@ -11,7 +11,12 @@ import org.fluidmusic.android.ui.Nav
 import org.fluidmusic.android.ui.Root
 import org.fluidmusic.android.ui.Route
 
-class MainActivity : ComponentActivity() {
+/**
+ * The app's one window. Launchers open it through the entries in the manifest, one for each app
+ * icon (see [org.fluidmusic.android.data.AppIcons]). The entry for the default icon has this class's
+ * old name, MainActivity, so home screen icons from before the choice existed keep working.
+ */
+class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keep PINs, profiles and the library out of screenshots and the recents

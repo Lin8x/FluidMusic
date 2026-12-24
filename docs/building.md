@@ -13,6 +13,7 @@
 | `scripts/test.sh` | Every test: Rust, front end, desktop shell, Android unit tests |
 | `scripts/check.sh` | Format, lint, tests and builds: what must pass before a push |
 | `scripts/build.sh [target]` | `server`, `web`, `desktop`, `android`, `docker` or `all` |
+| `scripts/icons.sh` | Exports the app icon for every platform from `design/icons` (see its README) |
 | `scripts/mockup-status.sh` | Which design mockups are current or stale |
 | `scripts/status.sh` | Local, `main` on GitHub and the latest release, side by side |
 | `scripts/clean.sh` | Removes build output and the demo folder |

@@ -19,6 +19,7 @@ import { clearSearches, forgetSearch, searches } from '../lib/searchHistory';
 import { deleteHistoryEverywhere, flushListens, setListenBrainzToken } from '../lib/listening';
 import { looksLikeToken } from '../lib/listenbrainz';
 import { buildExport, downloadText, exportFileName } from '../lib/exportData';
+import { APP_ICONS, appIcon, iconNote, iconPlatform, setAppIcon } from '../lib/appIcon';
 import { errText } from '../components/InfoPanel';
 import type { StreamQuality, TokenInfo } from '../lib/api';
 import { t } from '../lib/i18n';
@@ -100,16 +101,16 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         label: 'Following',
         sub: 'Whose new songs Home shows, and how often to look for them.',
         icon: 'artist',
-        tile: '#FF9F0A',
+        tile: '#FF6B2C',
         words: 'follow artists like hide hidden add automatically new releases release radar refresh youtube soundcloud',
       },
       {
         id: 'appearance',
         label: 'Appearance',
-        sub: 'Light or dark, the theme, and your own colours.',
+        sub: 'Light or dark, the theme, your own colours and the app icon.',
         icon: 'palette',
         tile: '#BF5AF2',
-        words: 'theme dark light colour color accent contrast',
+        words: 'theme dark light colour color accent contrast app icon logo dock taskbar',
       },
       {
         id: 'library',
@@ -153,7 +154,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         label: 'Sources',
         sub: 'Everything besides your own music: online search, radio, podcasts, free downloads, playlist import, lyrics and your own servers.',
         icon: 'sparkle',
-        tile: '#AF52DE',
+        tile: '#00B8A9',
         words: 'sources services plugins radio podcasts free music lyrics youtube spotify soundcloud audius jamendo ccmixter archive nextcloud playlist link import wasm install search add remove',
       },
     ],
@@ -174,7 +175,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         label: 'Keyboard shortcuts',
         sub: 'Keys that work anywhere in FluidMusic.',
         icon: 'keyboard',
-        tile: '#8E8E93',
+        tile: '#A2845E',
         words: 'shortcuts keys hotkeys',
       },
       {
@@ -182,7 +183,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         label: 'About and updates',
         sub: 'Version, release notes and updates.',
         icon: 'info',
-        tile: '#0A84FF',
+        tile: '#3D7DD8',
         words: 'version update release notes licence',
       },
     ],
@@ -276,6 +277,20 @@ function Appearance() {
               </button>
             ))}
           </div>
+        </div>
+      </Group>
+      <Group title="App icon" foot={iconNote(iconPlatform.value)}>
+        <div class="set-block app-icons">
+          {APP_ICONS.map(([id, name]) => (
+            <button
+              class={`b app-icon${appIcon.value === id ? ' on' : ''}`}
+              aria-pressed={appIcon.value === id}
+              onClick={() => void setAppIcon(id).catch(() => showToast('The icon couldn’t be changed'))}
+            >
+              <img src={`./icons/${id}.png`} width={64} height={64} alt="" />
+              <span>{name}</span>
+            </button>
+          ))}
         </div>
       </Group>
       <Group title="Custom colours" foot="Change any part of the theme. Pick a colour, type a hex code, or adjust hue, saturation and lightness.">
@@ -822,7 +837,7 @@ export function SettingsPage({ section }: { section?: string }) {
                     class={`b set-nav-i${cur === d.id ? ' on' : ''}`}
                     onClick={() => setCur(d.id)}
                   >
-                    <span class="set-tile" style={{ background: d.tile }}>
+                    <span class="set-tile" style={{ '--tile': d.tile }}>
                       <Icon name={d.icon} size={14} stroke={2.2} />
                     </span>
                     <span class="set-nav-n">{d.label}</span>
@@ -835,7 +850,7 @@ export function SettingsPage({ section }: { section?: string }) {
         </nav>
         <section class="set-main" id="set-panel" role="tabpanel" aria-labelledby={`set-tab-${cur}`}>
           <header class="set-header">
-            <span class="set-tile lg" style={{ background: def.tile }}>
+            <span class="set-tile lg" style={{ '--tile': def.tile }}>
               <Icon name={def.icon} size={22} stroke={2.1} />
             </span>
             <div>

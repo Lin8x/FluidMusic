@@ -8,7 +8,7 @@ import { hasKey, prefs, setService, type Service, type ServicePrefs } from '../l
 export function Tile({ s, big }: { s: Service; big?: boolean }) {
   const size = big ? 44 : 32;
   return (
-    <span class="svc-tile" style={{ background: s.color, width: `${size}px`, height: `${size}px` }} aria-hidden="true">
+    <span class="svc-tile" style={{ backgroundColor: s.color, width: `${size}px`, height: `${size}px` }} aria-hidden="true">
       {s.name[0]}
     </span>
   );

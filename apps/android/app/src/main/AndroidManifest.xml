@@ -47,16 +47,88 @@
         android:theme="@style/Theme.FluidMusic">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".PlayerActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- One launcher entry for each app icon; exactly one is enabled (Settings, Appearance, App icon).
+             The default keeps the name MainActivity: existing home screen icons point at it. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".PlayerActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Dark"
+            android:targetActivity=".PlayerActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_dark"
+            android:roundIcon="@mipmap/ic_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Light"
+            android:targetActivity=".PlayerActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_light"
+            android:roundIcon="@mipmap/ic_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Minimal"
+            android:targetActivity=".PlayerActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_minimal"
+            android:roundIcon="@mipmap/ic_minimal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Ocean"
+            android:targetActivity=".PlayerActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_ocean"
+            android:roundIcon="@mipmap/ic_ocean">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Sunset"
+            android:targetActivity=".PlayerActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_sunset"
+            android:roundIcon="@mipmap/ic_sunset">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".data.InstallReceiver"

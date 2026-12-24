@@ -227,7 +227,7 @@ function Pinned({ liked, songs }: { liked: number | null; songs: number }) {
     <nav class="lib-pinned" aria-label="Pinned">
       {pins.map((p) => (
         <button class="b pin" onClick={p.go}>
-          <span class="pin-ic" style={{ background: p.color }} aria-hidden="true">
+          <span class="pin-ic" style={{ backgroundColor: p.color }} aria-hidden="true">
             <Icon name={p.icon} size={18} fill={p.icon === 'heart'} />
           </span>
           <span class="tt">

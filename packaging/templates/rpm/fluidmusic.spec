@@ -37,7 +37,7 @@ cp -a usr %{buildroot}/
 /usr/bin/fluidmusic
 /usr/lib/FluidMusic
 /usr/share/applications/FluidMusic.desktop
-/usr/share/icons/hicolor/*/apps/fluidmusic.png
+/usr/share/icons/hicolor/*/apps/fluidmusic*
 
 %changelog
 * Sun Dec 06 2026 FluidMusic contributors - {{VERSION}}-1

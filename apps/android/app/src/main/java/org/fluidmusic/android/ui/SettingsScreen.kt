@@ -1,5 +1,11 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.AppIcons
+import org.fluidmusic.android.data.AppIcon
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
@@ -115,9 +121,9 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
     "Listening" to listOf(
         SettingsEntry("Music", "Music folders", "Where FluidMusic finds your music", Icons.Filled.Folder, 0xFFFF9F0A),
         SettingsEntry("Playback", "Playback", "Quality, gapless, autoplay, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
-        SettingsEntry("Following", "Following", "Whose new songs Home shows, and how often to look for them", Icons.Filled.Person, 0xFFFF9F0A),
-        SettingsEntry("Appearance", "Appearance", "Light or dark, theme and colours", Icons.Filled.Palette, 0xFFBF5AF2),
-        SettingsEntry("Services", "Sources", "YouTube, Spotify, free music, radio, podcasts, lyrics and plugins", Icons.Filled.Apps, 0xFFAF52DE),
+        SettingsEntry("Following", "Following", "Whose new songs Home shows, and how often to look for them", Icons.Filled.Person, 0xFFFF6B2C),
+        SettingsEntry("Appearance", "Appearance", "Light or dark, theme, colours and the app icon", Icons.Filled.Palette, 0xFFBF5AF2),
+        SettingsEntry("Services", "Sources", "YouTube, Spotify, free music, radio, podcasts, lyrics and plugins", Icons.Filled.Apps, 0xFF00B8A9),
         SettingsEntry("Import", import, "Likes and playlists from other services", Icons.Filled.Download, 0xFFFF9F0A),
     ),
     "Your data" to listOf(
@@ -127,13 +133,13 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
     ),
     "Server and app" to listOf(
         SettingsEntry("Server", "Server", "Connection, devices and backup servers", Icons.Filled.Dns, 0xFF636366),
-        SettingsEntry("About", about, "Version and updates", Icons.Filled.Info, 0xFF0A84FF),
+        SettingsEntry("About", about, "Version and updates", Icons.Filled.Info, 0xFF3D7DD8),
     ),
 )
 
 @Composable
 private fun IconTile(icon: ImageVector, tint: Long, size: androidx.compose.ui.unit.Dp = 32.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * .28f)).background(Color(tint)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).lit(Color(tint), RoundedCornerShape(size * .28f)), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * .58f))
     }
 }
@@ -674,6 +680,41 @@ private fun BackupsSection(backups: Backups) {
     }
 }
 
+/** The icon on the home screen. It belongs to the device, not to a profile. */
+@Composable
+private fun AppIconPicker(readOnly: Boolean) {
+    T(stringResource(R.string.icon_title), 15.sp, FontWeight.SemiBold)
+    if (LocalTv.current) {
+        Muted(stringResource(R.string.icon_tv), modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+        return
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var current by remember { mutableStateOf(AppIcons.current(ctx)) }
+    Muted(stringResource(R.string.icon_sub), modifier = Modifier.padding(top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp, bottom = 16.dp)) {
+        AppIcon.entries.forEach { icon ->
+            val shape = RoundedCornerShape(16.dp)
+            Column(
+                Modifier.width(92.dp)
+                    .semantics { selected = current == icon }
+                    .tappable(shape) {
+                        if (!readOnly) {
+                            AppIcons.choose(ctx, icon)
+                            current = icon
+                        }
+                    }
+                    .then(if (current == icon) Modifier.border(2.dp, P.pal.accent.color(), shape) else Modifier)
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(painterResource(icon.picture), null, Modifier.size(60.dp))
+                Spacer(Modifier.height(6.dp))
+                T(stringResource(icon.label), 13.sp, FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppearanceSection() {
     val app = LocalApp.current
@@ -701,6 +742,7 @@ private fun AppearanceSection() {
             }
         }
     }
+    AppIconPicker(readOnly)
     T("Custom colours", 15.sp, FontWeight.SemiBold)
     Muted("Change any part of the theme with hue, saturation and lightness.")
     var open by remember { mutableStateOf<String?>(null) }

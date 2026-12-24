@@ -188,6 +188,41 @@ try {
   await p.waitForTimeout(300);
   check(!(await p.locator('.recents').count()), 'recent searches stay open over Settings');
   check(await p.locator('.search-log .recent-row').count(), 'Settings › Privacy has no search history');
+
+  // Settings > Appearance > App icon: every icon loads, picking one changes the browser tab.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.waitForTimeout(300);
+  await p.getByRole('tab', { name: 'Appearance' }).click();
+  await p.waitForTimeout(400);
+  const icons = p.locator('.app-icon');
+  check((await icons.count()) === 6, 'the app icon picker should offer six icons');
+  if (await icons.count()) {
+    check(await p.evaluate(() => [...document.querySelectorAll('.app-icon img')].every((i) => i.complete && i.naturalWidth === 192)), 'an app icon picture is missing');
+    await p.getByRole('button', { name: 'Ocean', exact: true }).click();
+    const tab = await p.evaluate(() => [...document.querySelectorAll('link[rel="icon"]')].map((l) => l.getAttribute('href')));
+    check(tab.length === 2 && tab.every((h) => h.includes('/ocean')), `picking Ocean left the browser tab with ${tab}`);
+    for (const [name, w, h] of [['wide', 1440, 900], ['narrow-tall', 390, 844]]) {
+      await p.setViewportSize({ width: w, height: h });
+      await p.waitForTimeout(300);
+      await icons.first().scrollIntoViewIfNeeded();
+      check((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name}: the icon picker spills off the side`);
+      await p.screenshot({ path: path.join(OUT, `${name}-app-icon.png`) });
+    }
+    await p.getByRole('button', { name: 'Default', exact: true }).click();
+  }
+
+  // The icon at its real sizes on light, dark and colored backgrounds.
+  const real = await ctx.newPage();
+  await real.setViewportSize({ width: 900, height: 560 });
+  await real.goto(`http://127.0.0.1:${port}/manifest.webmanifest`);
+  await real.evaluate(async () => {
+    const names = ['default', 'dark', 'light', 'minimal', 'ocean', 'sunset'];
+    document.body.style.margin = '0';
+    document.body.innerHTML = ['#fff', '#141416', '#2f7df0', '#e8a25c'].map((bg) => `<div style="background:${bg};height:140px;display:flex;align-items:center;gap:10px;padding:0 14px">${names.map((n) => [64, 32, 16].map((s) => `<img src="/icons/${n}${s > 32 ? '' : '-32'}.png" width="${s}" height="${s}">`).join('')).join('')}</div>`).join('');
+    await Promise.all([...document.images].map((i) => i.decode()));
+  });
+  await real.screenshot({ path: path.join(OUT, 'app-icon-sizes.png') });
+  await real.close();
 } catch (e) {
   fail.push(String(e));
 } finally {

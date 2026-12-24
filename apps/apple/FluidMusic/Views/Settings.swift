@@ -17,7 +17,7 @@ struct SettingsLabel: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 29, height: 29)
-                .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(LitSurface(color: tint, shape: RoundedRectangle(cornerRadius: 7, style: .continuous)))
         }
     }
 }
@@ -43,35 +43,35 @@ struct SettingsView: View {
                 }
             }
             Section {
-                NavigationLink { LockSettings() } label: { SettingsLabel(title: "Lock and decoy", symbol: "lock.fill", tint: .gray) }
-                NavigationLink { PrivacySettings() } label: { SettingsLabel(title: "Privacy", symbol: "hand.raised.fill", tint: .blue) }
+                NavigationLink { LockSettings() } label: { SettingsLabel(title: "Lock and decoy", symbol: "lock.fill", tint: Color(hex: "#8E8E93")) }
+                NavigationLink { PrivacySettings() } label: { SettingsLabel(title: "Privacy", symbol: "hand.raised.fill", tint: Color(hex: "#64D2FF")) }
                 if !app.inDecoy {
-                    NavigationLink { ServicesSettings() } label: { SettingsLabel(title: "Services", symbol: "square.grid.2x2.fill", tint: Color(hex: "#AF52DE")) }
-                    NavigationLink { PluginsSettings() } label: { SettingsLabel(title: "Plugins", symbol: "puzzlepiece.extension.fill", tint: Color(hex: "#30B0C7")) }
+                    NavigationLink { ServicesSettings() } label: { SettingsLabel(title: "Services", symbol: "square.grid.2x2.fill", tint: Color(hex: "#00B8A9")) }
+                    NavigationLink { PluginsSettings() } label: { SettingsLabel(title: "Plugins", symbol: "puzzlepiece.extension.fill", tint: Color(hex: "#A2845E")) }
                 }
             }
             Section("Listening") {
-                NavigationLink { PlaybackSettings() } label: { SettingsLabel(title: "Playback", symbol: "play.fill", tint: .pink) }
-                NavigationLink { AppearanceSettings() } label: { SettingsLabel(title: "Appearance", symbol: "paintpalette.fill", tint: .purple) }
+                NavigationLink { PlaybackSettings() } label: { SettingsLabel(title: "Playback", symbol: "play.fill", tint: Color(hex: "#FF375F")) }
+                NavigationLink { AppearanceSettings() } label: { SettingsLabel(title: "Appearance", symbol: "paintpalette.fill", tint: Color(hex: "#BF5AF2")) }
                 if !app.inDecoy {
-                    NavigationLink { ImportView() } label: { SettingsLabel(title: "Import from other services", symbol: "square.and.arrow.down.fill", tint: .orange) }
+                    NavigationLink { ImportView() } label: { SettingsLabel(title: "Import from other services", symbol: "square.and.arrow.down.fill", tint: Color(hex: "#FF9F0A")) }
                 }
             }
             if !app.inDecoy {
                 Section("Your data") {
-                    NavigationLink { SyncSettings() } label: { SettingsLabel(title: "Sync", symbol: "arrow.triangle.2.circlepath", tint: .blue) }
-                    NavigationLink { BackupSettings() } label: { SettingsLabel(title: "Backups", symbol: "externaldrive.fill.badge.checkmark", tint: .green) }
+                    NavigationLink { SyncSettings() } label: { SettingsLabel(title: "Sync", symbol: "arrow.triangle.2.circlepath", tint: Color(hex: "#0A84FF")) }
+                    NavigationLink { BackupSettings() } label: { SettingsLabel(title: "Backups", symbol: "externaldrive.fill.badge.checkmark", tint: Color(hex: "#30D158")) }
                 }
             }
             Section("Server and app") {
                 NavigationLink { ServerSettings() } label: {
                     HStack {
-                        SettingsLabel(title: "Server", symbol: "server.rack", tint: Color(white: 0.45))
+                        SettingsLabel(title: "Server", symbol: "server.rack", tint: Color(hex: "#636366"))
                         Spacer()
                         if let name = app.health?.name { Text(name).foregroundStyle(.secondary).lineLimit(1) }
                     }
                 }
-                NavigationLink { AboutUpdatesView() } label: { SettingsLabel(title: "About and updates", symbol: "info.circle.fill", tint: .blue) }
+                NavigationLink { AboutUpdatesView() } label: { SettingsLabel(title: "About and updates", symbol: "info.circle.fill", tint: Color(hex: "#3D7DD8")) }
             }
         }
         .scrollContentBackground(.hidden)
@@ -609,6 +609,51 @@ struct BackupSettings: View {
     }
 }
 
+/// The icon on the Home Screen. iOS keeps the choice, for the device rather than a profile.
+struct AppIconSection: View {
+    static let choices = ["Default", "Dark", "Light", "Minimal", "Ocean", "Sunset"]
+    @State private var current = "Default"
+    @State private var failed = false
+
+    var body: some View {
+        if UIApplication.shared.supportsAlternateIcons {
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 88))], spacing: 10) {
+                    ForEach(Self.choices, id: \.self) { name in
+                        Button { choose(name) } label: {
+                            VStack(spacing: 6) {
+                                Image("IconChoice-\(name)").resizable().frame(width: 60, height: 60)
+                                Text(LocalizedStringKey(name)).font(.footnote.weight(.semibold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(current == name ? Color.accentColor : .clear, lineWidth: 2))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(current == name ? .isSelected : [])
+                    }
+                }
+                .onAppear { current = Self.choices.first { "AppIcon-\($0)" == UIApplication.shared.alternateIconName } ?? "Default" }
+            } header: { Text("App icon") } footer: {
+                Text(failed ? "iOS couldn’t change the icon. Try again." : "Changes the icon on your Home Screen; iOS shows a short message when it does. Default also follows the Home Screen’s dark and tinted looks.")
+            }
+        }
+    }
+
+    private func choose(_ name: String) {
+        Task { @MainActor in
+            do {
+                try await UIApplication.shared.setAlternateIconName(name == "Default" ? nil : "AppIcon-\(name)")
+                current = name
+                failed = false
+            } catch {
+                failed = true
+            }
+        }
+    }
+}
+
 struct AppearanceSettings: View {
     @Environment(AppModel.self) private var app
     @State private var open: String?
@@ -660,6 +705,7 @@ struct AppearanceSettings: View {
                     Text("Text and background are hard to tell apart (contrast \(String(format: "%.1f", ratio)):1). Aim for at least 4.5:1.").foregroundStyle(.orange)
                 }
             } header: { Text("Custom colours") }
+            AppIconSection()
         }
         .navigationTitle("Appearance")
     }

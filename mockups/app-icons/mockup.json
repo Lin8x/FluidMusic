@@ -3,9 +3,9 @@
   "title": "FluidMusic app icon options",
   "artifact": "https://claude.ai/artifact/9RDN9LVWfgJAepHMTMTth3",
   "artifact_version": "1798068030-6f6a",
-  "status": "draft",
-  "approved_on": null,
-  "approved_app_version": null,
+  "status": "approved",
+  "approved_on": "2026-12-23",
+  "approved_app_version": "0.25.0",
   "approved_commit": null,
   "license": "Apache-2.0",
   "files": [
@@ -14,8 +14,18 @@
     "app.js",
     "images/"
   ],
-  "real_source_files": [],
-  "choice": null,
+  "real_source_files": [
+    "design/icons/app/",
+    "scripts/icons.py",
+    "apps/desktop/src/lib/appIcon.ts",
+    "apps/desktop/src-tauri/src/app_icon.rs",
+    "apps/android/app/src/main/java/org/fluidmusic/android/data/AppIcons.kt"
+  ],
+  "choice": {
+    "number": 1,
+    "name": "Record",
+    "source": "design/icons/app/default.svg"
+  },
   "concepts": [
     {
       "number": 1,
@@ -80,6 +90,7 @@
   ],
   "notes": [
     "Round 1 (2026-12-23): 12 original concepts in a macOS Big Sur-like 3D style, all on the same squircle and padding. Each can be seen dark, light, at 64 to 16 px on four backgrounds, in a dock, and in a preview of Settings > Appearance > App icon with a note on what each platform can switch.",
-    "The chosen icon goes in choice."
-  ]
+    "Dan picked 1, Record, on 2026-12-23 (\"i like the record do that one\"). The final set is in design/icons/app: default, dark, light, minimal, ocean and sunset, plus tinted for iOS. The final drawing has a slightly larger label than the concept."
+  ],
+  "stale_after_days": 90
 }
