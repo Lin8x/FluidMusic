@@ -240,6 +240,22 @@ export const feedItems = computed(() => {
   });
 });
 
+/**
+ * The pictures to try for a new song, best first: the release's cover, then
+ * the one from where it plays. Lists saved by older versions can hold ids the
+ * server has forgotten, and a YouTube video's picture is found by its id.
+ */
+export function pictureIds(x: FeedItem): string[] {
+  const ids = [x.song?.image, x.ext?.image, x.ext?.service === 'youtube' ? `yt-${x.ext.id}` : null];
+  return [...new Set(ids.filter((i): i is string => !!i))];
+}
+
+/** A picture for an artist on the list who isn't in your library: one of their new songs. */
+export function artistPictureIds(name: string): string[] {
+  const x = feed.value.items.find((i) => artistKey(i.artist) === artistKey(name) && pictureIds(i).length);
+  return x ? pictureIds(x) : [];
+}
+
 /** Whether a look is due (never for "Only when I refresh"). */
 export function due(now = Date.now(), f = feed.value, p = followPrefs(settings.value)): boolean {
   return p.artists.length > 0 && now - f.checked >= EVERY_MS[p.every];

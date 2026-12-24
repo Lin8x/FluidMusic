@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { Connect } from './Connect';
+import { Cover } from '../components/Cover';
 import { TrackList } from '../components/Lists';
 import { conn } from '../lib/store';
 import type { Track } from '../lib/api';
@@ -54,6 +55,21 @@ describe('Connect', () => {
     expect(conn.value).toBeNull();
     // The token field never shows the token in clear text.
     expect(token.type).toBe('password');
+  });
+});
+
+describe('Cover', () => {
+  it('shows the next picture when one does not load, then the letter', () => {
+    conn.value = { url: 'http://x', token: 'fm_x' } as typeof conn.value;
+    const root = mount(<Cover src={['http://x/a', 'http://x/b']} trackId={null} seed="Low Tide" />);
+    const img = () => root.querySelector('img');
+    expect(img()?.getAttribute('src')).toBe('http://x/a');
+    act(() => void img()!.dispatchEvent(new Event('error')));
+    expect(img()?.getAttribute('src')).toBe('http://x/b');
+    act(() => void img()!.dispatchEvent(new Event('error')));
+    expect(img()).toBeNull();
+    expect(root.textContent).toBe('L');
+    conn.value = null;
   });
 });
 

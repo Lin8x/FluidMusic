@@ -1,14 +1,14 @@
 // Follow an artist, and Home's "New from artists you like".
 import { useEffect, useState } from 'preact/hooks';
 import type { Track } from '../lib/api';
-import { canLook, checkFollowed, checkedLine, checking, feedItems, followed, hideArtist, isFollowing, releasedLine, toggleFollow, type FeedItem } from '../lib/following';
+import { canLook, checkFollowed, checkedLine, checking, feedItems, followed, hideArtist, isFollowing, pictureIds, releasedLine, toggleFollow, type FeedItem } from '../lib/following';
 import { visibleArtists } from '../lib/library';
 import { artistKey } from '../lib/owned';
 import { playTracks } from '../lib/player';
 import { inDecoy } from '../lib/profiles';
 import { EXTERNAL_NAMES } from '../lib/services';
-import { api, go, showToast } from '../lib/store';
-import { Cover, TrackCover } from './Cover';
+import { go, showToast } from '../lib/store';
+import { Cover, TrackCover, pictures } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
@@ -70,7 +70,6 @@ export function NewFromFollowed() {
 function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
   const h = x.ext;
   const title = x.song?.title ?? h?.title ?? x.free?.title ?? '';
-  const image = x.song?.image ?? h?.image;
   const source = h ? (EXTERNAL_NAMES[h.service] ?? h.service) : x.song ? 'On Deezer' : x.free?.external?.source;
   const open = () => (h ? playExternal(h) : x.free ? onPlayFree() : window.open(x.song!.url, '_blank', 'noopener'));
   const on = x.song && x.song.kind !== 'single' ? `${title}, from ${x.song.release}` : title;
@@ -78,7 +77,7 @@ function NewCard({ x, onPlayFree }: { x: FeedItem; onPlayFree: () => void }) {
     <div class="card shelf-card found-card new-card has-more">
       <button class="b card-main" onClick={open} aria-label={h || x.free ? `Play ${title} by ${x.artist}` : `Open ${title} by ${x.artist} on Deezer`} title={on}>
         <span class="card-art">
-          {x.free ? <TrackCover t={x.free} radius={8} /> : <Cover src={image ? (api.value?.mediaImageUrl(image) ?? null) : null} trackId={null} seed={title} radius={8} />}
+          {x.free ? <TrackCover t={x.free} radius={8} /> : <Cover src={pictures(pictureIds(x))} trackId={null} seed={title} radius={8} />}
           {x.song && <span class="card-src card-when">{releasedLine(x.song.date)}</span>}
           {source && <span class={`card-src${h ? ` src-${h.service}` : ''}`}>{source}</span>}
         </span>

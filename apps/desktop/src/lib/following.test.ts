@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalHit, NewSong } from './api';
-import { DEFAULT_FOLLOW, MAX_AUTO, checkedLine, due, followPrefs, justAdded, likedArtists, matchHit, mergeFeed, releasedLine, withArtist, withLiked, withoutArtist, type FeedItem } from './following';
+import { DEFAULT_FOLLOW, MAX_AUTO, checkedLine, due, followPrefs, justAdded, likedArtists, matchHit, mergeFeed, pictureIds, releasedLine, withArtist, withLiked, withoutArtist, type FeedItem } from './following';
 import { DEFAULT_SETTINGS } from './store';
 
 describe('artists you follow', () => {
@@ -65,6 +65,14 @@ describe('new releases', () => {
   const item = (song: NewSong, key = song.title): FeedItem => ({ key, artist: song.artist, found: now, song });
   const hit = (title: string, artist: string, duration_ms: number | null = 200_000): ExternalHit => ({
     service: 'youtube', id: title, title, artist, duration_ms, image: null, url: `https://www.youtube.com/watch?v=${title}`, embed: null,
+  });
+
+  it('tries every picture a song has', () => {
+    const song = rel('Low Tide', '2026-12-18');
+    const ext = { ...hit('abc', 'Harbor Lights'), image: 'forgotten' };
+    expect(pictureIds({ ...item(song), ext })).toEqual(['deezer-1', 'forgotten', 'yt-abc']);
+    expect(pictureIds({ ...item(song), song: undefined, ext: { ...ext, image: 'yt-abc' } })).toEqual(['yt-abc']);
+    expect(pictureIds({ ...item(song), song: undefined, ext: { ...ext, service: 'spotify', image: null } })).toEqual([]);
   });
 
   it('picks the song itself, not a cover, another song or a remix', () => {

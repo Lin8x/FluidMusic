@@ -13,6 +13,7 @@ import org.fluidmusic.android.data.justAdded
 import org.fluidmusic.android.data.likedArtists
 import org.fluidmusic.android.data.matchHit
 import org.fluidmusic.android.data.mergeFeed
+import org.fluidmusic.android.data.pictureIds
 import org.fluidmusic.android.data.releasedLine
 import org.fluidmusic.android.data.withArtist
 import org.fluidmusic.android.data.withLiked
@@ -105,6 +106,15 @@ class FollowingTest {
         assertEquals("5 days ago", releasedLine("2026-12-18", today))
         assertEquals("1 week ago", releasedLine("2026-12-12", today))
         assertEquals("3 weeks ago", releasedLine("2026-12-02", today))
+    }
+
+    @Test
+    fun triesEveryPictureASongHas() {
+        val ext = hit("abc", "Harbor Lights").copy(image = "forgotten")
+        val x = FollowItem("k", "Harbor Lights", 0, ext, song = rel("Low Tide", "2026-12-18"))
+        assertEquals(listOf("deezer-1", "forgotten", "yt-abc"), x.pictureIds())
+        assertEquals(listOf("yt-abc"), x.copy(song = null, ext = ext.copy(image = "yt-abc")).pictureIds())
+        assertEquals(emptyList<String>(), x.copy(song = null, ext = ext.copy(service = "spotify", image = null)).pictureIds())
     }
 
     @Test

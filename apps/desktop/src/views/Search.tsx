@@ -4,7 +4,7 @@
 import { artistsOf } from "../lib/credits";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AlbumGrid, ArtistGrid, TrackList } from "../components/Lists";
-import { Cover } from "../components/Cover";
+import { Cover, pictures } from "../components/Cover";
 import {
   suggestionTrack,
   type Album,
@@ -754,7 +754,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
               >
                 <span class="st-art">
                   <Cover
-                    src={stationImages.value[s.uuid] ?? s.image}
+                    src={pictures([stationImages.value[s.uuid] ?? s.image])}
                     trackId={null}
                     seed={s.name}
                     radius={8}

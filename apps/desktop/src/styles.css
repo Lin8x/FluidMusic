@@ -2002,6 +2002,14 @@ span.cover {
   min-width: 0;
 }
 
+.set-row > .cover {
+  flex: none;
+}
+
+.set-row > .cover + .set-l {
+  flex-basis: 140px;
+}
+
 .set-t {
   font-weight: 600;
 }

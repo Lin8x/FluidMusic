@@ -8,6 +8,12 @@ function hue(seed: string): number {
   return (h >>> 0) % 360;
 }
 
+/** Addresses for picture ids from the server, for `src`. */
+export const pictures = (ids: (string | null | undefined)[]): string[] => {
+  const a = api.value;
+  return a ? ids.flatMap((id) => (id ? [a.mediaImageUrl(id)] : [])) : [];
+};
+
 export function Cover({
   trackId,
   seed,
@@ -16,15 +22,15 @@ export function Cover({
   round = false,
   src,
 }: {
-  /** Use instead of trackId for covers that aren't library tracks. */
-  src?: string | null;
+  /** Use instead of trackId for covers that aren't library tracks. With a list, the first that loads is shown. */
+  src?: string | null | string[];
   trackId: number | null | undefined;
   seed: string;
   size?: number | string;
   radius?: number;
   round?: boolean;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const a = api.value;
   const h = hue(seed);
   const px = (v: number | string) => (typeof v === 'number' ? `${v}px` : v);
@@ -36,8 +42,9 @@ export function Cover({
     background: `linear-gradient(150deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 22%))`,
   };
   const v = coverVersion.value;
-  const url = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) + (v ? `&v=${v}` : '') : null;
-  if (!a || !url || failedUrl === url) {
+  const given = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) + (v ? `&v=${v}` : '') : null;
+  const url = (Array.isArray(given) ? given : [given]).find((u) => u && !failed.includes(u));
+  if (!a || !url) {
     return (
       <span class="cover" style={style} aria-hidden="true">
         <span class="cover-initial">{seed.trim().charAt(0).toUpperCase()}</span>
@@ -52,7 +59,7 @@ export function Cover({
       loading="lazy"
       decoding="async"
       style={style}
-      onError={() => setFailedUrl(url)}
+      onError={() => setFailed((f) => [...f, url])}
     />
   );
 }

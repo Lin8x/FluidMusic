@@ -116,6 +116,14 @@ data class FollowItem(
     val song: NewSong? = null,
 )
 
+/**
+ * The pictures to try for a new song, best first: the release's cover, then
+ * the one from where it plays. Lists saved by older versions can hold ids the
+ * server has forgotten, and a YouTube video's picture is found by its id.
+ */
+fun FollowItem.pictureIds(): List<String> =
+    listOfNotNull(song?.image, ext?.image, ext?.takeIf { it.service == "youtube" }?.let { "yt-${it.id}" }).filter { it.isNotEmpty() }.distinct()
+
 @Serializable
 data class FollowFeed(
     val checked: Long = 0,

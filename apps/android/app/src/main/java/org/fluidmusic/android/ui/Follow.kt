@@ -47,6 +47,7 @@ import org.fluidmusic.android.data.ServiceIds
 import org.fluidmusic.android.data.artistKey
 import org.fluidmusic.android.data.checkedLine
 import org.fluidmusic.android.data.inSearch
+import org.fluidmusic.android.data.pictureIds
 import org.fluidmusic.android.data.releasedLine
 import org.fluidmusic.android.data.usable
 import org.fluidmusic.android.playback.Playback
@@ -114,7 +115,7 @@ private fun NewCard(x: FollowItem, playFree: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().tappable { play() }.padding(6.dp)) {
         Box {
-            MediaArt(x.song?.image ?: h?.image, title)
+            MediaArt(x.pictureIds(), title)
             x.song?.let { Chip(releasedLine(it.date), Modifier.align(Alignment.TopStart)) }
             Chip(if (h != null) EXTERNAL_NAMES[h.service] ?: h.service else if (x.free != null) "Free" else "On Deezer", Modifier.align(Alignment.BottomStart))
         }
@@ -157,6 +158,22 @@ private fun Chip(text: String, modifier: Modifier) {
     Box(modifier.padding(6.dp).background(Color.Black.copy(alpha = .62f), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) {
         T(text, 11.sp, FontWeight.Bold, Color.White, maxLines = 1)
     }
+}
+
+/** An artist on the list: the cover of a song of theirs you have, or else of a new one. */
+@Composable
+private fun ArtistArt(name: String) {
+    val app = LocalApp.current
+    val key = artistKey(name)
+    val mine = remember(key, app.visibleTracks) { app.visibleTracks.firstOrNull { t -> t.allArtists.any { artistKey(it.name) == key } } }
+    if (mine != null) {
+        Cover(mine.id, name, 36.dp, round = true)
+    } else {
+        val items = app.following.feed.items
+        val images = remember(key, items) { items.firstOrNull { artistKey(it.artist) == key && it.pictureIds().isNotEmpty() }?.pictureIds() ?: emptyList() }
+        MediaArt(images, name, 36.dp, 18.dp)
+    }
+    Spacer(Modifier.width(12.dp))
 }
 
 /** Settings › Following: whose new songs Home shows, whether artists you like are added on their own, how often to look, and where. */
@@ -204,6 +221,7 @@ fun FollowingSettings() {
         }
         p.artists.forEach { a ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ArtistArt(a)
                 T(a, 15.sp, modifier = Modifier.weight(1f))
                 Btn("Hide") { f.hide(a) }
             }
@@ -213,6 +231,7 @@ fun FollowingSettings() {
             Muted("Never added on their own.", 13.sp)
             p.hidden.forEach { a ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ArtistArt(a)
                     T(a, 15.sp, modifier = Modifier.weight(1f))
                     Btn("Show again") { f.follow(a) }
                 }

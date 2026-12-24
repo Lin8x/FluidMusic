@@ -530,9 +530,17 @@ async fn podcast_stream(
 }
 
 async fn image(_: Auth, State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
-    let url = crate::external::deezer_cover_url(&id)
-        .or_else(|| s.inner.media_catalog.url(&id))
-        .ok_or_else(|| ApiError::not_found("image"))?;
+    let url = match crate::external::deezer_cover_url(&id) {
+        Some(url) => {
+            crate::external::deezer_turn().await;
+            url
+        }
+        None => s
+            .inner
+            .media_catalog
+            .url(&id)
+            .ok_or_else(|| ApiError::not_found("image"))?,
+    };
     let r = relay(&s, &url, None, Some(4 * 1024 * 1024), false).await?;
     let ok = r
         .headers()

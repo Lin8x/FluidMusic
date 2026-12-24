@@ -70,6 +70,26 @@ class Radio(private val s: AppState, private val d: Discovery) {
         return r.stations
     }
 
+    /** Looks up saved stations whose picture isn't known yet, once each. */
+    suspend fun loadImages(list: List<SavedStation>) {
+        val a = s.api ?: return
+        if (!allowed) return
+        for (x in list) {
+            if (x.uuid in images) continue
+            images[x.uuid] = null
+            try {
+                val r = a.radioStation(x.uuid)
+                d.log(r.lookups)
+                remember(listOf(r.station))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                images.remove(x.uuid)
+                throw e
+            } catch (_: Exception) {
+                // It keeps its letter.
+            }
+        }
+    }
+
     fun track(st: Station) = Track(
         id = negId("radio:${st.uuid}"), title = st.name, artist = st.country ?: s.str(R.string.radio_live_radio),
         genre = st.tags.take(2).joinToString(", ").ifEmpty { null }, codec = st.codec ?: "Stream", bitrate = st.bitrate,

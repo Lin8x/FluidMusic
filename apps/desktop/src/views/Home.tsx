@@ -5,7 +5,7 @@
 import { artistNames } from '../lib/credits';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
-import { Cover, TrackCover } from '../components/Cover';
+import { Cover, TrackCover, pictures } from '../components/Cover';
 import { ItemCard, Shelf, Tile, libItems } from '../components/LibItems';
 import { MusicSources } from '../components/MusicSources';
 import { RewindCard } from '../components/Rewind';
@@ -18,8 +18,8 @@ import { visibleTracks } from '../lib/library';
 import { history } from '../lib/listening';
 import { playsOf } from '../lib/discovery';
 import { playTracks, shufflePlay } from '../lib/player';
-import { subscriptions } from '../lib/podcasts';
-import { favourites, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
+import { feeds, loadFeed, podcastsAllowed, subscriptions } from '../lib/podcasts';
+import { favourites, loadStationImages, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
 import { inDecoy } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
 import { go, libraryLoaded, me, overlay, refreshLibrary, serverStatus } from '../lib/store';
@@ -38,8 +38,31 @@ function Hello() {
   );
 }
 
+/** Looks up the artwork of the shows and stations you saved: only their names are kept with your profile. */
+function useSavedArt() {
+  const pods = subscriptions.value;
+  const stations = favourites.value;
+  const podsOn = podcastsAllowed.value;
+  const radioOn = radioAllowed.value;
+  useEffect(() => {
+    if (podsOn) void (async () => {
+      for (const p of pods.slice(0, 12)) await loadFeed(p.feed);
+    })();
+  }, [podsOn, pods.length]);
+  useEffect(() => {
+    if (radioOn) void loadStationImages(stations.slice(0, 12));
+  }, [radioOn, stations.length]);
+}
+
+/** A followed show's artwork, once its feed is read. */
+function PodcastCover({ feed, title }: { feed: string; title: string }) {
+  const st = feeds.value[feed];
+  return <Cover src={st && st !== 'loading' && 'feed' in st ? pictures([st.feed.image]) : null} trackId={null} seed={title} radius={8} />;
+}
+
 export function Home() {
   const [chip, setChip] = useState<Chip>('all');
+  useSavedArt();
   if (!libraryLoaded.value) return serverStatus.value === 'checking' ? <Loading /> : <Offline />;
   const songs = visibleTracks.value;
   const size = libSize(songs.length);
@@ -85,7 +108,7 @@ export function Home() {
             <div class="card shelf-card">
               <button class="b card-main" onClick={() => go({ name: 'podcast', feed: p.feed })}>
                 <span class="card-art">
-                  <Cover trackId={null} seed={p.title} radius={8} />
+                  <PodcastCover feed={p.feed} title={p.title} />
                 </span>
                 <span class="card-t">{p.title}</span>
                 <span class="card-s">{p.author ?? 'Podcast'}</span>
@@ -100,7 +123,7 @@ export function Home() {
             <div class="card shelf-card">
               <button class="b card-main" onClick={() => void playStation(s)} aria-label={`Play ${s.name}`}>
                 <span class="card-art">
-                  <Cover src={stationImages.value[s.uuid] ?? null} trackId={null} seed={s.name} radius={8} />
+                  <Cover src={pictures([stationImages.value[s.uuid]])} trackId={null} seed={s.name} radius={8} />
                 </span>
                 <span class="card-t">{s.name}</span>
                 <span class="card-s">{s.tags.slice(0, 2).join(', ') || s.country || 'Radio'}</span>
@@ -340,7 +363,7 @@ function EmptyHome() {
             <div class="card shelf-card">
               <button class="b card-main" onClick={() => void playStation(s)} aria-label={`Play ${s.name}`}>
                 <span class="card-art">
-                  <Cover src={stationImages.value[s.uuid] ?? s.image} trackId={null} seed={s.name} radius={8} />
+                  <Cover src={pictures([stationImages.value[s.uuid] ?? s.image])} trackId={null} seed={s.name} radius={8} />
                 </span>
                 <span class="card-t">{s.name}</span>
                 <span class="card-s">{s.tags.slice(0, 2).join(', ') || s.country || 'Radio'}</span>
@@ -355,7 +378,7 @@ function EmptyHome() {
             <div class="card shelf-card">
               <button class="b card-main" onClick={() => go({ name: 'podcast', feed: p.feed })}>
                 <span class="card-art">
-                  <Cover trackId={null} seed={p.title} radius={8} />
+                  <PodcastCover feed={p.feed} title={p.title} />
                 </span>
                 <span class="card-t">{p.title}</span>
                 <span class="card-s">{p.author ?? 'Podcast'}</span>

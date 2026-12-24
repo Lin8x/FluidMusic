@@ -90,7 +90,11 @@ fun lyricsStore(): LyricsStore = (LocalContext.current.applicationContext as Flu
 
 /** Station and show artwork through your server, over a coloured initial. */
 @Composable
-fun MediaArt(image: String?, seed: String, size: Dp? = null, radius: Dp = 8.dp) {
+fun MediaArt(image: String?, seed: String, size: Dp? = null, radius: Dp = 8.dp) = MediaArt(listOfNotNull(image), seed, size, radius)
+
+/** The first of these pictures that loads. */
+@Composable
+fun MediaArt(images: List<String>, seed: String, size: Dp? = null, radius: Dp = 8.dp) {
     val app = LocalApp.current
     val h = (seed.hashCode() and 0x7fffffff) % 360
     val grad = Brush.linearGradient(listOf(Color.hsl(h.toFloat(), .45f, .42f), Color.hsl(((h + 40) % 360).toFloat(), .5f, .22f)))
@@ -98,8 +102,10 @@ fun MediaArt(image: String?, seed: String, size: Dp? = null, radius: Dp = 8.dp) 
     Box(mod, contentAlignment = Alignment.Center) {
         T(seed.trim().take(1).uppercase(), 22.sp, FontWeight.ExtraBold, Color.White.copy(alpha = .85f))
         val api = app.api
+        var at by remember(images) { mutableIntStateOf(0) }
+        val image = images.getOrNull(at)
         if (api != null && image != null) {
-            AsyncImage(model = api.mediaImageUrl(image), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            AsyncImage(model = api.mediaImageUrl(image), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(), onError = { at++ })
         }
     }
 }
@@ -201,6 +207,7 @@ fun RadioShelf() {
     var popular by remember { mutableStateOf<List<Station>>(emptyList()) }
     LaunchedEffect(r.homeAllowed) { popular = runCatching { r.search(null, null).take(12) }.getOrDefault(emptyList()) }
     val favs = r.favourites
+    LaunchedEffect(favs.size) { r.loadImages(favs.take(16)) }
     val favSet = favs.map { it.uuid }.toSet()
     val cards = favs.map { it to r.images[it.uuid] } + popular.filter { it.uuid !in favSet }.map { toSaved(it, 0) to it.image }
     if (cards.isEmpty()) return

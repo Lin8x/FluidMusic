@@ -1513,17 +1513,31 @@ const SONGS_PER_ALBUM: usize = 3;
 /// Deezer answers 50 requests in 5 seconds, so they go out one by one.
 const DEEZER_PAUSE: Duration = Duration::from_millis(110);
 
-/// The image id of a release's cover. It names the release instead of a
+/// The image id of a release's cover. It names the picture instead of a
 /// catalog entry, so the apps can keep it for weeks and across restarts.
-fn deezer_cover(id: u64) -> String {
-    format!("deezer-{id}")
+/// The picture itself (see `media::PICTURES`) comes from Deezer's image host;
+/// asking the API for it would count towards its limit, and a Home full of
+/// covers went over that and stayed without pictures.
+fn deezer_cover(r: &DeezerRelease) -> String {
+    match &r.cover {
+        Some(md5) => format!("dz-{md5}"),
+        None => format!("deezer-{}", r.id),
+    }
 }
 
-/// The address behind an id from `deezer_cover`; anything else is none.
+/// The address behind a `deezer-` id from `deezer_cover`; anything else is none.
 pub fn deezer_cover_url(image: &str) -> Option<String> {
     let id = image.strip_prefix("deezer-")?;
     (!id.is_empty() && id.len() < 20 && id.bytes().all(|b| b.is_ascii_digit()))
         .then(|| format!("{DEEZER_API}/album/{id}/image?size=big"))
+}
+
+/// Waits for a turn to ask Deezer's API for a cover, so a page full of them
+/// stays within its limit.
+pub async fn deezer_turn() {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = TURN.lock().await;
+    tokio::time::sleep(DEEZER_PAUSE).await;
 }
 
 /// One release in Deezer's list of an artist's albums.
@@ -1533,6 +1547,8 @@ pub struct DeezerRelease {
     pub title: String,
     pub kind: String,
     pub date: String,
+    /// The name of its cover on Deezer's image host.
+    pub cover: Option<String>,
 }
 
 /// The releases that came out from `since` to `until` (YYYY-MM-DD), newest
@@ -1555,6 +1571,8 @@ pub fn deezer_releases(v: &Value, since: &str, until: &str) -> Vec<DeezerRelease
                 title: s(a, "title").filter(|t| !t.trim().is_empty())?,
                 kind,
                 date,
+                cover: s(a, "md5_image")
+                    .filter(|m| m.len() == 32 && m.bytes().all(|b| b.is_ascii_hexdigit())),
             })
         })
         .collect();
@@ -1643,7 +1661,7 @@ async fn artist_releases(
                 kind: r.kind.clone(),
                 date: r.date.clone(),
                 duration_ms,
-                image: deezer_cover(r.id),
+                image: deezer_cover(&r),
                 url: format!("https://www.deezer.com/album/{}", r.id),
             });
         }
@@ -2385,7 +2403,8 @@ mod tests {
         let v = json!({"data": [
             {"id": 1, "title": "Old Salt", "release_date": "2019-05-03", "record_type": "album"},
             {"id": 2, "title": "Low Tide", "release_date": "2026-11-20", "record_type": "single"},
-            {"id": 3, "title": "Breakwater", "release_date": "2026-12-18", "record_type": "ep"},
+            {"id": 3, "title": "Breakwater", "release_date": "2026-12-18", "record_type": "ep",
+             "md5_image": "0123456789abcdef0123456789abcdef"},
             {"id": 4, "title": "Low tide", "release_date": "2026-11-20", "record_type": "single"},
             {"id": 5, "title": "Best Of", "release_date": "2026-12-01", "record_type": "compile"},
             {"id": 6, "title": "Not Yet", "release_date": "2027-02-01", "record_type": "album"},
@@ -2393,9 +2412,17 @@ mod tests {
         ]});
         let r = deezer_releases(&v, "2026-10-01", "2026-12-24");
         assert_eq!(r.iter().map(|x| x.id).collect::<Vec<_>>(), vec![3, 2]);
+        assert_eq!(deezer_cover(&r[0]), "dz-0123456789abcdef0123456789abcdef");
         assert_eq!(
-            deezer_cover_url(&deezer_cover(302127)).as_deref(),
-            Some("https://api.deezer.com/album/302127/image?size=big")
+            Catalog::default().url(&deezer_cover(&r[0])).as_deref(),
+            Some(
+                "https://cdn-images.dzcdn.net/images/cover/0123456789abcdef0123456789abcdef/500x500-000000-80-0-0.jpg"
+            )
+        );
+        // Without the cover's name, the API is asked for it.
+        assert_eq!(
+            deezer_cover_url(&deezer_cover(&r[1])).as_deref(),
+            Some("https://api.deezer.com/album/2/image?size=big")
         );
         for bad in ["deezer-", "deezer-1/../2", "302127", "deezer--1"] {
             assert_eq!(deezer_cover_url(bad), None);
