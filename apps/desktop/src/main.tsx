@@ -6,6 +6,7 @@ import { initVault } from './lib/vault';
 import { deviceSecret } from './lib/profiles';
 import { startRemoteTarget } from './lib/remote';
 import { available, startUpdates, updateStatus, VERSION } from './lib/updates/updater';
+import { startAppIcon } from './lib/appIcon';
 import { watchShape } from './lib/layout/shape';
 import './styles.css';
 
@@ -41,6 +42,7 @@ async function start(): Promise<void> {
   // The layout follows the window's width and height, live (lib/layout/shape.ts).
   watchShape();
   render(<App />, document.getElementById('app')!);
+  void startAppIcon();
   startRemoteTarget();
   registerServiceWorker();
   void startUpdates();

@@ -1,5 +1,8 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -132,9 +135,14 @@ fun TrackCover(t: Track, size: androidx.compose.ui.unit.Dp? = null, radius: andr
     }
 }
 
+/** A lit 3D surface like the app icon: brighter at the top, a light upper edge, a soft shadow. */
+fun Modifier.lit(color: Color, shape: Shape): Modifier = shadow(1.5.dp, shape).background(
+    Brush.verticalGradient(0f to lerp(color, Color.White, .26f), .55f to color, 1f to lerp(color, Color.Black, .16f)), shape,
+).border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = .45f), .3f to Color.Transparent), shape)
+
 @Composable
 fun Avatar(p: ProfileRecord?, size: androidx.compose.ui.unit.Dp = 44.dp, name: String = p?.name ?: "?", color: String = p?.color ?: "#5E5CE6", photo: String? = p?.photo) {
-    Box(Modifier.size(size).clip(CircleShape).background(color.color()), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).lit(color.color(), CircleShape).clip(CircleShape), contentAlignment = Alignment.Center) {
         if (photo != null && photo.startsWith("data:image")) {
             val bytes = remember(photo) { runCatching { android.util.Base64.decode(photo.substringAfter(","), 0) }.getOrNull() }
             if (bytes != null) AsyncImage(model = bytes, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())

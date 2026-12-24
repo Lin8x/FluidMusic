@@ -20,7 +20,7 @@ import type { ProfileRecord } from '../lib/vault';
 const DEVICE = 'computer';
 
 export function Avatar({ p, size = 44 }: { p: Pick<ProfileRecord, 'name' | 'color' | 'photo'>; size?: number }) {
-  const style = { width: `${size}px`, height: `${size}px`, background: p.color, fontSize: `${Math.round(size * 0.42)}px` };
+  const style = { width: `${size}px`, height: `${size}px`, backgroundColor: p.color, fontSize: `${Math.round(size * 0.42)}px` };
   if (p.photo) return <img class="pavatar" src={p.photo} alt="" style={style} />;
   return (
     <span class="pavatar" style={style} aria-hidden="true">

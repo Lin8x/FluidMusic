@@ -2,6 +2,17 @@
 <resources>
     <string name="app_name">FluidMusic</string>
 
+    <!-- App icon (Settings, Appearance). -->
+    <string name="icon_title">App icon</string>
+    <string name="icon_sub">Changes the icon on your home screen. Some launchers take a few seconds, or drop the old icon so you have to add it again. With themed icons on, Android colours it itself.</string>
+    <string name="icon_tv">Android TV shows a wide banner instead of an icon, and an app can\'t change it.</string>
+    <string name="icon_default">Default</string>
+    <string name="icon_dark">Dark</string>
+    <string name="icon_light">Light</string>
+    <string name="icon_minimal">Minimal</string>
+    <string name="icon_ocean">Ocean</string>
+    <string name="icon_sunset">Sunset</string>
+
     <!-- About and updates (Settings). New screens put their text here so it can be translated. -->
     <string name="about_title">About and updates</string>
     <string name="about_app">FluidMusic %1$s</string>

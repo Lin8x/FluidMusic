@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="i1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3744"/><stop offset="0.5" stop-color="#1b1822"/><stop offset="1" stop-color="#0f0d14"/></linearGradient>
+<filter id="i2" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="26"/><feOffset dy="26" result="a"/><feFlood flood-color="#000" flood-opacity="0.4"/><feComposite in2="a" operator="in" result="A"/><feGaussianBlur in="SourceAlpha" stdDeviation="5.2"/><feOffset dy="6.5" result="c"/><feFlood flood-color="#000" flood-opacity="0.27999999999999997"/><feComposite in2="c" operator="in" result="C"/><feOffset in="SourceAlpha" dy="6"/><feGaussianBlur stdDeviation="2.4" result="o"/><feComposite in="SourceAlpha" in2="o" operator="out" result="p"/><feFlood flood-color="#fff" flood-opacity="0.5"/><feComposite in2="p" operator="in" result="H"/><feOffset in="SourceAlpha" dy="-10"/><feGaussianBlur stdDeviation="6.25" result="q"/><feComposite in="SourceAlpha" in2="q" operator="out" result="r"/><feFlood flood-color="#000" flood-opacity="0.4"/><feComposite in2="r" operator="in" result="L"/><feMerge><feMergeNode in="A"/><feMergeNode in="C"/><feMergeNode in="SourceGraphic"/><feMergeNode in="L"/><feMergeNode in="H"/></feMerge></filter>
+<linearGradient id="i3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#ece6ff"/><stop offset="1" stop-color="#cfc2ff"/></linearGradient>
+<filter id="i4" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="9"/><feOffset dy="4" result="a"/><feFlood flood-color="#000" flood-opacity="0.4"/><feComposite in2="a" operator="in" result="A"/><feGaussianBlur in="SourceAlpha" stdDeviation="1.8"/><feOffset dy="1.0" result="c"/><feFlood flood-color="#000" flood-opacity="0.27999999999999997"/><feComposite in2="c" operator="in" result="C"/><feOffset in="SourceAlpha" dy="5"/><feGaussianBlur stdDeviation="2.0" result="o"/><feComposite in="SourceAlpha" in2="o" operator="out" result="p"/><feFlood flood-color="#fff" flood-opacity="0.8"/><feComposite in2="p" operator="in" result="H"/><feOffset in="SourceAlpha" dy="-9"/><feGaussianBlur stdDeviation="5.625" result="q"/><feComposite in="SourceAlpha" in2="q" operator="out" result="r"/><feFlood flood-color="#000" flood-opacity="0.25"/><feComposite in2="r" operator="in" result="L"/><feMerge><feMergeNode in="A"/><feMergeNode in="C"/><feMergeNode in="SourceGraphic"/><feMergeNode in="L"/><feMergeNode in="H"/></feMerge></filter>
+<linearGradient id="i5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a48bff"/><stop offset="0.5" stop-color="#8a68f7"/><stop offset="1" stop-color="#7349e8"/></linearGradient>
+<radialGradient id="i6" cx="0.5" cy="-0.1" r="0.75"><stop offset="0" stop-color="#fff" stop-opacity="0.18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<g id="background">
+<rect width="1024" height="1024" fill="url(#i5)"/>
+<rect width="1024" height="1024" fill="url(#i6)"/>
+</g>
+<g id="object">
+<g filter="url(#i2)"><circle cx="512" cy="506" r="360" fill="url(#i1)" /></g><circle cx="512" cy="506" r="262" fill="none" stroke="#fff" stroke-width="10" opacity=".16"/><g filter="url(#i4)"><circle cx="512" cy="506" r="150" fill="url(#i3)" /></g><circle cx="512" cy="506" r="30" fill="#15121b" />
+</g>
+</svg>

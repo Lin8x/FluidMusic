@@ -69,6 +69,23 @@ struct CoverView: View {
     }
 }
 
+/// A lit 3D surface like the app icon: brighter at the top, a light upper edge, a soft shadow.
+struct LitSurface<S: InsettableShape>: View {
+    let color: Color
+    let shape: S
+
+    var body: some View {
+        shape.fill(color)
+            .overlay(shape.fill(LinearGradient(stops: [
+                .init(color: .white.opacity(0.26), location: 0),
+                .init(color: .clear, location: 0.55),
+                .init(color: .black.opacity(0.16), location: 1),
+            ], startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+    }
+}
+
 struct AvatarView: View {
     let name: String
     let color: String
@@ -82,7 +99,7 @@ struct AvatarView: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color(hex: color))
+            LitSurface(color: Color(hex: color), shape: Circle())
             if let photo, photo.hasPrefix("data:image"), let data = Data(base64Encoded: String(photo.split(separator: ",").last ?? "")),
                let img = UIImage(data: data) {
                 Image(uiImage: img).resizable().scaledToFill()

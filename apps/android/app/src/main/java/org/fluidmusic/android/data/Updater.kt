@@ -33,7 +33,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.fluidmusic.android.BuildConfig
 import org.fluidmusic.android.FluidApp
-import org.fluidmusic.android.MainActivity
+import org.fluidmusic.android.PlayerActivity
 import org.fluidmusic.android.R
 import org.fluidmusic.vault.releaseCheckFile
 import org.fluidmusic.vault.releaseHasKey
@@ -408,7 +408,7 @@ class Updater(private val ctx: Context) {
                     description = ctx.getString(R.string.notif_channel_desc)
                 },
             )
-            val open = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, "about")
+            val open = Intent(ctx, PlayerActivity::class.java).putExtra(EXTRA_OPEN, "about")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pi = PendingIntent.getActivity(ctx, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = Notification.Builder(ctx, CHANNEL)

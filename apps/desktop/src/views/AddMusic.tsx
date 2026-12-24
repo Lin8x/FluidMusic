@@ -99,7 +99,7 @@ export function AddMusic() {
             {tiles.map((x) => (
               <div class={`am-tile${x.why ? ' off' : ''}`}>
                 <div class="am-top">
-                  <span class="am-ic" style={{ background: x.color }}>
+                  <span class="am-ic" style={{ backgroundColor: x.color }}>
                     {x.n[0]}
                   </span>
                   <span class="tt">

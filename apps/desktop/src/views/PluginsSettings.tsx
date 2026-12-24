@@ -13,7 +13,7 @@ export function PluginTile({ p, big }: { p: PluginView; big?: boolean }) {
   return (
     <span
       class="svc-tile"
-      style={{ background: p.color, width: `${size}px`, height: `${size}px` }}
+      style={{ backgroundColor: p.color, width: `${size}px`, height: `${size}px` }}
       aria-hidden="true"
     >
       {p.name[0]}

@@ -1867,20 +1867,75 @@ span.cover {
   white-space: nowrap;
 }
 
+/* A glyph on a small lit tile, like the app icon: bright top edge, soft gradient, soft shadow. */
 .set-tile {
   width: 22px;
   height: 22px;
   border-radius: 6px;
+  background: linear-gradient(
+    color-mix(in srgb, var(--tile), #fff 26%),
+    var(--tile) 55%,
+    color-mix(in srgb, var(--tile), #000 16%)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    inset 0 -1px 1px rgb(0 0 0 / 16%),
+    0 1px 2px rgb(0 0 0 / 35%);
   display: grid;
   place-items: center;
   color: #fff;
   flex: none;
 }
 
+/* The same light on other colored tiles and on avatars, whose color is set inline. */
+.svc-tile,
+.am-ic,
+.pin-ic,
+span.pavatar:not(.add) {
+  background-image: linear-gradient(rgb(255 255 255 / 26%), transparent 55%, rgb(0 0 0 / 16%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    inset 0 -1px 1px rgb(0 0 0 / 16%),
+    0 1px 2px rgb(0 0 0 / 35%);
+}
+
+.set-tile svg {
+  filter: drop-shadow(0 1px 0.5px rgb(0 0 0 / 30%));
+}
+
 .set-tile.lg {
   width: 44px;
   height: 44px;
   border-radius: 11px;
+}
+
+.app-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+
+.app-icon {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 6px 10px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-icon:hover {
+  background: var(--hover);
+}
+
+.app-icon.on {
+  border-color: var(--accent);
+}
+
+.app-icon img {
+  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 30%));
 }
 
 .set-none {
@@ -7658,8 +7713,12 @@ kbd {
   border-radius: 20px;
   display: grid;
   place-items: center;
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 24%, var(--card));
+  color: #fff;
+  background: linear-gradient(color-mix(in srgb, var(--accent), #fff 26%), var(--accent) 55%, color-mix(in srgb, var(--accent), #000 18%));
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 45%),
+    inset 0 -2px 3px rgb(0 0 0 / 18%),
+    0 8px 18px rgb(0 0 0 / 28%);
 }
 
 /* Settings › Library › Library file */

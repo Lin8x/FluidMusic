@@ -109,6 +109,7 @@ The design follows the [approved mockup](mockups/fluidmusic) (open its `index.ht
 - The mockup's six themes, light, dark or matching the system, and custom
   colours (with hue, saturation and lightness controls and a contrast
   warning). Android TV stays dark, like Android TV itself.
+- Six app icons to choose from in Settings, Appearance
 - Desktop: command palette (Ctrl/⌘ K) and keyboard shortcuts. Layouts for
   tablets, narrow windows and short windows. Android TV: remote-friendly
   focus and an on-screen QWERTY keyboard.
