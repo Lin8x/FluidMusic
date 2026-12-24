@@ -669,7 +669,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
                   In your library
                 </button>
               )}
-              <FollowButton name={artistName} />
+              <FollowButton name={artistName} sm />
             </span>
           </div>
           {artistNew.length > 0 && (

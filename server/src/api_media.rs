@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/media/image/{id}", get(image))
         .route("/external/search", axum::routing::post(external_search))
         .route("/external/similar", axum::routing::post(external_similar))
+        .route("/external/releases", axum::routing::post(external_releases))
         .route(
             "/listenbrainz/submit",
             axum::routing::post(listenbrainz_submit),
@@ -144,6 +145,33 @@ async fn external_similar(
         &crate::external::Endpoints::default(),
         &req.artists,
         &skip,
+    )
+    .await;
+    log(&r.lookups);
+    Ok(Json(r))
+}
+
+#[derive(Deserialize)]
+struct ReleasesRequest {
+    artists: Vec<String>,
+    /// How far back to look.
+    days: i64,
+}
+
+/// Songs your artists released lately, for "New from artists you like".
+async fn external_releases(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<ReleasesRequest>,
+) -> ApiResult<Json<crate::external::Releases>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let r = crate::external::releases(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &req.artists,
+        req.days,
     )
     .await;
     log(&r.lookups);
@@ -502,10 +530,8 @@ async fn podcast_stream(
 }
 
 async fn image(_: Auth, State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
-    let url = s
-        .inner
-        .media_catalog
-        .url(&id)
+    let url = crate::external::deezer_cover_url(&id)
+        .or_else(|| s.inner.media_catalog.url(&id))
         .ok_or_else(|| ApiError::not_found("image"))?;
     let r = relay(&s, &url, None, Some(4 * 1024 * 1024), false).await?;
     let ok = r

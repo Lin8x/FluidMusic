@@ -115,7 +115,7 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
     "Listening" to listOf(
         SettingsEntry("Music", "Music folders", "Where FluidMusic finds your music", Icons.Filled.Folder, 0xFFFF9F0A),
         SettingsEntry("Playback", "Playback", "Quality, gapless, autoplay, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
-        SettingsEntry("Following", "Following", "Artists you follow, and how often to look for their new songs", Icons.Filled.Person, 0xFFFF9F0A),
+        SettingsEntry("Following", "Following", "Whose new songs Home shows, and how often to look for them", Icons.Filled.Person, 0xFFFF9F0A),
         SettingsEntry("Appearance", "Appearance", "Light or dark, theme and colours", Icons.Filled.Palette, 0xFFBF5AF2),
         SettingsEntry("Services", "Sources", "YouTube, Spotify, free music, radio, podcasts, lyrics and plugins", Icons.Filled.Apps, 0xFFAF52DE),
         SettingsEntry("Import", import, "Likes and playlists from other services", Icons.Filled.Download, 0xFFFF9F0A),

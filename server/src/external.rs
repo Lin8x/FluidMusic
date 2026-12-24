@@ -1474,6 +1474,219 @@ pub async fn similar(
     }
 }
 
+/// One song from a new release.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct NewSong {
+    /// The artist asked about, as the app wrote it.
+    pub artist: String,
+    pub title: String,
+    /// The single, EP or album it's on.
+    pub release: String,
+    /// single, ep or album.
+    pub kind: String,
+    /// The day it came out, as YYYY-MM-DD.
+    pub date: String,
+    pub duration_ms: Option<u64>,
+    /// Image id for /api/media/image/{id}.
+    pub image: String,
+    /// The release's page on Deezer.
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Releases {
+    pub songs: Vec<NewSong>,
+    /// The artists Deezer has no exact match for, so nothing is known about
+    /// what they release.
+    pub unknown: Vec<String>,
+    /// The artists whose lookup failed: ask again later.
+    pub failed: Vec<String>,
+    pub lookups: Vec<Lookup>,
+}
+
+/// The most artists asked about at once.
+pub const MAX_RELEASE_ARTISTS: usize = 10;
+/// The newest releases looked at per artist.
+const RELEASES_PER_ARTIST: usize = 3;
+/// Songs taken from an EP or album, the most played first (a single gives one).
+const SONGS_PER_ALBUM: usize = 3;
+/// Deezer answers 50 requests in 5 seconds, so they go out one by one.
+const DEEZER_PAUSE: Duration = Duration::from_millis(110);
+
+/// The image id of a release's cover. It names the release instead of a
+/// catalog entry, so the apps can keep it for weeks and across restarts.
+fn deezer_cover(id: u64) -> String {
+    format!("deezer-{id}")
+}
+
+/// The address behind an id from `deezer_cover`; anything else is none.
+pub fn deezer_cover_url(image: &str) -> Option<String> {
+    let id = image.strip_prefix("deezer-")?;
+    (!id.is_empty() && id.len() < 20 && id.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("{DEEZER_API}/album/{id}/image?size=big"))
+}
+
+/// One release in Deezer's list of an artist's albums.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeezerRelease {
+    pub id: u64,
+    pub title: String,
+    pub kind: String,
+    pub date: String,
+}
+
+/// The releases that came out from `since` to `until` (YYYY-MM-DD), newest
+/// first. Compilations are left out: their songs are rarely new.
+pub fn deezer_releases(v: &Value, since: &str, until: &str) -> Vec<DeezerRelease> {
+    let s = |a: &Value, k: &str| a.get(k).and_then(Value::as_str).map(str::to_owned);
+    let mut out: Vec<DeezerRelease> = v
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            let date = s(a, "release_date")?;
+            let kind = s(a, "record_type").unwrap_or_else(|| "album".into());
+            if date.as_str() < since || date.as_str() > until || kind.starts_with("compil") {
+                return None;
+            }
+            Some(DeezerRelease {
+                id: a.get("id")?.as_u64()?,
+                title: s(a, "title").filter(|t| !t.trim().is_empty())?,
+                kind,
+                date,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.date.cmp(&a.date));
+    // The clean and explicit versions of one release are listed apart.
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|r| seen.insert(norm(&r.title)));
+    out
+}
+
+/// A release's songs to show, as (title, length): the most played ones first.
+pub fn deezer_songs(v: &Value, limit: usize) -> Vec<(String, Option<u64>)> {
+    let mut songs: Vec<&Value> = v
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    songs.sort_by_key(|t| std::cmp::Reverse(t.get("rank").and_then(Value::as_u64).unwrap_or(0)));
+    songs
+        .iter()
+        .filter_map(|t| {
+            let title = t.get("title")?.as_str()?.trim();
+            let secs = t.get("duration").and_then(Value::as_u64);
+            (!title.is_empty()).then(|| (title.to_owned(), secs.map(|s| s * 1000)))
+        })
+        .take(limit)
+        .collect()
+}
+
+/// A Deezer answer, one request at a time. Deezer reports errors, its rate
+/// limit included, as a normal answer with an `error` in it.
+async fn deezer(http: &reqwest::Client, url: reqwest::Url) -> Result<Value, String> {
+    let v = get_json(http.get(url)).await?;
+    tokio::time::sleep(DEEZER_PAUSE).await;
+    match v.get("error") {
+        Some(_) => Err("couldn't answer".into()),
+        None => Ok(v),
+    }
+}
+
+async fn artist_releases(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    name: &str,
+    since: &str,
+    until: &str,
+) -> Result<Option<Vec<NewSong>>, String> {
+    let at = |path: String, q: &[(&str, &str)]| {
+        reqwest::Url::parse_with_params(&format!("{}{path}", ep.deezer), q)
+            .map_err(|_| "isn't a valid address".to_owned())
+    };
+    let found = deezer(
+        http,
+        at("/search/artist".into(), &[("q", name), ("limit", "5")])?,
+    )
+    .await?;
+    let Some(id) = deezer_artist_id(&found, name) else {
+        return Ok(None);
+    };
+    let albums = deezer(
+        http,
+        at(format!("/artist/{id}/albums"), &[("limit", "100")])?,
+    )
+    .await?;
+    let mut out = Vec::new();
+    for r in deezer_releases(&albums, since, until)
+        .into_iter()
+        .take(RELEASES_PER_ARTIST)
+    {
+        let tracks = deezer(
+            http,
+            at(format!("/album/{}/tracks", r.id), &[("limit", "50")])?,
+        )
+        .await?;
+        let n = if r.kind == "single" {
+            1
+        } else {
+            SONGS_PER_ALBUM
+        };
+        for (title, duration_ms) in deezer_songs(&tracks, n) {
+            out.push(NewSong {
+                artist: name.to_owned(),
+                title,
+                release: r.title.clone(),
+                kind: r.kind.clone(),
+                date: r.date.clone(),
+                duration_ms,
+                image: deezer_cover(r.id),
+                url: format!("https://www.deezer.com/album/{}", r.id),
+            });
+        }
+    }
+    Ok(Some(out))
+}
+
+/// Songs the given artists released in the last `days` days (from Deezer,
+/// which needs no key), newest first. Only the artist names are sent.
+pub async fn releases(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    artists: &[String],
+    days: i64,
+) -> Releases {
+    let now = chrono::Utc::now().date_naive();
+    // A day ahead: it's already tomorrow somewhere.
+    let until = (now + chrono::Duration::days(1)).to_string();
+    let since = (now - chrono::Duration::days(days.clamp(1, 365))).to_string();
+    let mut r = Releases {
+        songs: Vec::new(),
+        unknown: Vec::new(),
+        failed: Vec::new(),
+        lookups: Vec::new(),
+    };
+    for name in artists.iter().take(MAX_RELEASE_ARTISTS) {
+        let q: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        if q.trim().is_empty() {
+            continue;
+        }
+        r.lookups
+            .push(lookup("api.deezer.com", format!("new releases by: {q}")));
+        // One artist failing doesn't stop the rest.
+        match artist_releases(http, ep, &q, &since, &until).await {
+            Ok(Some(songs)) => r.songs.extend(songs),
+            Ok(None) => r.unknown.push(name.clone()),
+            Err(_) => r.failed.push(name.clone()),
+        }
+    }
+    r.songs.sort_by(|a, b| b.date.cmp(&a.date));
+    r
+}
+
 async fn futures_join_all<F: std::future::Future>(fs: impl Iterator<Item = F>) -> Vec<F::Output> {
     let mut set = Vec::new();
     for f in fs {
@@ -2165,5 +2378,101 @@ mod tests {
             vec![("Tide Pool", "Okon"), ("Mirror Lake", "Okon")]
         );
         assert_eq!(r.lookups.len(), 3);
+    }
+
+    #[test]
+    fn reads_deezer_releases() {
+        let v = json!({"data": [
+            {"id": 1, "title": "Old Salt", "release_date": "2019-05-03", "record_type": "album"},
+            {"id": 2, "title": "Low Tide", "release_date": "2026-11-20", "record_type": "single"},
+            {"id": 3, "title": "Breakwater", "release_date": "2026-12-18", "record_type": "ep"},
+            {"id": 4, "title": "Low tide", "release_date": "2026-11-20", "record_type": "single"},
+            {"id": 5, "title": "Best Of", "release_date": "2026-12-01", "record_type": "compile"},
+            {"id": 6, "title": "Not Yet", "release_date": "2027-02-01", "record_type": "album"},
+            {"id": 7, "title": "No date"}
+        ]});
+        let r = deezer_releases(&v, "2026-10-01", "2026-12-24");
+        assert_eq!(r.iter().map(|x| x.id).collect::<Vec<_>>(), vec![3, 2]);
+        assert_eq!(
+            deezer_cover_url(&deezer_cover(302127)).as_deref(),
+            Some("https://api.deezer.com/album/302127/image?size=big")
+        );
+        for bad in ["deezer-", "deezer-1/../2", "302127", "deezer--1"] {
+            assert_eq!(deezer_cover_url(bad), None);
+        }
+        assert!(deezer_releases(&json!({}), "2026-10-01", "2026-12-24").is_empty());
+
+        let t = json!({"data": [
+            {"title": "Intro", "duration": 40, "rank": 10},
+            {"title": "Breakwater", "duration": 200, "rank": 900},
+            {"title": " ", "rank": 950}
+        ]});
+        assert_eq!(
+            deezer_songs(&t, 5),
+            vec![
+                ("Breakwater".to_owned(), Some(200_000)),
+                ("Intro".to_owned(), Some(40_000))
+            ]
+        );
+        assert_eq!(deezer_songs(&t, 1).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn finds_new_releases() {
+        use axum::{Router, extract::Path, extract::Query, routing::get};
+        let day = (chrono::Utc::now().date_naive() - chrono::Duration::days(3)).to_string();
+        let shown = day.clone();
+        let app = Router::new()
+            .route(
+                "/search/artist",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    axum::Json(match q["q"].as_str() {
+                        "Harbor Lights" => json!({"data": [{"id": 1, "name": "Harbor Lights"}]}),
+                        "Okon" => json!({"data": [{"id": 2, "name": "Okon"}]}),
+                        "Busy" => json!({"error": {"code": 4, "message": "Quota limit exceeded"}}),
+                        _ => json!({"data": [{"id": 3, "name": "Somebody Else"}]}),
+                    })
+                }),
+            )
+            .route(
+                "/artist/{id}/albums",
+                get(move |Path(id): Path<u64>| async move {
+                    axum::Json(if id == 1 {
+                        json!({"data": [
+                            {"id": 11, "title": "Breakwater", "release_date": day, "record_type": "single"},
+                            {"id": 12, "title": "Old", "release_date": "2001-01-01", "record_type": "album"}
+                        ]})
+                    } else {
+                        json!({"data": []})
+                    })
+                }),
+            )
+            .route(
+                "/album/{id}/tracks",
+                get(|Path(id): Path<u64>| async move {
+                    assert_eq!(id, 11);
+                    axum::Json(json!({"data": [
+                        {"title": "Breakwater", "duration": 200, "rank": 9},
+                        {"title": "Breakwater (Remix)", "duration": 240, "rank": 2}
+                    ]}))
+                }),
+            );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let ep = Endpoints {
+            deezer: base,
+            ..Endpoints::default()
+        };
+        let names = ["Harbor Lights", "Okon", "Nobody", "Busy", " "].map(String::from);
+        let r = releases(&reqwest::Client::new(), &ep, &names, 90).await;
+        assert_eq!(r.songs.len(), 1);
+        assert_eq!(r.songs[0].title, "Breakwater");
+        assert_eq!(r.songs[0].date, shown);
+        assert_eq!(r.songs[0].url, "https://www.deezer.com/album/11");
+        assert_eq!(r.songs[0].image, "deezer-11");
+        assert_eq!(r.unknown, vec!["Nobody"]);
+        assert_eq!(r.failed, vec!["Busy"]);
+        assert_eq!(r.lookups.len(), 4);
     }
 }

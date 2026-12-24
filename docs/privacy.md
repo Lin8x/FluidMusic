@@ -17,6 +17,8 @@ unless you turn it on.
 | A song's title and artist, or what you type | MusicBrainz, iTunes, Deezer, TheAudioDB and LRCLIB (and Last.fm, Discogs or AcoustID when the server has their keys), through your server | Only when you tap Search in a song's Edit details; turn it off with `[lookups] metadata = false` |
 | An artist's name, or what you type | MusicBrainz, Deezer, TheAudioDB, iTunes (and YouTube, when Services are on), through your server | Only when you tap Search in an artist's Edit artist; turn it off with `[lookups] metadata = false` |
 | A song's title and artist, or what you type, and the address of the page it was downloaded from | LRCLIB, your lyrics plugins, and that page (YouTube or another site, for its description and captions), through your server | Only when you open Find lyrics; never in decoy mode; turn it off with `[lookups] lyrics = false` or Find lyrics online in Settings › Privacy |
+| The names of the artists on your "New from artists you like" list | Deezer, through your server | Daily, or as often as you pick in Settings › Following, while YouTube, SoundCloud or Spotify is on; never in decoy mode; turn it off with `[lookups] external = false` |
+| The artist and title of each new song found that way, or an artist's name when Deezer doesn't know them | YouTube, SoundCloud, Spotify and free music sites, the ones you turned on, through your server | The same |
 | A request for the speech model | huggingface.co, from your server | Once, the first time you use Listen to the song with whisper.cpp; the song itself never leaves your server |
 
 Every discovery lookup is listed in Settings › Privacy. Turn discovery off

@@ -234,7 +234,7 @@ data class Settings(
     val discover: Boolean = true,
     /** Settings › Sources, by service id (see Services.kt). Missing ones use the defaults. */
     val services: Map<String, ServicePrefs> = emptyMap(),
-    /** Artists you follow, and how often to look for their new songs (see Following.kt). */
+    /** Artists whose new songs Home shows, and how often to look for them (see Following.kt). */
     val follow: FollowPrefs = FollowPrefs(),
     /** When the queue runs out, keep playing similar songs. */
     val autoplay: Boolean = true,

@@ -206,17 +206,10 @@ struct HomeView: View {
     @ViewBuilder private func few(_ songs: [Track], _ items: [LibItem]) -> some View {
         let tiles = homeTiles(items, max: 6)
         if tiles.count > 1 { Tiles(items: tiles) }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Your songs").font(.title2.bold())
-                Spacer()
-                Button("Shuffle") { player.shufflePlay(songs) }.font(.subheadline.bold())
-            }
-            let list = sortSongs(songs, .added, plays: { app.plays($0) })
-            ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) }
-        }
+        FMButton(title: "Shuffle all", primary: true) { player.shufflePlay(songs) }
         RewindCard()
         DiscoverySections()
+        Shelf(title: "Recently added", items: Array(sortItems(items.filter { $0.kind == .album || $0.kind == .song }, .added).prefix(14)))
     }
 
     @ViewBuilder private func many(_ songs: [Track], _ items: [LibItem]) -> some View {
@@ -227,11 +220,6 @@ struct HomeView: View {
         let tiles = homeTiles(items, max: 8)
         if !tiles.isEmpty { Tiles(items: tiles) }
         RewindCard()
-        let yours = Array(songs.sorted { app.plays($0) != app.plays($1) ? app.plays($0) > app.plays($1) : $0.id > $1.id }.prefix(6))
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Your songs").font(.title2.bold())
-            ForEach(yours.indices, id: \.self) { i in TrackRow(list: yours, i: i) }
-        }
         let played = Array(sortItems(items.filter { $0.played > 0 && $0.kind != .artist && $0.kind != .liked }, .played).prefix(14))
         if !played.isEmpty { Shelf(title: "On repeat", sub: "What you play the most", items: played) }
         DiscoverySections()

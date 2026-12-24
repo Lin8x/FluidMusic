@@ -16,6 +16,24 @@ export interface ExternalHit {
   score?: number;
 }
 
+/** One song from a new release. */
+export interface NewSong {
+  /** The artist it was looked up for. */
+  artist: string;
+  title: string;
+  /** The single, EP or album it's on. */
+  release: string;
+  /** single, ep or album. */
+  kind: string;
+  /** The day it came out, as YYYY-MM-DD. */
+  date: string;
+  duration_ms: number | null;
+  /** Image id for mediaImageUrl. */
+  image: string;
+  /** The release's page on Deezer. */
+  url: string;
+}
+
 /** A playlist found on YouTube, Spotify or SoundCloud. */
 export interface ExternalPlaylist {
   service: string;
@@ -1035,6 +1053,14 @@ export class Api {
       "POST",
       "/api/external/similar",
       { artists, skip },
+    );
+
+  /** Songs these artists released in the last `days` days (Deezer, through your server; at most 10 artists at once). */
+  externalReleases = (artists: string[], days: number) =>
+    this.req<{ songs: NewSong[]; unknown: string[]; failed: string[]; lookups: Lookup[] }>(
+      "POST",
+      "/api/external/releases",
+      { artists, days },
     );
 
   // ---------- downloads with yt-dlp (see lib/siteDownloads.ts) ----------
