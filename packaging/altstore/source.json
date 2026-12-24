@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.27.0",
+          "buildVersion": "27000",
+          "date": "2026-12-24",
+          "localizedDescription": "### Added\n- Every artist has a page, also ones you have no songs by: their photo, songs to play or save, and their albums and singles. Pressing an artist's name on a song or album opens it instead of playing the song. Update your server too (#82)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.27.0/FluidMusic-iOS.ipa",
+          "size": 22115560,
+          "minOSVersion": "17.0",
+          "sha256": "775f268c082639e890512d2001899fb00da9714f1db8408769cfdab85f69fd08"
+        },
+        {
           "version": "0.26.0",
           "buildVersion": "26000",
           "date": "2026-12-24",
@@ -213,16 +223,6 @@
           "size": 10837902,
           "minOSVersion": "17.0",
           "sha256": "258fc9debb6926903ffb4428f7b9f0d0b139e544519c55e8136bca9fb9400e8d"
-        },
-        {
-          "version": "0.6.0",
-          "buildVersion": "6000",
-          "date": "2026-12-11",
-          "localizedDescription": "### Added\n- Keep what the library knows about each song in a library file, and add songs into your music folder (#9)",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.6.0/FluidMusic-iOS.ipa",
-          "size": 10813345,
-          "minOSVersion": "17.0",
-          "sha256": "a95d72fd101e048c90b445ce1ad6b3a1e2f858d487263401981560f04731b71b"
         }
       ]
     }
