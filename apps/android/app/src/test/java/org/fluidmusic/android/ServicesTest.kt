@@ -31,14 +31,14 @@ class ServicesTest {
     @Test
     fun everyServiceIsOnByDefault() {
         val s = Settings()
-        for (id in listOf(ServiceIds.FREE, ServiceIds.RADIO, ServiceIds.PODCASTS, ServiceIds.LYRICS, ServiceIds.DETAILS)) {
+        for (id in listOf(ServiceIds.FREE, ServiceIds.RADIO, ServiceIds.PODCASTS, ServiceIds.LYRICS, ServiceIds.DETAILS, ServiceIds.YOUTUBE)) {
             assertTrue(id, s.usable(id))
             assertTrue(id, s.inSearch(id))
             assertTrue(id, s.onHome(id))
         }
-        // YouTube, Spotify and SoundCloud wait until you add them.
-        assertEquals(listOf(ServiceIds.YOUTUBE, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD), s.servicesToAdd().map { it.id })
-        assertNull(s.externalRequest("harbor lights"))
+        // YouTube is on too; Spotify and SoundCloud (which need keys) wait until you add them.
+        assertEquals(listOf(ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD), s.servicesToAdd().map { it.id })
+        assertEquals(true, s.externalRequest("harbor lights")?.youtube)
     }
 
     @Test
@@ -84,7 +84,7 @@ class ServicesTest {
         val s = Settings().withService(ServiceIds.PODCASTS) { it.copy(added = false, on = false) }
         assertFalse(s.usable(ServiceIds.PODCASTS))
         assertEquals(
-            listOf(ServiceIds.PODCASTS, ServiceIds.YOUTUBE, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD).sorted(),
+            listOf(ServiceIds.PODCASTS, ServiceIds.SPOTIFY, ServiceIds.SOUNDCLOUD).sorted(),
             s.servicesToAdd().map { it.id }.sorted(),
         )
         assertFalse(s.addedServices().any { it.id == ServiceIds.PODCASTS })

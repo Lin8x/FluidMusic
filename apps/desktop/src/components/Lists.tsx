@@ -15,6 +15,8 @@ import { downloading, songProgress } from '../lib/downloads';
 import { openInfo } from '../lib/info';
 import { videoByTrack, watching } from '../lib/videos';
 import { t as tr } from '../lib/i18n';
+import { isYoutubeTrack } from './EmbedPlayer';
+import { YoutubeSaveItems } from './PasteLink';
 
 export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
   const liked = isLiked(t);
@@ -151,6 +153,7 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
               Open on {t.external.source}
             </a>
           )}
+          {isYoutubeTrack(t) && t.external?.page && <YoutubeSaveItems page={t.external.page} act={act} />}
           {video && (
             <button role="menuitem" class="b hv menu-i" onClick={act(() => (watching.value = video))}>
               {tr('videos.watchVideo')}

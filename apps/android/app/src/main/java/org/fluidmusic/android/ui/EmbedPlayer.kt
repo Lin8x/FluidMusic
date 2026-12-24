@@ -52,6 +52,9 @@ object Embed {
     var open by mutableStateOf<ExternalHit?>(null)
 
     fun play(h: ExternalHit) {
+        // YouTube plays in FluidMusic's own player, from a temporary download on
+        // your server (server listen.rs); nothing is kept in your library.
+        if (h.service == "youtube") return Playback.playTracks(listOf(youtubeTrack(h)))
         if (Playback.playing) Playback.toggle()
         open = h
     }
@@ -71,6 +74,13 @@ private fun videoHtml(src: String, poster: String?): String =
     """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain;background:#000}</style></head>
 <body><video src="${esc(src)}" ${poster?.let { "poster=\"${esc(it)}\"" } ?: ""} controls autoplay playsinline></video></body></html>"""
+
+/** A YouTube result as a song for the player (id `yt-<video>` on the server). */
+fun youtubeTrack(h: ExternalHit): org.fluidmusic.android.data.Track =
+    org.fluidmusic.android.data.Suggestion(
+        id = "yt-${h.id}", title = h.title, artist = h.artist ?: "YouTube", source = "YouTube", license = "Not saved",
+        duration_ms = h.duration_ms ?: 0, page = h.url, because = "From YouTube", has_cover = true,
+    ).toTrack()
 
 /** Only the service's own player and its media hosts load inside the frame; links open outside. */
 private fun embedHtml(src: String): String {

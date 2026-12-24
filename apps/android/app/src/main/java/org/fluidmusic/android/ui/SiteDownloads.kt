@@ -346,7 +346,9 @@ fun SaveMenuButton(service: String, url: String, title: String) {
     val d = rememberDownloads()
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
-    if (!d.ready || !d.admin || service !in DOWNLOADABLE) return
+    if (!d.admin || service !in DOWNLOADABLE) return
+    // Downloads off: show the choices turned off, with the way to turn them on.
+    val off = !d.ready
     fun go(video: Boolean) {
         open = false
         scope.launch {
@@ -360,8 +362,12 @@ fun SaveMenuButton(service: String, url: String, title: String) {
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.Download, "Download $title", tint = P.pal.ink2.color()) }
         DropdownMenu(open, { open = false }) {
-            DropdownMenuItem(text = { T("Save song", 14.sp) }, onClick = { go(false) })
-            if (service == "youtube") DropdownMenuItem(text = { T("Save video", 14.sp) }, onClick = { go(true) })
+            DropdownMenuItem(text = { T("Download song", 14.sp) }, onClick = { go(false) }, enabled = !off)
+            if (service == "youtube") DropdownMenuItem(text = { T("Download video", 14.sp) }, onClick = { go(true) }, enabled = !off)
+            if (off) DropdownMenuItem(
+                text = { T("Turn on the YouTube downloader in Settings › Sources", 13.sp, color = P.pal.accentInk.color()) },
+                onClick = { open = false; Nav.go(Route.Settings("Services")) },
+            )
         }
     }
 }

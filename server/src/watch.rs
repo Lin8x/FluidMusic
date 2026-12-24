@@ -252,7 +252,7 @@ fn ready_at(id: &str) -> Option<Instant> {
 }
 
 /// YouTube asking to sign in to prove this isn't a bot.
-fn is_bot_check(why: &str) -> bool {
+pub fn is_bot_check(why: &str) -> bool {
     let l = why.to_ascii_lowercase();
     l.contains("not a bot") || l.contains("confirm you")
 }
