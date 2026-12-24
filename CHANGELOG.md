@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.27.0] - 2026-12-24
+
+### Added
+- Every artist has a page, also ones you have no songs by: their photo, songs to play or save, and their albums and singles. Pressing an artist's name on a song or album opens it instead of playing the song. Update your server too (#82)
 ## [0.26.0] - 2026-12-24
 
 ### Added
