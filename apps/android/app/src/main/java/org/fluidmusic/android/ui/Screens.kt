@@ -209,9 +209,9 @@ fun Hero(
     onPlay: () -> Unit = {},
     onShuffle: () -> Unit = {},
     buttons: (@Composable () -> Unit)? = null,
-    extra: @Composable () -> Unit = {},
     /** Who it's by, each name opening the artist's page. */
     by: List<NamePart> = emptyList(),
+    extra: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints {
         val wide = maxWidth >= org.fluidmusic.android.ui.adaptive.Breakpoints.Medium
