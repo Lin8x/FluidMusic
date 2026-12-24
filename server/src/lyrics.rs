@@ -9,6 +9,12 @@
 //! - `POST /api/tracks/{id}/lyrics/transcribe`: listens to the song with
 //!   Whisper (when it's on this computer) and writes timed lyrics from what
 //!   it hears. `GET` on the same path says how that's going.
+//! - `POST /api/tracks/{id}/lyrics/align`: times lyrics that have none to
+//!   the song, from YouTube's automatic captions or from Whisper (see
+//!   `lyrics_align.rs`), and saves them when asked. Its progress is the same
+//!   `GET .../transcribe`.
+//! - Lyrics found online while playing are remembered with the library, so a
+//!   song is looked up once.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path as FsPath, PathBuf};
@@ -43,6 +49,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/tracks/{id}/lyrics/transcribe",
             get(transcribe_status).post(transcribe_start),
+        )
+        .route(
+            "/tracks/{id}/lyrics/align",
+            axum::routing::post(align_start),
         )
 }
 
@@ -80,16 +90,31 @@ pub async fn save(
     if b.text.len() > MAX_LYRICS {
         return Err(ApiError::bad_request("those lyrics are too long"));
     }
+    let text = tidy(&b.text);
+    let in_file = write(&s, id, &text).await?;
+    let lyrics = (!text.is_empty()).then(|| Lyrics::from_text(&text, "file"));
+    Ok(Json(json!({
+        "lyrics": lyrics,
+        "saved_in": if in_file { "file" } else { "library" },
+    })))
+}
+
+/// Writes `text` (empty removes the lyrics) into song `id`'s file, or keeps
+/// it with the library when the file can't be written. True when it went
+/// into the file.
+async fn write(s: &AppState, id: i64, text: &str) -> ApiResult<bool> {
     let row = s
         .with_library(move |l| l.track(id))
         .await?
         .ok_or_else(|| ApiError::not_found("track"))?;
     let path = row.track.path.clone();
-    let text = tidy(&b.text);
-    let kept = kept_path(&s, &path);
+    let kept = kept_path(s, &path);
+    let found = found_path(s, &path);
     let p = path.clone();
-    let t = text.clone();
+    let t = text.to_owned();
     let in_file = tokio::task::spawn_blocking(move || {
+        // Lyrics of your own take over from any found online.
+        let _ = std::fs::remove_file(&found);
         let t = (!t.is_empty()).then_some(t.as_str());
         match fluidmusic_core::tags::write_lyrics(&p, t) {
             Ok(()) => {
@@ -122,14 +147,35 @@ pub async fn save(
     })?;
     s.inner.lyrics_cache.forget(id);
     if in_file {
-        let p = path.clone();
-        s.with_library(move |l| l.refresh_file(&p)).await?;
+        s.with_library(move |l| l.refresh_file(&path)).await?;
     }
-    let lyrics = (!text.is_empty()).then(|| Lyrics::from_text(&text, "file"));
-    Ok(Json(json!({
-        "lyrics": lyrics,
-        "saved_in": if in_file { "file" } else { "library" },
-    })))
+    Ok(in_file)
+}
+
+/// Where lyrics found online for the song at `song` are remembered.
+fn found_path(s: &AppState, song: &FsPath) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let key = hex::encode(Sha256::digest(song.to_string_lossy().as_bytes()));
+    s.inner.config.data_dir.join("lyrics-found").join(key)
+}
+
+/// Lyrics found online earlier for the song at `song` (see [`remember`]).
+pub fn remembered(s: &AppState, song: &FsPath) -> Option<Lyrics> {
+    let b = std::fs::read(found_path(s, song)).ok()?;
+    serde_json::from_slice(&b).ok()
+}
+
+/// Remembers lyrics found online for the song at `song`, so it isn't
+/// looked up again (not even after a restart).
+pub fn remember(s: &AppState, song: &FsPath, l: &Lyrics) {
+    let p = found_path(s, song);
+    let r = p
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&p, serde_json::to_vec(l).unwrap_or_default()));
+    if let Err(e) = r {
+        tracing::info!("couldn't remember lyrics found for a song: {e}");
+    }
 }
 
 /// Trims every line and the ends, and turns CRLF into LF.
@@ -240,10 +286,19 @@ async fn find(
     for l in &lookups {
         tracing::info!(to = %l.to, what = %l.what, "outside lookup");
     }
+    let youtube = t
+        .source
+        .as_deref()
+        .and_then(crate::source::youtube_id_of)
+        .is_some();
+    let tool = transcriber(&s);
     Ok(Json(json!({
         "found": found,
         "lookups": lookups,
-        "transcriber": transcriber(&s).map(|t| t.name()),
+        "transcriber": tool.as_ref().map(|t| t.name()),
+        // Lyrics with no times can be timed to the song: from YouTube's
+        // captions or by listening with Whisper.
+        "can_time": youtube || tool.is_some(),
     })))
 }
 
@@ -356,8 +411,13 @@ fn lrclib_found(mut hits: Vec<LrclibHit>, duration_s: u64) -> Vec<Found> {
     out
 }
 
-/// Lyrics from the song's source page: the description, and the captions.
-async fn from_page(s: &AppState, page: &str, lookups: &mut Vec<Lookup>) -> Vec<Found> {
+/// What the song's page says: from yt-dlp, or for YouTube without it
+/// (phones) from the watch page. With the site's name.
+async fn page_info(
+    s: &AppState,
+    page: &str,
+    lookups: &mut Vec<Lookup>,
+) -> Option<(SourceInfo, String)> {
     let yt = crate::source::youtube_id_of(page);
     let info = if s.inner.downloader.ready() {
         lookups.push(lookup(
@@ -381,42 +441,130 @@ async fn from_page(s: &AppState, page: &str, lookups: &mut Vec<Lookup>) -> Vec<F
             youtube_page(&s.inner.open_http, id).await
         }
         (None, None) => None,
-    };
-    let Some(info) = info else {
-        return Vec::new();
-    };
+    }?;
     let site = if yt.is_some() {
         "YouTube".to_owned()
     } else {
         info.extractor_key.clone().unwrap_or_else(|| host_of(page))
     };
+    Some((info, site))
+}
+
+/// Lyrics from the song's source page: the description (or else the
+/// creator's comments), and the captions.
+async fn from_page(s: &AppState, page: &str, lookups: &mut Vec<Lookup>) -> Vec<Found> {
+    let Some((info, site)) = page_info(s, page, lookups).await else {
+        return Vec::new();
+    };
     let name = info.title.clone().unwrap_or_default();
-    let mut out = Vec::new();
-    if let Some(text) = info.description.as_deref().and_then(lyrics_in_description)
-        && let Some(f) = Found::of(&format!("{site} description"), name.clone(), &text)
-    {
-        out.push(f);
-    }
+    let http = &s.inner.open_http;
     let lang = info.language.as_deref();
-    if let Some(sub) = info
+    let subs = match info
         .subtitles
         .as_ref()
         .and_then(|m| pick_subs(m, lang, false))
-        && let Some(text) = fetch_captions(&s.inner.open_http, sub).await
-        && let Some(f) = Found::of(&format!("{site} captions"), name.clone(), &text)
     {
-        out.push(f);
-    }
-    if let Some(sub) = info
+        Some(f) => fetch_cues(http, f).await,
+        None => None,
+    };
+    let auto = match info
         .automatic_captions
         .as_ref()
         .and_then(|m| pick_subs(m, lang, true))
-        && let Some(text) = fetch_captions(&s.inner.open_http, sub).await
-        && let Some(f) = Found::of(&format!("{site} automatic captions"), name, &text)
+    {
+        Some(f) => fetch_cues(http, f).await,
+        None => None,
+    };
+    let mut out = Vec::new();
+    let described = info.description.as_deref().and_then(lyrics_in_description);
+    if let Some(text) = &described
+        && let Some(f) = Found::of(&format!("{site} description"), name.clone(), text)
+    {
+        out.push(f);
+    }
+    // Nothing in the description: the creator often posts or pins them in
+    // a comment. A comment counts when it reads like lyrics, or holds many
+    // of the words heard in the song.
+    if described.is_none() && site == "YouTube" && s.inner.downloader.ready() {
+        let heard =
+            crate::lyrics_align::words_of(auto.as_deref().or(subs.as_deref()).unwrap_or(&[]));
+        let comments = creator_comments(s, page, lookups).await;
+        if let Some(text) = lyrics_in_comments(&comments, &heard)
+            && let Some(f) = Found::of(&format!("{site} comment"), name.clone(), &text)
+        {
+            out.push(f);
+        }
+    }
+    if let Some(c) = &subs
+        && let Some(f) = Found::of(&format!("{site} captions"), name.clone(), &to_lrc(c))
+    {
+        out.push(f);
+    }
+    if let Some(c) = &auto
+        && let Some(f) = Found::of(&format!("{site} automatic captions"), name, &to_lrc(c))
     {
         out.push(f);
     }
     out
+}
+
+/// A comment on a video, as yt-dlp gives it.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Comment {
+    pub text: String,
+    pub author_is_uploader: bool,
+    pub is_pinned: bool,
+}
+
+/// The top comments on a video, through yt-dlp.
+async fn creator_comments(s: &AppState, page: &str, lookups: &mut Vec<Lookup>) -> Vec<Comment> {
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct WithComments {
+        comments: Option<Vec<Comment>>,
+    }
+    lookups.push(lookup(&host_of(page), "lyrics in the video's comments"));
+    crate::source::ytdlp_json::<WithComments>(
+        s,
+        page,
+        &[
+            "--get-comments",
+            "--extractor-args",
+            "youtube:max_comments=80,all,0,0;comment_sort=top",
+        ],
+    )
+    .await
+    .map_err(|e| tracing::info!("yt-dlp couldn't read a video's comments: {e}"))
+    .ok()
+    .and_then(|w| w.comments)
+    .unwrap_or_default()
+}
+
+/// Lyrics in a video's comments: the creator's own or pinned comments
+/// first, then any that mention lyrics. A comment counts when it reads like
+/// lyrics, or when at least 4 of its lines hold words heard in the song.
+pub fn lyrics_in_comments(
+    comments: &[Comment],
+    heard: &[crate::lyrics_align::Word],
+) -> Option<String> {
+    let mut picked: Vec<&Comment> = comments
+        .iter()
+        .filter(|c| c.author_is_uploader || c.is_pinned)
+        .collect();
+    picked.extend(comments.iter().filter(|c| {
+        !(c.author_is_uploader || c.is_pinned) && c.text.to_lowercase().contains("lyric")
+    }));
+    for c in picked {
+        if let Some(l) = lyrics_in_description(&c.text) {
+            return Some(l);
+        }
+        let lines = c.text.lines().filter(|l| !l.trim().is_empty()).count();
+        if !heard.is_empty() && lines >= 4 && crate::lyrics_align::overlap(&c.text, heard) >= 0.4 {
+            return Some(tidy(&c.text));
+        }
+    }
+    None
 }
 
 fn host_of(page: &str) -> String {
@@ -460,7 +608,8 @@ fn pick_subs<'a>(
     keys.iter().find_map(|k| usable(k))
 }
 
-async fn fetch_captions(http: &reqwest::Client, f: &SubFile) -> Option<String> {
+/// The timed lines of a page's captions.
+async fn fetch_cues(http: &reqwest::Client, f: &SubFile) -> Option<Vec<Cue>> {
     let url = f.url.as_deref()?;
     let r = tokio::time::timeout(LOOKUP_TIMEOUT, http.get(url).send())
         .await
@@ -478,8 +627,7 @@ async fn fetch_captions(http: &reqwest::Client, f: &SubFile) -> Option<String> {
     } else {
         vtt_lines(&body)
     };
-    let lrc = to_lrc(&lines);
-    (!lrc.is_empty()).then_some(lrc)
+    (!lines.is_empty()).then_some(lines)
 }
 
 /// The description and captions of a YouTube video from its page, for
@@ -763,7 +911,7 @@ fn vtt_time(t: &str) -> Option<u64> {
 
 /// Caption text as a lyric line: tags, music notes and sound labels like
 /// "[Music]" taken out, spaces tidied.
-fn clean_cue(text: &str) -> String {
+pub fn clean_cue(text: &str) -> String {
     let mut out = String::new();
     let mut depth = 0;
     for c in text.chars() {
@@ -868,19 +1016,25 @@ pub enum Job {
     #[default]
     Idle,
     Running {
+        /// "listen" (writing lyrics down) or "time" (timing lyrics).
+        kind: String,
         /// What it's doing now, for the app to show.
         step: String,
         started: i64,
     },
     Done {
+        kind: String,
         lyrics: Lyrics,
+        /// Saved into the song already (timing, when asked).
+        saved: bool,
     },
     Failed {
+        kind: String,
         error: String,
     },
 }
 
-/// Transcriptions, by song.
+/// Listening and timing, by song.
 #[derive(Default)]
 pub struct Jobs {
     m: Mutex<HashMap<i64, Job>>,
@@ -930,26 +1084,36 @@ async fn transcribe_start(
         .ok_or_else(|| ApiError::not_found("track"))?;
     let path = row.track.path.clone();
     let st = s.clone();
-    st.inner.lyric_jobs.set(
-        id,
-        Job::Running {
-            step: "Starting".into(),
-            started: crate::sync::now(),
-        },
-    );
+    step(&s, id, "listen", "Starting");
     tokio::spawn(async move {
-        let r = tokio::time::timeout(TRANSCRIBE_TIMEOUT, run_transcriber(&st, id, &tool, &path))
-            .await
-            .unwrap_or_else(|_| Err("it took too long, so it was stopped".into()));
+        let r = tokio::time::timeout(
+            TRANSCRIBE_TIMEOUT,
+            run_transcriber(&st, id, "listen", &tool, &path, false),
+        )
+        .await
+        .unwrap_or_else(|_| Err("it took too long, so it was stopped".into()))
+        .and_then(|cues| {
+            let lrc = to_lrc(&cues);
+            if lrc.is_empty() {
+                Err("no singing was heard in this song".to_owned())
+            } else {
+                Ok(lrc)
+            }
+        });
         st.inner.lyric_jobs.set(
             id,
             match r {
                 Ok(lrc) => Job::Done {
+                    kind: "listen".into(),
                     lyrics: Lyrics::from_text(&lrc, "Speech recognition"),
+                    saved: false,
                 },
                 Err(error) => {
                     tracing::info!("transcribing a song failed: {error}");
-                    Job::Failed { error }
+                    Job::Failed {
+                        kind: "listen".into(),
+                        error,
+                    }
                 }
             },
         );
@@ -957,32 +1121,164 @@ async fn transcribe_start(
     Ok(status_of(&s, id))
 }
 
-fn step(s: &AppState, id: i64, what: &str) {
+fn step(s: &AppState, id: i64, kind: &str, what: &str) {
     s.inner.lyric_jobs.set(
         id,
         Job::Running {
+            kind: kind.into(),
             step: what.into(),
             started: crate::sync::now(),
         },
     );
 }
 
+#[derive(Deserialize)]
+pub struct AlignBody {
+    /// The lyrics to time (any times in them are ignored).
+    text: String,
+    /// Save them into the song once they're timed.
+    #[serde(default)]
+    save: bool,
+    /// Online lookups allowed (YouTube's captions); the app sends false in
+    /// decoy mode or when the person turned lookups off.
+    #[serde(default)]
+    online: bool,
+}
+
+/// `POST /api/tracks/{id}/lyrics/align`: times lyrics to the song, in the
+/// background. Progress and the result: `GET .../lyrics/transcribe`.
+async fn align_start(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<AlignBody>,
+) -> ApiResult<Json<Value>> {
+    if b.text.len() > MAX_LYRICS {
+        return Err(ApiError::bad_request("those lyrics are too long"));
+    }
+    let plain = Lyrics::from_text(&b.text, "").plain.unwrap_or_default();
+    if plain.trim().is_empty() {
+        return Err(ApiError::bad_request("there are no lyrics to time"));
+    }
+    if let Job::Running { .. } = s.inner.lyric_jobs.get(id) {
+        return Ok(status_of(&s, id));
+    }
+    let row = s
+        .with_library(move |l| l.track(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("track"))?;
+    let path = row.track.path.clone();
+    let page = row
+        .track
+        .source
+        .clone()
+        .filter(|p| crate::source::youtube_id_of(p).is_some())
+        .filter(|_| b.online && s.inner.config.lookups.lyrics);
+    let tool = transcriber(&s);
+    if page.is_none() && tool.is_none() {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "nothing to time them with: install Whisper on the computer your library runs on",
+        ));
+    }
+    let st = s.clone();
+    step(&s, id, "time", "Starting");
+    tokio::spawn(async move {
+        let r = tokio::time::timeout(
+            TRANSCRIBE_TIMEOUT,
+            align(&st, id, &plain, page.as_deref(), tool.as_ref(), &path),
+        )
+        .await
+        .unwrap_or_else(|_| Err("it took too long, so it was stopped".into()));
+        let job = match r {
+            Ok(lrc) => {
+                let saved = b.save && write(&st, id, &lrc).await.is_ok();
+                Job::Done {
+                    kind: "time".into(),
+                    lyrics: Lyrics::from_text(&lrc, "file"),
+                    saved,
+                }
+            }
+            Err(error) => {
+                tracing::info!("timing lyrics failed: {error}");
+                Job::Failed {
+                    kind: "time".into(),
+                    error,
+                }
+            }
+        };
+        st.inner.lyric_jobs.set(id, job);
+    });
+    Ok(status_of(&s, id))
+}
+
+/// Times `plain` lyrics: to YouTube's automatic captions when the song came
+/// from YouTube, else (or when those don't line up) to what Whisper hears.
+async fn align(
+    s: &AppState,
+    id: i64,
+    plain: &str,
+    page: Option<&str>,
+    tool: Option<&Transcriber>,
+    song: &FsPath,
+) -> Result<String, String> {
+    if let Some(page) = page {
+        step(s, id, "time", "Reading the video's captions");
+        let mut lookups = Vec::new();
+        if let Some((info, _)) = page_info(s, page, &mut lookups).await {
+            let lang = info.language.as_deref();
+            let sub = info
+                .automatic_captions
+                .as_ref()
+                .and_then(|m| pick_subs(m, lang, true))
+                .or_else(|| {
+                    info.subtitles
+                        .as_ref()
+                        .and_then(|m| pick_subs(m, lang, false))
+                });
+            if let Some(f) = sub
+                && let Some(cues) = fetch_cues(&s.inner.open_http, f).await
+                && let Some(lrc) =
+                    crate::lyrics_align::time_lyrics(plain, &crate::lyrics_align::words_of(&cues))
+            {
+                return Ok(lrc);
+            }
+        }
+        for l in &lookups {
+            tracing::info!(to = %l.to, what = %l.what, "outside lookup");
+        }
+    }
+    let Some(tool) = tool else {
+        return Err("the video's captions didn't match these lyrics, and Whisper isn't installed to listen for them".into());
+    };
+    let words = run_transcriber(s, id, "time", tool, song, true).await?;
+    crate::lyrics_align::time_lyrics(plain, &crate::lyrics_align::words_of(&words))
+        .ok_or_else(|| "too few of these lines were heard in the song to time them".into())
+}
+
+/// What `tool` hears in the song: lines, or single words with `words`.
 async fn run_transcriber(
     s: &AppState,
     id: i64,
+    kind: &str,
     tool: &Transcriber,
     song: &FsPath,
-) -> Result<String, String> {
+    words: bool,
+) -> Result<Vec<Cue>, String> {
     let dir = tempfile::tempdir().map_err(|e| format!("couldn't make a work folder: {e}"))?;
     let out = match tool {
         Transcriber::Py(prog) => {
-            step(s, id, "Listening to the song");
+            step(s, id, kind, "Listening to the song");
             let model =
                 std::env::var("FLUIDMUSIC_WHISPER_MODEL").unwrap_or_else(|_| "small".into());
-            let o = crate::host::command(prog)
-                .arg(song)
+            let mut c = crate::host::command(prog);
+            c.arg(song)
                 .args(["--model", &model, "--task", "transcribe"])
-                .args(["--output_format", "json", "--verbose", "False"])
+                .args(["--output_format", "json", "--verbose", "False"]);
+            if words {
+                c.args(["--word_timestamps", "True"]);
+            }
+            let o = c
                 .arg("--output_dir")
                 .arg(dir.path())
                 .stdin(std::process::Stdio::null())
@@ -995,16 +1291,20 @@ async fn run_transcriber(
             }
             let json = first_with_ext(dir.path(), "json").ok_or("Whisper wrote nothing")?;
             let body = std::fs::read_to_string(json).map_err(|e| e.to_string())?;
-            whisper_py_lines(&body)
+            if words {
+                whisper_py_words(&body)
+            } else {
+                whisper_py_lines(&body)
+            }
         }
         Transcriber::Cpp(prog) => {
-            let model = cpp_model(s, id).await?;
+            let model = cpp_model(s, id, kind).await?;
             let ffmpeg = s
                 .inner
                 .ffmpeg
                 .clone()
                 .ok_or("ffmpeg is needed to read the song for whisper.cpp")?;
-            step(s, id, "Getting the song ready");
+            step(s, id, kind, "Getting the song ready");
             let wav = dir.path().join("song.wav");
             let o = crate::host::command(&ffmpeg)
                 .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"])
@@ -1018,14 +1318,20 @@ async fn run_transcriber(
             if !o.status.success() {
                 return Err(last_error(&o.stderr, "ffmpeg"));
             }
-            step(s, id, "Listening to the song");
+            step(s, id, kind, "Listening to the song");
             let base = dir.path().join("out");
-            let o = crate::host::command(prog)
-                .arg("-m")
+            let mut c = crate::host::command(prog);
+            c.arg("-m")
                 .arg(&model)
                 .arg("-f")
                 .arg(&wav)
-                .args(["-l", "auto", "-oj", "-of"])
+                .args(["-l", "auto"]);
+            if words {
+                // One word per line, split at word ends.
+                c.args(["-ml", "1", "-sow"]);
+            }
+            let o = c
+                .args(["-oj", "-of"])
                 .arg(&base)
                 .stdin(std::process::Stdio::null())
                 .kill_on_drop(true)
@@ -1040,11 +1346,7 @@ async fn run_transcriber(
             whisper_cpp_lines(&body)
         }
     };
-    let lrc = to_lrc(&drop_hallucinations(out));
-    if lrc.is_empty() {
-        return Err("no singing was heard in this song".into());
-    }
-    Ok(lrc)
+    Ok(drop_hallucinations(out))
 }
 
 fn first_with_ext(dir: &FsPath, ext: &str) -> Option<PathBuf> {
@@ -1072,7 +1374,7 @@ fn last_error(stderr: &[u8], who: &str) -> String {
 
 /// whisper.cpp's model: one already in the library's `whisper` folder, or
 /// the small multilingual one, fetched once.
-async fn cpp_model(s: &AppState, id: i64) -> Result<PathBuf, String> {
+async fn cpp_model(s: &AppState, id: i64, kind: &str) -> Result<PathBuf, String> {
     let dir = s.inner.config.data_dir.join("whisper");
     if let Some(p) = std::env::var_os("FLUIDMUSIC_WHISPER_MODEL").map(PathBuf::from)
         && p.is_file()
@@ -1082,7 +1384,7 @@ async fn cpp_model(s: &AppState, id: i64) -> Result<PathBuf, String> {
     if let Some(p) = first_with_ext(&dir, "bin") {
         return Ok(p);
     }
-    step(s, id, "Getting the speech model (once, about 470 MB)");
+    step(s, id, kind, "Getting the speech model (once, about 470 MB)");
     tracing::info!(
         to = "huggingface.co",
         what = "whisper.cpp speech model",
@@ -1147,6 +1449,54 @@ pub fn whisper_py_lines(body: &str) -> Vec<Cue> {
                 .map(|s| Cue {
                     ms: (s.start.max(0.0) * 1000.0).round() as u64,
                     text: s.text,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Single words from OpenAI Whisper's (or faster-whisper's) JSON output
+/// made with `--word_timestamps True`; lines where it has no words.
+pub fn whisper_py_words(body: &str) -> Vec<Cue> {
+    #[derive(Deserialize)]
+    struct W {
+        start: f64,
+        #[serde(default)]
+        word: String,
+    }
+    #[derive(Deserialize)]
+    struct Seg {
+        start: f64,
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        words: Vec<W>,
+    }
+    #[derive(Deserialize)]
+    struct Doc {
+        #[serde(default)]
+        segments: Vec<Seg>,
+    }
+    let ms = |t: f64| (t.max(0.0) * 1000.0).round() as u64;
+    serde_json::from_str::<Doc>(body)
+        .map(|d| {
+            d.segments
+                .into_iter()
+                .flat_map(|s| {
+                    if s.words.is_empty() {
+                        vec![Cue {
+                            ms: ms(s.start),
+                            text: s.text,
+                        }]
+                    } else {
+                        s.words
+                            .into_iter()
+                            .map(|w| Cue {
+                                ms: ms(w.start),
+                                text: w.word,
+                            })
+                            .collect()
+                    }
                 })
                 .collect()
         })
@@ -1347,6 +1697,51 @@ mod tests {
         assert_eq!(
             search_url("https://lrclib.net/api/get"),
             "https://lrclib.net/api/search"
+        );
+    }
+
+    #[test]
+    fn finds_lyrics_in_the_creators_comments() {
+        let c = |text: &str, up: bool| Comment {
+            text: text.into(),
+            author_is_uploader: up,
+            is_pinned: false,
+        };
+        let comments = vec![
+            c("Who's here in 2026?", false),
+            c(
+                "Thanks for listening! Lyrics:\nMade-up line one\nMade-up line two\nMade-up line three\nMade-up line four",
+                true,
+            ),
+        ];
+        assert_eq!(
+            lyrics_in_comments(&comments, &[]).as_deref(),
+            Some("Made-up line one\nMade-up line two\nMade-up line three\nMade-up line four")
+        );
+        // No heading, but the words are the ones heard in the song.
+        let heard = crate::lyrics_align::words_of(&[Cue {
+            ms: 0,
+            text: "paper boats along the pier salt is in the radio static bloom silver light drift tide".into(),
+        }]);
+        let plain = vec![c(
+            "Paper boats along the pier\nSalt is in the radio\nStatic bloom\nSilver light we drift on the tide",
+            true,
+        )];
+        assert!(lyrics_in_comments(&plain, &heard).is_some());
+        let other = vec![c(
+            "New album out soon\nTour dates below\nThanks everyone\nLove you all",
+            true,
+        )];
+        assert_eq!(lyrics_in_comments(&other, &heard), None);
+    }
+
+    #[test]
+    fn reads_whisper_words() {
+        let py = r#"{"segments":[{"start":1.0,"text":" Hello there","words":[{"start":1.0,"word":" Hello"},{"start":1.5,"word":" there"}]},{"start":4.0,"text":" Bye"}]}"#;
+        let w = whisper_py_words(py);
+        assert_eq!(
+            w.iter().map(|c| (c.ms, c.text.trim())).collect::<Vec<_>>(),
+            vec![(1000, "Hello"), (1500, "there"), (4000, "Bye")]
         );
     }
 

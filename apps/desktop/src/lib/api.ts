@@ -234,9 +234,9 @@ export interface FoundLyrics {
 /** Listening to a song for its lyrics, on the computer the library runs on. */
 export type TranscribeJob = (
   | { state: "idle" }
-  | { state: "running"; step: string; started: number }
-  | { state: "done"; lyrics: Lyrics }
-  | { state: "failed"; error: string }
+  | { state: "running"; kind: "listen" | "time"; step: string; started: number }
+  | { state: "done"; kind: "listen" | "time"; lyrics: Lyrics; saved: boolean }
+  | { state: "failed"; kind: "listen" | "time"; error: string }
 ) & {
   /** The speech-to-text program there ("Whisper", "whisper.cpp"…), or null. */
   transcriber: string | null;
@@ -1153,7 +1153,7 @@ export class Api {
     if (title) q.set("title", title);
     if (artist) q.set("artist", artist);
     const qs = q.toString();
-    return this.req<{ found: FoundLyrics[]; lookups: Lookup[]; transcriber: string | null }>(
+    return this.req<{ found: FoundLyrics[]; lookups: Lookup[]; transcriber: string | null; can_time?: boolean }>(
       "GET",
       `/api/tracks/${id}/lyrics/find${qs ? `?${qs}` : ""}`,
     );
@@ -1164,6 +1164,9 @@ export class Api {
   /** Starts listening to the song for its lyrics (Whisper on the library's computer). */
   transcribe = (id: number) => this.req<TranscribeJob>("POST", `/api/tracks/${id}/lyrics/transcribe`);
   transcribeStatus = (id: number) => this.req<TranscribeJob>("GET", `/api/tracks/${id}/lyrics/transcribe`);
+  /** Starts timing lyrics to the song (YouTube's captions or Whisper); `save` saves them when done. Progress: transcribeStatus. */
+  timeLyrics = (id: number, text: string, save: boolean, online: boolean) =>
+    this.req<TranscribeJob>("POST", `/api/tracks/${id}/lyrics/align`, { text, save, online });
 
   // ---------- radio and podcasts (outside lookups through the server) ----------
 

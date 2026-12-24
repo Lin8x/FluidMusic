@@ -58,11 +58,14 @@ The design follows the [approved mockup](mockups/fluidmusic) (open its `index.ht
   AAC on the server (with `ffmpeg`) for slow connections, and automatically
   for formats a device can't play.
 - **Lyrics** that follow the song. **Find lyrics** shows what LRCLIB, your
-  lyrics plugins and the song's page (a YouTube description or captions)
-  have, to pick from; **Listen to the song** has Whisper (when it's
-  installed where your library runs) write down the words it hears, with
-  their times; or type or paste them yourself and tap along to time each
-  line. They're saved into the song's file.
+  lyrics plugins and the song's page (a YouTube description, captions, or
+  the creator's comments) have, to pick from. Lyrics with no times are timed
+  to the song for you, from YouTube's captions or Whisper's word times.
+  **Listen to the song** has Whisper (when it's installed where your library
+  runs) write down the words it hears, with their times; or type or paste
+  them yourself and tap along to time each line, or tap **Time
+  automatically**. They're saved into the song's file, and lyrics found while
+  playing are remembered so they aren't looked up again.
 
 ### Profiles, locks and decoy mode
 - Everyone who listens gets their own profile with their own likes,

@@ -88,6 +88,10 @@ async fn lyrics(
     if let Some(cached) = s.inner.lyrics_cache.get(id) {
         return Ok(Json(json!({ "lyrics": cached, "lookups": [] })));
     }
+    // Found online before: remembered with the library, not looked up again.
+    if let Some(found) = crate::lyrics::remembered(&s, &row.track.path) {
+        return Ok(Json(json!({ "lyrics": found, "lookups": [] })));
+    }
     let t = &row.track;
     let (Some(title), Some(artist)) = (
         t.title.as_deref(),
@@ -106,6 +110,9 @@ async fn lyrics(
         t.duration_ms / 1000,
     )
     .await;
+    if let Some(l) = &found {
+        crate::lyrics::remember(&s, &row.track.path, l);
+    }
     s.inner.lyrics_cache.put(id, found.clone());
     Ok(Json(json!({ "lyrics": found, "lookups": lookups })))
 }

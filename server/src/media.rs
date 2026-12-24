@@ -245,7 +245,7 @@ impl Catalog {
 
 // ---------- lyrics ----------
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Lyrics {
     /// LRC text with [mm:ss.xx] times, when known.
     pub synced: Option<String>,

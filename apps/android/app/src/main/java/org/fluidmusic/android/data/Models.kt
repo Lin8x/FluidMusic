@@ -368,6 +368,8 @@ data class FindLyricsResult(
     val lookups: List<Lookup> = emptyList(),
     /** The speech-to-text program on the library's computer, or null. */
     val transcriber: String? = null,
+    /** Lyrics with no times can be timed to the song (YouTube's captions or Whisper). */
+    val can_time: Boolean = false,
 )
 
 @Serializable
@@ -382,6 +384,10 @@ data class TranscribeJob(
     val lyrics: Lyrics? = null,
     val error: String? = null,
     val transcriber: String? = null,
+    /** "listen" (writing lyrics down) or "time" (timing lyrics). */
+    val kind: String? = null,
+    /** Saved into the song already (timing, when asked). */
+    val saved: Boolean = false,
 )
 
 @Serializable
