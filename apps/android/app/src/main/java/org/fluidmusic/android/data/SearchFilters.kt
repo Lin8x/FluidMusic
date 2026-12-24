@@ -77,8 +77,8 @@ private fun fitsLength(d: Long?, l: String): Boolean = when (l) {
 fun foldText(s: String): String =
     java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
 
-/** Whether every word of [q] is in the part of the result [within] names. */
-fun matchesWithin(title: String?, artist: String?, album: String?, within: Within, q: String): Boolean {
+/** Whether every word of [q] is in the part of the result [within] names. [typos] also takes misspelled words. */
+fun matchesWithin(title: String?, artist: String?, album: String?, within: Within, q: String, typos: Boolean = true): Boolean {
     if (within == Within.Everything) return true
     val words = foldText(q).split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return true
@@ -89,7 +89,7 @@ fun matchesWithin(title: String?, artist: String?, album: String?, within: Withi
             else -> album
         } ?: "",
     )
-    return words.all { it in field }
+    return words.all { it in field } || (typos && hasWords(q, field))
 }
 
 /** Whether a result passes, optionally ignoring one filter ("kind", "length", "within" or a facet) to count that filter's options. */

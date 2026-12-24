@@ -34,6 +34,8 @@ interface Recs {
   /** The artists it was for, so a change in your taste looks again sooner. */
   seeds: string[];
   items: Rec[];
+  /** Artists that sound like yours, for ranking searches. */
+  alike?: string[];
 }
 
 const KEY = 'fm.ytRecs';
@@ -42,6 +44,8 @@ const EVERY = 24 * 3600_000;
 const SEEDS = 5;
 const SIMILAR = 10;
 const PER_ARTIST = 3;
+/** Your artists search ranks a little higher. */
+const TASTE = 100;
 
 export const recs = signal<Recs>(loadJson<Recs>(KEY, { checked: 0, seeds: [], items: [] }));
 export const recsBusy = signal(false);
@@ -123,6 +127,19 @@ export function due(now = Date.now(), r = recs.value, seeds: string[] = []): boo
 
 const currentSeeds = () => seedArtists(visibleTracks.value, playsOf, followed.value);
 
+/**
+ * For ranking a search: the artists you play most and follow, and artists
+ * that sound like them (from the last look for recommendations, so searching
+ * asks nobody anything new).
+ */
+export function searchTaste(): { taste: string[]; alike: string[] } {
+  const { alike, items } = recs.value;
+  return {
+    taste: seedArtists(visibleTracks.value, playsOf, followed.value, TASTE),
+    alike: recsAllowed.value ? (alike ?? [...new Set(items.filter((x) => !x.same).map((x) => x.artist))]) : [],
+  };
+}
+
 /** Looks for recommendations. `force` looks even when it isn't due. */
 export async function loadRecs(force = false): Promise<void> {
   const a = api.value;
@@ -131,10 +148,10 @@ export async function loadRecs(force = false): Promise<void> {
   if (!seeds.length || (!force && !due(Date.now(), recs.value, seeds))) return;
   recsBusy.value = true;
   try {
-    const items = await lookFor(a, settings.value, seeds);
+    const { items, alike } = await lookFor(a, settings.value, seeds);
     // A failed look (offline, YouTube changed) keeps what was there.
     if (items.length || !recs.value.items.length) {
-      recs.value = { checked: Date.now(), seeds, items };
+      recs.value = { checked: Date.now(), seeds, items, alike };
       saveJson(KEY, recs.value);
     }
   } finally {
@@ -142,17 +159,19 @@ export async function loadRecs(force = false): Promise<void> {
   }
 }
 
-async function lookFor(a: Api, s: Settings, seeds: string[]): Promise<Rec[]> {
+async function lookFor(a: Api, s: Settings, seeds: string[]): Promise<{ items: Rec[]; alike: string[] }> {
   const tracks = visibleTracks.value;
   const idx = ownedIndex(tracks);
   const owned = (h: ExternalHit) => !!ownedCopy(idx, h);
   // Artists that sound like yours, leaving out every artist you already have.
   let similar: { name: string; like: string }[] = [];
+  let alike: string[] = [];
   try {
     const have = [...new Set(tracks.flatMap(artistNames))];
     const r = await a.externalSimilar(seeds, have);
     logLookups(r.lookups ?? [], 'your server');
     similar = r.artists.slice(0, SIMILAR);
+    alike = r.artists.map((x) => x.name);
   } catch {
     /* no alike artists: still more from yours */
   }
@@ -181,7 +200,7 @@ async function lookFor(a: Api, s: Settings, seeds: string[]): Promise<Rec[]> {
       for (let i = queue.shift(); i !== undefined; i = queue.shift()) await one(i);
     }),
   );
-  return interleave(groups).slice(0, 40);
+  return { items: interleave(groups).slice(0, 40), alike };
 }
 
 /** The songs to show: ones you still don't have. */

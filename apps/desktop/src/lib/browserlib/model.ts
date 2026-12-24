@@ -4,6 +4,7 @@
 import type { Album, AlbumDetail, Artist, ArtistDetail, SearchResults, Stats, Track } from '../api';
 import { knownArtists, splitCredit } from './credits';
 import { isByArtist } from '../credits';
+import { findRows } from '../matchScore';
 import type { Tags } from './tags';
 
 export interface FileRef {
@@ -170,16 +171,16 @@ export function answer(ix: Index, method: string, path: string, name = 'This bro
       return json(d);
     }
     if (p === '/api/search') {
-      const s = (q('q') ?? '').trim().toLowerCase();
+      const s = q('q') ?? '';
       const limit = Number(q('limit') ?? 30);
-      const has = (v: string | null) => !!v && v.toLowerCase().includes(s);
-      const r: SearchResults = s
-        ? {
-            tracks: ix.tracks.filter((t) => has(t.title) || has(t.artist) || has(t.album)).slice(0, limit),
-            albums: ix.albums.filter((a) => has(a.title) || has(a.album_artist)).slice(0, limit),
-            artists: ix.artists.filter((a) => has(a.name)).slice(0, limit),
-          }
-        : { tracks: [], albums: [], artists: [] };
+      const find = (typos: boolean): SearchResults => ({
+        tracks: findRows(ix.tracks, s, (t) => ({ title: t.title, artist: t.artist, more: t.album }), typos).slice(0, limit),
+        albums: findRows(ix.albums, s, (a) => ({ title: a.title, artist: a.album_artist }), typos).slice(0, limit),
+        artists: findRows(ix.artists, s, (a) => ({ title: a.name }), typos).slice(0, limit),
+      });
+      let r = find(false);
+      // Typos only count when nothing is spelled that way, as on the server.
+      if (!r.tracks.length && !r.albums.length && !r.artists.length) r = find(true);
       return json(r);
     }
     if (p === '/api/players') return json([]);

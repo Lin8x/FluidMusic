@@ -1381,6 +1381,52 @@ span.cover {
   outline: none;
 }
 
+/* On a phone-sized window the menu is a sheet at the bottom, with taller lines. */
+.rowmenu.sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: calc(100% - 48px - env(safe-area-inset-top));
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+  overscroll-behavior: contain;
+  animation: sheetUp 0.2s ease-out;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-head .tt {
+  min-width: 0;
+}
+
+.rowmenu.sheet .menu-i {
+  height: 46px;
+  font-size: 15px;
+}
+
+.rowmenu.sheet .menu-back {
+  height: auto;
+  min-height: 46px;
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 /* A submenu's arrow sits at the end of its line. */
 .menu-arrow {
   display: flex;

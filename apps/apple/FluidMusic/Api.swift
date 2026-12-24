@@ -254,6 +254,8 @@ extension Api {
     }
 
     /// YouTube, Spotify and SoundCloud search through your server (external.rs).
+    /// Artists that sound like yours (Deezer, through your server).
+    func externalSimilar(_ r: SimilarRequest) async throws -> SimilarResult { try await send("POST", "/api/external/similar", r) }
     func externalSearch(_ r: ExternalRequest) async throws -> ExternalResult { try await send("POST", "/api/external/search", r) }
 
     /// Finds a YouTube video's stream on your server, without saving anything (newer servers, downloads on).

@@ -12,6 +12,8 @@ export interface ExternalHit {
   url: string;
   /** The service's own embedded player. */
   embed: string | null;
+  /** How good a result it is, in percent; under 60 is a loose match (none from an older server). */
+  score?: number;
 }
 
 /** One song from a new release. */
@@ -1041,6 +1043,8 @@ export class Api {
       playlists?: ExternalPlaylist[];
       sources: { service: string; found: number; error: string | null }[];
       lookups: Lookup[];
+      /** What YouTube thinks was meant, when the search looks misspelled. */
+      corrected?: string | null;
     }>("POST", "/api/external/search", r);
 
   /** Artists that sound like yours (Deezer, through your server), leaving out `skip`. */

@@ -1,20 +1,31 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +35,7 @@ import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.playback.Playback
+import org.fluidmusic.android.ui.adaptive.LocalWindowShape
 
 /** What "Move out of music" offers, with the words on each line. */
 val MOVE_OUT = listOf(
@@ -63,7 +75,7 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
     val close = { level = "menu"; onClose() }
     val mine = app.active?.preview != true && t.isLibrary
     val d = Playback.discovery
-    DropdownMenu(open, close, Modifier.widthIn(min = 240.dp)) {
+    MenuBox(open, t, close) {
         when (level) {
             "playlist" -> {
                 Back("Add to playlist") { level = "menu" }
@@ -120,6 +132,37 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                 }
             }
         }
+    }
+}
+
+/** Phones get a sheet at the bottom with the song on top; wider windows, a menu beside the dots. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MenuBox(open: Boolean, t: Track, close: () -> Unit, lines: @Composable ColumnScope.() -> Unit) {
+    if (!LocalWindowShape.current.compact || LocalTv.current) {
+        DropdownMenu(open, close, Modifier.widthIn(min = 240.dp), content = lines)
+        return
+    }
+    if (!open) return
+    ModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = P.pal.side.color(),
+        contentColor = P.pal.ink.color(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TrackCover(t, 48.dp, 6.dp)
+            Column(Modifier.weight(1f)) {
+                T(t.displayTitle, 16.sp, FontWeight.SemiBold, maxLines = 1)
+                Muted(t.displayArtist, maxLines = 1)
+            }
+        }
+        HorizontalDivider()
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = lines)
     }
 }
 
