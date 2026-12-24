@@ -251,6 +251,8 @@ export type Route =
   | { name: 'album'; id: number }
   | { name: 'artists' }
   | { name: 'artist'; id: number }
+  /** An artist by name: one you have no songs by (see artistPages.ts). */
+  | { name: 'artistNamed'; artist: string }
   | { name: 'songs' }
   | { name: 'hidden' }
   | { name: 'queue' }

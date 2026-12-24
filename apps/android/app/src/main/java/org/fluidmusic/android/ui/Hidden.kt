@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.fluidmusic.android.data.NamePart
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.HiddenFile
 import org.fluidmusic.android.data.Track
@@ -97,7 +99,7 @@ fun HiddenScreen() {
                         if (k == "hidden") {
                             files.orEmpty().forEachIndexed { i, h ->
                                 if (i > 0) Line()
-                                HidRow(h.title ?: h.name, listOfNotNull(h.artist, if (h.exists) h.name else "File not found").joinToString(" · "), null) {
+                                HidRow(h.title ?: h.name, nameParts(h.artist, app.knownArtists), if (h.exists) h.name else "File not found", null) {
                                     scope.launch {
                                         val err = runCatching { app.api!!.unhide(h.path) }.exceptionOrNull()?.message
                                         app.showToast(err ?: "${h.title ?: h.name} is back in your music")
@@ -109,7 +111,7 @@ fun HiddenScreen() {
                         } else {
                             songs.filter { app.kindOf(it) == k }.forEachIndexed { i, t ->
                                 if (i > 0) Line()
-                                HidRow(t.displayTitle, "${t.displayArtist} · ${formatTime(t.duration_ms / 1000)}", t) {
+                                HidRow(t.displayTitle, t.nameParts(app.knownArtists), formatTime(t.duration_ms / 1000), t) {
                                     app.setKind(t, "song")
                                     app.showToast("${t.displayTitle} is back in your music")
                                 }
@@ -126,7 +128,7 @@ fun HiddenScreen() {
 private fun Line() = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(P.pal.ctl.color()))
 
 @Composable
-private fun HidRow(title: String, sub: String, t: Track?, putBack: () -> Unit) {
+private fun HidRow(title: String, by: List<NamePart>, rest: String, t: Track?, putBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (t != null) {
             Box(Modifier.tappable { Playback.playTracks(listOf(t)) }) { TrackCover(t, 40.dp) }
@@ -138,7 +140,7 @@ private fun HidRow(title: String, sub: String, t: Track?, putBack: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(title, 14.sp, FontWeight.SemiBold, maxLines = 1)
-            Muted(sub, 12.sp, maxLines = 1)
+            ArtistLine(by, if (by.isEmpty()) rest else " · $rest", size = 12.sp)
         }
         Btn("Put back", onClick = putBack)
     }

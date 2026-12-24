@@ -175,6 +175,13 @@ private fun Tiles(app: AppState, tiles: List<LibItem>) {
     }
 }
 
+/** The line under an item's title. A song's or album's artists open their pages. */
+@Composable
+private fun SubLine(x: LibItem, size: androidx.compose.ui.unit.TextUnit, sub: String = x.sub) {
+    if (x.by.isEmpty() || sub != x.sub) Muted(sub, size, maxLines = 1)
+    else ArtistLine(x.by, before = if (x.kind == ItemKind.Song) "Song · " else "Album · ", size = size)
+}
+
 /** A card on a shelf: big cover, title, one line under it. */
 @Composable
 private fun ItemCard(app: AppState, x: LibItem, width: Dp, sub: String = x.sub) {
@@ -188,7 +195,7 @@ private fun ItemCard(app: AppState, x: LibItem, width: Dp, sub: String = x.sub) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(x.title, 14.sp, FontWeight.SemiBold, if (playingFrom(x)) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-                Muted(sub, 12.sp, maxLines = 1)
+                SubLine(x, 12.sp, sub)
             }
             if (song != null) SongDots(song)
         }
@@ -481,7 +488,7 @@ private fun LibRow(app: AppState, x: LibItem) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(x.title, 15.sp, FontWeight.SemiBold, if (here) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            Muted(x.sub, 13.sp, maxLines = 1)
+            SubLine(x, 13.sp)
         }
         if (here) PlayDot(app, x, 32.dp)
     }

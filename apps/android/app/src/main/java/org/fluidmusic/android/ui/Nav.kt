@@ -12,6 +12,8 @@ sealed interface Route {
     data class Album(val id: Long) : Route
     data object Artists : Route
     data class Artist(val id: Long) : Route
+    /** An artist by name: one you have no songs by. */
+    data class ArtistNamed(val name: String) : Route
     data class ArtistAdd(val id: Long) : Route
     data object Songs : Route
     data object Hidden : Route

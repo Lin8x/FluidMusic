@@ -54,13 +54,33 @@ private struct ItemLink<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        if let d = item.dest {
+        if !item.by.isEmpty {
+            // The artists' names in it have their own taps, which a link would take over.
+            label().tapRow {
+                if let d = item.dest { app.goTo = GoTo(.dest(d)) } else { play() }
+            }
+        } else if let d = item.dest {
             NavigationLink(value: d) { label() }.buttonStyle(.plain)
         } else {
-            Button {
-                if let t = app.visibleTracks.first(where: { String($0.id) == item.ref }) { player.play([t], start: 0) }
-            } label: { label() }
-            .buttonStyle(.plain)
+            Button { play() } label: { label() }.buttonStyle(.plain)
+        }
+    }
+
+    private func play() {
+        if let t = app.visibleTracks.first(where: { String($0.id) == item.ref }) { player.play([t], start: 0) }
+    }
+}
+
+/// "Album · Mira Vale" under an item, with the artists' names to tap.
+private struct ItemSub: View {
+    @Environment(\.pal) private var pal
+    let item: LibItem
+
+    var body: some View {
+        if item.by.isEmpty {
+            Text(item.sub).foregroundStyle(pal.muted)
+        } else {
+            ArtistLine(parts: item.by, before: item.kind == .album ? "Album · " : "Song · ", color: pal.muted)
         }
     }
 }
@@ -114,7 +134,7 @@ private struct Shelf: View {
                                 ItemArt(item: it, size: 140)
                                 Text(it.title).font(.subheadline.bold()).lineLimit(1).foregroundStyle(pal.ink)
                                     .padding(.trailing, it.kind == .song ? 28 : 0)
-                                Text(it.sub).font(.caption).lineLimit(1).foregroundStyle(pal.muted)
+                                ItemSub(item: it).font(.caption).lineLimit(1)
                                     .padding(.trailing, it.kind == .song ? 28 : 0)
                             }
                             .frame(width: 140, alignment: .leading)
@@ -190,7 +210,7 @@ struct HomeView: View {
                 TrackCoverView(t: t, size: 96)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.displayTitle).font(.title3.bold()).lineLimit(2)
-                    Text(t.displayArtist).foregroundStyle(pal.muted)
+                    ArtistLine(parts: t.nameParts(known: app.knownArtists), color: pal.muted)
                     HStack {
                         FMButton(title: "Play", primary: true) { player.play([t], start: 0) }
                         LikeButton(track: t)
@@ -300,7 +320,7 @@ struct LibraryView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         ItemArt(item: it)
                                         Text(it.title).font(.subheadline.bold()).lineLimit(1).foregroundStyle(pal.ink)
-                                        Text(it.sub).font(.caption).lineLimit(1).foregroundStyle(pal.muted)
+                                        ItemSub(item: it).font(.caption).lineLimit(1)
                                     }
                                 }
                             }
@@ -312,7 +332,7 @@ struct LibraryView: View {
                                     if view == .list { ItemArt(item: it, size: 52) }
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(it.title).font(.body.weight(.semibold)).lineLimit(1).foregroundStyle(pal.ink)
-                                        Text(it.sub).font(.footnote).lineLimit(1).foregroundStyle(pal.muted)
+                                        ItemSub(item: it).font(.footnote).lineLimit(1)
                                     }
                                     Spacer()
                                 }

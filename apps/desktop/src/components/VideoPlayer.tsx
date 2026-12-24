@@ -1,3 +1,4 @@
+import { ArtistNames } from './ArtistLink';
 import { useEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon';
 import { fmtTime } from '../lib/format';
@@ -34,7 +35,7 @@ export function VideoPlayer() {
       <div class="video-cap">
         <b>{videoTitle(v)}</b>
         <span>
-          {v.artist ?? t('videos.unknownArtist')}
+          {v.artist ? <ArtistNames name={v.artist} /> : t('videos.unknownArtist')}
           {v.duration_ms ? ` · ${fmtTime(v.duration_ms / 1000)}` : ''}
         </span>
       </div>

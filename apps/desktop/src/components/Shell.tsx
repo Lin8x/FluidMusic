@@ -39,7 +39,7 @@ const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean; 
 function isCurrent(to: Route): boolean {
   const r = route.value.name;
   // Albums, artists and songs are all reached from Your Library.
-  if (to.name === 'library') return ['library', 'albums', 'album', 'artists', 'artist', 'songs', 'hidden'].includes(r);
+  if (to.name === 'library') return ['library', 'albums', 'album', 'artists', 'artist', 'artistNamed', 'songs', 'hidden'].includes(r);
   if (to.name === 'podcasts') return r === 'podcasts' || r === 'podcast';
   return r === to.name;
 }

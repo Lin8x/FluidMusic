@@ -13,6 +13,15 @@ enum ServerStatus { case none, checking, ok, offline, denied }
 final class AppModel {
     /// What is typed in Search. Lives here so it survives the layout changing with the window.
     var searchText = ""
+    /// Where a tap somewhere in the app wants to go, like an artist's name in Now playing.
+    var goTo: GoTo?
+    /// The server's YouTube downloader is on (nil until known, or when you can't manage it).
+    private(set) var ytReady: Bool?
+
+    func checkDownloader() async {
+        guard canManage, let api else { ytReady = nil; return }
+        ytReady = try? await api.downloadToolReady()
+    }
 
     // MARK: storage
 

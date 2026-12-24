@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import org.fluidmusic.android.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.Sync
 import org.fluidmusic.android.data.mix
@@ -93,7 +94,7 @@ private fun railTabs(decoy: Boolean): List<Tab> {
 
 private fun isTab(r: Route, t: Tab) = when (t.route) {
     // Albums, artists, songs and playlists are all reached from Your Library.
-    Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist || r is Route.ArtistAdd ||
+    Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist || r is Route.ArtistNamed || r is Route.ArtistAdd ||
         r == Route.Songs || r == Route.Hidden || r == Route.Liked || r is Route.Playlist
     Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
     is Route.Search -> r is Route.Search
@@ -111,6 +112,7 @@ private fun Body(sync: Sync, backups: Backups) {
         is Route.Album -> AlbumScreen(r.id)
         Route.Artists -> Artists()
         is Route.Artist -> ArtistScreen(r.id)
+        is Route.ArtistNamed -> NamedArtistScreen(r.name)
         is Route.ArtistAdd -> ArtistAddScreen(r.id)
         Route.Songs -> Songs()
         Route.Hidden -> HiddenScreen()
@@ -155,7 +157,7 @@ fun MiniPlayer(compact: Boolean = false) {
                 Column {
                     T(t.displayTitle, 14.sp, FontWeight.Bold, maxLines = 1)
                     if (live) Row(verticalAlignment = Alignment.CenterVertically) { LiveBadge(); Spacer(Modifier.width(6.dp)); Muted(t.displayArtist, maxLines = 1) }
-                    else Muted(t.displayArtist, maxLines = 1)
+                    else ArtistLine(t.nameParts(app.knownArtists))
                 }
             }
             LikeButton(t)

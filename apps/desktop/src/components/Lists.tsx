@@ -1,4 +1,5 @@
-import { artistsOf } from '../lib/credits';
+import { openArtist, trackTargets } from '../lib/artistPages';
+import { TrackArtists } from './ArtistLink';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
@@ -140,8 +141,8 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
             <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
           )}
           <div class="menu-sep" role="separator" />
-          {artistsOf(t).map((a, _, all) => (
-            <button key={a.id} role="menuitem" class="b hv menu-i" onClick={act(() => go({ name: 'artist', id: a.id }))}>
+          {trackTargets(t).map((a, _, all) => (
+            <button key={a.name} role="menuitem" class="b hv menu-i" onClick={act(() => openArtist(a))}>
               {all.length > 1 ? `Go to ${a.name}` : 'Go to artist'}
             </button>
           ))}
@@ -278,7 +279,9 @@ export function TrackList({
               {showCover && <TrackCover t={t} size={40} />}
               <span class="tt">
                 <span class="tn">{trackTitle(t)}</span>
-                <span class="ta">{trackArtist(t)}</span>
+                <span class="ta">
+                  <TrackArtists t={t} />
+                </span>
                 <KeepBar t={t} />
               </span>
             </span>
@@ -318,7 +321,7 @@ export function AlbumCard({ a }: { a: Album }) {
         </span>
         <span class="card-t">{a.title}</span>
         <span class="card-s">
-          {a.album_artist ?? 'Unknown artist'}
+          <TrackArtists t={{ artist: a.album_artist, artist_id: a.album_artist_id, album_artist: null }} />
           {a.year ? ` · ${a.year}` : ''}
         </span>
       </button>

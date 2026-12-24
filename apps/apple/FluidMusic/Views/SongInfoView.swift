@@ -224,7 +224,7 @@ struct SongInfoView: View {
                         TrackCoverView(t: t, size: 64)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t.displayTitle).font(.headline)
-                            Text(t.displayArtist).foregroundStyle(.secondary)
+                            ArtistLine(parts: t.nameParts(known: app.knownArtists), color: .secondary)
                         }
                     }
                     Picker("Show", selection: $tab) {

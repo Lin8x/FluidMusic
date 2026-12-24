@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.copyQuery
@@ -117,7 +118,7 @@ fun EmbedHost() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             T(h.title, 17.sp, FontWeight.Bold, maxLines = 2)
-            Muted(listOfNotNull(h.artist, name).joinToString(" · "), 13.sp, maxLines = 1)
+            ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) name else " · $name", onOpen = { Embed.open = null })
             val tall = h.service == "soundcloud"
             Box(Modifier.fillMaxWidth().then(if (tall) Modifier.height(170.dp) else Modifier.aspectRatio(16f / 9f)).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color.Black)) {
                 when (val w = watch) {

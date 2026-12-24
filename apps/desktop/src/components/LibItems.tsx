@@ -1,5 +1,6 @@
 // The pieces Home and Your Library are built from: tiles, cards, rows and
 // sideways-scrolling shelves, all for one kind of thing (`LibItem`).
+import { TrackArtists } from './ArtistLink';
 import { isByArtist } from '../lib/credits';
 import { computed } from '@preact/signals';
 import { toChildArray, type ComponentChildren } from 'preact';
@@ -148,6 +149,16 @@ export function Tile({ x }: { x: LibItem }) {
   );
 }
 
+/** The line under an item's title. A song's or album's artists open their pages. */
+function SubLine({ x }: { x: LibItem }) {
+  if (!x.by) return <>{x.sub}</>;
+  return (
+    <>
+      {x.kind === 'song' ? 'Song' : 'Album'} · <TrackArtists t={x.by} />
+    </>
+  );
+}
+
 /** A card on a shelf: big cover, title and one line under it. */
 export function ItemCard({ x, sub }: { x: LibItem; sub?: string }) {
   return (
@@ -157,7 +168,7 @@ export function ItemCard({ x, sub }: { x: LibItem; sub?: string }) {
           <ItemCover x={x} radius={8} />
         </span>
         <span class="card-t">{x.title}</span>
-        <span class="card-s">{sub ?? x.sub}</span>
+        <span class="card-s">{sub ?? <SubLine x={x} />}</span>
       </button>
       <PlayBtn x={x} cls="cp" />
       <ItemMore x={x} />
@@ -175,7 +186,7 @@ export function ItemRow({ x, compact = false }: { x: LibItem; compact?: boolean 
         <span class="tt">
           <span class="tn">{x.title}</span>
           <span class="ta">
-            {x.kind === 'liked' && <Icon name="heart" size={11} fill />} {x.sub}
+            {x.kind === 'liked' && <Icon name="heart" size={11} fill />} <SubLine x={x} />
           </span>
         </span>
         {here && playing.value && <Eq />}

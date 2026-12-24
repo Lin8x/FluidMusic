@@ -2,6 +2,7 @@
 // FluidMusic's own player: your server downloads just the sound to a
 // temporary file (yt-dlp, server listen.rs) and nothing is kept in your
 // library. Spotify and SoundCloud play in the service's own player here.
+import { ArtistNames } from './ArtistLink';
 import { signal } from '@preact/signals';
 import { createPortal } from 'preact/compat';
 import { suggestionTrack, type ExternalHit, type Track } from '../lib/api';
@@ -72,7 +73,9 @@ export function EmbedPlayer() {
             Close
           </button>
         </div>
-        <div class="muted">{[h.artist, name].filter(Boolean).join(' · ')}</div>
+        <div class="muted">
+          <ArtistNames name={h.artist} rest={[name]} onOpen={close} />
+        </div>
         <iframe
           class={`embed-frame${tall ? ' tall' : ''}`}
           src={h.embed}

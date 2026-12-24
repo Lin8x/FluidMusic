@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.playback.Playback
@@ -110,9 +111,9 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                 })
                 if (onRemove != null) DropdownMenuItem({ Text("Remove from this playlist") }, { close(); onRemove() })
                 HorizontalDivider()
-                val by = t.allArtists
+                val by = t.nameParts(app.knownArtists).mapNotNull { it.to }
                 by.forEach { a ->
-                    DropdownMenuItem({ Text(if (by.size > 1) "Go to ${a.name}" else "Go to artist") }, { close(); Nav.go(Route.Artist(a.id)) })
+                    DropdownMenuItem({ Text(if (by.size > 1) "Go to ${a.name}" else "Go to artist") }, { close(); openArtist(app, a) })
                 }
                 t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { close(); Nav.go(Route.Album(id)) }) }
                 DropdownMenuItem({ Text(if (t.isLibrary && canManage(app)) "Song info and edit" else "Song info") }, { close(); Nav.go(Route.SongInfo(t.id)) })
@@ -158,7 +159,7 @@ private fun MenuBox(open: Boolean, t: Track, close: () -> Unit, lines: @Composab
             TrackCover(t, 48.dp, 6.dp)
             Column(Modifier.weight(1f)) {
                 T(t.displayTitle, 16.sp, FontWeight.SemiBold, maxLines = 1)
-                Muted(t.displayArtist, maxLines = 1)
+                ArtistLine(t.nameParts(LocalApp.current.knownArtists), onOpen = close)
             }
         }
         HorizontalDivider()

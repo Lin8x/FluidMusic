@@ -67,18 +67,16 @@ struct DiscoverySections: View {
                 Text("New to you").font(.title2.bold())
                 Text("Free and Creative Commons songs, through your server").font(.footnote).foregroundStyle(pal.muted)
                 ForEach(Array(list.prefix(6).enumerated()), id: \.offset) { i, t in
-                    Button { player.play(list, start: i) } label: {
-                        HStack(spacing: 12) {
-                            TrackCoverView(t: t, size: 48)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text("\(t.displayArtist) · \(t.external?.source ?? "") · \(t.external?.license ?? "")").font(.caption).foregroundStyle(pal.muted).lineLimit(1)
-                                Text(t.external?.because ?? "").font(.caption).foregroundStyle(pal.muted)
-                            }
-                            Spacer()
+                    HStack(spacing: 12) {
+                        TrackCoverView(t: t, size: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: " · \(t.external?.source ?? "") · \(t.external?.license ?? "")", color: pal.muted).font(.caption).lineLimit(1)
+                            Text(t.external?.because ?? "").font(.caption).foregroundStyle(pal.muted)
                         }
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
+                    .tapRow { player.play(list, start: i) }
                 }
             }
         }

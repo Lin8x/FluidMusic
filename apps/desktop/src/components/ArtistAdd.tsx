@@ -326,7 +326,7 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
 }
 
 /** On the artist's page: more of their songs, ones you don't have yet, in the same list as yours. */
-export function ArtistMore({ name, owned }: { name: string; owned: Track[] }) {
+export function ArtistMore({ name, owned, title = `More by ${name}` }: { name: string; owned: Track[]; title?: string }) {
   const { free, ext, notes, freeOn, req } = useArtistOnline(name, owned);
   const [open, setOpen] = useState(false);
   const [openFree, setOpenFree] = useState(false);
@@ -337,7 +337,7 @@ export function ArtistMore({ name, owned }: { name: string; owned: Track[] }) {
   return (
     <section>
       <div class="sec-h">
-        <h2>More by {name}</h2>
+        <h2>{title}</h2>
         <span class="sec-s">Songs you don't have yet, from {[req?.youtube && 'YouTube', req?.soundcloud && 'SoundCloud', req?.spotify && 'Spotify', freeOn && 'free music'].filter(Boolean).join(', ')}</span>
         {songs.length > 10 && (
           <button class="b lnk" onClick={() => setOpen(!open)}>

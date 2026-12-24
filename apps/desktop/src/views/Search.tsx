@@ -32,6 +32,7 @@ import { playExternal } from "../components/EmbedPlayer";
 import { FoundList, useOwned } from "../components/Found";
 import { FollowButton } from "../components/Follow";
 import { isBy } from "../lib/artistSongs";
+import { openArtist } from "../lib/artistPages";
 import { artistKey } from "../lib/owned";
 import { searchTaste } from "../lib/recommend";
 import { DOWNLOADABLE, dlTool, startPlaylistDownload } from "../lib/siteDownloads";
@@ -664,11 +665,9 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
             <h2>More by {artistName}</h2>
             <span class="sec-s">Songs you don't have yet</span>
             <span class="sec-acts">
-              {libArtist && (
-                <button class="b lnk" onClick={() => go({ name: "artist", id: libArtist.id })}>
-                  In your library
-                </button>
-              )}
+              <button class="b lnk" onClick={() => openArtist({ id: libArtist?.id, name: artistName })}>
+                Artist page
+              </button>
               <FollowButton name={artistName} sm />
             </span>
           </div>

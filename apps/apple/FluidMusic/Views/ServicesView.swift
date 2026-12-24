@@ -273,7 +273,7 @@ struct EmbedSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(hit.title).font(.headline)
-                    if let a = hit.artist { Text(a).foregroundStyle(.secondary) }
+                    if let a = hit.artist { ArtistLine(parts: nameParts(a, known: app.knownArtists), color: .secondary) }
                     Text(isYouTube ? "Streams through your server. Nothing is saved." : "Plays in \(externalNames[hit.service] ?? hit.service)'s own player. Nothing is saved.").font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -315,8 +315,9 @@ struct ExternalRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(hit.title).lineLimit(1)
                 let len = hit.duration_ms.map { ms in String(format: "%d:%02d", Int(ms / 60000), Int(ms / 1000 % 60)) }
-                Text([hit.artist, externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                let rest = [externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · ")
+                ArtistLine(parts: nameParts(hit.artist, known: app.knownArtists), rest: (hit.artist ?? "").isEmpty ? rest : " · \(rest)", color: .secondary)
+                    .font(.footnote).lineLimit(1)
             }
             Spacer()
         }

@@ -1736,6 +1736,88 @@ pub async fn releases(
     r
 }
 
+/// One album, EP or single by an artist.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ArtistAlbum {
+    pub title: String,
+    /// single, ep or album.
+    pub kind: String,
+    /// The day it came out, as YYYY-MM-DD.
+    pub date: String,
+    /// Image id for /api/media/image/{id}.
+    pub image: String,
+    /// Its page on Deezer.
+    pub url: String,
+}
+
+/// An artist's page for someone who may not be in your library.
+#[derive(Debug, Clone, Serialize)]
+pub struct ArtistProfile {
+    /// Image id of their photo.
+    pub picture: Option<String>,
+    /// What they released, newest first.
+    pub albums: Vec<ArtistAlbum>,
+    pub lookups: Vec<Lookup>,
+}
+
+/// The most releases listed on an artist's page.
+const PROFILE_ALBUMS: usize = 60;
+
+/// An artist's photo and releases, by exact name (from Deezer, which needs no
+/// key). Both are empty when Deezer doesn't know them. Only the name is sent.
+pub async fn artist_profile(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    name: &str,
+) -> Result<ArtistProfile, String> {
+    let q: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+    let q = q.trim();
+    let mut out = ArtistProfile {
+        picture: None,
+        albums: Vec::new(),
+        lookups: Vec::new(),
+    };
+    // "!!!" has nothing to compare names by, so any other such name would match.
+    if norm(q).is_empty() {
+        return Ok(out);
+    }
+    let at = |path: String, q: &[(&str, &str)]| {
+        reqwest::Url::parse_with_params(&format!("{}{path}", ep.deezer), q)
+            .map_err(|_| "isn't a valid address".to_owned())
+    };
+    out.lookups
+        .push(lookup("api.deezer.com", format!("artist: {q}")));
+    let found = deezer(
+        http,
+        at("/search/artist".into(), &[("q", q), ("limit", "5")])?,
+    )
+    .await?;
+    let Some(id) = deezer_artist_id(&found, q) else {
+        return Ok(out);
+    };
+    out.picture = deezer_artist_picture(&found, q);
+    // The photo is still worth showing when the releases can't be read.
+    if let Ok(v) = deezer(
+        http,
+        at(format!("/artist/{id}/albums"), &[("limit", "100")])?,
+    )
+    .await
+    {
+        out.albums = deezer_releases(&v, "", "9999")
+            .into_iter()
+            .take(PROFILE_ALBUMS)
+            .map(|r| ArtistAlbum {
+                image: deezer_cover(&r),
+                url: format!("https://www.deezer.com/album/{}", r.id),
+                title: r.title,
+                kind: r.kind,
+                date: r.date,
+            })
+            .collect();
+    }
+    Ok(out)
+}
+
 async fn futures_join_all<F: std::future::Future>(fs: impl Iterator<Item = F>) -> Vec<F::Output> {
     let mut set = Vec::new();
     for f in fs {
@@ -2540,5 +2622,29 @@ mod tests {
         assert_eq!(r.unknown, vec!["Nobody"]);
         assert_eq!(r.failed, vec!["Busy"]);
         assert_eq!(r.lookups.len(), 4);
+
+        // An artist's page: their photo and everything they released.
+        let http = reqwest::Client::new();
+        let p = artist_profile(&http, &ep, "Harbor Lights").await.unwrap();
+        assert_eq!(
+            p.picture.as_deref(),
+            Some("dza-0123456789abcdef0123456789abcdef")
+        );
+        assert_eq!(
+            p.albums
+                .iter()
+                .map(|a| a.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Breakwater", "Old"]
+        );
+        assert_eq!(p.albums[0].image, "deezer-11");
+        assert_eq!(p.lookups.len(), 1);
+        // Someone Deezer only has a near miss for gets no one else's photo.
+        let p = artist_profile(&http, &ep, "Nobody").await.unwrap();
+        assert!(p.picture.is_none() && p.albums.is_empty());
+        assert!(artist_profile(&http, &ep, "Busy").await.is_err());
+        // Nothing to look up, so nothing is sent.
+        let p = artist_profile(&http, &ep, " !!! ").await.unwrap();
+        assert!(p.lookups.is_empty());
     }
 }

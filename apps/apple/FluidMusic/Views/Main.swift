@@ -50,7 +50,9 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden,
+         /// An artist who may not be in your library, by name.
+         artistNamed(String)
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
@@ -124,6 +126,8 @@ struct MainView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: shape.nav)
             // Moving between the phone layout and the others keeps the open screen and what's on its stack.
             .onChange(of: shape.nav) { old, new in handOff(from: old, to: new) }
+            // An artist's name was tapped somewhere, maybe in a sheet over this.
+            .onChange(of: app.goTo) { _, to in if let to { go(to.place, tabs: shape.nav == .tabs) } }
         }
         // The keyboard doesn't change the layout; screens make room for it themselves.
         .ignoresSafeArea(.keyboard)
@@ -132,6 +136,22 @@ struct MainView: View {
         .onChange(of: app.inDecoy) { _, on in
             if on && (section == .radio || section == .podcasts) { section = .home }
             if on && (tab == .radio || tab == .podcasts) { tab = .home }
+        }
+    }
+
+    private func go(_ place: GoTo.Place, tabs: Bool) {
+        switch place {
+        case let .dest(d):
+            if tabs { paths[tab, default: NavigationPath()].append(d) } else { path.append(d) }
+        case let .search(text):
+            app.searchText = text
+            if tabs {
+                paths[.search] = NavigationPath()
+                tab = .search
+            } else {
+                path = NavigationPath()
+                section = .search
+            }
         }
     }
 
@@ -324,6 +344,7 @@ struct DestView: View {
         case let .podcast(feed): PodcastView(feed: feed)
         case let .songInfo(id): SongInfoView(id: id)
         case .hidden: HiddenView()
+        case let .artistNamed(name): NamedArtistView(name: name)
         }
     }
 }
@@ -349,17 +370,15 @@ struct MiniPlayer: View {
                     ProgressView(value: player.duration > 0 ? min(1, player.position / player.duration) : 0).tint(pal.ink)
                 }
                 HStack(spacing: 10) {
-                    Button { showNow = true } label: {
-                        HStack {
-                            TrackCoverView(t: t, size: 44, radius: 6)
-                            VStack(alignment: .leading) {
-                                Text(t.displayTitle).font(.subheadline.bold()).lineLimit(1)
-                                Text(t.displayArtist).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
+                    HStack {
+                        TrackCoverView(t: t, size: 44, radius: 6)
+                        VStack(alignment: .leading) {
+                            Text(t.displayTitle).font(.subheadline.bold()).lineLimit(1)
+                            ArtistLine(parts: t.nameParts(known: app.knownArtists), color: pal.muted).font(.footnote).lineLimit(1)
                         }
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
+                    .tapRow { showNow = true }
                     LikeButton(track: t)
                     let isPlaying = remote.target != nil ? (remote.targetState?.playing ?? false) : player.playing
                     Button { player.toggle() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2) }
@@ -370,6 +389,7 @@ struct MiniPlayer: View {
             }
             .background(pal.bar)
             .sheet(isPresented: $showNow) { NowPlayingView() }
+            .onChange(of: app.goTo) { showNow = false }
         }
     }
 }
@@ -399,20 +419,23 @@ struct StatusView: View {
 }
 
 struct AlbumGrid: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     let albums: [Album]
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 18) {
             ForEach(albums) { a in
-                NavigationLink(value: Dest.album(a.id)) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        CoverView(trackId: a.cover_track_id, seed: a.title, radius: 8)
-                        Text(a.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text("\(a.album_artist ?? "Unknown artist")\(a.year.map { " · \($0)" } ?? "")").font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    NavigationLink(value: Dest.album(a.id)) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            CoverView(trackId: a.cover_track_id, seed: a.title, radius: 8)
+                            Text(a.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    ArtistLine(parts: a.nameParts(known: app.knownArtists), rest: a.year.map { " · \($0)" } ?? "", color: pal.muted).font(.footnote).lineLimit(1)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -445,6 +468,8 @@ struct Hero<Extra: View>: View {
     let eyebrow: String
     let title: String
     let sub: String?
+    /// Who it's by, with names to tap.
+    var by: [NamePart] = []
     let meta: String
     let cover: AnyView
     let play: () -> Void
@@ -463,6 +488,7 @@ struct Hero<Extra: View>: View {
             Text(eyebrow.uppercased()).font(.caption.weight(.bold)).foregroundStyle(pal.ink2)
             Text(title).font(.largeTitle.bold())
             if let sub { Text(sub).font(.title3.bold()).foregroundStyle(pal.accentInk) }
+            if !by.isEmpty { ArtistLine(parts: by, color: pal.accentInk).font(.title3.bold()) }
             Text(meta).foregroundStyle(pal.muted)
             HStack {
                 FMButton(title: "Play", primary: true, action: play)
@@ -486,7 +512,7 @@ struct AlbumView: View {
                 Text("Album not found").font(.title2).padding(32)
             } else if let d = detail {
                 VStack(alignment: .leading, spacing: 16) {
-                    Hero(eyebrow: "Album", title: d.album.title, sub: d.album.album_artist,
+                    Hero(eyebrow: "Album", title: d.album.title, sub: nil, by: d.album.album_artist == nil ? [] : d.album.nameParts(known: app.knownArtists),
                          meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
                          cover: AnyView(CoverView(trackId: d.album.cover_track_id, seed: d.album.title, radius: 10)),
                          play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { DownloadButton(list: d.tracks) }
@@ -555,6 +581,7 @@ struct ArtistView: View {
                 ProgressView().padding(40)
             }
         }
+        .environment(\.onArtist, .artist(id))
         .task(id: "\(id)-\(app.inDecoy)") {
             guard let r = try? await app.api?.artist(id) else { return }
             detail = ArtistDetail(artist: r.artist, albums: r.albums.filter { app.albumVisible($0.id) }, tracks: r.tracks.filter { app.albumVisible($0.album_id) })
@@ -594,20 +621,6 @@ struct SearchView: View {
     }
     @State private var res: SearchResults?
     @State private var ext: ExternalResult?
-    @State private var playing: ExternalHit?
-    /// The server's YouTube downloader is on (nil until known, or when you can't manage it).
-    @State private var dlReady: Bool?
-
-    private func save(_ h: ExternalHit, video: Bool) {
-        Task {
-            do {
-                try await app.api?.startSiteDownload(h.url, video: video)
-                app.showToast(video ? "Downloading the video…" : "Downloading the song…")
-            } catch {
-                app.showToast(error.localizedDescription)
-            }
-        }
-    }
     @State private var plug: [Track] = []
 
     var body: some View {
@@ -630,57 +643,23 @@ struct SearchView: View {
                         Text("Artists").font(.title2.bold())
                         ForEach(r.artists) { a in NavigationLink(a.name, value: Dest.artist(a.id)) }
                     }
+                    // Every artist has a page, also ones you have nothing by.
+                    let typed = q.trimmingCharacters(in: .whitespaces)
+                    if !app.inDecoy && typed.count >= 2 && app.libraryArtist(typed) == nil {
+                        NavigationLink(value: Dest.artistNamed(typed)) { Label("Artist page for \(typed)", systemImage: "person") }
+                    }
                 } else {
                     Text("Find songs, albums and artists on your server.").foregroundStyle(pal.muted)
                 }
                 if !plug.isEmpty && !q.isEmpty {
                     Text("From your plugins").font(.title2.bold()).padding(.top, 6)
                     Text("Free songs your plugins found, through your server").font(.footnote).foregroundStyle(pal.muted)
-                    ForEach(Array(plug.enumerated()), id: \.offset) { i, t in
-                        Button { player.play(plug, start: i) } label: {
-                            HStack(spacing: 12) {
-                                TrackCoverView(t: t, size: 48)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text([t.displayArtist, t.external?.source ?? "", t.external?.license ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(pal.muted).lineLimit(1)
-                                }
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ForEach(plug.indices, id: \.self) { i in PluginSongRow(list: plug, i: i) }
                 }
                 if let x = ext, !q.isEmpty {
                     if !x.results.isEmpty {
                         Text("On other services").font(.title2.bold()).padding(.top, 6)
-                        ForEach(x.results) { h in
-                            ExternalRow(hit: h)
-                                .onTapGesture {
-                                    // YouTube plays in FluidMusic's player from a temporary download on your server.
-                                    if h.service == ServiceIds.youtube {
-                                        if dlReady == false {
-                                            app.showToast("To listen to YouTube here, turn on the YouTube downloader on your server (Settings › Services on your computer).")
-                                        } else {
-                                            player.play([h.youtubeTrack])
-                                            app.showToast("Getting it from YouTube. This takes a few seconds.")
-                                        }
-                                    } else if h.embed != nil { playing = h } else if let u = URL(string: h.url) { UIApplication.shared.open(u) }
-                                }
-                                .contextMenu {
-                                    if app.canManage && (h.service == ServiceIds.youtube || h.service == ServiceIds.soundcloud) {
-                                        Button("Download song") { save(h, video: false) }.disabled(dlReady == false)
-                                        if h.service == ServiceIds.youtube {
-                                            Button("Download video") { save(h, video: true) }.disabled(dlReady == false)
-                                        }
-                                        if dlReady == false {
-                                            Text("Turn on the YouTube downloader in Settings › Services on your computer to download")
-                                        }
-                                    }
-                                    Button("Find a copy") { q = h.copyQuery }
-                                    if let u = URL(string: h.url) { Button("Open in \(externalNames[h.service] ?? "the app")") { UIApplication.shared.open(u) } }
-                                }
-                        }
+                        ForEach(x.results) { h in ExternalSongRow(hit: h) }
                     }
                     ForEach(x.sources.filter { $0.error != nil }, id: \.service) { s in
                         Text("\(externalNames[s.service] ?? s.service): \(s.error ?? "")").font(.footnote).foregroundStyle(pal.muted)
@@ -689,11 +668,7 @@ struct SearchView: View {
             }
             .padding()
         }
-        .sheet(item: $playing) { h in EmbedSheet(hit: h) { q = $0 } }
-        .task(id: app.canManage) {
-            guard app.canManage, let api = app.api else { dlReady = nil; return }
-            dlReady = try? await api.downloadToolReady()
-        }
+        .task(id: app.canManage) { await app.checkDownloader() }
         .task(id: "ext-\(q)-\(app.inDecoy)") {
             guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
             try? await Task.sleep(nanoseconds: 450_000_000)
@@ -790,6 +765,7 @@ struct PlaylistView: View {
 }
 
 struct QueueView: View {
+    @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
 
@@ -798,17 +774,16 @@ struct QueueView: View {
             if player.queue.isEmpty { Text("Nothing is playing. Play an album or a song and it shows up here.").foregroundStyle(pal.muted) }
             ForEach(player.queue.indices, id: \.self) { i in
                 let t = player.queue[i]
-                Button { player.jump(to: i) } label: {
-                    HStack {
-                        CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: 40, radius: 4)
-                        VStack(alignment: .leading) {
-                            Text(t.displayTitle).foregroundStyle(i == player.index ? pal.accentInk : pal.ink).lineLimit(1)
-                            Text(t.displayArtist).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
-                        }
-                        Spacer()
-                        if i == player.index { Text("Now playing").font(.caption).foregroundStyle(pal.muted) }
+                HStack {
+                    CoverView(trackId: t.id, seed: t.album ?? t.displayTitle, size: 40, radius: 4)
+                    VStack(alignment: .leading) {
+                        Text(t.displayTitle).foregroundStyle(i == player.index ? pal.accentInk : pal.ink).lineLimit(1)
+                        ArtistLine(parts: t.nameParts(known: app.knownArtists), color: pal.muted).font(.footnote).lineLimit(1)
                     }
+                    Spacer()
+                    if i == player.index { Text("Now playing").font(.caption).foregroundStyle(pal.muted) }
                 }
+                .tapRow { player.jump(to: i) }
             }
         }
         .listStyle(.plain)
@@ -921,7 +896,7 @@ struct NowPlayingView: View {
     private func info(_ t: Track) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(t.displayTitle).font(.title.bold()).lineLimit(2)
-            Text(t.displayArtist + (t.album.map { " · \($0)" } ?? "")).foregroundStyle(pal.ink2).lineLimit(2)
+            ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: t.album.map { " · \($0)" } ?? "", color: pal.ink2).lineLimit(2)
             if t.radio != nil {
                 HStack(spacing: 8) {
                     Text("LIVE").font(.caption.bold()).foregroundStyle(.white)

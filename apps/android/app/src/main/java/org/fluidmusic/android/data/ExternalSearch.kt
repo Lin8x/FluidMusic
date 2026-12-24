@@ -81,6 +81,25 @@ data class NewSongs(
     val lookups: List<Lookup> = emptyList(),
 )
 
+@Serializable
+data class ArtistRequest(val name: String)
+
+/** One album, EP or single by an artist who may not be in your library. */
+@Serializable
+data class ArtistAlbum(
+    val title: String,
+    /** single, ep or album. */
+    val kind: String = "album",
+    /** The day it came out, as YYYY-MM-DD. */
+    val date: String = "",
+    val image: String? = null,
+    val url: String = "",
+)
+
+/** An artist's photo and releases; empty when Deezer doesn't know them. */
+@Serializable
+data class ArtistProfile(val picture: String? = null, val albums: List<ArtistAlbum> = emptyList(), val lookups: List<Lookup> = emptyList())
+
 /** A YouTube video your server streams to the app (server watch.rs). */
 @Serializable
 data class WatchStream(
