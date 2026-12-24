@@ -85,5 +85,39 @@ export const canEditLyrics = computed(
   () => !inDecoy.value && !conn.value?.browser && (!!conn.value?.local || me.value?.role === "admin"),
 );
 
+/** Songs whose lyrics are being timed in the background, by track id. */
+export const timing = signal<Record<number, string>>({});
+
+/**
+ * Times lyrics to the song on the library's computer (YouTube's captions or
+ * Whisper) and waits for it, even with the lyrics window closed. With
+ * `save`, the server saves them and the lyrics are loaded again here.
+ * Resolves with the timed text, or throws with why it couldn't.
+ */
+export async function timeToSong(t: Track, text: string, save: boolean): Promise<string> {
+  const a = api.value;
+  if (!a) throw new Error("Not connected");
+  const set = (step: string | null) => {
+    const next = { ...timing.value };
+    if (step === null) delete next[t.id];
+    else next[t.id] = step;
+    timing.value = next;
+  };
+  try {
+    let j = await a.timeLyrics(t.id, text, save, lyricsOnline.value);
+    while (j.state === "running") {
+      set(j.step);
+      await new Promise((r) => setTimeout(r, 2000));
+      j = await a.transcribeStatus(t.id);
+    }
+    if (j.state === "failed") throw new Error(j.error);
+    if (j.state !== "done") throw new Error("Timing stopped");
+    if (j.saved) await reloadLyrics(t);
+    return j.lyrics.synced ?? j.lyrics.plain ?? "";
+  } finally {
+    set(null);
+  }
+}
+
 /** The lyrics panel on Now playing is open. */
 export const lyricsOpen = signal(false);

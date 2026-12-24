@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Track } from '../lib/api';
 import { t } from '../lib/i18n';
 import { activeLine } from '../lib/lrc';
-import { canEditLyrics, loadLyrics, lyricsState, type LyricsState } from '../lib/lyrics';
+import { canEditLyrics, loadLyrics, lyricsState, timing, type LyricsState } from '../lib/lyrics';
 import { position, seek } from '../lib/player';
 import { Icon } from './Icon';
 import { openEditLyrics, openFindLyrics } from './LyricsTools';
@@ -147,7 +147,7 @@ export function LyricsPanel({ tr, onCollapse }: { tr: Track; onCollapse?: () => 
         </div>
       )}
       <div class="lyr-src">
-        <span>{st?.status === 'ok' ? lyricsSource(st) : ''}</span>
+        <span>{timing.value[tr.id] ? t('lyrics.timingNow', { step: timing.value[tr.id] }) : st?.status === 'ok' ? lyricsSource(st) : ''}</span>
         {(st?.status === 'ok' || st?.status === 'error') && (
           <span class="lyr-acts">
             <button class="b hv" onClick={() => openFindLyrics(tr)}>

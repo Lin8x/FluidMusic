@@ -397,6 +397,16 @@ pub async fn fetch_cover(
 
 /// The site's details for `url` from yt-dlp, without downloading anything.
 pub async fn ytdlp_info(s: &AppState, url: &str) -> Result<SourceInfo, String> {
+    ytdlp_json(s, url, &[]).await
+}
+
+/// yt-dlp's information about `url` (with `extra` arguments, like
+/// `--get-comments`), read as `T`, without downloading anything.
+pub async fn ytdlp_json<T: serde::de::DeserializeOwned>(
+    s: &AppState,
+    url: &str,
+    extra: &[&str],
+) -> Result<T, String> {
     let d = &s.inner.downloader;
     if !d.ready() {
         return Err("downloads are off".into());
@@ -415,6 +425,7 @@ pub async fn ytdlp_info(s: &AppState, url: &str) -> Result<SourceInfo, String> {
         argv.push(format!("socks5h://{p}"));
     }
     argv.extend(d.common_args());
+    argv.extend(extra.iter().map(|a| (*a).to_owned()));
     argv.push("--".into());
     argv.push(url.trim().to_owned());
     let run = crate::host::command(&tool)

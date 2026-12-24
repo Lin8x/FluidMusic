@@ -301,6 +301,32 @@ class LyricsStore(private val s: AppState, private val d: Discovery) {
         load(t)
     }
 
+    /** Songs whose lyrics are being timed, by id, with what it's doing. */
+    val timing = mutableStateMapOf<Long, String>()
+
+    /**
+     * Times lyrics to the song on the library's computer (YouTube's captions
+     * or Whisper) and waits for it. With [save], the server saves them and
+     * they're loaded again here. Returns the timed text; throws with why not.
+     */
+    suspend fun timeToSong(t: Track, text: String, save: Boolean): String {
+        val a = s.api ?: throw IllegalStateException("Not connected")
+        try {
+            var j = a.timeLyrics(t.id, text, save, online)
+            while (j.state == "running") {
+                timing[t.id] = j.step ?: "Working"
+                kotlinx.coroutines.delay(2000)
+                j = a.transcribeStatus(t.id)
+            }
+            if (j.state == "failed") throw IllegalStateException(j.error ?: "Timing stopped")
+            if (j.state != "done") throw IllegalStateException("Timing stopped")
+            if (j.saved) reload(t)
+            return j.lyrics?.let { it.synced ?: it.plain }.orEmpty()
+        } finally {
+            timing.remove(t.id)
+        }
+    }
+
     var open by mutableStateOf(false)
 }
 
