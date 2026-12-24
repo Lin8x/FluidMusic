@@ -6,7 +6,7 @@ let
   version = "0.26.0";
   src = fetchurl {
     url = "https://github.com/Lin8x/FluidMusic/releases/download/v${version}/FluidMusic-Linux-x86_64.AppImage";
-    sha256 = "bf6ab9b37eca5dc3408bdafbb4dd0d0c6cd1f9398afb892aa1c96f6496dfe0a9";
+    sha256 = "61d5dd30311a68459075a6875b1bdb89cab2fc0aaf292d967f7a939e498227b6";
   };
   contents = appimageTools.extractType2 { inherit pname version src; };
 in

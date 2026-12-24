@@ -7,11 +7,11 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/Lin8x/FluidMusic/releases/download/v0.26.0/FluidMusic-Windows-x64-portable.zip",
-      "hash": "29ef45374b439adf5eb3a1a3f7f6adce519fbf09cfbae7ec2a1ec0f655d6e7db"
+      "hash": "1b0c65933c2e7042c56ae0798c1eb9a0185d0cc8b6ab7f01116207c86317fbd1"
     },
     "arm64": {
       "url": "https://github.com/Lin8x/FluidMusic/releases/download/v0.26.0/FluidMusic-Windows-arm64-portable.zip",
-      "hash": "900223a3c42674c07054e913e316b0ed4d212ea330f469ef662050ce57341b32"
+      "hash": "1ffc220e0eb9457ed57dc5aed602615813ae365da6984c428c01398ce59ef1f8"
     }
   },
   "extract_dir": "FluidMusic",

@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.26.0",
+          "buildVersion": "26000",
+          "date": "2026-12-24",
+          "localizedDescription": "### Added\n- A new 3D record icon, with five more to choose from in Settings › Appearance: dark, light, minimal, ocean and sunset (#77)\n- YouTube songs and videos play in the normal player, with Download song and Download video beside them. Your server downloads the sound first, so the first play takes a few seconds (#79)\n- Lyrics can be timed to the song automatically, and YouTube comments are checked for lyrics when the description has none (#81)\n\n### Changed\n- Settings icons, profile pictures without a photo and the empty library have the same 3D look, with one color for each settings section (#77)\n- YouTube search is on by default (#79)\n\n### Fixed\n- Pictures show on new releases, artists, stations and podcasts. Update your server too (#78)\n- Lyrics found online while a song plays are kept after a restart (#81)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.26.0/FluidMusic-iOS.ipa",
+          "size": 21973476,
+          "minOSVersion": "17.0",
+          "sha256": "de635c8efbdeca5973d4f6ad1d87ff14a67b783689fa0b4d21aa493ad913cfb8"
+        },
+        {
           "version": "0.25.0",
           "buildVersion": "25000",
           "date": "2026-12-24",
@@ -213,16 +223,6 @@
           "size": 10813345,
           "minOSVersion": "17.0",
           "sha256": "a95d72fd101e048c90b445ce1ad6b3a1e2f858d487263401981560f04731b71b"
-        },
-        {
-          "version": "0.5.2",
-          "buildVersion": "5002",
-          "date": "2026-12-11",
-          "localizedDescription": "### Added\n- **profiles:** Crop and zoom a profile photo before using it (#8)\n- Ask for music access during setup and always show where your music comes from (#7)",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.5.2/FluidMusic-iOS.ipa",
-          "size": 10655405,
-          "minOSVersion": "17.0",
-          "sha256": "ab77b43e74f53efb60778bdaf184cb85cf2ad42a0e7241bbd32a9397f8657a20"
         }
       ]
     }
