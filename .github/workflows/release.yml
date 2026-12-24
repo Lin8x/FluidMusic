@@ -389,7 +389,9 @@ jobs:
       - name: Commit the manifests and the AltStore source to main
         if: needs.prepare.outputs.prerelease == 'false' && env.DRY != 'true'
         run: |
-          git fetch origin main && git checkout -B main origin/main
+          # -f: the manifests just written are in the way when main has newer ones
+          # (running a tag again, to add macOS and iOS). They're written again below.
+          git fetch origin main && git checkout -f -B main origin/main
           node scripts/release-assets.mjs manifests --version "$VERSION" --dir assets
           if [[ -f assets/FluidMusic-iOS.ipa ]]; then
             node scripts/release-assets.mjs altstore --version "$VERSION" --dir assets --notes notes.md
