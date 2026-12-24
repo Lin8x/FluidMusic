@@ -1,6 +1,16 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.25.0] - 2026-12-24
+
+### Added
+- New from artists you like: real new releases on Home, with your own list of artists (#70)
+- More of an artist's songs on their page, in the same rows as yours (#71)
+- Search finds songs and artists despite typos and half-typed names, and ranks popular songs and artists you like higher (#72)
+
+### Fixed
+- On phone-sized screens a song's menu opens as a sheet at the bottom (#69)
+- **desktop:** Small windows: Add music's + is centered, song menus fit, and visuals stay off the words (#67)
 ## [0.24.1] - 2026-12-23
 
 ### Fixed
