@@ -1,6 +1,16 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.26.0] - 2026-12-24
+
+### Added
+- A new 3D record icon, with five more to choose from in Settings › Appearance: dark, light, minimal, ocean and sunset (#77)
+
+### Changed
+- Settings icons, profile pictures without a photo and the empty library have the same 3D look, with one color for each settings section (#77)
+
+### Fixed
+- Pictures show on new releases, artists, stations and podcasts. Update your server too (#78)
 ## [0.25.0] - 2026-12-24
 
 ### Added
