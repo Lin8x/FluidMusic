@@ -9,13 +9,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use tokio::sync::OnceCell;
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
@@ -30,7 +29,8 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Sound only, in a format every app plays (AAC in .m4a) when YouTube has it.
 pub const FORMAT: &str = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio";
 
-type Slot = Arc<OnceCell<Result<PathBuf, String>>>;
+/// A download in progress: its result, once there is one.
+type Slot = tokio::sync::watch::Receiver<Option<Result<PathBuf, String>>>;
 
 fn jobs() -> &'static Mutex<HashMap<String, Slot>> {
     static M: OnceLock<Mutex<HashMap<String, Slot>>> = OnceLock::new();
@@ -103,20 +103,34 @@ async fn fetch(s: &AppState, video: &str) -> Result<PathBuf, String> {
     if let Some(p) = existing(&dir, video) {
         return Ok(p);
     }
-    let slot = {
+    let mut rx = {
         let mut m = jobs().lock().unwrap_or_else(|p| p.into_inner());
-        m.entry(video.to_owned()).or_default().clone()
+        match m.get(video) {
+            Some(rx) => rx.clone(),
+            None => {
+                let (tx, rx) = tokio::sync::watch::channel(None);
+                m.insert(video.to_owned(), rx.clone());
+                // Its own task, so it finishes even if the player gives up
+                // waiting: asking again then waits for the same download.
+                let (s, video) = (s.clone(), video.to_owned());
+                tokio::spawn(async move {
+                    let r = download(&s, &dir, &video).await;
+                    jobs()
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .remove(&video);
+                    let _ = tx.send(Some(r));
+                });
+                rx
+            }
+        }
     };
-    let r = slot
-        .get_or_init(|| async { download(s, &dir, video).await })
+    let r = rx
+        .wait_for(|v| v.is_some())
         .await
+        .map_err(|_| "the download stopped".to_owned())?
         .clone();
-    // The next request checks the folder again (the file may get tidied away).
-    jobs()
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .remove(video);
-    r
+    r.unwrap_or_else(|| Err("the download stopped".into()))
 }
 
 async fn download(s: &AppState, dir: &FsPath, video: &str) -> Result<PathBuf, String> {
