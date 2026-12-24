@@ -18,6 +18,7 @@ pub mod external;
 pub mod host;
 pub mod libfile;
 pub mod library;
+pub mod listen;
 pub mod lyrics;
 pub mod media;
 pub mod metadata;

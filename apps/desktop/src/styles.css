@@ -1356,6 +1356,11 @@ span.cover {
   color: var(--muted);
 }
 
+.menu-i.menu-hint {
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+
 .menu-i {
   display: flex;
   align-items: center;

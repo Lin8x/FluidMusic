@@ -94,9 +94,9 @@ let allServices: [Service] = [
             sends: "The artist and title you search for, only when you tap Search.",
             caps: ["Metadata"], color: "#30D158"),
     Service(id: ServiceIds.youtube, name: "YouTube", line: "Songs, live sessions and covers",
-            what: "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
+            what: "Finds songs on YouTube from its public search page, with no account or key. They play in FluidMusic's player: your server downloads just the sound for a while (with the YouTube downloader turned on), and nothing is added to your library unless you save it. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
             sends: "The words you type in Search. To rank what it finds, the names of the artists you play most, to Deezer (to find artists that sound like them).",
-            caps: ["Search", "Play"], color: "#FF453A", searchable: true, optIn: true),
+            caps: ["Search", "Play"], color: "#FF453A", searchable: true),
     Service(id: ServiceIds.spotify, name: "Spotify", line: "Spotify's catalogue",
             what: "Finds songs on Spotify with its official search. Play the preview in Spotify's player, or let FluidMusic find a copy in your library or free music. Audio isn't downloaded.",
             sends: "The words you type in Search, with your app's client ID.",
@@ -194,6 +194,13 @@ struct ExternalHit: Codable, Identifiable, Equatable {
     var image: String?
     var url: String
     var embed: String?
+
+    /// A YouTube result as a song for the player (id `yt-<video>` on the server):
+    /// your server downloads just the sound for a while (server listen.rs).
+    var youtubeTrack: Track {
+        Suggestion(id: "yt-\(id)", title: title, artist: artist ?? "YouTube", source: "YouTube", license: "Not saved",
+                   duration_ms: duration_ms ?? 0, page: url, genres: [], because: "From YouTube", has_cover: true).track
+    }
 
     /// Search words that find a copy of this in your library or free music.
     var copyQuery: String {

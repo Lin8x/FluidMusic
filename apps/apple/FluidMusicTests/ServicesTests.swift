@@ -7,8 +7,8 @@ final class ServicesTests: XCTestCase {
         let s = Settings()
         XCTAssertTrue(s.usable(ServiceIds.radio))
         XCTAssertTrue(s.usable(ServiceIds.free))
-        XCTAssertFalse(s.usable(ServiceIds.youtube))
-        XCTAssertEqual(s.servicesToAdd.map(\.id), [ServiceIds.youtube, ServiceIds.spotify, ServiceIds.soundcloud])
+        XCTAssertTrue(s.usable(ServiceIds.youtube))
+        XCTAssertEqual(s.servicesToAdd.map(\.id), [ServiceIds.spotify, ServiceIds.soundcloud])
     }
 
     func testOlderSwitchesStayInStep() {
@@ -21,7 +21,7 @@ final class ServicesTests: XCTestCase {
 
     func testKeysAndExternalRequest() {
         var s = Settings()
-        XCTAssertNil(s.externalRequest("harbor lights"))
+        XCTAssertEqual(s.externalRequest("harbor lights")?.youtube, true)
         s.setService(ServiceIds.youtube) { $0.added = true; $0.on = true }
         s.setService(ServiceIds.spotify) { $0.added = true; $0.on = true }
         XCTAssertFalse(s.usable(ServiceIds.spotify))

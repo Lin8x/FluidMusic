@@ -316,6 +316,13 @@ extension Api {
         let r: SiteJobs = try await get("/api/downloads")
         return r.jobs
     }
+    /// Whether the server's YouTube downloader (yt-dlp) is on and ready.
+    func downloadToolReady() async throws -> Bool {
+        struct Tool: Codable { var ready: Bool }
+        struct Answer: Codable { var tool: Tool }
+        let r: Answer = try await get("/api/downloads")
+        return r.tool.ready
+    }
     func startSiteDownload(_ url: String, video: Bool) async throws {
         _ = try await request("POST", "/api/downloads", body: json(["url": url, "video": video]), headers: ["Content-Type": "application/json"])
     }

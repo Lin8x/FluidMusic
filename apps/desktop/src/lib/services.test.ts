@@ -5,10 +5,10 @@ import { copyQuery, externalRequest, inSearch, onHome, servicesToAdd, usable, wi
 const base = { ...DEFAULT_SETTINGS };
 
 describe('services', () => {
-  it('has the core services on and the outside ones waiting to be added', () => {
-    for (const id of ['free', 'radio', 'podcasts', 'lyrics', 'details']) expect(usable(base, id)).toBe(true);
-    expect(servicesToAdd(base).map((s) => s.id)).toEqual(['youtube', 'spotify', 'soundcloud']);
-    expect(externalRequest(base, 'harbor lights')).toBeNull();
+  it('has the core services and YouTube on, and the ones needing keys waiting to be added', () => {
+    for (const id of ['free', 'radio', 'podcasts', 'lyrics', 'details', 'youtube']) expect(usable(base, id)).toBe(true);
+    expect(servicesToAdd(base).map((s) => s.id)).toEqual(['spotify', 'soundcloud']);
+    expect(externalRequest(base, 'harbor lights')?.youtube).toBe(true);
   });
 
   it('keeps free music and lyrics on their older switches', () => {
