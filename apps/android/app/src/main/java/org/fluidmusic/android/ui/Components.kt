@@ -122,6 +122,17 @@ fun Cover(trackId: Long?, seed: String, size: androidx.compose.ui.unit.Dp? = nul
     }
 }
 
+/** An artist: their photo if they're on the "New from artists you like" list, otherwise the cover of one of their songs. */
+@Composable
+fun ArtistCover(trackId: Long?, name: String, size: androidx.compose.ui.unit.Dp? = null) {
+    val app = LocalApp.current
+    Box {
+        Cover(trackId, name, size, round = true)
+        val url = app.following.photo(name)?.let { app.api?.mediaImageUrl(it) }
+        if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().clip(CircleShape))
+    }
+}
+
 /** Cover for any track, including songs suggested by discovery. */
 @Composable
 fun TrackCover(t: Track, size: androidx.compose.ui.unit.Dp? = null, radius: androidx.compose.ui.unit.Dp = 4.dp) {

@@ -1373,15 +1373,30 @@ fn norm(s: &str) -> String {
         .collect()
 }
 
-/// The id of the Deezer artist best matching `name`: an exact name match, or
-/// none (a near miss would recommend some other artist's sound).
-pub fn deezer_artist_id(v: &Value, name: &str) -> Option<u64> {
+/// The Deezer artist best matching `name`: an exact name match, or none (a
+/// near miss would recommend some other artist's sound).
+fn deezer_artist<'a>(v: &'a Value, name: &str) -> Option<&'a Value> {
     let want = norm(name);
     v.get("data")?
         .as_array()?
         .iter()
         .find(|a| a.get("name").and_then(Value::as_str).map(norm).as_deref() == Some(&want))
-        .and_then(|a| a.get("id")?.as_u64())
+}
+
+pub fn deezer_artist_id(v: &Value, name: &str) -> Option<u64> {
+    deezer_artist(v, name)?.get("id")?.as_u64()
+}
+
+/// The image id of that artist's photo (see `media::PICTURES`), if they have
+/// one. Deezer writes its name only inside the photo's address.
+fn deezer_artist_picture(v: &Value, name: &str) -> Option<String> {
+    let url = deezer_artist(v, name)?.get("picture_big")?.as_str()?;
+    let md5 = url.split_once("/images/artist/")?.1.split('/').next()?;
+    is_md5(md5).then(|| format!("dza-{md5}"))
+}
+
+fn is_md5(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Names from Deezer's related-artists answer.
@@ -1501,6 +1516,8 @@ pub struct Releases {
     pub unknown: Vec<String>,
     /// The artists whose lookup failed: ask again later.
     pub failed: Vec<String>,
+    /// Image ids of the artists' photos, by the name asked about.
+    pub pictures: HashMap<String, String>,
     pub lookups: Vec<Lookup>,
 }
 
@@ -1513,17 +1530,30 @@ const SONGS_PER_ALBUM: usize = 3;
 /// Deezer answers 50 requests in 5 seconds, so they go out one by one.
 const DEEZER_PAUSE: Duration = Duration::from_millis(110);
 
-/// The image id of a release's cover. It names the release instead of a
+/// The image id of a release's cover. It names the picture instead of a
 /// catalog entry, so the apps can keep it for weeks and across restarts.
-fn deezer_cover(id: u64) -> String {
-    format!("deezer-{id}")
+/// The picture itself (see `media::PICTURES`) comes straight from Deezer's
+/// image host, without asking the API where it is first.
+fn deezer_cover(r: &DeezerRelease) -> String {
+    match &r.cover {
+        Some(md5) => format!("dz-{md5}"),
+        None => format!("deezer-{}", r.id),
+    }
 }
 
-/// The address behind an id from `deezer_cover`; anything else is none.
+/// The address behind a `deezer-` id from `deezer_cover`; anything else is none.
 pub fn deezer_cover_url(image: &str) -> Option<String> {
     let id = image.strip_prefix("deezer-")?;
     (!id.is_empty() && id.len() < 20 && id.bytes().all(|b| b.is_ascii_digit()))
         .then(|| format!("{DEEZER_API}/album/{id}/image?size=big"))
+}
+
+/// Waits for a turn to ask Deezer's API for a cover, so a page full of them
+/// stays within its limit.
+pub async fn deezer_turn() {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = TURN.lock().await;
+    tokio::time::sleep(DEEZER_PAUSE).await;
 }
 
 /// One release in Deezer's list of an artist's albums.
@@ -1533,6 +1563,8 @@ pub struct DeezerRelease {
     pub title: String,
     pub kind: String,
     pub date: String,
+    /// The name of its cover on Deezer's image host.
+    pub cover: Option<String>,
 }
 
 /// The releases that came out from `since` to `until` (YYYY-MM-DD), newest
@@ -1555,6 +1587,7 @@ pub fn deezer_releases(v: &Value, since: &str, until: &str) -> Vec<DeezerRelease
                 title: s(a, "title").filter(|t| !t.trim().is_empty())?,
                 kind,
                 date,
+                cover: s(a, "md5_image").filter(|m| is_md5(m)),
             })
         })
         .collect();
@@ -1596,13 +1629,19 @@ async fn deezer(http: &reqwest::Client, url: reqwest::Url) -> Result<Value, Stri
     }
 }
 
+/// What Deezer knows of one artist: their new songs, and their photo.
+struct Found {
+    songs: Vec<NewSong>,
+    picture: Option<String>,
+}
+
 async fn artist_releases(
     http: &reqwest::Client,
     ep: &Endpoints,
     name: &str,
     since: &str,
     until: &str,
-) -> Result<Option<Vec<NewSong>>, String> {
+) -> Result<Option<Found>, String> {
     let at = |path: String, q: &[(&str, &str)]| {
         reqwest::Url::parse_with_params(&format!("{}{path}", ep.deezer), q)
             .map_err(|_| "isn't a valid address".to_owned())
@@ -1615,6 +1654,7 @@ async fn artist_releases(
     let Some(id) = deezer_artist_id(&found, name) else {
         return Ok(None);
     };
+    let picture = deezer_artist_picture(&found, name);
     let albums = deezer(
         http,
         at(format!("/artist/{id}/albums"), &[("limit", "100")])?,
@@ -1643,12 +1683,15 @@ async fn artist_releases(
                 kind: r.kind.clone(),
                 date: r.date.clone(),
                 duration_ms,
-                image: deezer_cover(r.id),
+                image: deezer_cover(&r),
                 url: format!("https://www.deezer.com/album/{}", r.id),
             });
         }
     }
-    Ok(Some(out))
+    Ok(Some(Found {
+        songs: out,
+        picture,
+    }))
 }
 
 /// Songs the given artists released in the last `days` days (from Deezer,
@@ -1667,6 +1710,7 @@ pub async fn releases(
         songs: Vec::new(),
         unknown: Vec::new(),
         failed: Vec::new(),
+        pictures: HashMap::new(),
         lookups: Vec::new(),
     };
     for name in artists.iter().take(MAX_RELEASE_ARTISTS) {
@@ -1678,7 +1722,12 @@ pub async fn releases(
             .push(lookup("api.deezer.com", format!("new releases by: {q}")));
         // One artist failing doesn't stop the rest.
         match artist_releases(http, ep, &q, &since, &until).await {
-            Ok(Some(songs)) => r.songs.extend(songs),
+            Ok(Some(found)) => {
+                r.songs.extend(found.songs);
+                if let Some(p) = found.picture {
+                    r.pictures.insert(name.clone(), p);
+                }
+            }
             Ok(None) => r.unknown.push(name.clone()),
             Err(_) => r.failed.push(name.clone()),
         }
@@ -2385,7 +2434,8 @@ mod tests {
         let v = json!({"data": [
             {"id": 1, "title": "Old Salt", "release_date": "2019-05-03", "record_type": "album"},
             {"id": 2, "title": "Low Tide", "release_date": "2026-11-20", "record_type": "single"},
-            {"id": 3, "title": "Breakwater", "release_date": "2026-12-18", "record_type": "ep"},
+            {"id": 3, "title": "Breakwater", "release_date": "2026-12-18", "record_type": "ep",
+             "md5_image": "0123456789abcdef0123456789abcdef"},
             {"id": 4, "title": "Low tide", "release_date": "2026-11-20", "record_type": "single"},
             {"id": 5, "title": "Best Of", "release_date": "2026-12-01", "record_type": "compile"},
             {"id": 6, "title": "Not Yet", "release_date": "2027-02-01", "record_type": "album"},
@@ -2393,9 +2443,17 @@ mod tests {
         ]});
         let r = deezer_releases(&v, "2026-10-01", "2026-12-24");
         assert_eq!(r.iter().map(|x| x.id).collect::<Vec<_>>(), vec![3, 2]);
+        assert_eq!(deezer_cover(&r[0]), "dz-0123456789abcdef0123456789abcdef");
         assert_eq!(
-            deezer_cover_url(&deezer_cover(302127)).as_deref(),
-            Some("https://api.deezer.com/album/302127/image?size=big")
+            Catalog::default().url(&deezer_cover(&r[0])).as_deref(),
+            Some(
+                "https://cdn-images.dzcdn.net/images/cover/0123456789abcdef0123456789abcdef/500x500-000000-80-0-0.jpg"
+            )
+        );
+        // Without the cover's name, the API is asked for it.
+        assert_eq!(
+            deezer_cover_url(&deezer_cover(&r[1])).as_deref(),
+            Some("https://api.deezer.com/album/2/image?size=big")
         );
         for bad in ["deezer-", "deezer-1/../2", "302127", "deezer--1"] {
             assert_eq!(deezer_cover_url(bad), None);
@@ -2427,8 +2485,10 @@ mod tests {
                 "/search/artist",
                 get(|Query(q): Query<HashMap<String, String>>| async move {
                     axum::Json(match q["q"].as_str() {
-                        "Harbor Lights" => json!({"data": [{"id": 1, "name": "Harbor Lights"}]}),
-                        "Okon" => json!({"data": [{"id": 2, "name": "Okon"}]}),
+                        "Harbor Lights" => json!({"data": [{"id": 1, "name": "Harbor Lights",
+                            "picture_big": "https://cdn-images.dzcdn.net/images/artist/0123456789abcdef0123456789abcdef/500x500-000000-80-0-0.jpg"}]}),
+                        "Okon" => json!({"data": [{"id": 2, "name": "Okon",
+                            "picture_big": "https://cdn-images.dzcdn.net/images/artist//500x500-000000-80-0-0.jpg"}]}),
                         "Busy" => json!({"error": {"code": 4, "message": "Quota limit exceeded"}}),
                         _ => json!({"data": [{"id": 3, "name": "Somebody Else"}]}),
                     })
@@ -2471,6 +2531,12 @@ mod tests {
         assert_eq!(r.songs[0].date, shown);
         assert_eq!(r.songs[0].url, "https://www.deezer.com/album/11");
         assert_eq!(r.songs[0].image, "deezer-11");
+        // Okon has no photo.
+        assert_eq!(r.pictures.len(), 1);
+        assert_eq!(
+            r.pictures["Harbor Lights"],
+            "dza-0123456789abcdef0123456789abcdef"
+        );
         assert_eq!(r.unknown, vec!["Nobody"]);
         assert_eq!(r.failed, vec!["Busy"]);
         assert_eq!(r.lookups.len(), 4);

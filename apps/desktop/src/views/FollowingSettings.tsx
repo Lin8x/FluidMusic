@@ -1,8 +1,12 @@
 // Settings › Following: whose new songs Home shows, whether artists you like
 // are added on their own, how often FluidMusic looks, and where.
 import { useState } from 'preact/hooks';
+import { ArtistCover, Cover, pictures } from '../components/Cover';
 import { Group, Row, Seg, Toggle } from '../components/SettingsUi';
+import { visibleArtists, visibleTracks } from '../lib/library';
+import { artistKey } from '../lib/owned';
 import {
+  artistPictureIds,
   FOLLOW_EVERY,
   FOLLOW_SOURCES,
   checkFollowed,
@@ -18,6 +22,13 @@ import {
 import { inSearch, serviceOf } from '../lib/services';
 import { discoveryAllowed } from '../lib/discovery';
 import { go, settings } from '../lib/store';
+
+/** The artist's picture as in your library, or else the cover of a new song of theirs. */
+function ArtistArt({ name }: { name: string }) {
+  const mine = visibleArtists.value.find((a) => artistKey(a.name) === artistKey(name));
+  if (mine) return <ArtistCover id={mine.id} name={name} trackId={visibleTracks.value.find((t) => t.artist_id === mine.id)?.id} size={36} />;
+  return <Cover src={pictures(artistPictureIds(name))} trackId={null} seed={name} size={36} round />;
+}
 
 export function FollowingSection() {
   const p = followPrefs(settings.value);
@@ -82,7 +93,7 @@ export function FollowingSection() {
           </button>
         </form>
         {p.artists.map((a) => (
-          <Row title={a}>
+          <Row title={a} art={<ArtistArt name={a} />}>
             <button class="b btn sm" aria-label={`Hide ${a}`} onClick={() => hideArtist(a)}>
               Hide
             </button>
@@ -92,7 +103,7 @@ export function FollowingSection() {
       {p.hidden.length > 0 && (
         <Group title={`Hidden artists (${p.hidden.length})`} foot="Never added on their own.">
           {p.hidden.map((a) => (
-            <Row title={a}>
+            <Row title={a} art={<ArtistArt name={a} />}>
               <button class="b btn sm" aria-label={`Show ${a} again`} onClick={() => followArtist(a)}>
                 Show again
               </button>

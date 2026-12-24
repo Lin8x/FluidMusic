@@ -90,6 +90,23 @@ function remember(list: Station[]): void {
   stationImages.value = imgs;
 }
 
+/** Looks up saved stations whose picture isn't known yet, once each. */
+export async function loadStationImages(list: SavedStation[]): Promise<void> {
+  const a = api.value;
+  if (!a || !radioAllowed.value) return;
+  for (const s of list) {
+    if (s.uuid in stationImages.value) continue;
+    stationImages.value = { ...stationImages.value, [s.uuid]: null };
+    try {
+      const r = await a.radioStation(s.uuid);
+      logLookups(r.lookups, 'your server');
+      remember([r.station]);
+    } catch {
+      /* it keeps its letter */
+    }
+  }
+}
+
 /** Plays a station live. Saved stations are looked up again by uuid first. */
 export async function playStation(s: Station | SavedStation): Promise<void> {
   const a = api.value;

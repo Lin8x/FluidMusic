@@ -1057,7 +1057,7 @@ export class Api {
 
   /** Songs these artists released in the last `days` days (Deezer, through your server; at most 10 artists at once). */
   externalReleases = (artists: string[], days: number) =>
-    this.req<{ songs: NewSong[]; unknown: string[]; failed: string[]; lookups: Lookup[] }>(
+    this.req<{ songs: NewSong[]; unknown: string[]; failed: string[]; pictures?: Record<string, string>; lookups: Lookup[] }>(
       "POST",
       "/api/external/releases",
       { artists, days },

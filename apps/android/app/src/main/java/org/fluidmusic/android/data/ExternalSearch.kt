@@ -76,6 +76,8 @@ data class NewSongs(
     val unknown: List<String> = emptyList(),
     /** Artists whose lookup failed. */
     val failed: List<String> = emptyList(),
+    /** Image ids of the artists' photos, by the name asked about. */
+    val pictures: Map<String, String> = emptyMap(),
     val lookups: List<Lookup> = emptyList(),
 )
 

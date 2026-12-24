@@ -273,7 +273,7 @@ fun Artists() {
             Row(Modifier.fillMaxWidth().tappable { Nav.go(Route.Artist(a.id)) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val cover = app.visibleAlbums.firstOrNull { it.album_artist_id == a.id }?.cover_track_id
                     ?: app.visibleTracks.firstOrNull { it.isByArtist(a.id) }?.id
-                Cover(cover, a.name, 52.dp, round = true)
+                ArtistCover(cover, a.name, 52.dp)
                 Spacer(Modifier.width(14.dp))
                 Column {
                     T(a.name, 16.sp, FontWeight.SemiBold)
@@ -301,7 +301,7 @@ fun ArtistScreen(id: Long) {
         item {
             Hero(
                 "Artist", a.artist.name, null, "${a.albums.size} albums · ${a.tracks.size} songs",
-                { Cover(a.albums.firstOrNull()?.cover_track_id ?: a.tracks.firstOrNull()?.id, a.artist.name, round = true) },
+                { ArtistCover(a.albums.firstOrNull()?.cover_track_id ?: a.tracks.firstOrNull()?.id, a.artist.name) },
                 { Playback.playTracks(a.tracks) }, { Playback.shufflePlay(a.tracks) },
                 extra = {
                     DownloadButton(a.tracks)

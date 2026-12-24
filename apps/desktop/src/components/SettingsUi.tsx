@@ -20,9 +20,10 @@ export function Toggle({ on, onFlip, label }: { on: boolean; onFlip: () => void;
   );
 }
 
-export function Row({ title, sub, children }: { title: string; sub?: string; children?: preact.ComponentChildren }) {
+export function Row({ title, sub, art, children }: { title: string; sub?: string; art?: preact.ComponentChildren; children?: preact.ComponentChildren }) {
   return (
     <div class="set-row">
+      {art}
       <div class="set-l">
         <div class="set-t">{title}</div>
         {sub && <div class="set-s">{sub}</div>}

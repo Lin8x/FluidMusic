@@ -155,6 +155,8 @@ interface Feed {
   known?: string[];
   /** Artists asked about already; one just added is looked up right away. */
   asked?: string[];
+  /** Image ids of artists' photos, by artistKey. Missing until a look by a version that asks for them. */
+  pictures?: Record<string, string>;
 }
 
 const KEY = 'fm.followFeed';
@@ -240,9 +242,33 @@ export const feedItems = computed(() => {
   });
 });
 
+/**
+ * The pictures to try for a new song, best first: the release's cover, then
+ * the one from where it plays. Lists saved by older versions can hold ids the
+ * server has forgotten, and a YouTube video's picture is found by its id.
+ */
+export function pictureIds(x: FeedItem): string[] {
+  const ids = [x.song?.image, x.ext?.image, x.ext?.service === 'youtube' ? `yt-${x.ext.id}` : null];
+  return [...new Set(ids.filter((i): i is string => !!i))];
+}
+
+/** The photo Deezer has of an artist on the list. */
+export function artistPhoto(name: string): string | null {
+  return inDecoy.value ? null : (feed.value.pictures?.[artistKey(name)] ?? null);
+}
+
+/** Pictures for an artist on the list who isn't in your library: their photo, or one of their new songs. */
+export function artistPictureIds(name: string): string[] {
+  const photo = artistPhoto(name);
+  const x = feed.value.items.find((i) => artistKey(i.artist) === artistKey(name) && pictureIds(i).length);
+  return [...(photo ? [photo] : []), ...(x ? pictureIds(x) : [])];
+}
+
 /** Whether a look is due (never for "Only when I refresh"). */
 export function due(now = Date.now(), f = feed.value, p = followPrefs(settings.value)): boolean {
-  return p.artists.length > 0 && now - f.checked >= EVERY_MS[p.every];
+  if (!p.artists.length || EVERY_MS[p.every] === Infinity) return false;
+  // A list from an older version has no photos yet: look once to get them.
+  return !f.pictures || now - f.checked >= EVERY_MS[p.every];
 }
 
 /** Artists on the list that were never asked about (none for "Only when I refresh"). */
@@ -266,7 +292,7 @@ export async function checkFollowed(force = false): Promise<void> {
   try {
     const now = Date.now();
     const f = feed.value;
-    const rel = canLook.value ? await newReleases(a, p.artists) : { songs: [], unknown: p.artists, failed: [] };
+    const rel = canLook.value ? await newReleases(a, p.artists) : { songs: [], unknown: p.artists, failed: [], pictures: {} };
     // No answer at all (offline, or a busy server): keep what's there and try again later.
     if (rel.failed.length === p.artists.length) return;
 
@@ -292,15 +318,15 @@ export async function checkFollowed(force = false): Promise<void> {
     const released = rel.songs.map((song): FeedItem => ({ key: releaseKey(song), artist: song.artist, found: now, song }));
     const items = await findPlayable(a, mergeFeed(kept, [...released, ...fresh], now), p);
     const asked = [...new Set([...(f.asked ?? []), ...answered])].slice(-500);
-    save({ checked: whole ? now : f.checked, items, seen: [...seen].slice(-5000), known: [...known].slice(-500), asked });
+    save({ checked: whole ? now : f.checked, items, seen: [...seen].slice(-5000), known: [...known].slice(-500), asked, pictures: { ...f.pictures, ...rel.pictures } });
   } finally {
     checking.value = false;
   }
 }
 
 /** What the artists released lately. An older server can't say, so then they're all unknown. */
-async function newReleases(a: Api, artists: string[]): Promise<{ songs: NewSong[]; unknown: string[]; failed: string[] }> {
-  const out = { songs: [] as NewSong[], unknown: [] as string[], failed: [] as string[] };
+async function newReleases(a: Api, artists: string[]): Promise<{ songs: NewSong[]; unknown: string[]; failed: string[]; pictures: Record<string, string> }> {
+  const out = { songs: [] as NewSong[], unknown: [] as string[], failed: [] as string[], pictures: {} as Record<string, string> };
   for (let i = 0; i < artists.length; i += 10) {
     const some = artists.slice(i, i + 10);
     try {
@@ -309,8 +335,9 @@ async function newReleases(a: Api, artists: string[]): Promise<{ songs: NewSong[
       out.songs.push(...r.songs);
       out.unknown.push(...r.unknown);
       out.failed.push(...r.failed);
+      for (const [name, id] of Object.entries(r.pictures ?? {})) out.pictures[artistKey(name)] = id;
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return { songs: [], unknown: artists, failed: [] };
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return { songs: [], unknown: artists, failed: [], pictures: {} };
       out.failed.push(...some);
     }
   }

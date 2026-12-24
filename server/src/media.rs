@@ -147,14 +147,67 @@ struct Item {
     added: Instant,
 }
 
-/// URLs this server handed out (stations, episodes, images), by random id.
+/// URLs this server handed out (stations, episodes, images), by random id,
+/// or by name for the pictures in `PICTURES`.
 #[derive(Default)]
 pub struct Catalog {
     items: Mutex<HashMap<String, Item>>,
 }
 
+/// Picture hosts whose addresses are one name between fixed parts, as
+/// (id prefix, before the name, after it).
+const PICTURES: [(&str, &str, &str); 6] = [
+    ("yt-", "https://i.ytimg.com/vi/", "/hqdefault.jpg"),
+    (
+        "ytm-",
+        "https://lh3.googleusercontent.com/",
+        "=w544-h544-l90-rj",
+    ),
+    ("sp-", "https://i.scdn.co/image/", ""),
+    ("sc-", "https://i1.sndcdn.com/", ""),
+    (
+        "dz-",
+        "https://cdn-images.dzcdn.net/images/cover/",
+        "/500x500-000000-80-0-0.jpg",
+    ),
+    (
+        "dza-",
+        "https://cdn-images.dzcdn.net/images/artist/",
+        "/500x500-000000-80-0-0.jpg",
+    ),
+];
+
+fn picture_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 400
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+/// An id that says which picture it is, for the hosts in `PICTURES`. The apps
+/// keep songs they found for weeks, longer than this list lasts, and a
+/// random id would leave those without a picture.
+fn picture_id(url: &str) -> Option<String> {
+    PICTURES.iter().find_map(|(id, before, after)| {
+        let name = url.strip_prefix(before)?.strip_suffix(after)?;
+        picture_name(name).then(|| format!("{id}{name}"))
+    })
+}
+
+/// The address behind an id from `picture_id`.
+fn picture_url(id: &str) -> Option<String> {
+    PICTURES.iter().find_map(|(prefix, before, after)| {
+        let name = id.strip_prefix(prefix)?;
+        picture_name(name).then(|| format!("{before}{name}{after}"))
+    })
+}
+
 impl Catalog {
     pub fn put(&self, url: &str) -> String {
+        if let Some(id) = picture_id(url) {
+            return id;
+        }
         let mut m = self.items.lock().unwrap_or_else(|p| p.into_inner());
         if let Some((id, _)) = m.iter().find(|(_, v)| v.url == url) {
             return id.clone();
@@ -180,6 +233,9 @@ impl Catalog {
     }
 
     pub fn url(&self, id: &str) -> Option<String> {
+        if let Some(url) = picture_url(id) {
+            return Some(url);
+        }
         let m = self.items.lock().unwrap_or_else(|p| p.into_inner());
         m.get(id)
             .filter(|v| v.added.elapsed() < KEEP)
@@ -720,6 +776,48 @@ mod tests {
         assert_eq!(audio_type("https://a.example/ep.m4a"), Some("audio/mp4"));
         assert_eq!(audio_type("https://a.example/ep"), None);
         assert_eq!(audio_type("https://a.example/feed.xml"), None);
+    }
+
+    #[test]
+    fn known_pictures_outlive_the_catalog() {
+        for (url, id) in [
+            (
+                "https://i.ytimg.com/vi/abc_DEF-123/hqdefault.jpg",
+                "yt-abc_DEF-123",
+            ),
+            (
+                "https://lh3.googleusercontent.com/Ab-c_1=w544-h544-l90-rj",
+                "ytm-Ab-c_1",
+            ),
+            ("https://i.scdn.co/image/ab67", "sp-ab67"),
+            (
+                "https://i1.sndcdn.com/artworks-x1-t500x500.jpg",
+                "sc-artworks-x1-t500x500.jpg",
+            ),
+            (
+                "https://cdn-images.dzcdn.net/images/cover/0f1e/500x500-000000-80-0-0.jpg",
+                "dz-0f1e",
+            ),
+            (
+                "https://cdn-images.dzcdn.net/images/artist/0f1e/500x500-000000-80-0-0.jpg",
+                "dza-0f1e",
+            ),
+        ] {
+            assert_eq!(Catalog::default().put(url), id);
+            // Another catalog, as after a restart.
+            assert_eq!(Catalog::default().url(id).as_deref(), Some(url));
+        }
+        let c = Catalog::default();
+        for bad in ["yt-", "yt-a/b", "sc-../x", "sc-a?b", "sp-a#b", "yt-a%2fb"] {
+            assert_eq!(c.url(bad), None, "{bad}");
+        }
+        // Anything else still gets a random id.
+        let other = c.put("https://i.scdn.co/image/a/b");
+        assert!(!other.contains('-'));
+        assert_eq!(
+            c.url(&other).as_deref(),
+            Some("https://i.scdn.co/image/a/b")
+        );
     }
 
     #[test]

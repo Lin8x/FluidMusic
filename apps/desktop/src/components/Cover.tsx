@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { artistPhoto } from '../lib/following';
 import { api, artists, coverVersion } from '../lib/store';
 
 // Deterministic gradient for items without artwork, so the grid never has holes.
@@ -8,6 +9,12 @@ function hue(seed: string): number {
   return (h >>> 0) % 360;
 }
 
+/** Addresses for picture ids from the server, for `src`. */
+export const pictures = (ids: (string | null | undefined)[]): string[] => {
+  const a = api.value;
+  return a ? ids.flatMap((id) => (id ? [a.mediaImageUrl(id)] : [])) : [];
+};
+
 export function Cover({
   trackId,
   seed,
@@ -16,15 +23,15 @@ export function Cover({
   round = false,
   src,
 }: {
-  /** Use instead of trackId for covers that aren't library tracks. */
-  src?: string | null;
+  /** Use instead of trackId for covers that aren't library tracks. With a list, the first that loads is shown. */
+  src?: string | null | string[];
   trackId: number | null | undefined;
   seed: string;
   size?: number | string;
   radius?: number;
   round?: boolean;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const a = api.value;
   const h = hue(seed);
   const px = (v: number | string) => (typeof v === 'number' ? `${v}px` : v);
@@ -36,8 +43,9 @@ export function Cover({
     background: `linear-gradient(150deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 22%))`,
   };
   const v = coverVersion.value;
-  const url = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) + (v ? `&v=${v}` : '') : null;
-  if (!a || !url || failedUrl === url) {
+  const given = src !== undefined ? src : a && trackId != null && trackId > 0 ? a.coverUrl(trackId) + (v ? `&v=${v}` : '') : null;
+  const url = (Array.isArray(given) ? given : [given]).find((u) => u && !failed.includes(u));
+  if (!a || !url) {
     return (
       <span class="cover" style={style} aria-hidden="true">
         <span class="cover-initial">{seed.trim().charAt(0).toUpperCase()}</span>
@@ -52,7 +60,7 @@ export function Cover({
       loading="lazy"
       decoding="async"
       style={style}
-      onError={() => setFailedUrl(url)}
+      onError={() => setFailed((f) => [...f, url])}
     />
   );
 }
@@ -69,13 +77,19 @@ export function TrackCover({ t, size, radius = 4 }: { t: Track; size?: number | 
 }
 
 /**
- * An artist's picture: the one saved for them (Edit artist), otherwise the
+ * An artist's picture: the one saved for them (Edit artist), otherwise their
+ * photo if they're on the "New from artists you like" list, otherwise the
  * cover of one of their songs (`trackId`).
  */
 export function ArtistCover({ id, name, trackId, size, radius }: { id: number; name: string; trackId: number | null | undefined; size?: number | string; radius?: number }) {
   const own = artists.value.find((a) => a.id === id)?.has_picture;
   if (own && api.value) {
     return <Cover src={api.value.artistPictureUrl(id, coverVersion.value)} trackId={null} seed={name} size={size} radius={radius} round />;
+  }
+  const photo = artistPhoto(name);
+  if (photo && api.value) {
+    const cover = trackId != null && trackId > 0 ? [api.value.coverUrl(trackId)] : [];
+    return <Cover src={[...pictures([photo]), ...cover]} trackId={null} seed={name} size={size} radius={radius} round />;
   }
   return <Cover trackId={trackId} seed={name} size={size} radius={radius} round />;
 }

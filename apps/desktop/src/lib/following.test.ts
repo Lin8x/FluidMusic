@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalHit, NewSong } from './api';
-import { DEFAULT_FOLLOW, MAX_AUTO, checkedLine, due, followPrefs, justAdded, likedArtists, matchHit, mergeFeed, releasedLine, withArtist, withLiked, withoutArtist, type FeedItem } from './following';
+import { DEFAULT_FOLLOW, MAX_AUTO, checkedLine, due, followPrefs, justAdded, likedArtists, matchHit, mergeFeed, pictureIds, releasedLine, withArtist, withLiked, withoutArtist, type FeedItem } from './following';
 import { DEFAULT_SETTINGS } from './store';
 
 describe('artists you follow', () => {
@@ -11,10 +11,12 @@ describe('artists you follow', () => {
   it('looks now and then, never on every open', () => {
     const p = { ...DEFAULT_FOLLOW, artists: ['Paper Lanterns'] };
     const now = 10 * 24 * 3600_000;
-    const feed = (checked: number) => ({ checked, items: [], seen: [] });
+    const feed = (checked: number) => ({ checked, items: [], seen: [], pictures: {} });
     expect(due(now, feed(0), p)).toBe(true);
     expect(due(now, feed(now - 3600_000), p)).toBe(false);
     expect(due(now, feed(now - 25 * 3600_000), p)).toBe(true);
+    // A list from before artists' photos.
+    expect(due(now, { checked: now, items: [], seen: [] }, p)).toBe(true);
     expect(due(now, feed(0), { ...p, every: 'Only when I refresh' })).toBe(false);
     expect(due(now, feed(0), { ...p, artists: [] })).toBe(false);
   });
@@ -65,6 +67,14 @@ describe('new releases', () => {
   const item = (song: NewSong, key = song.title): FeedItem => ({ key, artist: song.artist, found: now, song });
   const hit = (title: string, artist: string, duration_ms: number | null = 200_000): ExternalHit => ({
     service: 'youtube', id: title, title, artist, duration_ms, image: null, url: `https://www.youtube.com/watch?v=${title}`, embed: null,
+  });
+
+  it('tries every picture a song has', () => {
+    const song = rel('Low Tide', '2026-12-18');
+    const ext = { ...hit('abc', 'Harbor Lights'), image: 'forgotten' };
+    expect(pictureIds({ ...item(song), ext })).toEqual(['deezer-1', 'forgotten', 'yt-abc']);
+    expect(pictureIds({ ...item(song), song: undefined, ext: { ...ext, image: 'yt-abc' } })).toEqual(['yt-abc']);
+    expect(pictureIds({ ...item(song), song: undefined, ext: { ...ext, service: 'spotify', image: null } })).toEqual([]);
   });
 
   it('picks the song itself, not a cover, another song or a remix', () => {

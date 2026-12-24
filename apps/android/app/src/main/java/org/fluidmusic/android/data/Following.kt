@@ -116,6 +116,14 @@ data class FollowItem(
     val song: NewSong? = null,
 )
 
+/**
+ * The pictures to try for a new song, best first: the release's cover, then
+ * the one from where it plays. Lists saved by older versions can hold ids the
+ * server has forgotten, and a YouTube video's picture is found by its id.
+ */
+fun FollowItem.pictureIds(): List<String> =
+    listOfNotNull(song?.image, ext?.image, ext?.takeIf { it.service == "youtube" }?.let { "yt-${it.id}" }).filter { it.isNotEmpty() }.distinct()
+
 @Serializable
 data class FollowFeed(
     val checked: Long = 0,
@@ -126,6 +134,8 @@ data class FollowFeed(
     val known: List<String> = emptyList(),
     /** Artists asked about already; one just added is looked up right away. */
     val asked: List<String> = emptyList(),
+    /** Image ids of artists' photos, by artistKey. Missing until a look by a version that asks for them. */
+    val pictures: Map<String, String>? = null,
 )
 
 /** Artists on the list that were never asked about (none for "Only when I refresh"). */
@@ -240,6 +250,9 @@ class Following(private val s: AppState) {
         }
     }
 
+    /** The photo Deezer has of an artist on the list. */
+    fun photo(name: String): String? = if (s.inDecoy) null else feed.pictures?.get(artistKey(name))
+
     /** Looks for new songs by the artists on the list, or only the ones just added when it isn't due. [force] looks at everyone. */
     suspend fun check(force: Boolean = false) {
         val api = s.api ?: return
@@ -247,7 +260,8 @@ class Following(private val s: AppState) {
         addLiked()
         val all = prefs
         val now = System.currentTimeMillis()
-        val whole = force || followDue(now, feed.checked, all)
+        // A list from an older version has no photos yet: look once to get them.
+        val whole = force || followDue(now, if (feed.pictures == null) 0 else feed.checked, all)
         val list = if (whole) all.artists else justAdded(all, feed)
         if (list.isEmpty()) return
         checking = true
@@ -283,6 +297,7 @@ class Following(private val s: AppState) {
                     seen = seen.toList().takeLast(5000),
                     known = (f.known + noDates).distinct().takeLast(500),
                     asked = (f.asked + answered).distinct().takeLast(500),
+                    pictures = (f.pictures ?: emptyMap()) + rel.pictures.mapKeys { artistKey(it.key) },
                 ),
             )
         } finally {
@@ -297,7 +312,7 @@ class Following(private val s: AppState) {
             try {
                 val r = api.externalReleases(some, NEW_DAYS)
                 logLookups(r.lookups)
-                out = NewSongs(out.songs + r.songs, out.unknown + r.unknown, out.failed + r.failed)
+                out = NewSongs(out.songs + r.songs, out.unknown + r.unknown, out.failed + r.failed, out.pictures + r.pictures)
             } catch (e: ApiException) {
                 if (e.status == 404 || e.status == 405) return NewSongs(unknown = artists)
                 out = out.copy(failed = out.failed + some)
