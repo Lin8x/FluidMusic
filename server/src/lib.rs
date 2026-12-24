@@ -19,6 +19,7 @@ pub mod host;
 pub mod libfile;
 pub mod library;
 pub mod lyrics;
+pub mod lyrics_align;
 pub mod media;
 pub mod metadata;
 pub mod mirror;

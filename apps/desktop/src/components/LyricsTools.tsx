@@ -7,7 +7,7 @@ import type { FoundLyrics, Track, TranscribeJob } from '../lib/api';
 import { logLookups } from '../lib/discovery';
 import { t } from '../lib/i18n';
 import { fromEditLines, lrcTime, toEditLines, type EditLine } from '../lib/lrc';
-import { canEditLyrics, lyricsOnline, reloadLyrics } from '../lib/lyrics';
+import { canEditLyrics, lyricsOnline, reloadLyrics, timeToSong, timing } from '../lib/lyrics';
 import { playing, position, seek, toggle } from '../lib/player';
 import { api, showToast } from '../lib/store';
 import { Icon } from './Icon';
@@ -75,6 +75,7 @@ function Finder({ tr }: { tr: Track }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState(-1);
+  const [canTime, setCanTime] = useState(false);
   const online = lyricsOnline.value;
 
   const search = async () => {
@@ -86,6 +87,7 @@ function Finder({ tr }: { tr: Track }) {
       const r = await a.findLyrics(tr.id, title.trim() || undefined, artist.trim() || undefined);
       logLookups(r.lookups, 'your server');
       setFound(r.found);
+      setCanTime(!!r.can_time);
       setOpen(r.found.length ? 0 : -1);
     } catch (e) {
       setErr((e as Error).message);
@@ -102,10 +104,20 @@ function Finder({ tr }: { tr: Track }) {
     const a = api.value;
     if (!a) return;
     try {
-      const r = await a.saveLyrics(tr.id, textOf(f));
+      const text = textOf(f);
+      const r = await a.saveLyrics(tr.id, text);
       await reloadLyrics(tr);
-      showToast(r.saved_in === 'file' ? t('lyrics.saved') : t('lyrics.savedLibrary'));
       close();
+      if (f.synced || !canTime) {
+        showToast(r.saved_in === 'file' ? t('lyrics.saved') : t('lyrics.savedLibrary'));
+        return;
+      }
+      // No times: saved as they are, then timed to the song in the background.
+      showToast(t('lyrics.savedTiming'));
+      timeToSong(tr, text, true).then(
+        () => showToast(t('lyrics.timedDone')),
+        (e) => showToast(t('lyrics.timedFailed', { why: (e as Error).message })),
+      );
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -154,7 +166,7 @@ function Finder({ tr }: { tr: Track }) {
                     {canEditLyrics.value && (
                       <div class="lyr-hit-btns">
                         <button class="btn sm primary" onClick={() => void use(f)}>
-                          <Icon name="check" size={14} /> {t('lyrics.use')}
+                          <Icon name="check" size={14} /> {!f.synced && canTime ? t('lyrics.useAndTime') : t('lyrics.use')}
                         </button>
                         <button class="btn sm" onClick={() => openEditLyrics(tr, textOf(f), f.source)}>
                           {t('lyrics.editFirst')}
@@ -191,7 +203,9 @@ function Listen({ tr }: { tr: Track }) {
     const a = api.value;
     if (!a) return;
     try {
-      const j = start ? await a.transcribe(tr.id) : await a.transcribeStatus(tr.id);
+      const got = start ? await a.transcribe(tr.id) : await a.transcribeStatus(tr.id);
+      // Timing lyrics shares the same progress: it isn't listening.
+      const j: TranscribeJob = got.state !== 'idle' && got.kind === 'time' ? { state: 'idle', transcriber: got.transcriber } : got;
       setJob(j);
       setErr('');
       if (j.state === 'running') timer.current = window.setTimeout(() => void poll(), 2000);
@@ -252,6 +266,20 @@ function Editor({ tr, text, from }: { tr: Track; text: string; from?: string }) 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const list = useRef<HTMLDivElement>(null);
+  const autoStep = timing.value[tr.id];
+
+  // Times every line to the song on the library's computer.
+  const autoTime = async () => {
+    setErr('');
+    try {
+      const timed = await timeToSong(tr, fromEditLines(lines), false);
+      const next = toEditLines(timed);
+      setLines(next);
+      setCur(next.length);
+    } catch (e) {
+      setErr(t('lyrics.timedFailed', { why: (e as Error).message }));
+    }
+  };
 
   // Switching views carries the edits across.
   const toTiming = () => {
@@ -349,6 +377,9 @@ function Editor({ tr, text, from }: { tr: Track; text: string; from?: string }) 
               <Icon name="prev" size={12} fill /> {t('lyrics.fromTop')}
             </button>
             <span style={{ flex: 1 }} />
+            <button class="btn sm" disabled={!!autoStep} title={t('lyrics.autoTimeHint')} onClick={() => void autoTime()}>
+              <Icon name="sparkle" size={12} /> {autoStep ? `${autoStep}…` : t('lyrics.autoTime')}
+            </button>
             <button class="btn sm primary lyr-stamp" disabled={cur >= lines.length} onClick={stamp}>
               {t('lyrics.stamp')}
             </button>

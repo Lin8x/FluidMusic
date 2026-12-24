@@ -374,6 +374,18 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
 
     suspend fun transcribeStatus(id: Long): TranscribeJob = get("/api/tracks/$id/lyrics/transcribe")
 
+    /** Starts timing lyrics to the song (YouTube's captions or Whisper); [save] saves them when done. Progress: [transcribeStatus]. */
+    suspend fun timeLyrics(id: Long, text: String, save: Boolean, online: Boolean): TranscribeJob = json.decodeFromString(
+        call(
+            "POST", "/api/tracks/$id/lyrics/align",
+            buildJsonObject {
+                put("text", text)
+                put("save", save)
+                put("online", online)
+            }.toString().toRequestBody(JSON),
+        ).second.decodeToString(),
+    )
+
     suspend fun radioSearch(q: String? = null, tag: String? = null, limit: Int = 48): StationList {
         val p = StringBuilder()
         if (!q.isNullOrBlank()) p.append("q=${enc(q)}&")

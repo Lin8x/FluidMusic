@@ -96,6 +96,7 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
     var found by remember(id) { mutableStateOf<List<FoundLyrics>?>(null) }
     var searching by remember { mutableStateOf(false) }
     var openHit by remember(id) { mutableIntStateOf(0) }
+    var canTime by remember(id) { mutableStateOf(false) }
     var job by remember(id) { mutableStateOf<TranscribeJob?>(null) }
     var listenErr by remember { mutableStateOf("") }
 
@@ -127,6 +128,7 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
                     val r = a.findLyrics(id, title, artist)
                     log.log(r.lookups)
                     found = r.found
+                    canTime = r.can_time
                     openHit = 0
                 } catch (e: Exception) {
                     err = e.message ?: "Couldn't search right now."
@@ -162,6 +164,34 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
         }
     }
 
+    // Found lyrics with no times: saved as they are, then timed to the song
+    // in the background (it carries on after leaving this screen).
+    fun useAndTime(text: String) {
+        val a = app.api ?: return
+        saving = true
+        err = ""
+        scope.launch {
+            try {
+                a.saveLyrics(id, text)
+                store.reload(track)
+                app.showToast("Lyrics saved. Timing them to the song…")
+                app.scope.launch {
+                    try {
+                        store.timeToSong(track, text, true)
+                        app.showToast("Lyrics timed to the song")
+                    } catch (e: Exception) {
+                        app.showToast("Couldn't time the lyrics: ${e.message}")
+                    }
+                }
+                Nav.back()
+            } catch (e: Exception) {
+                err = e.message ?: "Couldn't save the lyrics."
+            } finally {
+                saving = false
+            }
+        }
+    }
+
     LaunchedEffect(id) { if (found == null && view == FIND) search() }
     // Listening goes on on the library's computer: check how it's doing.
     LaunchedEffect(id, job?.state == "running") {
@@ -169,7 +199,9 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
         if (job != null && job?.state != "running") return@LaunchedEffect
         if (job != null) delay(2000)
         while (true) {
-            val j = runCatching { a.transcribeStatus(id) }.getOrNull() ?: break
+            val got = runCatching { a.transcribeStatus(id) }.getOrNull() ?: break
+            // Timing lyrics shares the same progress: it isn't listening.
+            val j = if (got.kind == "time") got.copy(state = "idle", lyrics = null) else got
             job = j
             if (j.state != "running") break
             delay(2000)
@@ -238,7 +270,7 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
                         if (err.isNotEmpty()) T(err, 13.sp, color = BAD)
                     }
                     itemsIndexed(found.orEmpty()) { i, f ->
-                        Hit(f, open = openHit == i, manage = manage, onToggle = { openHit = if (openHit == i) -1 else i }, onUse = { save(f.text) }, onEdit = { edit(f.text, f.source) })
+                        Hit(f, open = openHit == i, manage = manage, onToggle = { openHit = if (openHit == i) -1 else i }, canTime = canTime, onUse = { if (f.synced == null && canTime) useAndTime(f.text) else save(f.text) }, onEdit = { edit(f.text, f.source) })
                     }
                 }
                 if (manage) item {
@@ -299,6 +331,21 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
+                        val autoStep = store.timing[id]
+                        Btn(if (autoStep != null) "$autoStep…" else "Time automatically", enabled = autoStep == null) {
+                            err = ""
+                            scope.launch {
+                                try {
+                                    val next = toEditLines(store.timeToSong(track, fromEditLines(lines), false))
+                                    lines = next
+                                    cur = next.size
+                                } catch (e: Exception) {
+                                    err = "Couldn't time the lyrics: ${e.message}"
+                                }
+                            }
+                        }
+                        Muted("Lines up each line with the words heard in the song (YouTube's captions, or Whisper on the computer your library runs on). Check the times after.", 12.sp)
+                        Spacer(Modifier.height(8.dp))
                         Btn(
                             if (cur < lines.size) "Time this line" else "Every line is timed",
                             primary = true, enabled = cur < lines.size, modifier = Modifier.fillMaxWidth(),
@@ -345,7 +392,7 @@ fun LyricsScreen(id: Long, edit: Boolean = false) {
 }
 
 @Composable
-private fun Hit(f: FoundLyrics, open: Boolean, manage: Boolean, onToggle: () -> Unit, onUse: () -> Unit, onEdit: () -> Unit) {
+private fun Hit(f: FoundLyrics, open: Boolean, manage: Boolean, canTime: Boolean, onToggle: () -> Unit, onUse: () -> Unit, onEdit: () -> Unit) {
     val pal = P.pal
     val lines = (f.plain ?: f.text).split("\n").filter { it.isNotBlank() }
     Column(
@@ -369,7 +416,7 @@ private fun Hit(f: FoundLyrics, open: Boolean, manage: Boolean, onToggle: () -> 
                 14.sp, color = pal.ink2.color(), modifier = Modifier.padding(horizontal = 12.dp),
             )
             if (manage) Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn("Use these", primary = true, onClick = onUse)
+                Btn(if (f.synced == null && canTime) "Use and time them" else "Use these", primary = true, onClick = onUse)
                 Btn("Edit first", onClick = onEdit)
             }
             else Spacer(Modifier.height(12.dp))
