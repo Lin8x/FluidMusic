@@ -595,6 +595,19 @@ struct SearchView: View {
     @State private var res: SearchResults?
     @State private var ext: ExternalResult?
     @State private var playing: ExternalHit?
+    /// The server's YouTube downloader is on (nil until known, or when you can't manage it).
+    @State private var dlReady: Bool?
+
+    private func save(_ h: ExternalHit, video: Bool) {
+        Task {
+            do {
+                try await app.api?.startSiteDownload(h.url, video: video)
+                app.showToast(video ? "Downloading the video…" : "Downloading the song…")
+            } catch {
+                app.showToast(error.localizedDescription)
+            }
+        }
+    }
     @State private var plug: [Track] = []
 
     var body: some View {
@@ -644,9 +657,26 @@ struct SearchView: View {
                         ForEach(x.results) { h in
                             ExternalRow(hit: h)
                                 .onTapGesture {
-                                    if h.embed != nil { playing = h } else if let u = URL(string: h.url) { UIApplication.shared.open(u) }
+                                    // YouTube plays in FluidMusic's player from a temporary download on your server.
+                                    if h.service == ServiceIds.youtube {
+                                        if dlReady == false {
+                                            app.showToast("To listen to YouTube here, turn on the YouTube downloader on your server (Settings › Services on your computer).")
+                                        } else {
+                                            player.play([h.youtubeTrack])
+                                            app.showToast("Getting it from YouTube. This takes a few seconds.")
+                                        }
+                                    } else if h.embed != nil { playing = h } else if let u = URL(string: h.url) { UIApplication.shared.open(u) }
                                 }
                                 .contextMenu {
+                                    if app.canManage && (h.service == ServiceIds.youtube || h.service == ServiceIds.soundcloud) {
+                                        Button("Download song") { save(h, video: false) }.disabled(dlReady == false)
+                                        if h.service == ServiceIds.youtube {
+                                            Button("Download video") { save(h, video: true) }.disabled(dlReady == false)
+                                        }
+                                        if dlReady == false {
+                                            Text("Turn on the YouTube downloader in Settings › Services on your computer to download")
+                                        }
+                                    }
                                     Button("Find a copy") { q = h.copyQuery }
                                     if let u = URL(string: h.url) { Button("Open in \(externalNames[h.service] ?? "the app")") { UIApplication.shared.open(u) } }
                                 }
@@ -660,6 +690,10 @@ struct SearchView: View {
             .padding()
         }
         .sheet(item: $playing) { h in EmbedSheet(hit: h) { q = $0 } }
+        .task(id: app.canManage) {
+            guard app.canManage, let api = app.api else { dlReady = nil; return }
+            dlReady = try? await api.downloadToolReady()
+        }
         .task(id: "ext-\(q)-\(app.inDecoy)") {
             guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
             try? await Task.sleep(nanoseconds: 450_000_000)

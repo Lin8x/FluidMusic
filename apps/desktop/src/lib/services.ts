@@ -60,8 +60,8 @@ export const SERVICES: Service[] = [
     caps: ['Metadata'],
   },
   {
-    id: 'youtube', name: 'YouTube', line: 'Songs, live sessions and covers', color: '#FF453A', searchable: true, optIn: true,
-    what: "Finds songs on YouTube from its public search page, with no account or key. They play in YouTube's own player inside FluidMusic, and nothing is saved. Home also recommends songs from it, by the artists you play and ones that sound like them. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
+    id: 'youtube', name: 'YouTube', line: 'Songs, live sessions and covers', color: '#FF453A', searchable: true,
+    what: "Finds songs on YouTube from its public search page, with no account or key. They play in FluidMusic's player: your server downloads just the sound for a while (with the YouTube downloader in Settings › Services), and nothing is added to your library unless you save it. Home also recommends songs from it, by the artists you play and ones that sound like them. YouTube's terms don't allow reading its pages this way, and it can stop working when YouTube changes them.",
     sends: "The words you type in Search. For Home's recommendations, the names of the artists you play most, to Deezer (to find artists that sound like them) and to YouTube. For new songs by artists you like, those artists' names, to Deezer (to see what's new), and the new songs' titles.",
     caps: ['Search', 'Play'],
   },

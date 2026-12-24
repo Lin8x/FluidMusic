@@ -132,6 +132,10 @@ async fn stream(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
+    // A YouTube result played without saving it (see listen.rs).
+    if let Some(video) = crate::listen::video_of(&id) {
+        return crate::listen::serve(&s, video, &headers).await;
+    }
     let url = s
         .inner
         .catalog
@@ -141,6 +145,9 @@ async fn stream(
 }
 
 async fn cover(_: Auth, State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
+    if let Some(video) = crate::listen::video_of(&id) {
+        return crate::listen::cover(&s, video).await;
+    }
     let url = s
         .inner
         .catalog
