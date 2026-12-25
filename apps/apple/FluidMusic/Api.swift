@@ -63,6 +63,14 @@ struct Api {
     func album(_ id: Int64) async throws -> AlbumDetail { try await get("/api/albums/\(id)") }
     func artists() async throws -> [Artist] { try await get("/api/artists") }
     func artist(_ id: Int64) async throws -> ArtistDetail { try await get("/api/artists/\(id)") }
+    /// Merges artist `id` into `into`: the same artist under another name (admins).
+    func mergeArtist(_ id: Int64, into: Int64) async throws {
+        _ = try await request("POST", "/api/artists/\(id)/merge", body: json(["into": into]), headers: jsonHeader)
+    }
+    /// Songs under `name` count as artist `id` from now on; an artist called `name` is merged in (admins).
+    func addArtistAlias(_ id: Int64, name: String) async throws {
+        _ = try await request("POST", "/api/artists/\(id)/aliases", body: json(["name": name]), headers: jsonHeader)
+    }
     func tracks() async throws -> [Track] { try await get("/api/tracks?limit=5000") }
     func search(_ text: String) async throws -> SearchResults { try await get("/api/search?q=\(q(text))&limit=30") }
 

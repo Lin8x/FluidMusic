@@ -854,6 +854,9 @@ export class Api {
   mergeArtist = (id: number, into: number) =>
     this.req<{ artist: ArtistDetail | null }>("POST", `/api/artists/${id}/merge`, { into });
   /** Undoes a merge: songs tagged `name` get their own artist again after a scan. */
+  /** Songs under `name` count as artist `id` from now on (an artist called `name` is merged in). */
+  addArtistAlias = (id: number, name: string) =>
+    this.req<{ artist: ArtistDetail | null }>("POST", `/api/artists/${id}/aliases`, { name });
   separateArtist = (id: number, name: string) =>
     this.req<void>("DELETE", `/api/artists/${id}/aliases?name=${encodeURIComponent(name)}`);
   /** A new name (another artist's name merges them) and details. Files aren't changed. */

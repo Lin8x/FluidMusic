@@ -9,7 +9,8 @@ import { internet } from '../lib/net';
 import { inDecoy } from '../lib/profiles';
 import { externalRequest } from '../lib/services';
 import { api, go, settings } from '../lib/store';
-import { ArtistMore } from './ArtistAdd';
+import { ArtistMore, canManage } from './ArtistAdd';
+import { MergeInto } from './ArtistEdit';
 import { Cover, pictures } from './Cover';
 import { FollowButton } from './Follow';
 import { Icon } from './Icon';
@@ -24,6 +25,7 @@ export function ArtistOnline({ name }: { name: string }) {
   const services = !inDecoy.value && internet.value && !!externalRequest(settings.value, name);
   const [p, setP] = useState<ArtistProfile | null>(seen.get(name) ?? null);
   const [all, setAll] = useState(false);
+  const [merging, setMerging] = useState(false);
   useEffect(() => {
     if (!a || !services || seen.has(name)) return;
     let live = true;
@@ -59,9 +61,15 @@ export function ArtistOnline({ name }: { name: string }) {
                 <Icon name="search" size={14} /> Search
               </button>
             )}
+            {canManage() && (
+              <button class="b btn" title="The same artist as one in your library, under another name or from another platform? Merge them" onClick={() => setMerging(true)}>
+                <Icon name="merge" size={14} /> Merge artists
+              </button>
+            )}
           </div>
         </div>
       </div>
+      {merging && <MergeInto name={name} onClose={() => setMerging(false)} />}
       {!canFind && !inDecoy.value && (
         <section>
           {internet.value ? (

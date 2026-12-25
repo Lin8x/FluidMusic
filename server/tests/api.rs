@@ -802,3 +802,41 @@ async fn merges_and_edits_artists() {
         .collect();
     assert_eq!(names, vec!["Harbour Lights", "Mira Okafor"]);
 }
+
+#[tokio::test]
+async fn an_artist_takes_another_name() {
+    let f = scanned().await;
+    let (admin, listener) = (Some(f.admin.as_str()), Some(f.listener.as_str()));
+    let (_, artists) = json(&f, "GET", "/api/artists", listener).await;
+    let harbor = artists
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "Harbor Lights")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let uri = format!("/api/artists/{harbor}/aliases");
+    let add = |token, name: &str| {
+        call(
+            &f,
+            "POST",
+            &uri,
+            token,
+            &[],
+            Some(serde_json::json!({ "name": name })),
+        )
+    };
+    assert_eq!(add(listener, "Ocean Lamps").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(add(admin, " ").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(add(admin, "Harbor Lights").await.0, StatusCode::BAD_REQUEST);
+    let (s, _, b) = add(admin, "Ocean Lamps").await;
+    assert_eq!(s, StatusCode::OK);
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(v["artist"]["aliases"], serde_json::json!(["Ocean Lamps"]));
+    // An artist in the library is merged in.
+    let (s, _, b) = add(admin, "Mira Okafor").await;
+    assert_eq!(s, StatusCode::OK);
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    assert_eq!(v["artist"]["tracks"].as_array().unwrap().len(), 3);
+}

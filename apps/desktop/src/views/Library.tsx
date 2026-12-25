@@ -189,7 +189,7 @@ export function ArtistPage({ id }: { id: number }) {
   const [d, setD] = useState<ArtistDetail | null>(null);
   const [err, setErr] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<'' | 'details' | 'merge'>('');
   const [allSongs, setAllSongs] = useState(false);
   const [reload, setReload] = useState(0);
   const coverFor = useCoverForArtist();
@@ -210,7 +210,7 @@ export function ArtistPage({ id }: { id: number }) {
   if (!d) return <Loading />;
   const manage = canManage();
   const moved = (to: number) => {
-    setEditing(false);
+    setEditing('');
     if (to !== id) go({ name: 'artist', id: to });
     else setReload((n) => n + 1);
   };
@@ -242,15 +242,20 @@ export function ArtistPage({ id }: { id: number }) {
             </button>
             <FollowButton name={d.artist.name} />
             {manage && (
-              <button class="b btn" onClick={() => setEditing(true)}>
+              <button class="b btn" onClick={() => setEditing('details')}>
                 <Icon name="pencil" size={14} /> Edit artist
+              </button>
+            )}
+            {manage && (
+              <button class="b btn" title="The same artist under another name, or on another platform? Merge them" onClick={() => setEditing('merge')}>
+                <Icon name="merge" size={14} /> Merge artists
               </button>
             )}
           </div>
         </div>
       </div>
       {adding && <ArtistAdd name={d.artist.name} owned={d.tracks} onClose={() => setAdding(false)} onChanged={() => setReload((n) => n + 1)} />}
-      {editing && <ArtistEdit d={d} onClose={() => setEditing(false)} onSaved={moved} />}
+      {editing && <ArtistEdit d={d} start={editing} onClose={() => setEditing('')} onSaved={moved} />}
       {manage && <SameArtistPrompt only={id} onMerged={moved} />}
       {d.tracks.length > 0 && (
         <section>

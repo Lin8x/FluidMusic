@@ -9751,3 +9751,18 @@ kbd {
     order: 2;
   }
 }
+.ae-addname {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line2);
+  border-radius: 10px;
+  font-size: 12px;
+  animation: fmIn 0.2s ease-out both;
+}
+.ae-addname > span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}

@@ -18,7 +18,7 @@ use std::time::Duration;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use fluidmusic_core::db::{ArtistInfo, artist_key};
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ pub fn router() -> Router<AppState> {
         .route("/artists/same/no", post(not_same))
         .route("/artists/{id}", put(edit))
         .route("/artists/{id}/merge", post(merge))
-        .route("/artists/{id}/aliases", delete(separate))
+        .route("/artists/{id}/aliases", post(add_alias).delete(separate))
         .route("/artists/{id}/lookup", get(lookup_route))
         .route(
             "/artists/{id}/picture",
@@ -111,6 +111,34 @@ async fn merge(
     }
     changed(&s);
     let artist = s.with_library(move |l| l.artist(into)).await?;
+    Ok(Json(json!({ "artist": artist })))
+}
+
+#[derive(Deserialize)]
+struct AliasBody {
+    /// Another name the artist goes by (another platform's, or one with no
+    /// songs in the library yet).
+    name: String,
+}
+
+/// `POST /api/artists/{id}/aliases`: songs under `name` count as this artist
+/// from now on. An artist in the library called `name` is merged into it.
+async fn add_alias(
+    _: Admin,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<AliasBody>,
+) -> ApiResult<Json<Value>> {
+    let name = b.name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 200 {
+        return Err(ApiError::bad_request("a name is 1 to 200 characters"));
+    }
+    name_of(&s, id).await?;
+    if !s.with_library(move |l| l.alias_artist(&name, id)).await? {
+        return Err(ApiError::bad_request("that's already this artist's name"));
+    }
+    changed(&s);
+    let artist = s.with_library(move |l| l.artist(id)).await?;
     Ok(Json(json!({ "artist": artist })))
 }
 

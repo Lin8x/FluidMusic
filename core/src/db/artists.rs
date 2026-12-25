@@ -216,6 +216,46 @@ impl Library {
         Ok(true)
     }
 
+    /// Counts the name `name` as artist `into`, for an artist who has no
+    /// songs in the library yet (a page found online, another platform's
+    /// spelling): songs that come in under that name join `into`. When an
+    /// artist called `name` is in the library, the two are merged. Returns
+    /// false when `into` doesn't exist or already goes by that name.
+    pub fn alias_artist(&mut self, name: &str, into: i64) -> Result<bool> {
+        let name = name.trim();
+        let Some(into_name) = self.artist_name(into)? else {
+            return Ok(false);
+        };
+        if name.is_empty() || name == into_name {
+            return Ok(false);
+        }
+        let existing: Option<i64> = self
+            .conn
+            .query_row("SELECT id FROM artists WHERE name = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(from) = existing {
+            return self.merge_artists(from, into);
+        }
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE artist_aliases SET name = ?2 WHERE name = ?1",
+            params![name, into_name],
+        )?;
+        tx.execute(
+            "INSERT INTO artist_aliases(alias, name) VALUES (?1, ?2)
+             ON CONFLICT(alias) DO UPDATE SET name = excluded.name",
+            params![name, into_name],
+        )?;
+        tx.execute("DELETE FROM artist_aliases WHERE alias = name", [])?;
+        tx.execute("DELETE FROM artist_not_same WHERE a = ?1 OR b = ?1", [name])?;
+        relink(&tx)?;
+        prune_orphans(&tx)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// Gives the artist another name. Their files aren't changed: songs
     /// tagged with the old name show the new one. When another artist already
     /// has that name, the two are merged. Returns the artist's id afterwards,

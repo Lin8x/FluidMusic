@@ -220,6 +220,16 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun artists(): List<Artist> = get("/api/artists")
     suspend fun artist(id: Long): ArtistDetail = get("/api/artists/$id")
     suspend fun tracks(): List<Track> = get("/api/tracks?limit=5000")
+
+    /** Merges artist [id] into [into]: the same artist under another name (admins). */
+    suspend fun mergeArtist(id: Long, into: Long) {
+        call("POST", "/api/artists/$id/merge", buildJsonObject { put("into", into) }.toString().toRequestBody(JSON))
+    }
+
+    /** Songs under [name] count as artist [id] from now on; an artist called [name] is merged in (admins). */
+    suspend fun addArtistAlias(id: Long, name: String) {
+        call("POST", "/api/artists/$id/aliases", buildJsonObject { put("name", name) }.toString().toRequestBody(JSON))
+    }
     suspend fun search(q: String): SearchResults = get("/api/search?q=${enc(q)}&limit=30")
 
     // ---------- discovery and remote playback ----------

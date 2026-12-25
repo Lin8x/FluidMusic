@@ -297,6 +297,7 @@ fun ArtistScreen(id: Long) {
     val app = LocalApp.current
     var d by remember(id) { mutableStateOf<ArtistDetail?>(null) }
     var allSongs by remember(id) { mutableStateOf(false) }
+    var merging by remember(id) { mutableStateOf(false) }
     // Again when the library changes (songs credited or saved from Add songs).
     LaunchedEffect(id, app.inDecoy, app.tracks.size, app.visibleTracks) {
         d = runCatching { app.api!!.artist(id) }.getOrNull()?.let { r ->
@@ -315,8 +316,11 @@ fun ArtistScreen(id: Long) {
                     DownloadButton(a.tracks)
                     Btn("Add songs") { Nav.go(Route.ArtistAdd(id)) }
                     FollowButton(a.artist.name)
+                    // The same artist under another name, or on another platform.
+                    if (canManage(app)) Btn("Merge artists") { merging = true }
                 },
             )
+            if (merging) MergeArtistsDialog(a.artist.name, id) { merging = false }
         }
         if (a.tracks.isNotEmpty()) item { Section("Songs") {} }
         itemsIndexed(if (allSongs) a.tracks else a.tracks.take(10)) { i, _ -> TrackRow(a.tracks, i) }

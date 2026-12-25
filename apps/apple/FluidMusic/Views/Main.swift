@@ -560,6 +560,7 @@ struct ArtistView: View {
     @Environment(Player.self) private var player
     let id: Int64
     @State private var detail: ArtistDetail?
+    @State private var merging = false
 
     var body: some View {
         ScrollView {
@@ -567,7 +568,11 @@ struct ArtistView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Artist", title: d.artist.name, sub: nil, meta: "\(d.albums.count) albums · \(d.tracks.count) songs",
                          cover: AnyView(CoverView(trackId: d.albums.first?.cover_track_id ?? d.tracks.first?.id, seed: d.artist.name, round: true)),
-                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { DownloadButton(list: d.tracks) }
+                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) {
+                        DownloadButton(list: d.tracks)
+                        // The same artist under another name, or on another platform.
+                        if app.canManage { FMButton(title: "Merge artists") { merging = true } }
+                    }
                     if !d.tracks.isEmpty {
                         Text("Songs").font(.title2.bold())
                         ForEach(Array(d.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: d.tracks, i: i) }
@@ -585,6 +590,7 @@ struct ArtistView: View {
             }
         }
         .environment(\.onArtist, .artist(id))
+        .sheet(isPresented: $merging) { MergeArtistsView(name: detail?.artist.name ?? "", id: id) }
         .task(id: "\(id)-\(app.inDecoy)") {
             guard let r = try? await app.api?.artist(id) else { return }
             detail = ArtistDetail(artist: r.artist, albums: r.albums.filter { app.albumVisible($0.id) }, tracks: r.tracks.filter { app.albumVisible($0.album_id) })

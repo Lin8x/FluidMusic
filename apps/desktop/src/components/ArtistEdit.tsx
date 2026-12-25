@@ -14,7 +14,7 @@ import { logLookups } from '../lib/discovery';
 import { fold } from '../lib/searchFilters';
 import { plural } from '../lib/format';
 import { visibleArtists } from '../lib/library';
-import { api, coverVersion, refreshLibrary, showToast, tracks } from '../lib/store';
+import { api, coverVersion, go, refreshLibrary, showToast, tracks } from '../lib/store';
 import { canManage } from './ArtistAdd';
 import { ArtistCover } from './Cover';
 import { errText } from './InfoPanel';
@@ -175,8 +175,19 @@ export function infoOf(d: Draft, source: string | null): ArtistInfo {
 /** Picture choice: keep the current one, none, or a picture id from a lookup. */
 type Pic = 'keep' | 'none' | string;
 
-export function ArtistEdit({ d, onClose, onSaved }: { d: ArtistDetail; onClose: () => void; onSaved: (id: number) => void }) {
-  const [tab, setTab] = useState<'details' | 'merge'>('details');
+export function ArtistEdit({
+  d,
+  start = 'details',
+  onClose,
+  onSaved,
+}: {
+  d: ArtistDetail;
+  /** The tab to open on. */
+  start?: 'details' | 'merge';
+  onClose: () => void;
+  onSaved: (id: number) => void;
+}) {
+  const [tab, setTab] = useState<'details' | 'merge'>(start);
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', h);
@@ -424,6 +435,22 @@ function Merge({ d, onSaved }: { d: ArtistDetail; onSaved: (id: number) => void 
       setBusy(false);
     }
   };
+  const typed = words.trim();
+  const named = !!typed && [me.name, ...(d.aliases ?? []), ...visibleArtists.value.map((a) => a.name)].some((n) => n.toLowerCase() === typed.toLowerCase());
+  const addName = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await api.value!.addArtistAlias(me.id, typed);
+      await refreshLibrary();
+      showToast(`Songs by ${typed} will show up under ${me.name}`);
+      onSaved(me.id);
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const separate = async (name: string) => {
     setBusy(true);
     setErr('');
@@ -460,14 +487,14 @@ function Merge({ d, onSaved }: { d: ArtistDetail; onSaved: (id: number) => void 
       <label class="field">
         <input
           type="search"
-          placeholder="Find an artist"
+          placeholder="Find an artist, or type another name they go by"
           aria-label="Find an artist to merge with"
           value={words}
           onInput={(e) => setWords((e.target as HTMLInputElement).value)}
         />
       </label>
       <div class="fs-list aa-list" role="listbox" aria-label="Artists">
-        {list.length === 0 && <div class="aa-empty muted">No other artists match.</div>}
+        {list.length === 0 && <div class="aa-empty muted">{typed ? `No artist in your library is called “${typed}”.` : 'No other artists in your library yet.'}</div>}
         {list.slice(0, 200).map((a) => (
           <button class="b hv aa-row" role="option" aria-selected={pick?.id === a.id} onClick={() => setPick(a)}>
             <span class={`filt-box${pick?.id === a.id ? ' on' : ''}`}>{pick?.id === a.id ? '✓' : ''}</span>
@@ -479,6 +506,14 @@ function Merge({ d, onSaved }: { d: ArtistDetail; onSaved: (id: number) => void 
           </button>
         ))}
       </div>
+      {typed && !named && (
+        <div class="ae-addname">
+          <span class="muted">Not in your library yet? Songs you save later under “{typed}” will go under {me.name}.</span>
+          <button class="b btn sm" disabled={busy} onClick={() => void addName()}>
+            Add “{typed}” as another name
+          </button>
+        </div>
+      )}
       {err && <p class="err">{err}</p>}
       {pick && (
         <div class="modal-foot ae-keep">
@@ -492,5 +527,82 @@ function Merge({ d, onSaved }: { d: ArtistDetail; onSaved: (id: number) => void 
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * "Merge artists" on the page of an artist you have no songs by: pick the
+ * artist in your library they are, and songs you save under this name go
+ * there.
+ */
+export function MergeInto({ name, onClose }: { name: string; onClose: () => void }) {
+  const [words, setWords] = useState('');
+  const [busy, setBusy] = useState(0);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  const list = useMemo(() => {
+    const w = fold(words).split(/\s+/).filter(Boolean);
+    return visibleArtists.value.filter((a) => w.every((x) => fold(a.name).includes(x)));
+  }, [visibleArtists.value, words]);
+  const pick = async (a: Artist) => {
+    setBusy(a.id);
+    setErr('');
+    try {
+      await api.value!.addArtistAlias(a.id, name);
+      sameArtists.value = null;
+      asked = '';
+      await refreshLibrary();
+      showToast(`${name} is now part of ${a.name}`);
+      onClose();
+      go({ name: 'artist', id: a.id });
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(0);
+    }
+  };
+  return createPortal(
+    <>
+      <div class="scrim" onClick={onClose} />
+      <div class="modal artist-edit" role="dialog" aria-modal="true" aria-label={`Merge ${name} with another artist`}>
+        <div class="modal-h">
+          <h2>Merge {name}</h2>
+          <button class="b btn sm" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <p class="muted">
+          Is {name} an artist you already have, under another name or from another platform? Pick them. Songs you save as {name} will show up
+          under that artist, and you can separate them again from Edit artist.
+        </p>
+        <label class="field">
+          <input
+            type="search"
+            placeholder="Find an artist in your library"
+            aria-label="Find an artist in your library"
+            value={words}
+            onInput={(e) => setWords((e.target as HTMLInputElement).value)}
+          />
+        </label>
+        <div class="fs-list aa-list" role="listbox" aria-label="Artists in your library">
+          {list.length === 0 && <div class="aa-empty muted">{words ? 'No artists match.' : 'No artists in your library yet.'}</div>}
+          {list.slice(0, 200).map((a) => (
+            <button class="b hv aa-row" role="option" aria-selected={false} disabled={!!busy} onClick={() => void pick(a)}>
+              <ArtistCover id={a.id} name={a.name} trackId={coverTrack(a.id)} size={34} />
+              <span class="tt">
+                <span class="tn">{a.name}</span>
+                <span class="ta">{busy === a.id ? 'Merging…' : plural(a.track_count, 'song')}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        {err && <p class="err">{err}</p>}
+      </div>
+    </>,
+    document.body,
   );
 }
