@@ -42,8 +42,14 @@ export interface Settings {
   services: Record<string, Partial<import('./services').ServicePrefs>>;
   /** Artists whose new songs Home shows, and how often to look for them (see following.ts). */
   follow?: Partial<import('./following').FollowPrefs>;
-  /** When the queue runs out, keep playing similar songs. */
+  /** When the queue runs out, keep playing similar songs. On unless false. */
   autoplay?: boolean;
+  /** When the queue runs out, also download a song by the same or a similar artist and play it next (on unless false). */
+  nextDownload?: boolean;
+  /** When the queue runs out and nothing else is left, start it over (on unless false). */
+  nextLoop?: boolean;
+  /** Back starts the song over when it's more than 3 s in, instead of going to the previous one. */
+  backRestarts?: boolean;
 }
 
 export const DISCOVER_LEVELS = ['Off', 'A little', 'Balanced', 'Lots'] as const;

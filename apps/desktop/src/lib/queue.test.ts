@@ -68,3 +68,43 @@ describe('autoplay', () => {
     expect(autoplayPicks(q, [3, 4, 4, 2, 5, 6], (x) => x, 2)).toEqual([4, 5]);
   });
 });
+
+describe('going back', () => {
+  it('goes to what played before, then returns to where you were', () => {
+    // You picked "c" out of an album after hearing "x".
+    let q = Q.load(Q.emptyQueue<string>(), ['a', 'b', 'c', 'd'], 2);
+    expect(Q.atStart(q)).toBe(true);
+    q = Q.stepBackTo(q, 'x');
+    expect(Q.current(q)).toBe('x');
+    expect(Q.atStart(q)).toBe(true); // back again goes further back
+    q = Q.next(q)!;
+    expect(Q.current(q)).toBe('c');
+    expect(Q.current(Q.prev(q))).toBe('x');
+    expect(Q.current(Q.next(q)!)).toBe('d');
+  });
+
+  it('works while shuffled, and keeps the order when shuffle turns off', () => {
+    let q = Q.load({ ...Q.emptyQueue<string>(), shuffle: true }, ['a', 'b', 'c'], 1, seq([0.5]));
+    q = Q.stepBackTo(q, 'x');
+    expect(Q.current(q)).toBe('x');
+    expect([...q.order].sort()).toEqual([0, 1, 2, 3]);
+    expect(Q.current(Q.next(q)!)).toBe('b');
+    expect(Q.setShuffle(q, false).items).toEqual(['a', 'x', 'b', 'c']);
+  });
+
+  it('knows which songs were played', () => {
+    let q = Q.load(Q.emptyQueue<string>(), ['a', 'b', 'c', 'd'], 1);
+    expect(Q.playedBefore(q)).toEqual([]);
+    q = Q.next(Q.next(q)!)!;
+    expect(Q.playedBefore(q)).toEqual(['b', 'c']);
+    expect(Q.playedBefore(Q.emptyQueue())).toEqual([]);
+  });
+
+  it('goes round and back again', () => {
+    let q = Q.load(Q.emptyQueue<string>(), ['a', 'b'], 1);
+    q = Q.loopRound(q);
+    expect(Q.current(q)).toBe('a');
+    expect(Q.atStart(q)).toBe(false);
+    expect(Q.current(Q.prev(q))).toBe('b');
+  });
+});

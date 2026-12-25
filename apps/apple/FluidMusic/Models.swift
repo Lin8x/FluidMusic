@@ -233,11 +233,20 @@ struct Settings: Codable, Equatable {
     var lyricsOnline = true
     /// Settings › Services: your choices per service (see Services.swift).
     var services: [String: ServicePrefs] = [:]
+    /// When the queue runs out, keep playing similar songs.
+    var autoplay = true
+    /// When the queue runs out, also download a song by the same or a similar artist and play it next.
+    var nextDownload = true
+    /// When the queue runs out and nothing else is left, start it over.
+    var nextLoop = true
+    /// Back starts the song over when it's more than 3 s in, instead of going to the previous one.
+    var backRestarts = false
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline, services
+        case autoplay, nextDownload, nextLoop, backRestarts
     }
 
     init(from decoder: Decoder) throws {
@@ -258,6 +267,10 @@ struct Settings: Codable, Equatable {
         podcastSpeed = c.value(.podcastSpeed, d.podcastSpeed)
         lyricsOnline = c.value(.lyricsOnline, d.lyricsOnline)
         services = c.value(.services, d.services)
+        autoplay = c.value(.autoplay, d.autoplay)
+        nextDownload = c.value(.nextDownload, d.nextDownload)
+        nextLoop = c.value(.nextLoop, d.nextLoop)
+        backRestarts = c.value(.backRestarts, d.backRestarts)
     }
 }
 

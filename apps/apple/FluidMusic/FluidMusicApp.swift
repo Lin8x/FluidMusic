@@ -22,6 +22,7 @@ struct FluidMusicApp: App {
         let r = RemoteEngine(app: a)
         p.discovery = d
         p.remote = r
+        p.nextSong = NextSong(app: a)
         r.player = p
         _player = State(initialValue: p)
         _discovery = State(initialValue: d)

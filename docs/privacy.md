@@ -20,6 +20,7 @@ unless you turn it on.
 | The names of the artists on your "New from artists you like" list | Deezer, through your server | Daily, or as often as you pick in Settings › Following, while YouTube, SoundCloud or Spotify is on; never in decoy mode; turn it off with `[lookups] external = false` |
 | The artist and title of each new song found that way, or an artist's name when Deezer doesn't know them | YouTube, SoundCloud, Spotify and free music sites, the ones you turned on, through your server | The same |
 | An artist's name | Deezer, YouTube, SoundCloud, Spotify and free music sites, the ones you turned on, through your server | When you open an artist's page, for their songs and, when none are in your library, their photo and releases; never in decoy mode; turn it off with `[lookups] external = false` |
+| The name of the last song's artist, and of artists that sound like them | YouTube and Deezer, through your server | When the songs run out, to download a new one to play next, only with YouTube search and the YouTube downloader on; never in decoy mode; turn it off with Download a new song in Settings › Playback |
 | A request for the speech model | huggingface.co, from your server | Once, the first time you use Listen to the song with whisper.cpp; the song itself never leaves your server |
 
 Every discovery lookup is listed in Settings › Privacy. Turn discovery off
