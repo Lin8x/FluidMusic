@@ -2,6 +2,9 @@ package org.fluidmusic.android
 
 import org.fluidmusic.android.data.Blocked
 import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.OnlineAbout
+import org.fluidmusic.android.data.hasAbout
+import org.fluidmusic.android.data.infoTrack
 import org.fluidmusic.android.data.ExternalKey
 import org.fluidmusic.android.data.ExternalRequest
 import org.fluidmusic.android.data.copyQuery
@@ -133,5 +136,21 @@ class ServicesTest {
         assertEquals("Norway", SongInfoRows.details(station).toMap()["Country"])
         assertEquals("Live stream", SongInfoRows.file(station).toMap()["Format"])
         assertFalse("Length" in SongInfoRows.file(station).toMap())
+    }
+
+    @Test
+    fun songInfoForASongOnline() {
+        val long = "Harbor Lights - Low Tide (Live at the Pier, Extended Midnight Version) [Official Video]"
+        val t = ExternalHit("youtube", "abc", long, "Harbor Lights", 213_000, url = "https://www.youtube.com/watch?v=abc").infoTrack()
+        // What the search found shows right away, with the whole title.
+        assertEquals(listOf("Title" to long, "Artist" to "Harbor Lights", "Length" to "3:33", "Found on" to "YouTube"), SongInfoRows.details(t))
+        val d = SongInfoRows.online(t, OnlineAbout(title = long, track = "Low Tide", channel = "Pier Sessions", album = "Salt", uploaded = "2024-03-02")).toMap()
+        assertEquals("Low Tide", d["Song"])
+        assertEquals("Pier Sessions", d["Uploaded by"])
+        assertEquals("Salt", d["Album"])
+        assertFalse("Uploaded by" in SongInfoRows.online(t, OnlineAbout(channel = "Harbor Lights")).toMap())
+        assertTrue(hasAbout("https://soundcloud.com/a/b"))
+        assertFalse(hasAbout("https://open.spotify.com/track/x"))
+        assertFalse(hasAbout(null))
     }
 }

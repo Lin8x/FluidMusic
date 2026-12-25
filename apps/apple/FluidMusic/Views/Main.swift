@@ -52,7 +52,9 @@ struct RootView: View {
 enum Dest: Hashable {
     case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden,
          /// An artist who may not be in your library, by name.
-         artistNamed(String)
+         artistNamed(String),
+         /// Song info for a song that isn't in your library, with its picture's id when it isn't the song's own.
+         foundInfo(Track, image: String? = nil)
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
@@ -343,6 +345,7 @@ struct DestView: View {
         case .nowPlaying: NowPlayingView()
         case let .podcast(feed): PodcastView(feed: feed)
         case let .songInfo(id): SongInfoView(id: id)
+        case let .foundInfo(t, image): SongInfoView(id: t.id, found: t, image: image)
         case .hidden: HiddenView()
         case let .artistNamed(name): NamedArtistView(name: name)
         }

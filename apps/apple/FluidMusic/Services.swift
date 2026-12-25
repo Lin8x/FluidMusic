@@ -202,6 +202,15 @@ struct ExternalHit: Codable, Identifiable, Equatable {
                    duration_ms: duration_ms ?? 0, page: url, genres: [], because: "From YouTube", has_cover: true).track
     }
 
+    /// This as the song Song info shows. Only for showing: nothing plays it.
+    var infoTrack: Track {
+        var t = Suggestion(id: "info-\(service)-\(id)", title: title, artist: artist ?? "", source: externalNames[service] ?? service, license: "",
+                           duration_ms: duration_ms ?? 0, page: url, genres: [], because: "", has_cover: false).track
+        t.artist = artist
+        t.codec = ""
+        return t
+    }
+
     /// Search words that find a copy of this in your library or free music.
     var copyQuery: String {
         let a = artist?.split(separator: ",").first.map(String.init)
@@ -210,6 +219,33 @@ struct ExternalHit: Codable, Identifiable, Equatable {
         if let r = t.range(of: " [") { t = String(t[..<r.lowerBound]) }
         return [a, t].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
+}
+
+/// What YouTube or SoundCloud says about a song's page, for Song info (server source.rs).
+struct OnlineAbout: Codable, Equatable {
+    /// The page's whole title.
+    var title: String?
+    /// The song's own name, when the site has it apart from the title.
+    var track: String?
+    var artist: String?
+    /// Who put it up.
+    var channel: String?
+    var album: String?
+    var genre: String?
+    /// YYYY-MM-DD, or just the year.
+    var released: String?
+    var uploaded: String?
+    var plays: Int64?
+    var duration_ms: Int64?
+    var description: String?
+}
+
+struct AboutResult: Codable { var about: OnlineAbout; var lookups: [Lookup] }
+
+/// Whether the server can say more about this page (YouTube and SoundCloud).
+func hasAbout(_ page: String?) -> Bool {
+    guard let page else { return false }
+    return ["YouTube", "YouTube Music", "SoundCloud"].contains(sourceName(page))
 }
 
 struct ExternalSource: Codable, Equatable {

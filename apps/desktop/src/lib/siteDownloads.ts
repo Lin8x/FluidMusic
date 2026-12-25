@@ -45,6 +45,18 @@ function poll(a: Api): void {
   }, 1500);
 }
 
+/** Starts a song's download without saying so. Null when the server didn't take it. */
+export async function startQuietDownload(a: Api, url: string): Promise<DownloadJob | null> {
+  try {
+    const job = await a.startSiteDownload(url.trim(), false);
+    dlJobs.value = [job, ...dlJobs.value.filter((j) => j.id !== job.id)];
+    poll(a);
+    return job;
+  } catch {
+    return null;
+  }
+}
+
 /** Starts a download; the list shows its progress. */
 export async function startSiteDownload(a: Api, url: string, video: boolean): Promise<boolean> {
   try {

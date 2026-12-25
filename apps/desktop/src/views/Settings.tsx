@@ -94,7 +94,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         sub: 'Streaming quality, gapless playback, crossfade and the visualiser.',
         icon: 'play',
         tile: '#FF375F',
-        words: 'quality gapless crossfade volume normalize podcast speed visual react reactive intensity calm motion downloads offline autoplay',
+        words: 'quality gapless crossfade volume normalize podcast speed visual react reactive intensity calm motion downloads offline autoplay next back previous similar loop start over',
       },
       {
         id: 'following',
@@ -348,10 +348,23 @@ function Playback() {
           </Row>
         )}
       </Group>
-      <Group title="Between songs">
-        <Row title="Autoplay" sub="When the queue runs out, keep playing similar songs from your library (and a few you don't have, when suggestions are on).">
-          <Toggle label="Autoplay" on={s.autoplay !== false} onFlip={() => updateSettings({ autoplay: s.autoplay === false })} />
+      <Group title="When the songs run out">
+        <Row title="Play similar songs" sub="Go on with songs by the same or similar artists: first from your playlists with the last song, then the rest of your library (and a few you don't have, when suggestions are on).">
+          <Toggle label="Play similar songs" on={s.autoplay !== false} onFlip={() => updateSettings({ autoplay: s.autoplay === false })} />
         </Row>
+        <Row title="Download a new song" sub="Also download a song you don't have by the same or a similar artist in the background, and play it next. Needs the YouTube downloader, in Settings › Sources. Sends the artist's name to YouTube and Deezer through your server.">
+          <Toggle label="Download a new song" on={s.nextDownload !== false} onFlip={() => updateSettings({ nextDownload: s.nextDownload === false })} />
+        </Row>
+        <Row title="Start over" sub="When there's nothing else to play, go back to the first song. Off stops the music there; the Next button still goes to the first song.">
+          <Toggle label="Start over" on={s.nextLoop !== false} onFlip={() => updateSettings({ nextLoop: s.nextLoop === false })} />
+        </Row>
+      </Group>
+      <Group title="Back button">
+        <Row title="Start the song over first" sub="When a song is more than 3 seconds in, Back starts it over, and pressing it again goes to the previous song. Off always goes to the previous song.">
+          <Toggle label="Start the song over first" on={!!s.backRestarts} onFlip={() => updateSettings({ backRestarts: !s.backRestarts })} />
+        </Row>
+      </Group>
+      <Group title="Between songs">
         <Row title={t('playback.gapless')} sub={t('playback.gaplessSub')}>
           <Toggle label={t('playback.gapless')} on={s.gapless} onFlip={() => updateSettings({ gapless: !s.gapless })} />
         </Row>

@@ -16,6 +16,25 @@ export interface ExternalHit {
   score?: number;
 }
 
+/** What YouTube or SoundCloud says about a song, for Song info (server source.rs). */
+export interface OnlineAbout {
+  /** The page's whole title. */
+  title: string | null;
+  /** The song's own name, when the site has it apart from the title. */
+  track: string | null;
+  artist: string | null;
+  /** Who put it up. */
+  channel: string | null;
+  album: string | null;
+  genre: string | null;
+  /** YYYY-MM-DD, or just the year. */
+  released: string | null;
+  uploaded: string | null;
+  plays: number | null;
+  duration_ms: number | null;
+  description: string | null;
+}
+
 /** One song from a new release. */
 export interface NewSong {
   /** The artist it was looked up for. */
@@ -1089,6 +1108,9 @@ export class Api {
 
   /** An artist's photo and releases (Deezer, through your server), for the page of one you have no songs by. */
   externalArtist = (name: string) => this.req<ArtistProfile>("POST", "/api/external/artist", { name });
+
+  /** What YouTube or SoundCloud says about a song's page, without downloading it. */
+  externalAbout = (url: string) => this.req<{ about: OnlineAbout; lookups: Lookup[] }>("POST", "/api/external/about", { url });
 
   // ---------- downloads with yt-dlp (see lib/siteDownloads.ts) ----------
 

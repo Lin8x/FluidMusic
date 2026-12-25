@@ -12,6 +12,9 @@ import { ArtistLink, TrackArtists } from './ArtistLink';
 import { Cover, TrackCover, pictures } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
+import { openHitInfo, openInfo } from '../lib/info';
+import { t as tr } from '../lib/i18n';
+import { SongMore } from './Lists';
 import { Icon } from './Icon';
 import { Shelf } from './LibItems';
 import { SaveIcon } from './PasteLink';
@@ -125,6 +128,11 @@ function NewMore({ x, title, open }: { x: FeedItem; title: string; open: () => v
               Play
             </button>
           )}
+          {(x.ext || x.free) && (
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => (x.ext ? openHitInfo(x.ext) : openInfo(x.free!)))}>
+              {tr('info.open')}
+            </button>
+          )}
           <button role="menuitem" class="b hv menu-i" onClick={act(() => openArtist({ name: x.artist }))}>
             Go to {x.artist}
           </button>
@@ -156,7 +164,7 @@ function NewMore({ x, title, open }: { x: FeedItem; title: string; open: () => v
 /** A free song (Openverse and the like) as a shelf card. */
 export function FreeCard({ t, onPlay }: { t: Track; onPlay: () => void }) {
   return (
-    <div class="card shelf-card">
+    <div class="card shelf-card has-more">
       <button class="b card-main" onClick={onPlay} aria-label={`Play ${t.title}`}>
         <span class="card-art">
           <TrackCover t={t} radius={8} />
@@ -170,6 +178,7 @@ export function FreeCard({ t, onPlay }: { t: Track; onPlay: () => void }) {
       <span class="cp static" aria-hidden="true">
         <Icon name="play" size={15} fill />
       </span>
+      <SongMore t={t} cls="card-more" size={17} />
     </div>
   );
 }

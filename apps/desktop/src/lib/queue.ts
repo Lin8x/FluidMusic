@@ -11,6 +11,10 @@ export interface QueueState<T> {
   pos: number;
   shuffle: boolean;
   repeat: Repeat;
+  /** Position of the song you picked: what comes before it wasn't played from this queue. */
+  from?: number;
+  /** The queue went round from its end to its start, so Back from the first song goes to the last. */
+  looped?: boolean;
 }
 
 export function emptyQueue<T>(): QueueState<T> {
@@ -31,7 +35,8 @@ export function load<T>(q: QueueState<T>, items: T[], start = 0, rand?: () => nu
   if (!items.length) return { ...emptyQueue<T>(), shuffle: q.shuffle, repeat: q.repeat };
   const s = Math.min(Math.max(0, start), items.length - 1);
   const order = q.shuffle ? shuffled(items.length, s, rand) : items.map((_, i) => i);
-  return { ...q, items, order, pos: q.shuffle ? 0 : s };
+  const pos = q.shuffle ? 0 : s;
+  return { ...q, items, order, pos, from: pos, looped: false };
 }
 
 export function current<T>(q: QueueState<T>): T | null {
@@ -46,21 +51,46 @@ export function next<T>(q: QueueState<T>, auto = false): QueueState<T> | null {
   if (q.pos < 0) return null;
   if (auto && q.repeat === 'one') return { ...q };
   if (q.pos + 1 < q.order.length) return { ...q, pos: q.pos + 1 };
-  if (q.repeat !== 'off') return { ...q, pos: 0 };
+  if (q.repeat !== 'off') return loopRound(q);
   return null;
+}
+
+/** Starts the queue over from its first song. */
+export function loopRound<T>(q: QueueState<T>): QueueState<T> {
+  return q.order.length ? { ...q, pos: 0, looped: true } : q;
 }
 
 export function prev<T>(q: QueueState<T>): QueueState<T> {
   if (q.pos > 0) return { ...q, pos: q.pos - 1 };
-  if (q.repeat !== 'off' && q.order.length) return { ...q, pos: q.order.length - 1 };
+  if ((q.repeat !== 'off' || q.looped) && q.order.length) return { ...q, pos: q.order.length - 1 };
   return { ...q };
+}
+
+/** The songs played from this queue before the current one, oldest first. */
+export function playedBefore<T>(q: QueueState<T>): T[] {
+  return q.order.slice(Math.min(q.from ?? 0, Math.max(0, q.pos)), Math.max(0, q.pos)).map((i) => q.items[i]);
+}
+
+/** Whether Back leaves this queue for what played before it: you're at the song you picked. */
+export function atStart<T>(q: QueueState<T>): boolean {
+  return q.pos >= 0 && q.pos <= (q.from ?? 0) && !q.looped;
+}
+
+/** Puts `t` right before the current song and moves to it, so Next comes back to where you were. */
+export function stepBackTo<T>(q: QueueState<T>, t: T): QueueState<T> {
+  if (q.pos < 0) return load(q, [t], 0);
+  const at = q.order[q.pos];
+  const items = [...q.items.slice(0, at), t, ...q.items.slice(at)];
+  const order = q.order.map((i) => (i >= at ? i + 1 : i));
+  order.splice(q.pos, 0, at);
+  return { ...q, items, order };
 }
 
 export function setShuffle<T>(q: QueueState<T>, on: boolean, rand?: () => number): QueueState<T> {
   if (on === q.shuffle) return q;
   const cur = q.pos >= 0 ? q.order[q.pos] : null;
-  if (on) return { ...q, shuffle: true, order: shuffled(q.items.length, cur, rand), pos: cur === null ? -1 : 0 };
-  return { ...q, shuffle: false, order: q.items.map((_, i) => i), pos: cur ?? -1 };
+  if (on) return { ...q, shuffle: true, order: shuffled(q.items.length, cur, rand), pos: cur === null ? -1 : 0, from: 0, looped: false };
+  return { ...q, shuffle: false, order: q.items.map((_, i) => i), pos: cur ?? -1, from: cur ?? 0, looped: false };
 }
 
 export function cycleRepeat<T>(q: QueueState<T>): QueueState<T> {

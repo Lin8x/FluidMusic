@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import org.fluidmusic.android.data.ArtistTarget
 import org.fluidmusic.android.data.NamePart
@@ -714,6 +715,31 @@ internal fun ExtRow(h: ExternalHit) {
             if (h.service !in DOWNLOADABLE) IconButton(onClick = { Nav.go(Route.Search(h.copyQuery())) }) { Icon(Icons.Filled.Search, "Find a copy of ${h.title}", tint = P.pal.ink2.color()) }
             SaveMenuButton(h.service, h.url, h.title)
         }
+        ExtDots(h, open)
+    }
+}
+
+/** The three dots on a song found online. */
+@Composable
+private fun ExtDots(h: ExternalHit, play: () -> Unit) {
+    val app = LocalApp.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${h.title}", tint = P.pal.muted.color()) }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            @Composable
+            fun line(text: String, act: () -> Unit) =
+                androidx.compose.material3.DropdownMenuItem({ androidx.compose.material3.Text(text) }, { menu = false; act() })
+            line("Play", play)
+            line("Song info") { openHitInfo(h) }
+            val by = nameParts(h.artist, app.knownArtists).mapNotNull { it.to }
+            by.forEach { a -> line(if (by.size > 1) "Go to ${a.name}" else "Go to artist") { openArtist(app, a) } }
+            line("Find a copy") { Nav.go(Route.Search(h.copyQuery())) }
+            line("Open on ${EXTERNAL_NAMES[h.service] ?: h.service}") {
+                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(h.url))) }
+            }
+        }
     }
 }
 
@@ -753,6 +779,11 @@ internal fun FoundRow(list: List<Track>, i: Int) {
                     else -> Icon(Icons.Filled.Download, "Download ${t.displayTitle}", tint = P.pal.ink.color())
                 }
             }
+        }
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color()) }
+            SongMenu(menu, t, { menu = false })
         }
     }
 }
@@ -1100,7 +1131,7 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                             13.sp, Modifier.weight(1f),
                         )
                         LikeButton(t)
-                        IconButton(onClick = { Nav.go(Route.SongInfo(t.id)) }) { Icon(Icons.Outlined.Info, "Song info", tint = P.pal.ink2.color()) }
+                        IconButton(onClick = { openSongInfo(t) }) { Icon(Icons.Outlined.Info, "Song info", tint = P.pal.ink2.color()) }
                         IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
                         IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
                     }

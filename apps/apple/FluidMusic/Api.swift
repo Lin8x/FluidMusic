@@ -266,6 +266,11 @@ extension Api {
     func externalSimilar(_ r: SimilarRequest) async throws -> SimilarResult { try await send("POST", "/api/external/similar", r) }
     /// An artist's photo and releases, by name (Deezer, through your server).
     func externalArtist(_ name: String) async throws -> ArtistProfile { try await send("POST", "/api/external/artist", ["name": name]) }
+    /// What YouTube or SoundCloud says about a song's page, without downloading it. yt-dlp can take a while.
+    func externalAbout(_ url: String) async throws -> AboutResult {
+        let (_, data, _) = try await request("POST", "/api/external/about", body: try JSONEncoder().encode(["url": url]), headers: jsonHeader, timeout: 100)
+        return try JSONDecoder().decode(AboutResult.self, from: data)
+    }
     func externalSearch(_ r: ExternalRequest) async throws -> ExternalResult { try await send("POST", "/api/external/search", r) }
 
     /// Finds a YouTube video's stream on your server, without saving anything (newer servers, downloads on).
