@@ -23,12 +23,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.fluidmusic.android.R
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.ListenTracker
@@ -41,6 +43,8 @@ import org.fluidmusic.android.data.crossfadeGain
 import org.fluidmusic.android.data.deckVolume
 import org.fluidmusic.android.data.episodeKey
 import org.fluidmusic.android.data.gainFactor
+import org.fluidmusic.android.data.goOnWith
+import org.fluidmusic.android.data.orderWith
 import org.fluidmusic.android.data.progressEntry
 import org.fluidmusic.android.data.resumeAt
 
@@ -143,11 +147,7 @@ object Playback {
                 if (st == Player.STATE_ENDED) {
                     current?.radio?.let { state.showToast(state.str(R.string.radio_stopped, current!!.displayTitle)) }
                     if (current?.podcast != null) saveEpisode(done = true, now = true)
-                    // Autoplay: the queue ran out, so keep going with similar songs.
-                    val last = current
-                    if (last != null && last.radio == null && last.podcast == null && state.settings.autoplay && player.repeatMode == Player.REPEAT_MODE_OFF) {
-                        state.scope.launch { autoplayAfter(last) }
-                    }
+                    if (current != null && !isLive && player.repeatMode == Player.REPEAT_MODE_OFF) runOut(auto = true)
                 }
             }
 
@@ -222,6 +222,8 @@ object Playback {
     /** Set by the app: routes controls to another device during "Play on". */
     var remote: org.fluidmusic.android.data.Remote? = null
     var discovery: org.fluidmusic.android.data.Discovery? = null
+    /** Set by the app: downloads a new song when the queue runs out. */
+    var nextSong: NextSong? = null
 
     private fun urlFor(t: Track): String? {
         val api = state.api ?: return null
@@ -251,15 +253,20 @@ object Playback {
         if (list.isEmpty()) return
         remote?.takeIf { !external && it.target != null }?.let { return it.load(list, start) }
         saveEpisode(done = false, now = true)
+        remember(withCurrent = true)
+        session++
+        looped = false
         queue = list
         fallbackTried.clear()
         val first = list[start.coerceIn(0, list.lastIndex)]
         // Episodes start where you left off.
         val at = first.podcast?.let { e -> (resumeAt(state.viewData.episodes?.get(episodeKey(e.feed, e.guid)), first.duration_ms / 1000.0) * 1000).toLong() } ?: 0L
         player.setMediaItems(list.mapNotNull { t -> urlFor(t)?.let { item(t, it) } }, start.coerceIn(0, list.lastIndex), at)
+        if (player.shuffleModeEnabled) shuffleFrom(start.coerceIn(0, list.lastIndex))
         player.prepare()
         player.play()
-        index = start
+        index = start.coerceIn(0, list.lastIndex)
+        from = index
         lastEpisode = first.takeIf { it.podcast != null }
         lastPos = at
         lastLen = first.duration_ms
@@ -365,17 +372,207 @@ object Playback {
     fun next(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("next") }
         if (isLive || player.mediaItemCount == 0) return
-        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
-        // The last song: back to the first, so Next always does something.
-        else player.seekTo(player.currentTimeline.getFirstWindowIndex(player.shuffleModeEnabled), 0)
-        resume()
+        when {
+            player.hasNextMediaItem() -> goOn { player.seekToNextMediaItem() }
+            // Repeating one song counts as having no next one: Next goes round.
+            player.repeatMode != Player.REPEAT_MODE_OFF -> startOver()
+            else -> runOut(auto = false)
+        }
     }
 
     fun previous(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("previous") }
         if (isLive || player.mediaItemCount == 0) return
-        player.seekToPrevious()
+        // Turned on in Settings: the first press starts the song over.
+        if (state.settings.backRestarts && player.currentPosition > 3000) return goOn { player.seekTo(0) }
+        val before = if (index == from && !looped) takeEarlier() else null
+        goOn {
+            when {
+                before != null && insert(before, index, order().indexOf(index)) -> {
+                    from = index - 1
+                    player.seekTo(from, 0)
+                }
+                player.hasPreviousMediaItem() -> player.seekToPreviousMediaItem()
+                looped -> player.seekTo(player.currentTimeline.getLastWindowIndex(player.shuffleModeEnabled), 0)
+                // Nothing played before this one: start it over.
+                else -> player.seekTo(0)
+            }
+        }
+    }
+
+    /** Moves to another song, and plays on when the last one had ended. */
+    private fun goOn(move: () -> Unit) {
+        val ended = player.playbackState == Player.STATE_ENDED
+        move()
         resume()
+        if (ended) player.play()
+    }
+
+    // ---------- when the queue runs out ----------
+
+    /** Counts the queues played, so a download asked for in one doesn't land in another. */
+    private var session = 0
+    /** Similar songs are being picked: more presses of Next wait for them. */
+    private var picking = false
+    /** The queue went round from its end to its start, so Back from the first song goes to the last. */
+    private var looped = false
+
+    /**
+     * The queue has no next song: the last one ended ([auto]), or you pressed
+     * Next on it. Plays similar songs you have, else starts over, and downloads
+     * a new song to play after that (Settings › Playback). Next always plays
+     * something, whatever is turned off there. The same as the desktop app.
+     */
+    private fun runOut(auto: Boolean) {
+        val last = current ?: return
+        if (picking) return
+        // Episodes don't run into music by themselves.
+        if (last.podcast != null) {
+            if (!auto) startOver()
+            return
+        }
+        val s = state.settings
+        val at = session
+        var stopped = false
+        val coming = nextSong?.download(
+            last,
+            starting = { state.showToast("Downloading “$it” to play next") },
+            ready = { t ->
+                if (t != null && at == session && remoteTarget() == null && current != null && insertNext(t)) {
+                    // Nothing else to play meanwhile, and you haven't started it again: go on.
+                    if (stopped && player.playbackState == Player.STATE_ENDED) goOn { player.seekToNextMediaItem() }
+                }
+            },
+        ) == true
+        fun otherwise() {
+            if (!auto || s.nextLoop) startOver() else stopped = coming
+        }
+        if (!s.autoplay) return otherwise()
+        picking = true
+        state.scope.launch {
+            val picks = try {
+                similarAfter(last, auto)
+            } finally {
+                picking = false
+            }
+            // Something else started while the songs were picked: leave it.
+            if (at != session || current?.id != last.id || remoteTarget() != null) return@launch
+            when {
+                // A download arrived meanwhile: that's next.
+                player.hasNextMediaItem() -> goOn { player.seekToNextMediaItem() }
+                append(picks) -> {
+                    goOn { player.seekToNextMediaItem() }
+                    state.showToast("Playing similar songs. Change this in Settings › Playback")
+                }
+                else -> otherwise()
+            }
+        }
+    }
+
+    /** The queue again, from its first song. */
+    private fun startOver() {
+        looped = true
+        player.seekTo(player.currentTimeline.getFirstWindowIndex(player.shuffleModeEnabled), 0)
+        resume()
+        player.play()
+    }
+
+    /** Songs like the last one that weren't in the queue: from your library, plus suggestions when they're on. */
+    private suspend fun similarAfter(last: Track, auto: Boolean): List<Track> {
+        val had = queue.map { it.id }.toSet()
+        val key = state.trackKey(last)
+        val listed = state.viewData.playlists.filter { key in it.tracks }.flatMap { it.tracks }.toSet()
+        val own = goOnWith(last, state.visibleTracks, { state.trackKey(it) in listed }).filter { it.id !in had }.take(20)
+        // You pressed Next: your own songs start right away, without asking a server.
+        if (own.isNotEmpty() && !auto) return own
+        // A slow server doesn't hold the music up.
+        val mix = withTimeoutOrNull(6000) { discovery?.songMix(last) }.orEmpty()
+        val fresh = mix.filter { it.external != null && it.id !in had }.distinctBy { it.id }
+        val out = own.toMutableList()
+        fresh.forEachIndexed { i, f -> out.add(minOf(out.size, 2 + i * 4), f) }
+        return out.take(20)
+    }
+
+    // ---------- the play order ----------
+
+    /** The songs of the queue in the order they play. */
+    private fun order(): List<Int> {
+        val tl = player.currentTimeline
+        val shuffled = player.shuffleModeEnabled
+        val out = ArrayList<Int>(tl.windowCount)
+        var i = tl.getFirstWindowIndex(shuffled)
+        while (i != C.INDEX_UNSET && out.size < tl.windowCount) {
+            out += i
+            i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, shuffled)
+        }
+        return out
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun setOrder(order: List<Int>) {
+        if (order.size == player.mediaItemCount) player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+    }
+
+    /** Shuffles with [first] at the start, so every other song still comes after it. */
+    private fun shuffleFrom(first: Int) {
+        val rest = (0 until player.mediaItemCount).filter { it != first }.shuffled()
+        setOrder(listOf(first) + rest)
+    }
+
+    /** Puts a song in the list at [at], [pos]th to play (the player alone would put it anywhere while shuffled). */
+    private fun insert(t: Track, at: Int, pos: Int): Boolean {
+        val url = urlFor(t) ?: return false
+        val next = orderWith(order(), at, pos)
+        queue = queue.toMutableList().apply { add(at, t) }
+        player.addMediaItem(at, item(t, url))
+        if (player.shuffleModeEnabled) setOrder(next)
+        index = player.currentMediaItemIndex
+        if (at <= from) from++
+        return true
+    }
+
+    /** Puts a song right after the one playing. */
+    private fun insertNext(t: Track): Boolean = insert(t, (player.currentMediaItemIndex + 1).coerceAtMost(queue.size), order().indexOf(player.currentMediaItemIndex) + 1)
+
+    /** Adds songs at the end of the queue. */
+    private fun append(list: List<Track>): Boolean {
+        val items = list.mapNotNull { t -> urlFor(t)?.let { t to item(t, it) } }
+        if (items.isEmpty()) return false
+        val before = order()
+        val at = queue.size
+        queue = queue + items.map { it.first }
+        player.addMediaItems(items.map { it.second })
+        if (player.shuffleModeEnabled) setOrder(before + items.indices.map { at + it })
+        return true
+    }
+
+    // ---------- what played before this queue ----------
+
+    /** Songs played before the current queue, oldest first, so Back can go to them. */
+    private var earlier = listOf<Track>()
+    /** Where the song you picked is in the queue: what comes before it wasn't played from here. */
+    private var from = 0
+
+    /** The queue is about to be replaced or reshuffled: remember what played from it. */
+    private fun remember(withCurrent: Boolean) {
+        val order = order()
+        val pos = order.indexOf(index)
+        if (pos < 0) return
+        val start = order.indexOf(from).coerceIn(0, pos)
+        val heard = order.subList(start, if (withCurrent) pos + 1 else pos).mapNotNull { queue.getOrNull(it) }
+        earlier = (earlier + heard.filter { it.radio == null && it.podcast == null }).takeLast(100)
+    }
+
+    /** The song before the current queue, if it's still there to play. */
+    private fun takeEarlier(): Track? {
+        while (earlier.isNotEmpty()) {
+            val t = earlier.last()
+            earlier = earlier.dropLast(1)
+            // Deleted or hidden since: skip it. Otherwise with its details as they are now.
+            val now = if (t.isLibrary) state.visibleTracks.firstOrNull { it.id == t.id } else t.takeIf { !state.inDecoy }
+            if (now != null && now.id != current?.id) return now
+        }
+        return null
     }
 
     /**
@@ -400,7 +597,13 @@ object Playback {
         player.seekTo(ms)
     }
     fun toggleShuffle() {
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
+        // A new order: Back still goes to what you heard.
+        remember(withCurrent = false)
+        from = index
+        looped = false
+        val on = !player.shuffleModeEnabled
+        if (on && index >= 0) shuffleFrom(index)
+        player.shuffleModeEnabled = on
     }
 
     fun cycleRepeat() {
@@ -413,37 +616,13 @@ object Playback {
 
     fun playNext(t: Track) {
         if (queue.isEmpty()) return playTracks(listOf(t))
-        val url = urlFor(t) ?: return
-        val at = (player.currentMediaItemIndex + 1).coerceAtMost(queue.size)
-        player.addMediaItem(at, item(t, url))
-        queue = queue.toMutableList().apply { add(at, t) }
+        if (!insertNext(t)) return
         state.showToast("${t.displayTitle} plays next")
-    }
-
-    /** Adds a mix like the last song (your library, plus suggestions when they're on) and plays on. */
-    private suspend fun autoplayAfter(last: Track) {
-        val mix = runCatching { discovery?.songMix(last) }.getOrNull()
-            ?: (listOf(last) + state.visibleTracks.filter { it.id != last.id && it.artistNames.any { a -> a in last.artistNames } }.shuffled())
-        if (current?.id != last.id || player.playbackState != Player.STATE_ENDED) return
-        val had = queue.map { it.id }.toMutableSet()
-        var picks = mix.filter { had.add(it.id) }.take(20)
-        if (picks.isEmpty()) picks = state.visibleTracks.shuffled().filter { had.add(it.id) }.take(20)
-        if (picks.isEmpty()) return
-        val items = picks.mapNotNull { t -> urlFor(t)?.let { t to item(t, it) } }
-        if (items.isEmpty()) return
-        player.addMediaItems(items.map { it.second })
-        queue = queue + items.map { it.first }
-        player.seekToNextMediaItem()
-        player.prepare()
-        player.play()
-        state.showToast("Autoplay: playing similar songs. Turn it off in Settings › Playback")
     }
 
     fun addToQueue(t: Track) {
         if (queue.isEmpty()) return playTracks(listOf(t))
-        val url = urlFor(t) ?: return
-        player.addMediaItem(item(t, url))
-        queue = queue + t
+        if (!append(listOf(t))) return
         state.showToast("Added ${t.displayTitle} to the queue")
     }
 
@@ -484,6 +663,9 @@ object Playback {
         if (!::player.isInitialized) return
         for (i in queue.indices.reversed()) {
             if (!queue[i].isLibrary || queue[i].id != id) continue
+            // The song you picked is deleted: what plays after it takes its place for Back.
+            if (from == i) from = order().let { o -> o.getOrNull(o.indexOf(i) + 1) } ?: 0
+            if (from > i) from--
             queue = queue.filterIndexed { n, _ -> n != i }
             if (i < player.mediaItemCount) player.removeMediaItem(i)
         }
@@ -504,6 +686,7 @@ object Playback {
         for (i in queue.indices.reversed()) if (!visible(queue[i])) player.removeMediaItem(i)
         queue = queue.filter(visible)
         index = player.currentMediaItemIndex
+        from = index
     }
 
     /**

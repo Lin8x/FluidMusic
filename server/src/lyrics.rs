@@ -630,9 +630,9 @@ async fn fetch_cues(http: &reqwest::Client, f: &SubFile) -> Option<Vec<Cue>> {
     (!lines.is_empty()).then_some(lines)
 }
 
-/// The description and captions of a YouTube video from its page, for
+/// The details, description and captions of a YouTube video from its page, for
 /// when yt-dlp isn't there (phones).
-async fn youtube_page(http: &reqwest::Client, id: &str) -> Option<SourceInfo> {
+pub(crate) async fn youtube_page(http: &reqwest::Client, id: &str) -> Option<SourceInfo> {
     let url = format!("https://www.youtube.com/watch?v={id}&hl=en");
     let r = tokio::time::timeout(
         LOOKUP_TIMEOUT,
@@ -662,7 +662,7 @@ fn json_after<T: serde::de::DeserializeOwned>(html: &str, key: &str) -> Option<T
         .ok()
 }
 
-fn parse_youtube_page(html: &str) -> SourceInfo {
+pub(crate) fn parse_youtube_page(html: &str) -> SourceInfo {
     #[derive(Deserialize)]
     struct Track {
         #[serde(rename = "baseUrl")]
@@ -679,8 +679,20 @@ fn parse_youtube_page(html: &str) -> SourceInfo {
             .and_then(|(_, r)| r.split_once("</title>"))
             .map(|(t, _)| t.trim_end_matches(" - YouTube").trim().to_owned())
             .filter(|t| !t.is_empty()),
+        channel: json_after::<String>(html, "\"ownerChannelName\":"),
+        view_count: json_after::<String>(html, "\"viewCount\":").and_then(|v| v.parse().ok()),
+        duration: json_after::<String>(html, "\"lengthSeconds\":").and_then(|v| v.parse().ok()),
+        // "2009-10-24T23:57:33-07:00", as yt-dlp writes it.
+        upload_date: json_after::<String>(html, "\"uploadDate\":")
+            .and_then(|d| d.get(..10).map(|d| d.replace('-', ""))),
         ..SourceInfo::default()
     };
+    // The page's own title tag has web codes for some letters ("&amp;").
+    if let Some(t) = json_after::<serde_json::Value>(html, "\"videoDetails\":")
+        .and_then(|v| v.get("title")?.as_str().map(str::to_owned))
+    {
+        info.title = Some(t);
+    }
     let tracks: Vec<Track> = json_after(html, "\"captionTracks\":").unwrap_or_default();
     let mut subs = BTreeMap::new();
     let mut auto = BTreeMap::new();
@@ -1672,6 +1684,16 @@ mod tests {
             Some("https://www.youtube.com/api/timedtext?v=abc&lang=es&fmt=json3")
         );
         assert_eq!(i.language.as_deref(), Some("en"));
+    }
+
+    #[test]
+    fn reads_a_youtube_pages_details() {
+        let html = r#"<title>Salt &amp; Sea - YouTube</title><script>var x = {"videoDetails":{"videoId":"abc","title":"Salt & Sea","lengthSeconds":"213","shortDescription":"Hi","viewCount":"1204"},"microformat":{"playerMicroformatRenderer":{"ownerChannelName":"Harbor Lights","uploadDate":"2024-03-02T01:00:00-07:00"}}};</script>"#;
+        let a = parse_youtube_page(html).about();
+        assert_eq!(a.title.as_deref(), Some("Salt & Sea"));
+        assert_eq!(a.channel.as_deref(), Some("Harbor Lights"));
+        assert_eq!(a.uploaded.as_deref(), Some("2024-03-02"));
+        assert_eq!((a.plays, a.duration_ms), (Some(1204), Some(213_000)));
     }
 
     #[test]

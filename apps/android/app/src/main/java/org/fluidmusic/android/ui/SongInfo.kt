@@ -1,5 +1,7 @@
 package org.fluidmusic.android.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,22 +11,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.OnlineAbout
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatFormat
 import org.fluidmusic.android.data.formatTime
+import org.fluidmusic.android.data.hasAbout
+import org.fluidmusic.android.data.infoTrack
+import org.fluidmusic.android.data.sourceName
 import org.fluidmusic.android.playback.Playback
 
 // Song info: Details (editable where you manage the library), File and
@@ -45,6 +56,7 @@ object SongInfoRows {
             "Show" to t.podcast.show,
             t.podcast.published?.let { "Published" to it },
         )
+        t.external != null -> online(t, null)
         else -> listOfNotNull(
             "Title" to t.displayTitle,
             "Artist" to t.displayArtist,
@@ -54,9 +66,30 @@ object SongInfoRows {
             t.year?.let { "Year" to it.toString() },
             t.track_no?.let { "Track" to it.toString() },
             t.disc_no?.let { "Disc" to it.toString() },
-            t.external?.let { "From" to it.source },
-            t.external?.let { "License" to it.license },
         )
+    }
+
+    /** A song online: what the search found, and what its page says once that's in. */
+    fun online(t: Track, a: OnlineAbout?): List<Pair<String, String>> {
+        val title = a?.title ?: t.displayTitle
+        // The song's own artist, else who put it up.
+        val artist = a?.artist ?: t.artist
+        val ms = a?.duration_ms ?: t.duration_ms
+        return listOf(
+            "Title" to title,
+            "Song" to a?.track?.takeIf { it != title },
+            "Artist" to artist,
+            "Uploaded by" to a?.channel?.takeIf { it != artist },
+            "Album" to (a?.album ?: t.album),
+            "Genre" to (a?.genre ?: t.genre),
+            "Length" to if (ms > 0) formatTime(ms / 1000) else null,
+            "Released" to a?.released,
+            "Uploaded" to a?.uploaded,
+            "Plays" to a?.plays?.let { String.format(java.util.Locale.getDefault(), "%,d", it) },
+            "Found on" to t.external?.source,
+            // A YouTube song that's playing says "Not saved" there.
+            "License" to t.external?.takeIf { !it.id.startsWith("yt-") }?.license,
+        ).mapNotNull { (k, v) -> v?.takeIf { it.isNotBlank() }?.let { k to it } }
     }
 
     fun file(t: Track): List<Pair<String, String>> {
@@ -78,6 +111,57 @@ object SongInfoRows {
     }
 }
 
+/** Song info for any song, in your library or not. */
+fun openSongInfo(t: Track) = Nav.go(Route.SongInfo(t.id, t.takeIf { !it.isLibrary }))
+
+/** Song info for a song found online, without playing or downloading it. */
+fun openHitInfo(h: ExternalHit) = h.infoTrack().let { Nav.go(Route.SongInfo(it.id, it, h.image)) }
+
+/** Answers from this session, so opening a song again doesn't ask again. */
+private val abouts = mutableMapOf<String, OnlineAbout>()
+
+@Composable
+private fun OnlineDetails(t: Track) {
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    val page = t.external?.page
+    var about by remember(page) { mutableStateOf(page?.let { abouts[it] }) }
+    var state by remember(page) { mutableStateOf("") }
+    LaunchedEffect(page) {
+        val api = app.api
+        if (page == null || about != null || api == null || app.inDecoy || !hasAbout(page)) return@LaunchedEffect
+        state = "busy"
+        state = try {
+            val r = api.externalAbout(page)
+            Playback.discovery?.log(r.lookups)
+            abouts[page] = r.about
+            about = r.about
+            ""
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The site is away, or an older server: what the search found still shows.
+            "failed"
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        SelectionContainer { Rows(SongInfoRows.online(t, about)) }
+        if (state == "busy") Muted("Getting more details from ${sourceName(page ?: "")}…", 13.sp, Modifier.padding(top = 10.dp))
+        if (state == "failed") Muted("Couldn't get more details from ${sourceName(page ?: "")}.", 13.sp, Modifier.padding(top = 10.dp))
+        about?.description?.let {
+            T("Description", 14.sp, FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+            SelectionContainer { T(it, 14.sp) }
+        }
+        if (page != null) {
+            Spacer(Modifier.height(16.dp))
+            Btn("Open on ${t.external.source}") {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
+            }
+        }
+        Muted("Looking at a song here doesn't play or download it.", 12.sp, Modifier.padding(top = 14.dp))
+    }
+}
+
 private fun findTrack(app: AppState, id: Long): Track? =
     app.tracks.firstOrNull { it.id == id } ?: Playback.queue.firstOrNull { it.id == id }
 
@@ -95,9 +179,9 @@ private fun Rows(rows: List<Pair<String, String>>) {
 }
 
 @Composable
-fun SongInfo(id: Long) {
+fun SongInfo(id: Long, found: Track? = null, image: String? = null) {
     val app = LocalApp.current
-    val t = findTrack(app, id)
+    val t = found ?: findTrack(app, id)
     if (t == null) {
         Page {
             item { Back() }
@@ -106,12 +190,12 @@ fun SongInfo(id: Long) {
         return
     }
     var tab by rememberSaveable(id) { mutableStateOf("Details") }
-    val tabs = if (t.isLibrary) listOf("Details", "File", "History") else listOf("Details", "File")
+    val tabs = if (t.isLibrary) listOf("Details", "File", "History") else if (t.external != null) listOf("Details") else listOf("Details", "File")
     val top: LazyListScope.() -> Unit = {
         item { Back() }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TrackCover(t, 64.dp, 8.dp)
+                if (image != null) MediaArt(image, t.displayTitle, 64.dp, 8.dp) else TrackCover(t, 64.dp, 8.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     T("Song info", 24.sp, FontWeight.ExtraBold)
@@ -120,7 +204,7 @@ fun SongInfo(id: Long) {
                 LikeButton(t)
             }
             Spacer(Modifier.height(14.dp))
-            Seg(tabs, tab) { tab = it }
+            if (tabs.size > 1) Seg(tabs, tab) { tab = it }
             Spacer(Modifier.height(8.dp))
             // Lyrics sit with the song's other details: find them online, or write and time them yourself.
             if (t.isLibrary) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +222,7 @@ fun SongInfo(id: Long) {
         when (tab) {
             "File" -> item { Rows(SongInfoRows.file(t)) }
             "History" -> item { History(app, t) }
-            else -> item {
+            else -> if (t.external != null) item { OnlineDetails(t) } else item {
                 Rows(SongInfoRows.details(t))
                 if (t.isLibrary) Muted(
                     if (app.inDecoy) "Details can't be changed in this mode."

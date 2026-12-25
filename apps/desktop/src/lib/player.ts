@@ -7,12 +7,14 @@ import { t } from './i18n';
 import * as Q from './queue';
 import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
 import { discoveryAllowed, loadSuggestions, logLookups, songMix, suggestions } from './discovery';
+import { downloadNext, ownNext } from './nextUp';
 import { ListenTracker } from './history';
 import { playContinued, playCounted } from './listening';
 import { suggestionSlots } from './discoveryLevel';
 import { watchPlayer } from './watch';
 import { trackArtist, trackTitle } from './format';
 import { visibleAlbumIds } from './profiles';
+import { visibleTracks } from './library';
 import { isDownloaded, offlineUrl } from './downloads';
 
 /** An audio output the OS exposes (speakers, headphones, Bluetooth, HDMI...). */
@@ -439,16 +441,7 @@ effect(() => {
 
 function advance(auto: boolean): void {
   const n = Q.next(queue.value, auto);
-  if (!n) {
-    // Autoplay: the queue ran out on its own, so keep going with similar songs.
-    const last = nowPlaying.value;
-    if (auto && settings.value.autoplay !== false && last && !last.podcast && !last.radio) {
-      void autoplayAfter(last);
-      return;
-    }
-    stopAtEnd();
-    return;
-  }
+  if (!n) return runOut(auto);
   const again = n.pos === queue.value.pos;
   queue.value = n;
   if (again) {
@@ -467,29 +460,101 @@ function stopAtEnd(): void {
   el().pause();
 }
 
-/** Adds a mix like the last song (your library, plus suggestions when they're on) and plays on. */
-async function autoplayAfter(last: Track): Promise<void> {
+/** Counts the queues played, so a download asked for in one doesn't land in another. */
+let session = 0;
+/** Similar songs are being picked: more presses of Next wait for them. */
+let picking = false;
+
+/**
+ * The queue has no next song: the last one ended (`auto`), or you pressed
+ * Next on it. Plays similar songs you have, else starts over, and downloads
+ * a new song to play after that (Settings › Playback › When the songs run
+ * out). Next always plays something, whatever is turned off there.
+ */
+function runOut(auto: boolean): void {
+  const last = nowPlaying.value;
+  if (!last || picking) return;
+  // Episodes don't run into music by themselves.
+  if (last.podcast) return auto ? stopAtEnd() : startOver();
+  const s = settings.value;
+  const at = session;
+  let stopped = false;
+  const coming = downloadNext(
+    last,
+    (title) => showToast(t('player.downloadingNext', { name: title })),
+    (tr) => {
+      if (!tr || at !== session || remote.value || !nowPlaying.value) return;
+      queue.value = Q.playNext(queue.value, [tr]);
+      // Nothing else to play meanwhile, and you haven't started it again: go on.
+      if (stopped && !playing.value && nowPlaying.value === last) advance(false);
+    },
+  );
+  const otherwise = () => {
+    if (!auto || s.nextLoop !== false) return startOver();
+    stopped = coming;
+    stopAtEnd();
+  };
+  if (s.autoplay === false) return otherwise();
+  picking = true;
+  void similarAfter(last, auto).then((picks) => {
+    picking = false;
+    // Something else started while the songs were picked: leave it.
+    if (nowPlaying.value !== last || at !== session || remote.value) return;
+    // A download arrived meanwhile: that's next.
+    if (Q.next(queue.value)) return advance(false);
+    if (!picks.length) return otherwise();
+    queue.value = Q.enqueue(queue.value, picks);
+    advance(false);
+    showToast(t('player.autoplay'));
+  });
+}
+
+/** The queue again, from its first song. */
+function startOver(): void {
+  queue.value = Q.loopRound(queue.value);
+  loadCurrent();
+}
+
+/** Songs like the last one that weren't in the queue: from your library, plus suggestions when they're on. */
+async function similarAfter(last: Track, auto: boolean): Promise<Track[]> {
+  const pick = (mix: Track[]) => Q.autoplayPicks(queue.value, mix, (x) => x.id);
+  const own = pick(ownNext(last));
+  // You pressed Next: your own songs start right away, without asking a server.
+  if (own.length && !auto) return own;
   let mix: Track[] = [];
   try {
-    mix = await songMix(last);
+    // A slow server doesn't hold the music up.
+    mix = await Promise.race([songMix(last), new Promise<Track[]>((done) => setTimeout(() => done([]), 6000))]);
   } catch {
-    mix = [];
+    /* offline: your own songs */
   }
-  // The queue changed while the mix was made (something else started): leave it.
-  if (nowPlaying.value !== last) return;
-  let picks = Q.autoplayPicks(queue.value, mix, (t) => t.id);
-  if (!picks.length) {
-    // Nothing like it: any of your songs not just played.
-    const pool = libraryTracks.value.filter((t) => isLibraryTrack(t));
-    picks = Q.autoplayPicks(queue.value, [...pool].sort(() => Math.random() - 0.5), (t) => t.id);
+  const fresh = pick(mix.filter((x) => x.external));
+  if (!own.length) return fresh;
+  fresh.forEach((f, i) => own.splice(Math.min(own.length, 2 + i * 4), 0, f));
+  return own.slice(0, 20);
+}
+
+// ---------- what played before this queue ----------
+
+/** Songs played before the current queue, oldest first, so Back can go to them. */
+let earlier: Track[] = [];
+
+/** The queue is about to be replaced or reshuffled: remember what played from it. */
+function remember(withCurrent: boolean): void {
+  const q = queue.value;
+  const now = withCurrent ? Q.current(q) : null;
+  earlier = [...earlier, ...Q.playedBefore(q), ...(now ? [now] : [])].filter((x) => !x.radio).slice(-100);
+}
+
+/** The song before the current queue, if it's still there to play. */
+function takeEarlier(): Track | null {
+  for (let x = earlier.pop(); x; x = earlier.pop()) {
+    const id = x.id;
+    // Deleted or hidden since: skip it. Otherwise with its details as they are now.
+    const now = isLibraryTrack(x) ? visibleTracks.value.find((y) => y.id === id) : x;
+    if (now && now.id !== nowPlaying.value?.id) return now;
   }
-  if (!picks.length) return stopAtEnd();
-  queue.value = Q.enqueue(queue.value, picks);
-  const n = Q.next(queue.value, true);
-  if (!n) return stopAtEnd();
-  queue.value = n;
-  loadCurrent();
-  showToast(t('player.autoplay'));
+  return null;
 }
 
 // ---------- podcast progress ----------
@@ -565,11 +630,19 @@ export function playTracks(list: Track[], start = 0): void {
     if (ids.length) send({ action: 'load', track_ids: ids, index: at, position_ms: 0, play: true });
     return;
   }
+  newQueue();
   queue.value = Q.load(queue.value, list, start);
   loadCurrent();
 }
 
+/** Before another list starts playing here. */
+function newQueue(): void {
+  remember(true);
+  session++;
+}
+
 export function shufflePlay(list: Track[]): void {
+  newQueue();
   const q = Q.setShuffle({ ...queue.value, shuffle: false }, true);
   queue.value = Q.load({ ...q, shuffle: true }, list, Math.floor(Math.random() * list.length));
   loadCurrent();
@@ -602,12 +675,21 @@ export function prevTrack(): void {
   if (remote.value) return send({ action: 'previous' });
   if (isLive.value) return;
   finishFade();
-  // Like most players: restart the song if more than 3 s in.
-  if (el().currentTime > 3) {
+  // Turned on in Settings: the first press starts the song over.
+  if (settings.value.backRestarts && el().currentTime > 3) {
     el().currentTime = 0;
     return;
   }
-  queue.value = Q.prev(queue.value);
+  const q = queue.value;
+  const before = Q.atStart(q) ? takeEarlier() : null;
+  const to = before ? Q.stepBackTo(q, before) : Q.prev(q);
+  // Nothing played before this one: start it over.
+  if (!before && to.pos === q.pos) {
+    seek(0);
+    if (!playing.value) toggle();
+    return;
+  }
+  queue.value = to;
   loadCurrent();
 }
 
@@ -644,6 +726,8 @@ export function toggleMute(): void {
 /** Off → on → discovery shuffle (when discovery is allowed) → off. */
 export function toggleShuffle(): void {
   const mode = shuffleMode.value;
+  // Turning shuffle on or off makes a new order: Back still goes to what you heard.
+  if (mode !== 'on' || !discoveryAllowed.value || settings.value.discoverLevel === 'Off') remember(false);
   if (mode === 'off') {
     shuffleMode.value = 'on';
     queue.value = Q.setShuffle(queue.value, true);
@@ -982,6 +1066,7 @@ export function restrictQueue(visible: Set<number> | null): void {
   if (visible === null) return;
   const q = queue.value;
   const ok = (t: Track) => t.album_id != null && visible.has(t.album_id);
+  earlier = earlier.filter(ok);
   if (q.items.every(ok)) return;
   const cur = Q.current(q);
   const items = q.items.filter(ok);

@@ -1,14 +1,15 @@
 import { TrackArtists } from './ArtistLink';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
-import { TrackCover } from './Cover';
+import { Cover, TrackCover } from './Cover';
 import { LyricsPanel } from './Lyrics';
 import { openEditLyrics, openFindLyrics } from './LyricsTools';
 import { canEditLyrics, loadLyrics, lyricsState } from '../lib/lyrics';
-import { ApiError, isLibraryTrack, type FoundSong, type TagEdit, type Track } from '../lib/api';
+import { ApiError, isLibraryTrack, type FoundSong, type OnlineAbout, type TagEdit, type Track } from '../lib/api';
 import { fmtFormat, fmtTime, plural, sourceName, trackTitle } from '../lib/format';
 import { t } from '../lib/i18n';
-import { infoTab, infoTrack, type InfoTab } from '../lib/info';
+import { hasAbout, infoImage, infoTab, infoTrack, onlineRows, type InfoTab } from '../lib/info';
+import { internet } from '../lib/net';
 import { history } from '../lib/listening';
 import { logLookups } from '../lib/discovery';
 import { inDecoy, isLiked, trackKey, viewData } from '../lib/profiles';
@@ -385,6 +386,78 @@ function Details({ tr }: { tr: Track }) {
   );
 }
 
+// ---------- a song online ----------
+
+/** Answers from this session, so opening a song again doesn't ask again. */
+const abouts = new Map<string, OnlineAbout>();
+
+/** Everything known about a song found online, without playing or downloading it. */
+function OnlineDetails({ tr }: { tr: Track }) {
+  const page = tr.external?.page ?? null;
+  const [about, setAbout] = useState<OnlineAbout | null>(null);
+  const [state, setState] = useState<'' | 'busy' | 'failed'>('');
+  const site = page && hasAbout(page) ? sourceName(page) : '';
+  useEffect(() => {
+    const known = page ? (abouts.get(page) ?? null) : null;
+    setAbout(known);
+    setState('');
+    if (known || !api.value || !hasAbout(page) || inDecoy.value || !internet.value) return;
+    let live = true;
+    setState('busy');
+    api.value.externalAbout(page).then(
+      (r) => {
+        logLookups(r.lookups ?? [], 'your server');
+        abouts.set(page, r.about);
+        if (!live) return;
+        setAbout(r.about);
+        setState('');
+      },
+      // The site is away, or an older server: what the search found still shows.
+      () => live && setState('failed'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [page]);
+  return (
+    <div class="info-form">
+      <dl class="info-dl">
+        {onlineRows(tr, about).map(([k, v]) => (
+          <>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </>
+        ))}
+        {page && (
+          <>
+            <dt>{t('info.link')}</dt>
+            <dd>
+              <a href={page} target="_blank" rel="noreferrer noopener">
+                {page}
+              </a>
+            </dd>
+          </>
+        )}
+      </dl>
+      {about?.description && (
+        <>
+          <div class="info-h">{t('info.description')}</div>
+          <p class="info-about">{about.description}</p>
+        </>
+      )}
+      <div aria-live="polite">
+        {state === 'busy' && (
+          <div class="muted info-busy">
+            <span class="spin" /> {t('info.aboutLoading', { site })}
+          </div>
+        )}
+        {state === 'failed' && <p class="set-s">{t('info.aboutFailed', { site })}</p>}
+      </div>
+      <p class="set-s">{t('info.notPlayed')}</p>
+    </div>
+  );
+}
+
 // ---------- File ----------
 
 function FileTab({ tr }: { tr: Track }) {
@@ -475,17 +548,19 @@ export function InfoPanel() {
   }, []);
   if (!tr) return null;
   const lib = isLibraryTrack(tr);
+  // A song online has no file here yet, only details.
+  const online = !!tr.external;
   const tabs: [InfoTab, string][] = [
     ['details', t('info.details')],
-    ['file', t('info.file')],
+    ...(online ? [] : ([['file', t('info.file')]] as [InfoTab, string][])),
     ...(lib ? ([['lyrics', t('lyrics.title')]] as [InfoTab, string][]) : []),
     ['history', t('info.history')],
   ];
   const tab = tabs.some(([k]) => k === infoTab.value) ? infoTab.value : 'details';
   return (
     <>
-      <div class="scrim clear info-scrim" onClick={close} />
-      <aside class="info-panel scr" aria-label={t('info.title')}>
+      <div class={`scrim clear info-scrim${online ? ' over' : ''}`} onClick={close} />
+      <aside class={`info-panel scr${online ? ' over' : ''}`} aria-label={t('info.title')}>
         <div class="info-top">
           <h2>{t('info.title')}</h2>
           <button class="b hv round" aria-label={t('info.close')} onClick={close}>
@@ -493,14 +568,18 @@ export function InfoPanel() {
           </button>
         </div>
         <div class="info-head">
-          <TrackCover t={tr} size={88} radius={10} />
+          {infoImage.value && api.value ? (
+            <Cover src={api.value.mediaImageUrl(infoImage.value)} trackId={null} seed={trackTitle(tr)} size={88} radius={10} />
+          ) : (
+            <TrackCover t={tr} size={88} radius={10} />
+          )}
           <div class="info-head-t">
             <div class="info-title">{trackTitle(tr)}</div>
             <div class="muted">
               <TrackArtists t={tr} />
             </div>
             <div class="muted info-fmt">
-              {fmtFormat(tr)} · {fmtTime(tr.duration_ms / 1000)}
+              {[online ? tr.external!.source : fmtFormat(tr), tr.duration_ms ? fmtTime(tr.duration_ms / 1000) : null].filter(Boolean).join(' · ')}
             </div>
           </div>
         </div>
@@ -512,7 +591,7 @@ export function InfoPanel() {
           ))}
         </div>
         <div role="tabpanel" class="info-body">
-          {tab === 'details' && <Details tr={tr} />}
+          {tab === 'details' && (online ? <OnlineDetails tr={tr} /> : <Details tr={tr} />)}
           {tab === 'file' && <FileTab tr={tr} />}
           {tab === 'lyrics' && lib && <LyricsPanel tr={tr} />}
           {tab === 'history' && <HistoryTab tr={tr} />}

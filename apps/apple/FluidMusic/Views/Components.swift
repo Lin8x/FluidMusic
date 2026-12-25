@@ -257,7 +257,7 @@ struct SongMenu: View {
             ForEach(t.nameParts(known: app.knownArtists).compactMap(\.to), id: \.self) { a in
                 Button { app.openArtist(a) } label: { Label("Go to \(plainName(a.name))", systemImage: "person") }
             }
-            NavigationLink(value: Dest.songInfo(t.id)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
+            NavigationLink(value: t.isLibrary ? Dest.songInfo(t.id) : Dest.foundInfo(t)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
             if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
             if app.canManage && t.isLibrary {
                 Divider()

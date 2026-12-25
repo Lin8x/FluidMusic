@@ -742,6 +742,18 @@ struct PlaybackSettings: View {
                 Text(canT ? "Original plays the file as it is. Lower settings use less data." : "Your server has no ffmpeg, so music always streams in its original format.")
             }
             Section {
+                Toggle("Play similar songs", isOn: Binding(get: { app.settings.autoplay }, set: { v in app.updateSettings { $0.autoplay = v } }))
+                Toggle("Download a new song", isOn: Binding(get: { app.settings.nextDownload }, set: { v in app.updateSettings { $0.nextDownload = v } }))
+                Toggle("Start over", isOn: Binding(get: { app.settings.nextLoop }, set: { v in app.updateSettings { $0.nextLoop = v } }))
+            } header: { Text("When the songs run out") } footer: {
+                Text("Similar songs come from your playlists with the last song first, then the rest of your library. A new song by the same or a similar artist downloads in the background and plays next: it needs the YouTube downloader on your server, and sends the artist's name to YouTube and Deezer through it. When there's nothing else to play, the first song plays again. The Next button always plays something.")
+            }
+            Section {
+                Toggle("Start the song over first", isOn: Binding(get: { app.settings.backRestarts }, set: { v in app.updateSettings { $0.backRestarts = v } }))
+            } header: { Text("Back button") } footer: {
+                Text("When a song is more than 3 seconds in, Back starts it over, and pressing it again goes to the previous song. Off always goes to the previous song.")
+            }
+            Section {
                 Toggle("Gapless playback", isOn: Binding(get: { app.settings.gapless }, set: { v in app.updateSettings { $0.gapless = v } }))
                 Picker("Crossfade", selection: Binding(get: { app.settings.crossfade }, set: { v in app.updateSettings { $0.crossfade = v } })) {
                     ForEach(CROSSFADES, id: \.self) { c in Text(c == 0 ? "Off" : "\(c) s").tag(c) }

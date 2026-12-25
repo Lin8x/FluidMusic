@@ -80,10 +80,59 @@ describe('a deleted song', () => {
     expect(current(without(load(q, ['a', 'b'], 1), (x) => x === 'b'))).toBeNull();
   });
 
+  it('leaves Back where it was', async () => {
+    // Started at "b", now at "c": Back goes to "b", and from there out of this queue.
+    const q = Q.next(Q.load(Q.emptyQueue<string>(), ['a', 'b', 'c'], 1))!;
+    const n = Q.without(q, (x) => x === 'a');
+    expect(Q.playedBefore(n)).toEqual(['b']);
+    expect(Q.atStart(Q.prev(n))).toBe(true);
+    expect(Q.atStart(Q.without(q, (x) => x === 'b'))).toBe(true);
+  });
+
   it('keeps the shuffled order', async () => {
     const { current, without, upNext } = await import('./queue');
     const q = { items: ['a', 'b', 'c', 'd'], order: [2, 0, 3, 1], pos: 1, shuffle: true, repeat: 'off' as const };
     const n = without(q, (x) => x === 'c');
     expect([current(n), upNext(n), n.items]).toEqual(['a', ['d', 'b'], ['a', 'b', 'd']]);
+  });
+});
+
+describe('going back', () => {
+  it('goes to what played before, then returns to where you were', () => {
+    // You picked "c" out of an album after hearing "x".
+    let q = Q.load(Q.emptyQueue<string>(), ['a', 'b', 'c', 'd'], 2);
+    expect(Q.atStart(q)).toBe(true);
+    q = Q.stepBackTo(q, 'x');
+    expect(Q.current(q)).toBe('x');
+    expect(Q.atStart(q)).toBe(true); // back again goes further back
+    q = Q.next(q)!;
+    expect(Q.current(q)).toBe('c');
+    expect(Q.current(Q.prev(q))).toBe('x');
+    expect(Q.current(Q.next(q)!)).toBe('d');
+  });
+
+  it('works while shuffled, and keeps the order when shuffle turns off', () => {
+    let q = Q.load({ ...Q.emptyQueue<string>(), shuffle: true }, ['a', 'b', 'c'], 1, seq([0.5]));
+    q = Q.stepBackTo(q, 'x');
+    expect(Q.current(q)).toBe('x');
+    expect([...q.order].sort()).toEqual([0, 1, 2, 3]);
+    expect(Q.current(Q.next(q)!)).toBe('b');
+    expect(Q.setShuffle(q, false).items).toEqual(['a', 'x', 'b', 'c']);
+  });
+
+  it('knows which songs were played', () => {
+    let q = Q.load(Q.emptyQueue<string>(), ['a', 'b', 'c', 'd'], 1);
+    expect(Q.playedBefore(q)).toEqual([]);
+    q = Q.next(Q.next(q)!)!;
+    expect(Q.playedBefore(q)).toEqual(['b', 'c']);
+    expect(Q.playedBefore(Q.emptyQueue())).toEqual([]);
+  });
+
+  it('goes round and back again', () => {
+    let q = Q.load(Q.emptyQueue<string>(), ['a', 'b'], 1);
+    q = Q.loopRound(q);
+    expect(Q.current(q)).toBe('a');
+    expect(Q.atStart(q)).toBe(false);
+    expect(Q.current(Q.prev(q))).toBe('b');
   });
 });

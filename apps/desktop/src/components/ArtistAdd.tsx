@@ -20,8 +20,8 @@ import { TrackCover, Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { Icon } from './Icon';
 import { SaveButtons } from './PasteLink';
-import { FoundTracks, useOwned } from './Found';
-import { TrackList } from './Lists';
+import { FoundMore, FoundTracks, useOwned } from './Found';
+import { SongMore, TrackList } from './Lists';
 import { errText } from './InfoPanel';
 
 /** Whoever manages the library: the only one who can change songs or add files. */
@@ -295,6 +295,7 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
                     {saved.has(id) ? 'Saved' : saving.has(id) ? 'Saving…' : 'Save song'}
                   </button>
                 )}
+                <SongMore t={t} cls="" />
               </div>
             );
           })}
@@ -308,6 +309,7 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
                 </span>
               </button>
               <SaveButtons service={h.service} url={h.url} />
+              <FoundMore h={h} cls="" />
             </div>
           ))}
         </div>

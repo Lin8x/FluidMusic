@@ -18,7 +18,8 @@ sealed interface Route {
     data object Songs : Route
     data object Hidden : Route
     data class EditSong(val id: Long) : Route
-    data class SongInfo(val id: Long) : Route
+    /** [found] is a song that isn't in your library, with its picture's id in [image] when it isn't the song's own. */
+    data class SongInfo(val id: Long, val found: org.fluidmusic.android.data.Track? = null, val image: String? = null) : Route
     /** Finding, writing and timing a song's lyrics. */
     data class Lyrics(val id: Long, val edit: Boolean = false) : Route
     data object Liked : Route

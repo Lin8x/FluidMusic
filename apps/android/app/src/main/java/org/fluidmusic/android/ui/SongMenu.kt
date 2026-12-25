@@ -116,7 +116,7 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                     DropdownMenuItem({ Text(if (by.size > 1) "Go to ${a.name}" else "Go to artist") }, { close(); openArtist(app, a) })
                 }
                 t.album_id?.let { id -> DropdownMenuItem({ Text("Go to album") }, { close(); Nav.go(Route.Album(id)) }) }
-                DropdownMenuItem({ Text(if (t.isLibrary && canManage(app)) "Song info and edit" else "Song info") }, { close(); Nav.go(Route.SongInfo(t.id)) })
+                DropdownMenuItem({ Text(if (t.isLibrary && canManage(app)) "Song info and edit" else "Song info") }, { close(); openSongInfo(t) })
                 if (t.isLibrary) DropdownMenuItem({ Text("Lyrics: find or edit") }, { close(); Nav.go(Route.Lyrics(t.id)) })
                 if (mine) {
                     HorizontalDivider()
@@ -161,7 +161,7 @@ private fun MenuBox(open: Boolean, t: Track, close: () -> Unit, lines: @Composab
         ) {
             TrackCover(t, 48.dp, 6.dp)
             Column(Modifier.weight(1f)) {
-                T(t.displayTitle, 16.sp, FontWeight.SemiBold, maxLines = 1)
+                T(t.displayTitle, 16.sp, FontWeight.SemiBold)
                 ArtistLine(t.nameParts(LocalApp.current.knownArtists), onOpen = close)
             }
         }

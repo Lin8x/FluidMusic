@@ -117,7 +117,7 @@ private fun Body(sync: Sync, backups: Backups) {
         Route.Songs -> Songs()
         Route.Hidden -> HiddenScreen()
         is Route.EditSong -> SongInfo(r.id)
-        is Route.SongInfo -> SongInfo(r.id)
+        is Route.SongInfo -> SongInfo(r.id, r.found, r.image)
         is Route.Lyrics -> LyricsScreen(r.id, r.edit)
         Route.Liked -> Liked()
         is Route.Playlist -> PlaylistScreen(r.id)

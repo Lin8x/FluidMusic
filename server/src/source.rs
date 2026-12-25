@@ -70,6 +70,10 @@ pub struct SourceInfo {
     pub release_date: Option<String>,
     /// YYYYMMDD.
     pub upload_date: Option<String>,
+    /// How often it was played.
+    pub view_count: Option<u64>,
+    /// In seconds.
+    pub duration: Option<f64>,
     pub thumbnail: Option<String>,
     pub thumbnails: Option<Vec<Thumb>>,
     /// The page's description (where uploaders often put the lyrics).
@@ -554,6 +558,92 @@ pub async fn info_for(
     oembed(s, page).await
 }
 
+/// The most of a page's description Song info shows.
+const MAX_ABOUT: usize = 5000;
+
+/// What Song info shows about a song online, before it's played or saved.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct About {
+    /// The page's whole title, nothing taken off.
+    pub title: Option<String>,
+    /// The song's own name, when the site has it apart from the title.
+    pub track: Option<String>,
+    pub artist: Option<String>,
+    /// Who put it up.
+    pub channel: Option<String>,
+    pub album: Option<String>,
+    pub genre: Option<String>,
+    /// YYYY-MM-DD.
+    pub released: Option<String>,
+    /// YYYY-MM-DD.
+    pub uploaded: Option<String>,
+    pub plays: Option<u64>,
+    pub duration_ms: Option<u64>,
+    pub description: Option<String>,
+}
+
+/// "20091025" as "2009-10-25".
+fn day(date: &Option<String>) -> Option<String> {
+    let d = some(date)?;
+    (d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..]))
+}
+
+impl SourceInfo {
+    /// Everything Song info shows about the page.
+    pub fn about(&self) -> About {
+        About {
+            title: some(&self.title),
+            track: some(&self.track),
+            artist: self.music_artist(),
+            channel: some(&self.channel).or_else(|| some(&self.uploader)),
+            album: some(&self.album),
+            genre: self.genre(),
+            released: day(&self.release_date).or_else(|| self.release_year.map(|y| y.to_string())),
+            uploaded: day(&self.upload_date),
+            plays: self.view_count,
+            duration_ms: self
+                .duration
+                .filter(|d| *d > 0.0)
+                .map(|d| (d * 1000.0).round() as u64),
+            description: some(&self.description).map(|d| d.chars().take(MAX_ABOUT).collect()),
+        }
+    }
+}
+
+/// The page to ask about, for the sites Song info reads (YouTube and
+/// SoundCloud): their own address, whatever else was in the one sent.
+pub fn about_page(url: &str) -> Option<String> {
+    if let Some(id) = youtube_id_of(url) {
+        return Some(format!("https://www.youtube.com/watch?v={id}"));
+    }
+    let u = reqwest::Url::parse(url.trim()).ok()?;
+    let host = u.host_str()?.to_ascii_lowercase();
+    let ok =
+        u.scheme() == "https" && (host == "soundcloud.com" || host.ends_with(".soundcloud.com"));
+    ok.then(|| format!("https://{host}{}", u.path()))
+}
+
+/// What the site says about a song, without downloading it: from yt-dlp when
+/// downloads are on, otherwise from the video's page, or the site's oEmbed page.
+pub async fn about(
+    s: &AppState,
+    page: &str,
+    lookups: &mut Vec<Lookup>,
+) -> Result<SourceInfo, String> {
+    if !s.inner.downloader.ready()
+        && let Some(id) = youtube_id_of(page)
+    {
+        lookups.push(lookup("www.youtube.com", "this song's details"));
+        if let Some(i) = crate::lyrics::youtube_page(&s.inner.open_http, &id).await
+            && i.channel.is_some()
+        {
+            return Ok(i);
+        }
+    }
+    info_for(s, page, lookups).await
+}
+
 /// A song's details from its source, as a lookup result.
 pub fn found_of(meta: &SongMeta, cover: Option<String>) -> crate::metadata::Found {
     crate::metadata::Found {
@@ -744,6 +834,51 @@ mod tests {
             uploader: Some(channel.into()),
             upload_date: Some("20091025".into()),
             ..SourceInfo::default()
+        }
+    }
+
+    #[test]
+    fn song_info_keeps_the_whole_title() {
+        let i = SourceInfo {
+            view_count: Some(1204),
+            duration: Some(213.4),
+            description: Some("  ".into()),
+            ..yt(
+                "Harbor Lights - Low Tide (Live at the Pier) [Official Video]",
+                "Harbor Lights",
+            )
+        };
+        let a = i.about();
+        assert_eq!(
+            a.title.as_deref(),
+            Some("Harbor Lights - Low Tide (Live at the Pier) [Official Video]")
+        );
+        assert_eq!(a.channel.as_deref(), Some("Harbor Lights"));
+        assert_eq!(a.artist, None);
+        assert_eq!(a.uploaded.as_deref(), Some("2009-10-25"));
+        assert_eq!((a.plays, a.duration_ms), (Some(1204), Some(213_400)));
+        assert_eq!(a.description, None);
+    }
+
+    #[test]
+    fn only_youtube_and_soundcloud_pages_are_asked() {
+        assert_eq!(
+            about_page("https://youtu.be/dQw4w9WgXcQ?t=3").as_deref(),
+            Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        );
+        assert_eq!(
+            about_page("https://soundcloud.com/harbor/low-tide?in=x").as_deref(),
+            Some("https://soundcloud.com/harbor/low-tide")
+        );
+        for bad in [
+            "https://example.org/x",
+            "https://notsoundcloud.com/a/b",
+            "https://soundcloud.com@127.0.0.1/a",
+            "http://127.0.0.1/",
+            "file:///etc/passwd",
+            "",
+        ] {
+            assert_eq!(about_page(bad), None, "{bad}");
         }
     }
 

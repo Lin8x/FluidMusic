@@ -48,6 +48,41 @@ data class ExternalHit(
     val score: Int? = null,
 )
 
+/** A song found online, as the song Song info shows. Only for showing: nothing plays it. */
+fun ExternalHit.infoTrack(): Track = Suggestion(
+    id = "info-$service-$id", title = title, artist = artist ?: "", source = EXTERNAL_NAMES[service] ?: service,
+    license = "", duration_ms = duration_ms ?: 0, page = url,
+).toTrack().copy(artist = artist, codec = "")
+
+@Serializable
+data class AboutRequest(val url: String)
+
+/** What YouTube or SoundCloud says about a song's page, for Song info (server source.rs). */
+@Serializable
+data class OnlineAbout(
+    /** The page's whole title. */
+    val title: String? = null,
+    /** The song's own name, when the site has it apart from the title. */
+    val track: String? = null,
+    val artist: String? = null,
+    /** Who put it up. */
+    val channel: String? = null,
+    val album: String? = null,
+    val genre: String? = null,
+    /** YYYY-MM-DD, or just the year. */
+    val released: String? = null,
+    val uploaded: String? = null,
+    val plays: Long? = null,
+    val duration_ms: Long? = null,
+    val description: String? = null,
+)
+
+@Serializable
+data class AboutResult(val about: OnlineAbout = OnlineAbout(), val lookups: List<Lookup> = emptyList())
+
+/** Whether the server can say more about this page (YouTube and SoundCloud). */
+fun hasAbout(page: String?): Boolean = page != null && sourceName(page) in setOf("YouTube", "YouTube Music", "SoundCloud")
+
 /** One song from a new release (server external.rs). */
 @Serializable
 data class NewSong(

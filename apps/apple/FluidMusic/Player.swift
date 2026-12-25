@@ -35,9 +35,23 @@ final class Player {
     /// Set by the app: routes controls to another device during "Play on".
     @ObservationIgnored weak var remote: RemoteEngine?
     @ObservationIgnored weak var discovery: DiscoveryEngine?
+    /// Set by the app: downloads a new song when the queue runs out.
+    @ObservationIgnored var nextSong: NextSong?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var fallbackTried = Set<Int64>()
     @ObservationIgnored private var order: [Int] = []
+    /// Songs played before the current queue, oldest first, so Back can go to them.
+    @ObservationIgnored private var earlier: [Track] = []
+    /// Where the song you picked is in the play order: what comes before it wasn't played from here.
+    @ObservationIgnored private var from = 0
+    /// The queue went round from its end to its start, so Back from the first song goes to the last.
+    @ObservationIgnored private var looped = false
+    /// Counts the queues played, so a download asked for in one doesn't land in another.
+    @ObservationIgnored private var session = 0
+    /// Similar songs are being picked: more presses of Next wait for them.
+    @ObservationIgnored private var picking = false
+    /// The queue (see `session`) that ended with only a download to wait for.
+    @ObservationIgnored private var waiting: Int?
     /// The item playing now and the track it belongs to.
     @ObservationIgnored private var curItem: AVPlayerItem?
     @ObservationIgnored private var loadedTrack: Track?
@@ -372,11 +386,15 @@ final class Player {
     func play(_ list: [Track], start: Int = 0, fromRemote: Bool = false) {
         guard !list.isEmpty else { return }
         if let r = routed(fromRemote) { return r.load(list, start: start) }
+        remember(withCurrent: true)
+        session += 1
+        looped = false
         queue = list
         fallbackTried = []
         index = min(max(0, start), list.count - 1)
         order = Array(list.indices)
         if shuffle { reshuffle() }
+        from = order.firstIndex(of: index) ?? 0
         load()
     }
 
@@ -412,30 +430,139 @@ final class Player {
         guard let pos = order.firstIndex(of: index) else { return }
         if pos + 1 < order.count {
             index = order[pos + 1]
-        } else if repeatMode == 1 {
-            index = order[0]
+            load()
+        } else if repeatMode != 0 {
+            startOver()
         } else {
-            cancelFade()
-            player.pause()
-            playing = false
+            runOut(auto: auto)
+        }
+    }
+
+    /// Playing stops at the end of the queue.
+    private func stopAtEnd() {
+        cancelFade()
+        player.pause()
+        playing = false
+    }
+
+    /// The queue again, from its first song.
+    private func startOver() {
+        guard let first = order.first else { return }
+        looped = true
+        index = first
+        load()
+    }
+
+    /// The queue has no next song: the last one ended (`auto`), or you pressed
+    /// Next on it. Plays similar songs you have, else starts over, and downloads
+    /// a new song to play after that (Settings › Playback). Next always plays
+    /// something, whatever is turned off there. The same as the other apps.
+    private func runOut(auto: Bool) {
+        guard let last = current, let app, !picking else { return }
+        // Episodes don't run into music by themselves.
+        if last.podcast != nil {
+            if auto { stopAtEnd() } else { startOver() }
             return
         }
+        let at = session
+        waiting = nil
+        let coming = nextSong?.download(like: last, starting: { [weak self] title in
+            self?.app?.showToast("Downloading “\(title)” to play next")
+        }, ready: { [weak self] t in
+            guard let self, let t, at == self.session, self.remote?.target == nil, self.current != nil else { return }
+            self.insertNext(t)
+            // Nothing else to play meanwhile, and you haven't started it again: go on.
+            if self.waiting == at, !self.playing, self.current?.id == last.id { self.advance(auto: false) }
+            self.waiting = nil
+        }) ?? false
+        guard app.settings.autoplay else { return withoutSimilar(auto: auto, coming: coming) }
+        let had = Set(queue.map(\.id))
+        let key = app.trackKey(last)
+        let listed = Set(app.viewData.playlists.filter { $0.tracks.contains(key) }.flatMap(\.tracks))
+        let own = goOnWith(last, library: app.visibleTracks, inPlaylist: { listed.contains(app.trackKey($0)) }).filter { !had.contains($0.id) }
+        // Your own songs start right away, without asking a server.
+        if !own.isEmpty { return goOn(with: Array(own.prefix(20))) }
+        picking = true
+        // A slow server doesn't hold the music up.
+        let finish: @MainActor ([Track]) -> Void = { [weak self] mix in
+            guard let self, self.picking, at == self.session else { return }
+            self.picking = false
+            guard self.current?.id == last.id, self.remote?.target == nil else { return }
+            var seen = had
+            let fresh = mix.filter { $0.external != nil && seen.insert($0.id).inserted }
+            // A download arrived meanwhile: that's next.
+            if self.order.last != self.index { return self.advance(auto: false) }
+            if fresh.isEmpty { self.withoutSimilar(auto: auto, coming: coming) } else { self.goOn(with: fresh) }
+        }
+        Task { finish(await discovery?.songMix(last) ?? []) }
+        Task {
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            finish([])
+        }
+    }
+
+    private func withoutSimilar(auto: Bool, coming: Bool) {
+        if !auto || app?.settings.nextLoop != false { return startOver() }
+        if coming { waiting = session }
+        stopAtEnd()
+    }
+
+    /// Adds songs at the end of the queue and plays the first of them.
+    private func goOn(with songs: [Track]) {
+        dropNext()
+        let at = queue.count
+        queue += songs
+        order += songs.indices.map { at + $0 }
+        index = at
         load()
+        app?.showToast("Playing similar songs. Change this in Settings › Playback")
+    }
+
+    // MARK: what played before this queue
+
+    /// The queue is about to be replaced or reshuffled: remember what played from it.
+    private func remember(withCurrent: Bool) {
+        guard let pos = order.firstIndex(of: index) else { return }
+        let heard = order[min(from, pos)..<(withCurrent ? pos + 1 : pos)].filter { queue.indices.contains($0) }.map { queue[$0] }
+        earlier = Array((earlier + heard.filter { $0.radio == nil && $0.podcast == nil }).suffix(100))
+    }
+
+    /// The song before the current queue, if it's still there to play.
+    private func takeEarlier() -> Track? {
+        while let t = earlier.popLast() {
+            // Deleted or hidden since: skip it. Otherwise with its details as they are now.
+            let now = t.isLibrary ? app?.visibleTracks.first { $0.id == t.id } : (app?.inDecoy == false ? t : nil)
+            if let now, now.id != current?.id { return now }
+        }
+        return nil
     }
 
     func next(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "next"]) }
+        if isLive { return }
         advance(auto: false)
     }
 
     func previous(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "previous"]) }
-        if position > 3 && !isLive {
+        if isLive { return }
+        // Turned on in Settings: the first press starts the song over.
+        if app?.settings.backRestarts == true, position > 3 {
             seek(0)
             return
         }
         guard let pos = order.firstIndex(of: index) else { return }
-        if pos > 0 { index = order[pos - 1] } else if repeatMode != 0 { index = order[order.count - 1] }
+        if pos <= from, !looped, let before = takeEarlier() {
+            // Right before the current song, so Next comes back to where you were.
+            dropNext()
+            queue.insert(before, at: index)
+            order = orderWith(order, at: index, pos: pos)
+        } else if pos > 0 {
+            index = order[pos - 1]
+        } else if repeatMode != 0 || looped {
+            index = order[order.count - 1]
+        }
+        // With nothing before it, the song starts over.
         load()
     }
 
@@ -463,8 +590,13 @@ final class Player {
     }
 
     func toggleShuffle() {
+        // A new order: Back still goes to what you heard.
+        remember(withCurrent: false)
         shuffle.toggle()
+        if queue.isEmpty { return }
         if shuffle { reshuffle() } else { order = Array(queue.indices) }
+        from = order.firstIndex(of: index) ?? 0
+        looped = false
         dropNext()
     }
 
@@ -475,11 +607,16 @@ final class Player {
 
     func playNext(_ t: Track) {
         if queue.isEmpty { return play([t]) }
+        insertNext(t)
+        app?.showToast("\(t.displayTitle) plays next")
+    }
+
+    /// Puts a song right after the one playing.
+    private func insertNext(_ t: Track) {
         queue.append(t)
         let newIndex = queue.count - 1
         if let pos = order.firstIndex(of: index) { order.insert(newIndex, at: pos + 1) } else { order.append(newIndex) }
         dropNext()
-        app?.showToast("\(t.displayTitle) plays next")
     }
 
     func addToQueue(_ t: Track) {
@@ -510,6 +647,7 @@ final class Player {
         let wasPlaying = playing
         dropNext()
         queue = stays.map { queue[$0] }
+        from = order.prefix(from).filter { place[$0] != nil }.count
         order = order.compactMap { place[$0] }
         index = now
         if currentGone { load(wasPlaying) }
@@ -536,6 +674,8 @@ final class Player {
         let cur = current
         queue = queue.filter(visible)
         order = Array(queue.indices)
+        earlier = earlier.filter(visible)
+        from = 0
         index = cur.flatMap { c in queue.firstIndex { $0.id == c.id } } ?? 0
     }
 

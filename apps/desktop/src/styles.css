@@ -1430,6 +1430,12 @@ span.cover {
   min-width: 0;
 }
 
+/* The song's whole name, however long. */
+.sheet-head .tn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .rowmenu.sheet .menu-i {
   height: 46px;
   font-size: 15px;
@@ -4321,6 +4327,15 @@ kbd {
   animation: fmIn 0.15s;
 }
 
+/* A song online can be looked at from a window (Add songs), so this goes over it. */
+.info-scrim.over {
+  z-index: 51;
+}
+
+.info-panel.over {
+  z-index: 52;
+}
+
 .info-top {
   display: flex;
   align-items: center;
@@ -4345,6 +4360,18 @@ kbd {
 .info-title {
   font-weight: 700;
   font-size: 16px;
+}
+
+.info-title,
+.info-about {
+  overflow-wrap: anywhere;
+}
+
+.info-about {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
 }
 
 .info-fmt {
@@ -9708,12 +9735,19 @@ kbd {
     row-gap: 4px;
   }
   .found-main {
-    flex-basis: 100%;
+    flex-basis: calc(100% - 52px);
   }
   .found-acts {
+    flex-basis: 100%;
     padding: 0 0 4px 60px;
   }
   .found-acts:empty {
     display: none;
+  }
+  .found-more {
+    order: 1;
+  }
+  .found-acts {
+    order: 2;
   }
 }
