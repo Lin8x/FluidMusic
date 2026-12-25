@@ -779,6 +779,7 @@ pub(crate) async fn file_added(
     } else {
         Vec::new()
     };
+    let blocked = s.with_library(|l| l.blocked()).await?;
     let added = tokio::task::spawn_blocking({
         let (folder, incoming, name) = (folder.clone(), incoming.clone(), name.clone());
         move || {
@@ -791,6 +792,9 @@ pub(crate) async fn file_added(
                         duplicate: true,
                     });
                 }
+            }
+            if let Some(b) = crate::delete::blocked_file(&blocked, &incoming) {
+                return Err(crate::delete::refusal(b));
             }
             if let Some(data) = cover {
                 let has = fluidmusic_core::tags::read_cover(&incoming)

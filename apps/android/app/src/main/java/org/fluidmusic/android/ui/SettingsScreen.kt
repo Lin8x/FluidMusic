@@ -244,8 +244,13 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                             "Music" -> Column(Modifier.padding(vertical = 10.dp)) {
                                 Muted("The folders FluidMusic reads your music from. Files are read where they are and never moved or changed.", modifier = Modifier.padding(bottom = 8.dp))
                                 MusicSources("settings")
-                                SetRow("Hidden files", "Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, and files you hid.") {
+                                SetRow("Hidden and deleted songs", "Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, files you hid, and deleted songs kept from coming back.") {
                                     Btn("Open") { Nav.go(Route.Hidden) }
+                                }
+                                if (canManage(app)) {
+                                    SetRow("Keep deleted songs from coming back", "Ticks that box for you whenever you delete a song, so downloads and synced folders don't add it again. You're still asked before anything is deleted.") {
+                                        Toggle(app.settings.blockDeleted, "Keep deleted songs from coming back") { app.updateSettings { it.copy(blockDeleted = !it.blockDeleted) } }
+                                    }
                                 }
                             }
                             "Server" -> ServerSection()

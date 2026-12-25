@@ -118,6 +118,16 @@ data class HiddenFile(
     val exists: Boolean = true,
 )
 
+/** A deleted song kept from coming back. [name] is the deleted file's name. */
+@Serializable
+data class BlockedSong(val id: Long, val name: String = "", val title: String? = null, val artist: String? = null)
+
+@Serializable
+data class BlockedList(val blocked: List<BlockedSong> = emptyList())
+
+@Serializable
+data class SongFile(val path: String)
+
 @Serializable
 data class HiddenList(val hidden: List<HiddenFile> = emptyList())
 
@@ -471,6 +481,20 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun unhide(path: String) {
         call("DELETE", "/api/hidden?path=${enc(path)}")
     }
+
+    /** Deletes a song's file for good. [block] keeps the song from coming back. */
+    suspend fun deleteSong(id: Long, block: Boolean) { call("DELETE", "/api/tracks/$id?block=$block") }
+
+    /** Deletes a hidden file for good. */
+    suspend fun deleteHidden(path: String, block: Boolean) { call("DELETE", "/api/hidden/file?path=${enc(path)}&block=$block") }
+
+    /** Where a song's file is. */
+    suspend fun songFile(id: Long): String = get<SongFile>("/api/tracks/$id/file").path
+
+    /** Deleted songs kept from coming back. */
+    suspend fun blocked(): List<BlockedSong> = get<BlockedList>("/api/blocked").blocked
+
+    suspend fun unblock(id: Long) { call("DELETE", "/api/blocked/$id") }
 
     /** Rescans every music folder; can take minutes on a big library. */
     suspend fun scan() {

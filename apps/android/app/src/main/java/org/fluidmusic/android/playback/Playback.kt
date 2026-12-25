@@ -658,6 +658,20 @@ object Playback {
         if (changed) queue = next
     }
 
+    /** Takes a deleted song out of the queue; when it's playing, the next song takes over. */
+    fun drop(id: Long) {
+        if (!::player.isInitialized) return
+        for (i in queue.indices.reversed()) {
+            if (!queue[i].isLibrary || queue[i].id != id) continue
+            // The song you picked is deleted: what plays after it takes its place for Back.
+            if (from == i) from = order().let { o -> o.getOrNull(o.indexOf(i) + 1) } ?: 0
+            if (from > i) from--
+            queue = queue.filterIndexed { n, _ -> n != i }
+            if (i < player.mediaItemCount) player.removeMediaItem(i)
+        }
+        index = if (queue.isEmpty()) -1 else player.currentMediaItemIndex
+    }
+
     /** In decoy mode, songs outside the decoy leave the queue (and stop if playing). */
     fun restrictTo(visible: (Track) -> Boolean) {
         if (queue.all(visible)) return

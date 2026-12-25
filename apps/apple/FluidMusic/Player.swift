@@ -633,6 +633,26 @@ final class Player {
         load()
     }
 
+    /// Takes a deleted song out of the queue; when it's playing, the next song takes over.
+    func drop(_ id: Int64) {
+        let stays = queue.indices.filter { !(queue[$0].isLibrary && queue[$0].id == id) }
+        guard stays.count < queue.count else { return }
+        let place = Dictionary(uniqueKeysWithValues: stays.enumerated().map { ($0.element, $0.offset) })
+        let pos = order.firstIndex(of: index) ?? 0
+        // The current song, or the next one that stays.
+        guard let at = order.dropFirst(pos).first(where: { place[$0] != nil }), let now = place[at] else {
+            return restrict { _ in false }
+        }
+        let currentGone = at != index
+        let wasPlaying = playing
+        dropNext()
+        queue = stays.map { queue[$0] }
+        from = order.prefix(from).filter { place[$0] != nil }.count
+        order = order.compactMap { place[$0] }
+        index = now
+        if currentGone { load(wasPlaying) }
+    }
+
     /// In decoy mode, songs outside the decoy leave the queue (and stop if playing).
     func restrict(to visible: (Track) -> Bool) {
         guard !queue.allSatisfy(visible) else { return }

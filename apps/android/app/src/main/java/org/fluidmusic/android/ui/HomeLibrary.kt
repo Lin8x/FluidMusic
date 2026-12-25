@@ -408,7 +408,7 @@ fun Library() {
     val shown = if (f == LibFilter.All && !allItems) lists.take(FIRST_ITEMS) else lists
     val shownSongs = remember(songs, sort, withSongs, app.viewData) { if (withSongs) sortSongs(songs, sort, { plays(app, it) }) else emptyList() }
     val hiddenFiles = rememberHiddenFiles(app)
-    val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0)
+    val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0) + rememberBlockedSongs(app).size
     Page {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {

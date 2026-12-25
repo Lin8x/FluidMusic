@@ -12,7 +12,7 @@ import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/
 import { activeProfile, data, viewData } from '../lib/profiles';
 import { BackupCopies, MusicFolders } from './ServerAdmin';
 import { ImportSection } from './Import';
-import { hiddenCount } from '../lib/hidden';
+import { canHideFiles, hiddenCount } from '../lib/hidden';
 import { MusicSources } from '../components/MusicSources';
 import { LibraryFileSection } from '../components/LibraryFile';
 import { clearSearches, forgetSearch, searches } from '../lib/searchHistory';
@@ -118,7 +118,7 @@ const GROUPS: { title: string; items: SectionDef[] }[] = [
         sub: 'Your music folders, adding songs, the library file, and likes and playlists from other services.',
         icon: 'library',
         tile: '#FF9F0A',
-        words: 'import spotify playlists likes music folders add folder add songs upload scan rescan local files library file metadata backup reinstall synced',
+        words: 'import spotify playlists likes music folders add folder add songs upload scan rescan local files library file metadata backup reinstall synced delete deleted remove hidden block',
       },
     ],
   },
@@ -922,13 +922,25 @@ function NotMusic() {
   const n = hiddenCount.value;
   return (
     <div class="set-block">
-      <div class="set-t">Hidden files</div>
-      <div class="set-s">Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, and files you hid, are in Your Library › Hidden.</div>
-      <Row title="Hidden" sub={n ? `${n} ${n === 1 ? 'file' : 'files'}` : 'Nothing hidden'}>
+      <div class="set-t">Hidden and deleted songs</div>
+      <div class="set-s">Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, files you hid, and deleted songs kept from coming back are in Your Library › Hidden.</div>
+      <Row title="Hidden" sub={n ? `${n} ${n === 1 ? 'item' : 'items'}` : 'Nothing hidden'}>
         <button class="b btn sm" onClick={() => go({ name: 'hidden' })}>
           Open
         </button>
       </Row>
+      {canHideFiles.value && (
+        <Row
+          title="Keep deleted songs from coming back"
+          sub="Ticks that box for you whenever you delete a song, so downloads and synced folders don't add it again. You're still asked before anything is deleted."
+        >
+          <Toggle
+            label="Keep deleted songs from coming back"
+            on={settings.value.blockDeleted === true}
+            onFlip={() => updateSettings({ blockDeleted: settings.value.blockDeleted !== true })}
+          />
+        </Row>
+      )}
     </div>
   );
 }

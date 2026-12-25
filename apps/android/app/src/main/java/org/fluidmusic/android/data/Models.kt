@@ -238,6 +238,8 @@ data class Settings(
     val follow: FollowPrefs = FollowPrefs(),
     /** When the queue runs out, keep playing similar songs. */
     val autoplay: Boolean = true,
+    /** Deleting a song keeps it from coming back, unless you say otherwise that time. */
+    val blockDeleted: Boolean = false,
     /** When the queue runs out, also download a song by the same or a similar artist and play it next. */
     val nextDownload: Boolean = true,
     /** When the queue runs out and nothing else is left, start it over. */

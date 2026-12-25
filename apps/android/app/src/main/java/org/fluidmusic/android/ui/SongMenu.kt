@@ -58,9 +58,9 @@ fun moveOutOfMusic(app: AppState, t: Track, kind: String) {
         try {
             app.api!!.hide(t.id)
             app.refreshLibrary()
-            app.showToast("Removed ${t.displayTitle} from your library. The file is kept: put it back in Your Library › Hidden.")
+            app.showToast("${t.displayTitle} is hidden. The file is kept: put it back in Your Library › Hidden.")
         } catch (e: Exception) {
-            app.showToast(e.message ?: "Couldn't remove it")
+            app.showToast(e.message ?: "Couldn't hide it")
         }
     }
 }
@@ -129,7 +129,10 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                     } else {
                         DropdownMenuItem({ Text("Move out of music") }, { level = "hide" }, trailingIcon = { Arrow() })
                     }
-                    if (canManage(app)) DropdownMenuItem({ Text("Remove from library", color = BAD) }, { close(); moveOutOfMusic(app, t, "hide") })
+                    if (canManage(app)) {
+                        DropdownMenuItem({ Text("Hide from library") }, { close(); moveOutOfMusic(app, t, "hide") })
+                        DropdownMenuItem({ Text("Delete song…", color = BAD) }, { close(); DeleteAsk.open = DeleteAsk(t) })
+                    }
                 }
             }
         }

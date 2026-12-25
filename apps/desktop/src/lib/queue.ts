@@ -115,6 +115,21 @@ export function enqueue<T>(q: QueueState<T>, add: T[]): QueueState<T> {
   return { ...q, items: [...q.items, ...add], order: [...q.order, ...add.map((_, i) => base + i)] };
 }
 
+/**
+ * The queue without the songs `gone` picks. When the current song is one of
+ * them, the next one that stays becomes current; with none after it, the
+ * queue is empty.
+ */
+export function without<T>(q: QueueState<T>, gone: (t: T) => boolean): QueueState<T> {
+  const stays = (i: number) => !gone(q.items[i]);
+  const at = q.order.findIndex((i, n) => n >= q.pos && stays(i));
+  if (q.pos >= 0 && at < 0) return { ...emptyQueue<T>(), shuffle: q.shuffle, repeat: q.repeat };
+  const place = new Map(q.items.map((_, i) => i).filter(stays).map((i, n) => [i, n]));
+  const pos = q.pos < 0 ? -1 : q.order.slice(0, at).filter(stays).length;
+  const from = q.order.slice(0, q.from ?? 0).filter(stays).length;
+  return { ...q, items: q.items.filter((_, i) => stays(i)), order: q.order.filter(stays).map((i) => place.get(i)!), pos, from };
+}
+
 /** Songs after the current one, in play order. */
 export function upNext<T>(q: QueueState<T>): T[] {
   return q.order.slice(q.pos + 1).map((i) => q.items[i]);

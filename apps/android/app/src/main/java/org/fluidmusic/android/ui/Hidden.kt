@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +36,7 @@ import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.NamePart
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.BlockedSong
 import org.fluidmusic.android.data.HiddenFile
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatTime
@@ -54,15 +57,25 @@ fun notSongs(app: AppState): List<Track> = app.allVisibleTracks.filter { app.tra
 @Composable
 fun rememberHiddenFiles(app: AppState, rev: Int = 0): List<HiddenFile>? {
     var list by remember { mutableStateOf<List<HiddenFile>?>(null) }
-    LaunchedEffect(app.conn?.url, rev) {
+    LaunchedEffect(app.conn?.url, rev, app.tracks) {
         list = if (!canManage(app)) emptyList() else runCatching { app.api?.hidden() ?: emptyList() }.getOrDefault(emptyList())
+    }
+    return list
+}
+
+/** Deleted songs kept from coming back (admin); empty when this connection can't see them. */
+@Composable
+fun rememberBlockedSongs(app: AppState, rev: Int = 0): List<BlockedSong> {
+    var list by remember { mutableStateOf<List<BlockedSong>>(emptyList()) }
+    LaunchedEffect(app.conn?.url, rev, app.tracks) {
+        list = if (!canManage(app)) emptyList() else runCatching { app.api?.blocked() ?: emptyList() }.getOrDefault(emptyList())
     }
     return list
 }
 
 /**
  * Your Library › Hidden: every file kept out of your music, grouped by why,
- * each with Put back. Nothing here is deleted.
+ * each with Put back and Delete, and the deleted songs kept from coming back.
  */
 @Composable
 fun HiddenScreen() {
@@ -71,18 +84,20 @@ fun HiddenScreen() {
     var rev by remember { mutableIntStateOf(0) }
     var only by remember { mutableStateOf<String?>(null) }
     val files = rememberHiddenFiles(app, rev)
+    val blocked = rememberBlockedSongs(app, rev)
     val songs = notSongs(app)
     val groups = HIDDEN_GROUPS.map { (k, title) -> Triple(k, title, songs.count { app.kindOf(it) == k }) } +
-        Triple("hidden", "Just hidden", files?.size ?: 0)
+        Triple("hidden", "Just hidden", files?.size ?: 0) +
+        Triple("blocked", "Deleted, kept from coming back", blocked.size)
     val present = groups.filter { it.third > 0 }
     val total = present.sumOf { it.third }
     Page {
         item {
             T("Hidden", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(4.dp))
-            Muted("Files kept out of Home, mixes and your music. Nothing here is deleted. Put one back to make it a song again.", 13.sp)
+            Muted("Files kept out of Home, mixes and your music. They stay on disk until you delete them. Put one back to make it a song again.", 13.sp)
             if (files != null && total == 0) {
-                Muted("Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song's menu and choose Move out of music or Remove from library.", 14.sp, Modifier.padding(vertical = 16.dp))
+                Muted("Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song's menu and choose Move out of music or Hide from library.", 14.sp, Modifier.padding(vertical = 16.dp))
             }
             if (present.size > 1) {
                 Spacer(Modifier.height(12.dp))
@@ -96,10 +111,21 @@ fun HiddenScreen() {
             item {
                 Section(title, if (n == 1) "1 file" else "$n files") {
                     Column(Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(14.dp))) {
-                        if (k == "hidden") {
+                        if (k == "blocked") {
+                            blocked.forEachIndexed { i, b ->
+                                if (i > 0) Line()
+                                HidRow(b.title ?: b.name, nameParts(b.artist, app.knownArtists), if (b.title != null) "" else b.name, null, "Allow again") {
+                                    scope.launch {
+                                        val err = runCatching { app.api!!.unblock(b.id) }.exceptionOrNull()?.message
+                                        app.showToast(err ?: "${b.title ?: b.name} can be added again")
+                                        rev++
+                                    }
+                                }
+                            }
+                        } else if (k == "hidden") {
                             files.orEmpty().forEachIndexed { i, h ->
                                 if (i > 0) Line()
-                                HidRow(h.title ?: h.name, nameParts(h.artist, app.knownArtists), if (h.exists) h.name else "File not found", null) {
+                                HidRow(h.title ?: h.name, nameParts(h.artist, app.knownArtists), if (h.exists) h.name else "File not found", null, onDelete = { DeleteAsk.open = DeleteAsk(h) }) {
                                     scope.launch {
                                         val err = runCatching { app.api!!.unhide(h.path) }.exceptionOrNull()?.message
                                         app.showToast(err ?: "${h.title ?: h.name} is back in your music")
@@ -111,7 +137,7 @@ fun HiddenScreen() {
                         } else {
                             songs.filter { app.kindOf(it) == k }.forEachIndexed { i, t ->
                                 if (i > 0) Line()
-                                HidRow(t.displayTitle, t.nameParts(app.knownArtists), formatTime(t.duration_ms / 1000), t) {
+                                HidRow(t.displayTitle, t.nameParts(app.knownArtists), formatTime(t.duration_ms / 1000), t, onDelete = if (canManage(app)) ({ DeleteAsk.open = DeleteAsk(t) }) else null) {
                                     app.setKind(t, "song")
                                     app.showToast("${t.displayTitle} is back in your music")
                                 }
@@ -128,7 +154,7 @@ fun HiddenScreen() {
 private fun Line() = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(P.pal.ctl.color()))
 
 @Composable
-private fun HidRow(title: String, by: List<NamePart>, rest: String, t: Track?, putBack: () -> Unit) {
+private fun HidRow(title: String, by: List<NamePart>, rest: String, t: Track?, action: String = "Put back", onDelete: (() -> Unit)? = null, putBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (t != null) {
             Box(Modifier.tappable { Playback.playTracks(listOf(t)) }) { TrackCover(t, 40.dp) }
@@ -140,9 +166,15 @@ private fun HidRow(title: String, by: List<NamePart>, rest: String, t: Track?, p
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(title, 14.sp, FontWeight.SemiBold, maxLines = 1)
-            ArtistLine(by, if (by.isEmpty()) rest else " · $rest", size = 12.sp)
+            ArtistLine(by, if (by.isEmpty() || rest.isEmpty()) rest else " · $rest", size = 12.sp)
         }
-        Btn("Put back", onClick = putBack)
+        if (onDelete != null) {
+            Box(Modifier.size(42.dp).tappable(RoundedCornerShape(21.dp)) { onDelete() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Delete, "Delete $title", tint = Color(0xFFFF6961), modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        Btn(action, onClick = putBack)
     }
 }
 

@@ -196,11 +196,26 @@ final class AppModel {
             do {
                 try await api?.hide(t.id)
                 refreshLibrary()
-                showToast("Removed \(t.displayTitle) from your library. The file is kept: put it back in Your Library › Hidden.")
+                showToast("\(t.displayTitle) is hidden. The file is kept: put it back in Your Library › Hidden.")
             } catch {
                 showToast(error.localizedDescription)
             }
         }
+    }
+
+    /// Deletes a song's file, once someone confirmed it. `block` keeps the song from coming back.
+    func deleteForGood(_ ask: DeleteAsk, block: Bool) async throws {
+        guard let api else { throw ApiError(status: 0, message: "Can't reach the server") }
+        switch ask {
+        case .song(let t):
+            try await api.deleteSong(t.id, block: block)
+            // The copy kept on this device for offline goes too.
+            if let server = downloadServer { downloads.remove(server, [t]) }
+        case .hidden(let f):
+            try await api.deleteHidden(f.path, block: block)
+        }
+        refreshLibrary()
+        showToast(block ? "Deleted \(ask.title). It won't come back unless you allow it in Your Library › Hidden." : "Deleted \(ask.title)")
     }
 
     /// Likes and playlists are keyed by the server's stable id.

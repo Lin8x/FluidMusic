@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
+import { askDeleteSong } from '../lib/deleteSong';
 import { KIND_GROUPS, canHideFiles, moveOutOfMusic, putBackSong } from '../lib/hidden';
 import { ArtistCover, Cover, TrackCover } from './Cover';
 import { isLibraryTrack, type Album, type Artist, type Track } from '../lib/api';
@@ -181,9 +182,14 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
                 </button>
               )}
               {canHideFiles.value && (
-                <button role="menuitem" class="b hv menu-i bad" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
-                  Remove from library
-                </button>
+                <>
+                  <button role="menuitem" class="b hv menu-i" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
+                    Hide from library
+                  </button>
+                  <button role="menuitem" class="b hv menu-i bad" aria-haspopup="dialog" onClick={act(() => askDeleteSong(t))}>
+                    Delete song…
+                  </button>
+                </>
               )}
             </>
           )}

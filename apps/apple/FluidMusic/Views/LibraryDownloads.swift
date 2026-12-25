@@ -65,17 +65,19 @@ struct LibraryDownloads: View {
     }
 }
 
-/// Songs removed from the library. Their files are still there, so each can be put back.
+/// Hidden songs, whose files are still there, so each can be put back or deleted. Under them, deleted songs kept from coming back.
 struct HiddenView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @State private var files: [HiddenFile]?
+    @State private var blocked: [BlockedSong] = []
+    @State private var deleting: DeleteAsk?
 
     var body: some View {
         List {
             if let files {
-                if files.isEmpty {
-                    Text("Nothing is hidden. To take a song out of your library, open its menu and choose Remove from library.").foregroundStyle(pal.muted)
+                if files.isEmpty && blocked.isEmpty {
+                    Text("Nothing is hidden. To take a song out of your library, open its menu and choose Hide from library.").foregroundStyle(pal.muted)
                 }
                 ForEach(files) { f in
                     HStack {
@@ -84,7 +86,24 @@ struct HiddenView: View {
                             ArtistLine(parts: nameParts(f.artist, known: app.knownArtists), before: f.artist == nil ? f.name : "", color: pal.muted).font(.footnote).lineLimit(1)
                         }
                         Spacer()
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = .hidden(f) }
+                            .labelStyle(.iconOnly).buttonStyle(.bordered)
+                            .accessibilityLabel("Delete \(f.title ?? f.name)")
                         Button("Put back") { Task { await putBack(f) } }.buttonStyle(.bordered)
+                    }
+                }
+                if !blocked.isEmpty {
+                    Section("Deleted, kept from coming back") {
+                        ForEach(blocked) { b in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(b.title ?? b.name).font(.body.weight(.semibold)).lineLimit(1)
+                                    if let by = b.artist { Text(by).font(.footnote).foregroundStyle(pal.muted).lineLimit(1) }
+                                }
+                                Spacer()
+                                Button("Allow again") { Task { await allow(b) } }.buttonStyle(.bordered)
+                            }
+                        }
                     }
                 }
             } else {
@@ -94,6 +113,7 @@ struct HiddenView: View {
         .listStyle(.plain)
         .navigationTitle("Hidden")
         .task { await load() }
+        .sheet(item: $deleting) { ask in DeleteSongSheet(ask: ask) { Task { await load() } } }
     }
 
     private func load() async {
@@ -102,6 +122,18 @@ struct HiddenView: View {
             return
         }
         files = (try? await app.api?.hidden()) ?? []
+        // Older servers can't delete songs.
+        blocked = (try? await app.api?.blocked()) ?? []
+    }
+
+    private func allow(_ b: BlockedSong) async {
+        do {
+            try await app.api?.unblock(b.id)
+            app.showToast("\(b.title ?? b.name) can be added again")
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+        await load()
     }
 
     private func putBack(_ f: HiddenFile) async {

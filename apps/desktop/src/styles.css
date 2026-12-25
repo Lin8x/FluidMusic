@@ -8632,6 +8632,42 @@ kbd {
   gap: 10px;
 }
 
+/* ---------- Delete this song? ---------- */
+
+.del-scrim {
+  z-index: 57;
+}
+.del-dialog {
+  z-index: 58;
+  top: 18vh;
+  width: min(440px, calc(100% - 32px));
+  padding: 24px;
+  gap: 14px;
+}
+.del-dialog h2 {
+  margin: 0;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.del-dialog p {
+  margin: 0;
+  line-height: 1.45;
+}
+.del-dialog .check {
+  align-items: flex-start;
+}
+.del-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.btn.del-go {
+  background: #d92d20;
+  color: #fff;
+}
+
 /* ---------- YouTube, Spotify and SoundCloud players ---------- */
 
 .embed-modal {

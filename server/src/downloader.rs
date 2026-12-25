@@ -827,6 +827,14 @@ async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> A
             d.remember(job.clone());
             return Ok(job);
         }
+        let blocked = s.with_library(|l| l.blocked()).await?;
+        if let Some(b) = crate::delete::find_blocked(&blocked, Some(&job.url), "", "", 0) {
+            job.state = "failed";
+            job.error = Some(crate::delete::refusal(b));
+            job.title = b.title.clone().or(job.title);
+            d.remember(job.clone());
+            return Ok(job);
+        }
     }
     d.remember(job.clone());
     let st = s.clone();

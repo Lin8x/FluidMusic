@@ -236,6 +236,7 @@ struct SongMenu: View {
     @Environment(\.pal) private var pal
     let t: Track
     var onRemove: (() -> Void)? = nil
+    @State private var deleting: DeleteAsk?
 
     var body: some View {
         Menu {
@@ -260,12 +261,14 @@ struct SongMenu: View {
             if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
             if app.canManage && t.isLibrary {
                 Divider()
-                Button("Remove from library", role: .destructive) { app.removeFromLibrary(t) }
+                Button("Hide from library") { app.removeFromLibrary(t) }
+                Button("Delete song…", role: .destructive) { deleting = .song(t) }
             }
         } label: {
             Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 28, height: 28)
         }
         .accessibilityLabel("More for \(t.displayTitle)")
+        .sheet(item: $deleting) { DeleteSongSheet(ask: $0) }
     }
 }
 

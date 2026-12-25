@@ -69,6 +69,34 @@ describe('autoplay', () => {
   });
 });
 
+describe('a deleted song', () => {
+  it('leaves the queue, and the next song takes over when it was playing', async () => {
+    const { current, emptyQueue, load, upNext, without } = await import('./queue');
+    const q = load({ ...emptyQueue<string>(), repeat: 'all' as const }, ['a', 'b', 'c', 'b', 'd'], 1);
+    const b = without(q, (x) => x === 'b');
+    expect([current(b), upNext(b), b.items]).toEqual(['c', ['d'], ['a', 'c', 'd']]);
+    const a = without(q, (x) => x === 'a');
+    expect([current(a), upNext(a)]).toEqual(['b', ['c', 'b', 'd']]);
+    expect(current(without(load(q, ['a', 'b'], 1), (x) => x === 'b'))).toBeNull();
+  });
+
+  it('leaves Back where it was', async () => {
+    // Started at "b", now at "c": Back goes to "b", and from there out of this queue.
+    const q = Q.next(Q.load(Q.emptyQueue<string>(), ['a', 'b', 'c'], 1))!;
+    const n = Q.without(q, (x) => x === 'a');
+    expect(Q.playedBefore(n)).toEqual(['b']);
+    expect(Q.atStart(Q.prev(n))).toBe(true);
+    expect(Q.atStart(Q.without(q, (x) => x === 'b'))).toBe(true);
+  });
+
+  it('keeps the shuffled order', async () => {
+    const { current, without, upNext } = await import('./queue');
+    const q = { items: ['a', 'b', 'c', 'd'], order: [2, 0, 3, 1], pos: 1, shuffle: true, repeat: 'off' as const };
+    const n = without(q, (x) => x === 'c');
+    expect([current(n), upNext(n), n.items]).toEqual(['a', ['d', 'b'], ['a', 'b', 'd']]);
+  });
+});
+
 describe('going back', () => {
   it('goes to what played before, then returns to where you were', () => {
     // You picked "c" out of an album after hearing "x".

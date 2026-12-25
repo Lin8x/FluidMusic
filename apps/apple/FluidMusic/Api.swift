@@ -319,6 +319,17 @@ extension Api {
     func hide(_ trackId: Int64) async throws { _ = try await request("POST", "/api/hidden", body: json(["track_id": trackId]), headers: ["Content-Type": "application/json"]) }
     func unhide(_ path: String) async throws { _ = try await request("DELETE", "/api/hidden?path=\(q(path))") }
 
+    /// Deletes a song's file for good. `block` keeps the song from coming back.
+    func deleteSong(_ id: Int64, block: Bool) async throws { _ = try await request("DELETE", "/api/tracks/\(id)?block=\(block)") }
+    /// Deletes a hidden file for good.
+    func deleteHidden(_ path: String, block: Bool) async throws { _ = try await request("DELETE", "/api/hidden/file?path=\(q(path))&block=\(block)") }
+    /// Deleted songs kept from coming back.
+    func blocked() async throws -> [BlockedSong] {
+        let r: BlockedSongs = try await get("/api/blocked")
+        return r.blocked
+    }
+    func unblock(_ id: Int64) async throws { _ = try await request("DELETE", "/api/blocked/\(id)") }
+
     func siteDownloads() async throws -> [SiteJob] {
         let r: SiteJobs = try await get("/api/downloads")
         return r.jobs

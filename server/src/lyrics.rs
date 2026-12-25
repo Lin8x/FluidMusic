@@ -153,7 +153,7 @@ async fn write(s: &AppState, id: i64, text: &str) -> ApiResult<bool> {
 }
 
 /// Where lyrics found online for the song at `song` are remembered.
-fn found_path(s: &AppState, song: &FsPath) -> PathBuf {
+pub(crate) fn found_path(s: &AppState, song: &FsPath) -> PathBuf {
     use sha2::{Digest, Sha256};
     let key = hex::encode(Sha256::digest(song.to_string_lossy().as_bytes()));
     s.inner.config.data_dir.join("lyrics-found").join(key)

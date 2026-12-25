@@ -803,6 +803,13 @@ struct ServerSettings: View {
             } header: { Text("Connected to") } footer: {
                 if app.health?.transcoding != true { Text("Install ffmpeg on the server to stream at lower qualities.") }
             }
+            if app.canManage {
+                Section {
+                    Toggle("Keep deleted songs from coming back", isOn: Binding(get: { app.settings.blockDeleted }, set: { v in app.updateSettings { $0.blockDeleted = v } }))
+                } header: { Text("Deleting songs") } footer: {
+                    Text("Turns that on for you whenever you delete a song, so downloads and synced folders don't add it again. You're still asked before anything is deleted.")
+                }
+            }
             if !app.inDecoy && app.me?.role == "admin" {
                 Section {
                     NavigationLink("Music folders") { MusicFoldersView() }
