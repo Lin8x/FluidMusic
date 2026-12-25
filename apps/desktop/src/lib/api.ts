@@ -388,6 +388,16 @@ export interface HiddenFile {
   exists: boolean;
 }
 
+/** A deleted song kept from coming back (see `GET /api/blocked`). */
+export interface BlockedSong {
+  id: number;
+  /** The deleted file's name. */
+  name: string;
+  title: string | null;
+  artist: string | null;
+  blocked_at: number;
+}
+
 export interface AddedSong {
   track: Track | null;
   /** The music folder it went to, and its path inside it. */
@@ -1304,6 +1314,18 @@ export class Api {
       "DELETE",
       `/api/hidden?path=${encodeURIComponent(path)}`,
     );
+  /** Deletes a song's file for good (admin). `block` keeps the song from coming back. */
+  deleteSong = (id: number, block: boolean) =>
+    this.req<{ deleted: boolean; blocked: boolean }>("DELETE", `/api/tracks/${id}?block=${block}`);
+  /** Deletes a hidden file for good (admin). */
+  deleteHidden = (path: string, block: boolean) =>
+    this.req<{ deleted: boolean; blocked: boolean }>(
+      "DELETE",
+      `/api/hidden/file?path=${encodeURIComponent(path)}&block=${block}`,
+    );
+  /** Deleted songs kept from coming back (admin). */
+  blocked = () => this.req<{ blocked: BlockedSong[] }>("GET", "/api/blocked");
+  unblock = (id: number) => this.req<{ unblocked: boolean }>("DELETE", `/api/blocked/${id}`);
   browse = (path?: string) =>
     this.req<FolderListing>(
       "GET",

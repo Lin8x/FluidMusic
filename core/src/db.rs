@@ -12,8 +12,10 @@ use crate::tags::{Track, read_track};
 use crate::{Error, Result};
 
 mod artists;
+mod deleted;
 mod links;
 pub use artists::{ArtistInfo, SameArtist, artist_key};
+pub use deleted::BlockedSong;
 
 /// Migrations, applied in order. `PRAGMA user_version` records how many have
 /// run. Never edit a released migration; append a new one.
@@ -140,6 +142,19 @@ const MIGRATIONS: &[&str] = &[
         album_artist_tag = (SELECT ar.name FROM albums al JOIN artists ar ON ar.id = al.album_artist_id
                             WHERE al.id = album_id AND ar.id IS NOT artist_id);
     "#,
+    // 8: deleted songs people don't want back (see `deleted`).
+    r#"
+    CREATE TABLE blocked (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL,
+        title       TEXT,
+        artist      TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        source      TEXT,
+        fingerprint TEXT NOT NULL DEFAULT '',
+        blocked_at  INTEGER NOT NULL
+    );
+    "#,
 ];
 
 /// A file kept out of the library.
@@ -207,6 +222,8 @@ pub struct RescanReport {
     pub updated: usize,
     pub unchanged: usize,
     pub removed: usize,
+    /// Deleted songs that came back and were left out (see `deleted`).
+    pub blocked: usize,
     /// Files that were found but whose tags could not be read, with the reason.
     /// Existing rows for these files are kept.
     pub failed: Vec<(PathBuf, String)>,
@@ -476,6 +493,7 @@ impl Library {
     /// updated, and rows for files under `root` that no longer exist are removed.
     pub fn rescan(&mut self, root: &Path) -> Result<RescanReport> {
         let hidden: HashSet<String> = self.hidden_paths()?;
+        let blocked = self.blocked()?;
         let overrides = self.overrides()?;
         let files: Vec<ScannedFile> = scan_dir(root)?
             .into_iter()
@@ -518,6 +536,11 @@ impl Library {
                 continue;
             }
             match read_track(&file.path) {
+                // A deleted song that came back (from a synced folder or a
+                // backup). Copies already in the library stay.
+                Ok(track) if old.is_none() && blocked.iter().any(|b| b.is(&file.path, &track)) => {
+                    report.blocked += 1;
+                }
                 Ok(mut track) => {
                     if let Some(edits) = overrides.get(p) {
                         crate::portable::apply_edits(edits, &mut track);

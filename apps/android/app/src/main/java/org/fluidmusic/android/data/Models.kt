@@ -238,6 +238,8 @@ data class Settings(
     val follow: FollowPrefs = FollowPrefs(),
     /** When the queue runs out, keep playing similar songs. */
     val autoplay: Boolean = true,
+    /** Deleting a song keeps it from coming back, unless you say otherwise that time. */
+    val blockDeleted: Boolean = false,
 ) {
     /** The visual setting in effect: Waves that was never picked becomes Auto. */
     val visualSetting: String get() = if (!visualPicked && visual == "Waves") "Auto" else visual

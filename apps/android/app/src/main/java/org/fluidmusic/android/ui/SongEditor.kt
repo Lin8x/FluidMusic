@@ -402,6 +402,10 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
                         }
                         Btn("Cancel") { confirmHide = false }
                     }
+                    track?.let { t ->
+                        Muted("Or delete the file itself. You're asked first.", 13.sp)
+                        Btn("Delete song…", danger = true) { DeleteAsk.open = DeleteAsk(t) }
+                    }
                 }
             }
             Spacer(Modifier.height(40.dp))

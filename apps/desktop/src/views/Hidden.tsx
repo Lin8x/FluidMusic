@@ -1,5 +1,5 @@
 // Your Library › Hidden: every file kept out of your music, grouped by why,
-// each with Put back. Files you said aren't songs (per profile) and files
+// each with Put back and Delete, and the deleted songs kept from coming back. Files you said aren't songs (per profile) and files
 // hidden on the server (admin) used to live in two Settings pages.
 import { ArtistNames, TrackArtists } from '../components/ArtistLink';
 import { useEffect, useState } from 'preact/hooks';
@@ -7,11 +7,12 @@ import { Icon } from '../components/Icon';
 import { TrackCover } from '../components/Cover';
 import { fmtTime, plural, trackTitle } from '../lib/format';
 import { playTracks } from '../lib/player';
-import { KIND_GROUPS, canHideFiles, hiddenCount, hiddenFiles, loadHidden, notSongs, putBackFile, putBackSong } from '../lib/hidden';
+import { allowAgain, askDeleteFile, askDeleteSong } from '../lib/deleteSong';
+import { KIND_GROUPS, blockedSongs, canHideFiles, hiddenCount, hiddenFiles, loadHidden, notSongs, putBackFile, putBackSong } from '../lib/hidden';
 import { back, canBack, go } from '../lib/store';
 import type { FileKind } from '../lib/fileKinds';
 
-type Group = Exclude<FileKind, 'song'> | 'hidden';
+type Group = Exclude<FileKind, 'song'> | 'hidden' | 'blocked';
 
 export function HiddenPage() {
   const [only, setOnly] = useState<Group | null>(null);
@@ -20,9 +21,11 @@ export function HiddenPage() {
   }, []);
   const songs = notSongs.value;
   const files = hiddenFiles.value ?? [];
+  const blocked = blockedSongs.value;
   const groups: { id: Group; title: string; n: number }[] = [
     ...KIND_GROUPS.map(([k, title]) => ({ id: k as Group, title, n: songs.filter((x) => x.kind === k).length })),
     { id: 'hidden' as Group, title: 'Just hidden', n: files.length },
+    { id: 'blocked' as Group, title: 'Deleted, kept from coming back', n: blocked.length },
   ].filter((g) => g.n > 0);
   const shown = groups.filter((g) => !only || g.id === only);
   const total = hiddenCount.value;
@@ -35,11 +38,11 @@ export function HiddenPage() {
         </button>
       </div>
       <p class="muted hid-lead">
-        Files kept out of Home, mixes and your music. Nothing here is deleted. Put one back to make it a song again.
+        Files kept out of Home, mixes and your music. They stay on disk until you delete them. Put one back to make it a song again.
       </p>
       {total === 0 && hiddenFiles.value !== null && (
         <p class="empty-s">
-          Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song’s menu and choose Move out of music or Remove from library.
+          Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song’s menu and choose Move out of music or Hide from library.
         </p>
       )}
       {groups.length > 1 && (
@@ -58,9 +61,24 @@ export function HiddenPage() {
         <section>
           <div class="sec-h">
             <h2>{g.title}</h2>
-            <span class="sec-s">{plural(g.n, 'file')}</span>
+            <span class="sec-s">{plural(g.n, g.id === 'blocked' ? 'song' : 'file')}</span>
           </div>
           <ul class="hid-list">
+            {g.id === 'blocked' &&
+              blocked.map((b) => (
+                <li class="hid-row">
+                  <span class="hid-ic" aria-hidden="true">
+                    <Icon name="close" size={16} />
+                  </span>
+                  <span class="tt">
+                    <span class="tn">{b.title || b.name}</span>
+                    <span class="ta">{b.artist ? <ArtistNames name={b.artist} /> : b.name}</span>
+                  </span>
+                  <button class="b btn sm" onClick={() => void allowAgain(b)}>
+                    Allow again
+                  </button>
+                </li>
+              ))}
             {g.id === 'hidden'
               ? files.map((f) => (
                   <li class="hid-row">
@@ -73,6 +91,9 @@ export function HiddenPage() {
                         <ArtistNames name={f.artist} rest={[f.exists ? f.name : 'File not found']} />
                       </span>
                     </span>
+                    <button class="b btn sm danger" aria-label={`Delete ${f.title || f.name}`} onClick={() => askDeleteFile(f)}>
+                      Delete…
+                    </button>
                     <button class="b btn sm" onClick={() => void putBackFile(f)}>
                       Put back
                     </button>
@@ -91,6 +112,11 @@ export function HiddenPage() {
                           <TrackArtists t={t} /> · {fmtTime(t.duration_ms / 1000)}
                         </span>
                       </span>
+                      {canHideFiles.value && (
+                        <button class="b btn sm danger" aria-label={`Delete ${trackTitle(t)}`} onClick={() => askDeleteSong(t)}>
+                          Delete…
+                        </button>
+                      )}
                       <button class="b btn sm" onClick={() => putBackSong(t)}>
                         Put back
                       </button>

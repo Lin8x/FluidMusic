@@ -3,7 +3,7 @@
 // voice memo or a sound; see fileKinds.ts, kept per profile) and files hidden
 // from the library on the server (admin only; they stay on disk).
 import { computed, signal } from '@preact/signals';
-import type { HiddenFile, Track } from './api';
+import type { BlockedSong, HiddenFile, Track } from './api';
 import { FILE_KINDS, notMusic, setKind, type FileKind } from './fileKinds';
 import { filterTracks } from './library';
 import { inDecoy, trackKey, viewData } from './profiles';
@@ -16,10 +16,14 @@ export const canHideFiles = computed(() => !inDecoy.value && (!!conn.value?.loca
 /** Files hidden on the server, or null before the first load. */
 export const hiddenFiles = signal<HiddenFile[] | null>(null);
 
+/** Deleted songs kept from coming back. */
+export const blockedSongs = signal<BlockedSong[]>([]);
+
 export async function loadHidden(): Promise<void> {
   const a = api.value;
   if (!a || !canHideFiles.value) {
     hiddenFiles.value = [];
+    blockedSongs.value = [];
     return;
   }
   try {
@@ -27,6 +31,12 @@ export async function loadHidden(): Promise<void> {
   } catch {
     // Older servers have no hidden list.
     hiddenFiles.value = [];
+  }
+  try {
+    blockedSongs.value = (await a.blocked()).blocked;
+  } catch {
+    // Older servers can't delete songs.
+    blockedSongs.value = [];
   }
 }
 
@@ -40,8 +50,8 @@ export const notSongs = computed<{ t: Track; kind: FileKind }[]>(() => {
     .map((t) => ({ t, kind: kinds[trackKey(t)] as FileKind }));
 });
 
-/** How many files Hidden lists. */
-export const hiddenCount = computed(() => notSongs.value.length + (hiddenFiles.value?.length ?? 0));
+/** How many files and deleted songs Hidden lists. */
+export const hiddenCount = computed(() => notSongs.value.length + (hiddenFiles.value?.length ?? 0) + blockedSongs.value.length);
 
 /** "Podcast episode" → "Podcast episodes", for the headings on the Hidden page. */
 export const KIND_GROUPS: [Exclude<FileKind, 'song'>, string][] = FILE_KINDS.filter(([k]) => k !== 'song').map(([k, label]) => [
@@ -60,9 +70,9 @@ export async function moveOutOfMusic(t: Track, kind: Exclude<FileKind, 'song'> |
   try {
     await api.value!.hide(t.id);
     await Promise.all([refreshLibrary(), loadHidden()]);
-    showToast(`Removed ${trackTitle(t)} from your library. The file is kept: put it back in Your Library › Hidden.`);
+    showToast(`${trackTitle(t)} is hidden. The file is kept: put it back in Your Library › Hidden.`);
   } catch (e) {
-    showToast((e as Error).message || "Couldn't remove it");
+    showToast((e as Error).message || "Couldn't hide it");
   }
 }
 

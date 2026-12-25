@@ -10,6 +10,7 @@ pub mod api_sync;
 pub mod api_targets;
 pub mod auth;
 pub mod config;
+pub mod delete;
 pub mod discover;
 pub mod downloader;
 pub mod embedded;
@@ -58,6 +59,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(api_media::router())
                 .merge(lyrics::router())
                 .merge(api_library::router())
+                .merge(delete::router())
                 .merge(api_artists::router())
                 .merge(api_targets::router())
                 .merge(plugins::router())

@@ -194,6 +194,16 @@ struct HiddenFile: Codable, Identifiable, Equatable {
 
 struct HiddenFiles: Codable { var hidden: [HiddenFile] }
 
+/// A deleted song kept from coming back. `name` is the deleted file's name.
+struct BlockedSong: Codable, Identifiable, Equatable {
+    var id: Int64
+    var name: String
+    var title: String?
+    var artist: String?
+}
+
+struct BlockedSongs: Codable { var blocked: [BlockedSong] }
+
 struct Me: Codable { var id: Int64; var name: String; var role: String }
 
 struct ServerConn: Codable, Equatable {
@@ -233,11 +243,13 @@ struct Settings: Codable, Equatable {
     var lyricsOnline = true
     /// Settings › Services: your choices per service (see Services.swift).
     var services: [String: ServicePrefs] = [:]
+    /// Deleting a song keeps it from coming back, unless you say otherwise that time.
+    var blockDeleted = false
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline, services
+        case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline, services, blockDeleted
     }
 
     init(from decoder: Decoder) throws {
@@ -258,6 +270,7 @@ struct Settings: Codable, Equatable {
         podcastSpeed = c.value(.podcastSpeed, d.podcastSpeed)
         lyricsOnline = c.value(.lyricsOnline, d.lyricsOnline)
         services = c.value(.services, d.services)
+        blockDeleted = c.value(.blockDeleted, d.blockDeleted)
     }
 }
 

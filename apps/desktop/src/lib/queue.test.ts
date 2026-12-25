@@ -68,3 +68,22 @@ describe('autoplay', () => {
     expect(autoplayPicks(q, [3, 4, 4, 2, 5, 6], (x) => x, 2)).toEqual([4, 5]);
   });
 });
+
+describe('a deleted song', () => {
+  it('leaves the queue, and the next song takes over when it was playing', async () => {
+    const { current, emptyQueue, load, upNext, without } = await import('./queue');
+    const q = load({ ...emptyQueue<string>(), repeat: 'all' as const }, ['a', 'b', 'c', 'b', 'd'], 1);
+    const b = without(q, (x) => x === 'b');
+    expect([current(b), upNext(b), b.items]).toEqual(['c', ['d'], ['a', 'c', 'd']]);
+    const a = without(q, (x) => x === 'a');
+    expect([current(a), upNext(a)]).toEqual(['b', ['c', 'b', 'd']]);
+    expect(current(without(load(q, ['a', 'b'], 1), (x) => x === 'b'))).toBeNull();
+  });
+
+  it('keeps the shuffled order', async () => {
+    const { current, without, upNext } = await import('./queue');
+    const q = { items: ['a', 'b', 'c', 'd'], order: [2, 0, 3, 1], pos: 1, shuffle: true, repeat: 'off' as const };
+    const n = without(q, (x) => x === 'c');
+    expect([current(n), upNext(n), n.items]).toEqual(['a', ['d', 'b'], ['a', 'b', 'd']]);
+  });
+});

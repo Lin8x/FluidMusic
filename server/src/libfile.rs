@@ -200,6 +200,7 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
                 let mut lib = st.inner.library.lock().unwrap_or_else(|p| p.into_inner());
                 let has_songs = lib.max_track_id()? > 0;
                 portable::sync_hidden(&mut lib, &mut file, &roots)?;
+                portable::sync_blocked(&mut lib, &mut file)?;
                 let r = portable::reconcile(&mut lib, &mut file, &roots, now)?;
                 // A reinstalled app takes back the id its likes and playlists use.
                 if has_songs
@@ -246,11 +247,11 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
             }
             {
                 let mut status = lock(&lf.status);
-                status.songs = file.songs.len();
+                status.songs = file.songs.iter().filter(|s| s.deleted_at.is_none()).count();
                 status.missing = file
                     .songs
                     .iter()
-                    .filter(|s| s.missing_since.is_some())
+                    .filter(|s| s.missing_since.is_some() && s.deleted_at.is_none())
                     .count();
                 status.error = error;
             }

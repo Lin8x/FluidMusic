@@ -33,6 +33,12 @@ apps key likes and playlists by it), and `saved_at`. It starts with
 `"format": "fluidmusic-library"` and `"version": 1`; FluidMusic refuses a
 file from a newer version rather than overwrite it.
 
+`blocked` lists deleted songs you chose to keep from coming back, by title,
+artist, length, source and fingerprint. Scans, downloads and added files leave
+them out until you allow them again in Your Library › Hidden. A song you
+deleted for good keeps only its `id` and `deleted_at` in `songs`, so a new
+song never takes over its likes and playlists.
+
 Likes, playlists and listening history are **not** in it: they stay
 encrypted in the profiles (see [encryption.md](encryption.md)), and come back
 with a profile backup or sync. The library file is what lets them find their

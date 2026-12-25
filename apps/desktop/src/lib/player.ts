@@ -687,6 +687,19 @@ function mixInSuggestions(): void {
   showToast(`Discovery shuffle: ${slots.length} ${slots.length === 1 ? 'song' : 'songs'} you don't have yet joined the mix`);
 }
 
+/**
+ * Takes a deleted song out of the queue. When it's the one playing, the next
+ * song takes over.
+ */
+export function dropFromQueue(id: number): void {
+  const gone = (t: Track) => isLibraryTrack(t) && t.id === id;
+  if (!queue.value.items.some(gone)) return;
+  const cur = Q.current(queue.value);
+  const wasPlaying = playing.value;
+  queue.value = Q.without(queue.value, gone);
+  if (cur && gone(cur)) loadCurrent(wasPlaying && Q.current(queue.value) !== null);
+}
+
 function restrictQueueTo(keep: (t: Track) => boolean): void {
   const q = queue.value;
   const cur = Q.current(q);

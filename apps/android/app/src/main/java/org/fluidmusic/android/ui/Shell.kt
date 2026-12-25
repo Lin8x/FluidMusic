@@ -277,6 +277,7 @@ fun Shell(sync: Sync, backups: Backups) {
     val tv = LocalTv.current
     BackHandler(enabled = Nav.stack.size > 1) { Nav.back() }
     UpdateDialog()
+    DeleteHost()
     EmbedHost()
     RewindHost()
     // New from artists you like: looks when it's due, then every half hour while the app is open.

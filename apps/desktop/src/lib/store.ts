@@ -44,6 +44,8 @@ export interface Settings {
   follow?: Partial<import('./following').FollowPrefs>;
   /** When the queue runs out, keep playing similar songs. */
   autoplay?: boolean;
+  /** Deleting a song keeps it from coming back, unless you say otherwise that time. */
+  blockDeleted?: boolean;
 }
 
 export const DISCOVER_LEVELS = ['Off', 'A little', 'Balanced', 'Lots'] as const;

@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::db::Library;
+use crate::db::{BlockedSong, Library};
 use crate::tags::Track;
 use crate::{Error, Result};
 
@@ -79,6 +79,9 @@ pub struct LibraryFile {
     /// Files kept out of the library, so they stay hidden after a reinstall.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<HiddenSong>,
+    /// Deleted songs kept from coming back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked: Vec<BlockedSong>,
 }
 
 /// A file kept out of the library.
@@ -105,6 +108,7 @@ impl Default for LibraryFile {
             saved_at: 0,
             songs: Vec::new(),
             hidden: Vec::new(),
+            blocked: Vec::new(),
         }
     }
 }
@@ -173,9 +177,25 @@ pub struct Song {
     /// app's own setting is used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visual: Option<String>,
+    /// Unix time in seconds the song was deleted for good. Only its id is
+    /// kept then, so a new song never takes over its likes and playlists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<i64>,
 }
 
 impl Song {
+    /// Forgets everything about a deleted song but its id.
+    fn delete(&mut self, now: i64) {
+        *self = Self {
+            id: self.id,
+            // Newer than any other copy of the library file says.
+            seen_at: now.max(self.seen_at + 1),
+            missing_since: Some(now),
+            deleted_at: Some(now),
+            ..Self::default()
+        };
+    }
+
     fn set_tags(&mut self, t: &Track) {
         self.title.clone_from(&t.title);
         self.artist.clone_from(&t.artist);
@@ -291,9 +311,10 @@ pub fn merge(mut a: LibraryFile, b: LibraryFile) -> LibraryFile {
     if a.library_id.is_none() || (b.saved_at > a.saved_at && b.library_id.is_some()) {
         a.library_id = b.library_id.or(a.library_id);
     }
-    // The hidden list is kept whole: the one saved last wins.
+    // The hidden and blocked lists are kept whole: the ones saved last win.
     if b.saved_at > a.saved_at || a.hidden.is_empty() && a.saved_at == 0 {
         a.hidden = b.hidden;
+        a.blocked = b.blocked;
     }
     a.saved_at = a.saved_at.max(b.saved_at);
     a.songs.sort_by_key(|s| s.id);
@@ -391,6 +412,41 @@ pub fn sync_hidden(lib: &mut Library, file: &mut LibraryFile, folders: &[PathBuf
         })
         .collect();
     Ok(())
+}
+
+/// Keeps the list of blocked songs in the library and in the library file the
+/// same, like [`sync_hidden`].
+pub fn sync_blocked(lib: &mut Library, file: &mut LibraryFile) -> Result<()> {
+    const KEY: &str = "blocked-restored";
+    if lib.meta(KEY)?.is_none() {
+        let have = lib.blocked()?;
+        for b in &file.blocked {
+            if !have.iter().any(|h| {
+                BlockedSong {
+                    id: b.id,
+                    ..h.clone()
+                } == *b
+            }) {
+                lib.block(b)?;
+            }
+        }
+        lib.set_meta(KEY, "1")?;
+    }
+    file.blocked = lib.blocked()?;
+    for b in &mut file.blocked {
+        b.id = 0;
+    }
+    Ok(())
+}
+
+/// Forgets the song whose file was at `path`, after it was deleted for good.
+pub fn delete_song(file: &mut LibraryFile, path: &Path, id: Option<i64>, now: i64) {
+    for s in &mut file.songs {
+        let here = !s.folder.is_empty() && Path::new(&s.folder).join(&s.path) == path;
+        if here || id == Some(s.id) {
+            s.delete(now);
+        }
+    }
 }
 
 fn relative(folder: &Path, path: &Path) -> Option<String> {
@@ -599,7 +655,7 @@ pub fn reconcile(
             file.songs
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| !claimed.contains(i))
+                .filter(|(i, s)| s.deleted_at.is_none() && !claimed.contains(i))
         };
         let found = candidates()
             .find(|(_, s)| !print.is_empty() && s.fingerprint == print)
@@ -689,7 +745,7 @@ pub fn reconcile(
     for (i, s) in file.songs.iter_mut().enumerate() {
         if !claimed.contains(&i) {
             s.missing_since.get_or_insert(now);
-            out.missing += 1;
+            out.missing += usize::from(s.deleted_at.is_none());
         }
     }
     // One song per id: an id given back can't also stay on a missing song.
