@@ -288,3 +288,41 @@ fn files_that_list_their_artists_are_taken_at_their_word() {
     assert_eq!(again.artist.as_deref(), Some("Solo"));
     assert!(again.artists.is_empty(), "{:?}", again.artists);
 }
+
+#[test]
+fn a_name_with_no_songs_yet_can_join_an_artist() {
+    let music = tempfile::tempdir().unwrap();
+    let root = music.path();
+    let a = root.join("a.wav");
+    write_plain_wav(&a, 1);
+    tag(&a, "Low Tide", "Harbor Lights", "Salt");
+    let mut lib = Library::open_in_memory().unwrap();
+    lib.rescan(root).unwrap();
+    let keep = id_of(&lib, "Harbor Lights").unwrap();
+
+    // A completely different name from another platform, nothing saved yet.
+    assert!(lib.alias_artist("Ocean Lamps", keep).unwrap());
+    assert!(!lib.alias_artist("Harbor Lights", keep).unwrap());
+    assert!(!lib.alias_artist("Ocean Lamps", 9999).unwrap());
+    assert_eq!(
+        lib.artist(keep).unwrap().unwrap().aliases,
+        vec!["Ocean Lamps".to_owned()]
+    );
+
+    // A song saved later under that name joins the artist.
+    let b = root.join("b.wav");
+    write_plain_wav(&b, 1);
+    tag(&b, "Undertow", "Ocean Lamps", "Single");
+    lib.rescan(root).unwrap();
+    assert_eq!(id_of(&lib, "Ocean Lamps"), None);
+    assert_eq!(lib.artist(keep).unwrap().unwrap().tracks.len(), 2);
+
+    // A name that is in the library is merged.
+    let c = root.join("c.wav");
+    write_plain_wav(&c, 1);
+    tag(&c, "Grid Lines", "Northbound Static", "Grid");
+    lib.rescan(root).unwrap();
+    assert!(lib.alias_artist("Northbound Static", keep).unwrap());
+    assert_eq!(id_of(&lib, "Northbound Static"), None);
+    assert_eq!(lib.artist(keep).unwrap().unwrap().tracks.len(), 3);
+}
