@@ -352,7 +352,7 @@ function Playback() {
         <Row title="Play similar songs" sub="Go on with songs by the same or similar artists: first from your playlists with the last song, then the rest of your library (and a few you don't have, when suggestions are on).">
           <Toggle label="Play similar songs" on={s.autoplay !== false} onFlip={() => updateSettings({ autoplay: s.autoplay === false })} />
         </Row>
-        <Row title="Download a new song" sub="Also download a song you don't have by the same or a similar artist in the background, and play it next. Needs the YouTube downloader, in Settings › Services. Sends the artist's name to YouTube and Deezer through your server.">
+        <Row title="Download a new song" sub="Also download a song you don't have by the same or a similar artist in the background, and play it next. Needs the YouTube downloader, in Settings › Sources. Sends the artist's name to YouTube and Deezer through your server.">
           <Toggle label="Download a new song" on={s.nextDownload !== false} onFlip={() => updateSettings({ nextDownload: s.nextDownload === false })} />
         </Row>
         <Row title="Start over" sub="When there's nothing else to play, go back to the first song. Off stops the music there; the Next button still goes to the first song.">

@@ -814,7 +814,7 @@ private fun PlaybackSection() {
     SetRow("When the songs run out: play similar songs", "Go on with songs by the same or similar artists: first from your playlists with the last song, then the rest of your library (and a few you don't have, when suggestions are on).") {
         Toggle(s.autoplay, "Play similar songs") { app.updateSettings { it.copy(autoplay = !it.autoplay) } }
     }
-    SetRow("When the songs run out: download a new song", "Also download a song you don't have by the same or a similar artist in the background, and play it next. Needs the YouTube downloader, in Settings › Services. Sends the artist's name to YouTube and Deezer through your server.") {
+    SetRow("When the songs run out: download a new song", "Also download a song you don't have by the same or a similar artist in the background, and play it next. Needs the YouTube downloader, in Settings › Sources. Sends the artist's name to YouTube and Deezer through your server.") {
         Toggle(s.nextDownload, "Download a new song") { app.updateSettings { it.copy(nextDownload = !it.nextDownload) } }
     }
     SetRow("When the songs run out: start over", "When there's nothing else to play, go back to the first song. Off stops the music there; the Next button still goes to the first song.") {
