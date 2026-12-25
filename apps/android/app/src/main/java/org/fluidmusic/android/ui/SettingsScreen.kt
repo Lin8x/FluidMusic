@@ -120,7 +120,7 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
     ),
     "Listening" to listOf(
         SettingsEntry("Music", "Music folders", "Where FluidMusic finds your music", Icons.Filled.Folder, 0xFFFF9F0A),
-        SettingsEntry("Playback", "Playback", "Quality, gapless, autoplay, crossfade and visuals", Icons.Filled.PlayArrow, 0xFFFF375F),
+        SettingsEntry("Playback", "Playback", "Quality, what plays next, gapless and crossfade", Icons.Filled.PlayArrow, 0xFFFF375F),
         SettingsEntry("Following", "Following", "Whose new songs Home shows, and how often to look for them", Icons.Filled.Person, 0xFFFF6B2C),
         SettingsEntry("Appearance", "Appearance", "Light or dark, theme, colours and the app icon", Icons.Filled.Palette, 0xFFBF5AF2),
         SettingsEntry("Services", "Sources", "YouTube, Spotify, free music, radio, podcasts, lyrics and plugins", Icons.Filled.Apps, 0xFF00B8A9),
@@ -811,8 +811,17 @@ private fun PlaybackSection() {
     if (dl > 0) SetRow("Downloads", "$dl songs kept on this device for listening offline.") {
         Btn("Remove all", danger = true) { app.downloads.removeAll() }
     }
-    SetRow("Autoplay", "When the queue runs out, keep playing similar songs from your library (and a few you don't have, when suggestions are on).") {
-        Toggle(s.autoplay, "Autoplay") { app.updateSettings { it.copy(autoplay = !it.autoplay) } }
+    SetRow("When the songs run out: play similar songs", "Go on with songs by the same or similar artists: first from your playlists with the last song, then the rest of your library (and a few you don't have, when suggestions are on).") {
+        Toggle(s.autoplay, "Play similar songs") { app.updateSettings { it.copy(autoplay = !it.autoplay) } }
+    }
+    SetRow("When the songs run out: download a new song", "Also download a song you don't have by the same or a similar artist in the background, and play it next. Needs the YouTube downloader, in Settings › Services. Sends the artist's name to YouTube and Deezer through your server.") {
+        Toggle(s.nextDownload, "Download a new song") { app.updateSettings { it.copy(nextDownload = !it.nextDownload) } }
+    }
+    SetRow("When the songs run out: start over", "When there's nothing else to play, go back to the first song. Off stops the music there; the Next button still goes to the first song.") {
+        Toggle(s.nextLoop, "Start over") { app.updateSettings { it.copy(nextLoop = !it.nextLoop) } }
+    }
+    SetRow("Back starts the song over first", "When a song is more than 3 seconds in, Back starts it over, and pressing it again goes to the previous song. Off always goes to the previous song.") {
+        Toggle(s.backRestarts, "Back starts the song over first") { app.updateSettings { it.copy(backRestarts = !it.backRestarts) } }
     }
     SetRow(stringResource(R.string.playback_gapless), stringResource(R.string.playback_gapless_sub)) {
         Toggle(s.gapless, stringResource(R.string.playback_gapless)) { app.updateSettings { it.copy(gapless = !it.gapless) } }
