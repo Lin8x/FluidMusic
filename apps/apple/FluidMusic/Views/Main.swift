@@ -518,11 +518,7 @@ struct AlbumView: View {
                     Hero(eyebrow: "Album", title: d.album.title, sub: nil, by: d.album.album_artist == nil ? [] : d.album.nameParts(known: app.knownArtists),
                          meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
                          cover: AnyView(CoverView(trackId: d.album.cover_track_id, seed: d.album.title, radius: 10)),
-                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) {
-                        DownloadButton(list: d.tracks)
-                        // The same artist under another name, or on another platform.
-                        if app.canManage { FMButton(title: "Merge artists") { merging = true } }
-                    }
+                         play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { DownloadButton(list: d.tracks) }
                     LazyVStack { ForEach(d.tracks.indices, id: \.self) { i in TrackRow(list: d.tracks, i: i, numbered: true) } }
                 }
                 .padding()
