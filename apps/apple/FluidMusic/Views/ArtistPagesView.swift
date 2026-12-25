@@ -97,6 +97,7 @@ private struct ArtistOnlineView: View {
     @State private var looking = true
     /// Their songs were found already, so coming back to the page doesn't ask again.
     @State private var found = false
+    @State private var merging = false
 
     var body: some View {
         ScrollView {
@@ -111,6 +112,7 @@ private struct ArtistOnlineView: View {
             .padding()
         }
         .environment(\.onArtist, .artistNamed(name))
+        .sheet(isPresented: $merging) { MergeArtistsView(name: name, id: nil) }
         .task(id: "\(name)-\(app.inDecoy)") { await loadProfile() }
         .task(id: "songs-\(name)-\(app.inDecoy)") { await loadSongs() }
         .task(id: app.canManage) { await app.checkDownloader() }
@@ -125,7 +127,11 @@ private struct ArtistOnlineView: View {
             Text("ARTIST").font(.caption.weight(.bold)).foregroundStyle(pal.ink2)
             Text(name).font(.largeTitle.bold())
             Text("No songs in your library").foregroundStyle(pal.muted)
-            if !app.inDecoy { FMButton(title: "Search") { app.goTo = GoTo(.search(name)) } }
+            HStack {
+                if !app.inDecoy { FMButton(title: "Search") { app.goTo = GoTo(.search(name)) } }
+                // The same as an artist in your library, under another name or from another platform.
+                if app.canManage { FMButton(title: "Merge artists") { merging = true } }
+            }
         }
     }
 

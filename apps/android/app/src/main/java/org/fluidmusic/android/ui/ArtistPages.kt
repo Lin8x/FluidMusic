@@ -105,6 +105,7 @@ private fun ArtistOnline(name: String) {
     // The same switches as looking for their songs: the services in Settings › Sources.
     val services = !app.inDecoy && app.api != null && app.settings.externalRequest(name) != null
     var p by remember(name) { mutableStateOf(seen[name]) }
+    var merging by remember(name) { mutableStateOf(false) }
     LaunchedEffect(name, services) {
         if (!services || seen.containsKey(name)) return@LaunchedEffect
         // An older server, or Deezer is away: the page does without.
@@ -127,8 +128,11 @@ private fun ArtistOnline(name: String) {
                 buttons = {
                     FollowButton(name)
                     if (!app.inDecoy) Btn("Search") { Nav.go(Route.Search(name)) }
+                    // The same as an artist in your library, under another name or from another platform.
+                    if (canManage(app)) Btn("Merge artists") { merging = true }
                 },
             )
+            if (merging) MergeArtistsDialog(name, null) { merging = false }
         }
         if (!app.inDecoy) item(key = "songs-$name") { Section("Songs") { FindOnline(name, emptyList()) } }
         if (albums.isNotEmpty()) item(key = "albums-$name") {
