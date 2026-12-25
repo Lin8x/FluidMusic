@@ -218,6 +218,7 @@ struct PluginSongRow: View {
                 ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: rest, color: pal.muted).font(.caption).lineLimit(1)
             }
             Spacer()
+            SongMenu(t: t)
         }
         .tapRow { player.play(list, start: i) }
     }
@@ -226,6 +227,7 @@ struct PluginSongRow: View {
 /// A song on another service: tap to play it here, or the artist to see their page.
 struct ExternalSongRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
     @Environment(Player.self) private var player
     let hit: ExternalHit
     @State private var playing: ExternalHit?
@@ -234,21 +236,35 @@ struct ExternalSongRow: View {
     private var off: Bool { app.ytReady == false }
 
     var body: some View {
-        ExternalRow(hit: hit)
-            .tapRow(perform: play)
-            .contextMenu {
-                if app.canManage && (hit.service == ServiceIds.youtube || hit.service == ServiceIds.soundcloud) {
-                    Button("Download song") { save(video: false) }.disabled(off)
-                    if hit.service == ServiceIds.youtube {
-                        Button("Download video") { save(video: true) }.disabled(off)
-                    }
-                    if off { Text("Turn on the YouTube downloader in Settings › Services on your computer to download") }
-                }
-                Button("Find a copy") { app.goTo = GoTo(.search(hit.copyQuery)) }
-                if let u = URL(string: hit.url) { Button("Open in \(externalNames[hit.service] ?? "the app")") { UIApplication.shared.open(u) } }
+        HStack(spacing: 4) {
+            ExternalRow(hit: hit)
+                .tapRow(perform: play)
+                .contextMenu { actions }
+            Menu { actions } label: {
+                Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 28, height: 28)
             }
-            .sheet(item: $playing) { h in EmbedSheet(hit: h) { app.goTo = GoTo(.search($0)) } }
-            .onChange(of: app.goTo) { playing = nil }
+            .accessibilityLabel("More for \(hit.title)")
+        }
+        .sheet(item: $playing) { h in EmbedSheet(hit: h) { app.goTo = GoTo(.search($0)) } }
+        .onChange(of: app.goTo) { playing = nil }
+    }
+
+    /// The menu behind the three dots, and a long press.
+    @ViewBuilder private var actions: some View {
+        Button("Play", action: play)
+        Button { app.goTo = GoTo(.dest(.foundInfo(hit.infoTrack, image: hit.image))) } label: { Label("Song info", systemImage: "info.circle") }
+        ForEach(nameParts(hit.artist, known: app.knownArtists).compactMap(\.to), id: \.self) { a in
+            Button { app.openArtist(a) } label: { Label("Go to \(plainName(a.name))", systemImage: "person") }
+        }
+        if app.canManage && (hit.service == ServiceIds.youtube || hit.service == ServiceIds.soundcloud) {
+            Button("Download song") { save(video: false) }.disabled(off)
+            if hit.service == ServiceIds.youtube {
+                Button("Download video") { save(video: true) }.disabled(off)
+            }
+            if off { Text("Turn on the YouTube downloader in Settings › Services on your computer to download") }
+        }
+        Button("Find a copy") { app.goTo = GoTo(.search(hit.copyQuery)) }
+        if let u = URL(string: hit.url) { Button("Open in \(externalNames[hit.service] ?? "the app")") { UIApplication.shared.open(u) } }
     }
 
     private func play() {

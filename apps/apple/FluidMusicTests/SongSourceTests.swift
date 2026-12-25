@@ -30,4 +30,21 @@ final class SongSourceTests: XCTestCase {
         XCTAssertEqual(sourceName("https://m.soundcloud.com/a/b"), "SoundCloud")
         XCTAssertEqual(sourceName("https://example.org/x"), "example.org")
     }
+
+    func testInfoForASongOnline() {
+        let long = "Harbor Lights - Low Tide (Live at the Pier, Extended Midnight Version) [Official Video]"
+        let t = ExternalHit(service: "youtube", id: "abc", title: long, artist: "Harbor Lights", duration_ms: 213_000, url: "https://www.youtube.com/watch?v=abc").infoTrack
+        // What the search found shows right away, with the whole title.
+        let first = SongInfoRows.details(t)
+        XCTAssertEqual(first.map(\.0), ["Title", "Artist", "Length", "Found on"])
+        XCTAssertEqual(first.first?.1, long)
+        let d = Dictionary(uniqueKeysWithValues: SongInfoRows.online(t, OnlineAbout(title: long, track: "Low Tide", channel: "Pier Sessions", album: "Salt")))
+        XCTAssertEqual(d["Song"], "Low Tide")
+        XCTAssertEqual(d["Uploaded by"], "Pier Sessions")
+        XCTAssertEqual(d["Album"], "Salt")
+        XCTAssertFalse(SongInfoRows.online(t, OnlineAbout(channel: "Harbor Lights")).contains { $0.0 == "Uploaded by" })
+        XCTAssertTrue(hasAbout("https://soundcloud.com/a/b"))
+        XCTAssertFalse(hasAbout("https://open.spotify.com/track/x"))
+        XCTAssertFalse(hasAbout(nil))
+    }
 }

@@ -103,13 +103,38 @@ enum SongInfoRows {
         if let p = t.podcast {
             return [("Episode", t.displayTitle), ("Show", p.show)]
         }
+        if t.external != nil { return online(t, nil) }
         let rows: [(String, String)?] = [
             ("Title", t.displayTitle), ("Artist", t.displayArtist), t.album.map { ("Album", $0) }, t.album_artist.map { ("Album artist", $0) },
             t.genre.map { ("Genre", $0) }, t.year.map { ("Year", String($0)) }, t.track_no.map { ("Track", String($0)) }, t.disc_no.map { ("Disc", String($0)) },
-            t.external.map { ("From", $0.source) }, t.external.map { ("License", $0.license) },
             t.source.map { ("Source", "\(sourceName($0)) · \($0)") },
         ]
         return rows.compactMap { $0 }
+    }
+
+    /// A song online: what the search found, and what its page says once that's in.
+    static func online(_ t: Track, _ a: OnlineAbout?) -> [(String, String)] {
+        let title = a?.title ?? t.displayTitle
+        // The song's own artist, else who put it up.
+        let artist = a?.artist ?? t.artist
+        let ms = a?.duration_ms ?? t.duration_ms
+        // A YouTube song that's playing says "Not saved" there.
+        let license = t.external.flatMap { $0.id.hasPrefix("yt-") ? nil : $0.license }
+        let rows: [(String, String?)] = [
+            ("Title", title),
+            ("Song", a?.track == title ? nil : a?.track),
+            ("Artist", artist),
+            ("Uploaded by", a?.channel == artist ? nil : a?.channel),
+            ("Album", a?.album ?? t.album),
+            ("Genre", a?.genre ?? t.genre),
+            ("Length", ms > 0 ? formatTime(ms / 1000) : nil),
+            ("Released", a?.released),
+            ("Uploaded", a?.uploaded),
+            ("Plays", a?.plays.map { $0.formatted() }),
+            ("Found on", t.external?.source),
+            ("License", license),
+        ]
+        return rows.compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
     }
 
     static func file(_ t: Track) -> [(String, String)] {
@@ -211,9 +236,13 @@ struct SongInfoView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     let id: Int64
+    /// The song itself, when it isn't in your library.
+    var found: Track? = nil
+    /// Its picture (server image id), when it isn't the song's own.
+    var image: String? = nil
     @State private var tab = "Details"
 
-    private var track: Track? { app.tracks.first { $0.id == id } ?? player.queue.first { $0.id == id } }
+    private var track: Track? { found ?? app.tracks.first { $0.id == id } ?? player.queue.first { $0.id == id } }
     private var canManage: Bool { !app.inDecoy && (app.conn?.local == true || app.me?.role == "admin") }
 
     var body: some View {
@@ -221,16 +250,19 @@ struct SongInfoView: View {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        TrackCoverView(t: t, size: 64)
+                        if let image { CoverView(trackId: nil, seed: t.displayTitle, size: 64, picture: image) } else { TrackCoverView(t: t, size: 64) }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t.displayTitle).font(.headline)
                             ArtistLine(parts: t.nameParts(known: app.knownArtists), color: .secondary)
                         }
                     }
-                    Picker("Show", selection: $tab) {
-                        ForEach(t.isLibrary ? ["Details", "File", "History"] : ["Details", "File"], id: \.self) { Text($0) }
+                    // A song online has no file here yet, only details.
+                    if t.external == nil {
+                        Picker("Show", selection: $tab) {
+                            ForEach(t.isLibrary ? ["Details", "File", "History"] : ["Details", "File"], id: \.self) { Text($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                 }
                 switch tab {
                 case "File":
@@ -240,6 +272,8 @@ struct SongInfoView: View {
                 default:
                     if t.isLibrary && canManage {
                         SongEditorSections(track: t)
+                    } else if t.external != nil {
+                        OnlineSections(track: t)
                     } else {
                         Section { rows(SongInfoRows.details(t)) }
                     }
@@ -252,12 +286,7 @@ struct SongInfoView: View {
         }
     }
 
-    @ViewBuilder
-    private func rows(_ list: [(String, String)]) -> some View {
-        ForEach(Array(list.enumerated()), id: \.offset) { _, r in
-            LabeledContent(r.0) { Text(r.1).textSelection(.enabled).multilineTextAlignment(.trailing) }
-        }
-    }
+    private func rows(_ list: [(String, String)]) -> some View { InfoRows(list: list) }
 
     @ViewBuilder
     private func history(_ t: Track) -> some View {
@@ -275,6 +304,62 @@ struct SongInfoView: View {
                     LabeledContent("Last played", value: Date(timeIntervalSince1970: Double(last.at) / 1000).formatted(date: .abbreviated, time: .shortened))
                 }
             } footer: { Text("Plays count on this device and on every device you sync with.") }
+        }
+    }
+}
+
+private struct InfoRows: View {
+    let list: [(String, String)]
+
+    var body: some View {
+        ForEach(Array(list.enumerated()), id: \.offset) { _, r in
+            LabeledContent(r.0) { Text(r.1).textSelection(.enabled).multilineTextAlignment(.trailing) }
+        }
+    }
+}
+
+/// Answers from this session, so opening a song again doesn't ask again.
+@MainActor private var abouts: [String: OnlineAbout] = [:]
+
+/// Everything known about a song found online, without playing or downloading it.
+private struct OnlineSections: View {
+    @Environment(AppModel.self) private var app
+    let track: Track
+    @State private var about: OnlineAbout?
+    @State private var loading = false
+    @State private var failed = false
+
+    private var page: String? { track.external?.page }
+    private var site: String { page.map(sourceName) ?? "" }
+
+    var body: some View {
+        Section {
+            InfoRows(list: SongInfoRows.online(track, about))
+            if let page, let u = URL(string: page) { Link("Open on \(track.external?.source ?? site)", destination: u) }
+            if loading { ProgressView("Getting more details from \(site)…") }
+        } footer: {
+            Text(failed ? "Couldn't get more details from \(site). Looking at a song here doesn't play or download it." : "Looking at a song here doesn't play or download it.")
+        }
+        .task(id: page) { await load() }
+        if let d = about?.description, !d.isEmpty {
+            Section("Description") { Text(d).font(.subheadline).textSelection(.enabled) }
+        }
+    }
+
+    private func load() async {
+        guard let page, let api = app.api, !app.inDecoy, hasAbout(page) else { return }
+        if let known = abouts[page] { about = known; return }
+        loading = true
+        failed = false
+        defer { loading = false }
+        do {
+            let r = try await api.externalAbout(page)
+            app.logLookups(r.lookups)
+            abouts[page] = r.about
+            about = r.about
+        } catch {
+            // The site is away, or an older server: what the search found still shows.
+            if !Task.isCancelled { failed = true }
         }
     }
 }

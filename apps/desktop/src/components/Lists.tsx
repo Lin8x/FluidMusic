@@ -278,7 +278,7 @@ export function TrackList({
             <span class="c-title" role="cell">
               {showCover && <TrackCover t={t} size={40} />}
               <span class="tt">
-                <span class="tn">{trackTitle(t)}</span>
+                <span class="tn" title={trackTitle(t)}>{trackTitle(t)}</span>
                 <span class="ta">
                   <TrackArtists t={t} />
                 </span>

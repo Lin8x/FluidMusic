@@ -15,6 +15,8 @@ import { Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
+import { openHitInfo } from '../lib/info';
+import { t as tr } from '../lib/i18n';
 import { SaveButtons, SaveSong, canSave } from './PasteLink';
 import { startSiteDownload } from '../lib/siteDownloads';
 
@@ -33,7 +35,7 @@ export function FoundRow({ h, mine, extra }: { h: ExternalHit; mine: Track | nul
           <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} radius={8} />
         </span>
         <span class="tt">
-          <span class="tn">{h.title}</span>
+          <span class="tn" title={h.title}>{h.title}</span>
           <span class="ta">
             <ArtistNames name={h.artist} rest={[name, h.duration_ms ? fmtTime(h.duration_ms / 1000) : null, extra]} />
           </span>
@@ -55,6 +57,7 @@ export function FoundRow({ h, mine, extra }: { h: ExternalHit; mine: Track | nul
           </>
         )}
       </span>
+      <FoundMore h={h} cls="found-more" />
     </div>
   );
 }
@@ -102,7 +105,7 @@ export function FoundTracks({ list }: { list: ExternalHit[] }) {
           <span class="c-title" role="cell">
             <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} size={40} />
             <span class="tt">
-              <span class="tn">{h.title}</span>
+              <span class="tn" title={h.title}>{h.title}</span>
               <span class="ta">
                 <ArtistNames name={h.artist} />
               </span>
@@ -121,7 +124,7 @@ export function FoundTracks({ list }: { list: ExternalHit[] }) {
 }
 
 /** The three dots on a found song. */
-function FoundMore({ h }: { h: ExternalHit }) {
+export function FoundMore({ h, cls = 'ra', size = 18 }: { h: ExternalHit; cls?: string; size?: number }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const act = (f: () => void) => () => {
     setFrom(null);
@@ -130,13 +133,28 @@ function FoundMore({ h }: { h: ExternalHit }) {
   const save = (video: boolean) => act(() => void startSiteDownload(api.value!, h.url, video));
   return (
     <>
-      <button class="b hv round sm ra" aria-label={`More for ${h.title}`} aria-haspopup="menu" aria-expanded={!!from} onClick={(e) => setFrom(from ? null : e.currentTarget)}>
-        <Icon name="more" size={18} stroke={3} />
+      <button class={`b hv round sm ${cls}`} aria-label={`More for ${h.title}`} aria-haspopup="menu" aria-expanded={!!from} onClick={(e) => setFrom(from ? null : e.currentTarget)}>
+        <Icon name="more" size={size} stroke={3} />
       </button>
       {from && (
-        <FloatMenu from={from} onClose={() => setFrom(null)}>
+        <FloatMenu
+          from={from}
+          onClose={() => setFrom(null)}
+          head={
+            <>
+              <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} size={48} />
+              <span class="tt">
+                <span class="tn">{h.title}</span>
+                <span class="ta">{[h.artist, EXTERNAL_NAMES[h.service] ?? h.service].filter(Boolean).join(' · ')}</span>
+              </span>
+            </>
+          }
+        >
           <button role="menuitem" class="b hv menu-i" onClick={act(() => playExternal(h))}>
             Play
+          </button>
+          <button role="menuitem" class="b hv menu-i" onClick={act(() => openHitInfo(h))}>
+            {tr('info.open')}
           </button>
           {canSave(h.service) && (
             <button role="menuitem" class="b hv menu-i" onClick={save(false)}>
