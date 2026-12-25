@@ -140,7 +140,7 @@ private fun NewCard(x: FollowItem, playFree: () -> Unit) {
                 DropdownMenu(menu, { menu = false }) {
                     if (h != null || x.free != null) DropdownMenuItem({ Text("Play") }, { menu = false; play() })
                     if (h != null) DropdownMenuItem({ Text("Song info") }, { menu = false; openHitInfo(h) })
-                    else if (x.free != null) DropdownMenuItem({ Text("Song info") }, { menu = false; openSongInfo(x.free) })
+                    else if (x.free != null) DropdownMenuItem({ Text("Song info") }, { menu = false; openSongInfo(x.free.toTrack()) })
                     if (h != null && d.ready && d.admin && h.service in DOWNLOADABLE) {
                         DropdownMenuItem({ Text("Save song") }, { menu = false; save(h.url, false) })
                         if (h.service == "youtube") DropdownMenuItem({ Text("Save video") }, { menu = false; save(h.url, true) })
