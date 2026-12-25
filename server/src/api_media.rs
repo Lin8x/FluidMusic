@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/external/similar", axum::routing::post(external_similar))
         .route("/external/releases", axum::routing::post(external_releases))
         .route("/external/artist", axum::routing::post(external_artist))
+        .route("/external/about", axum::routing::post(external_about))
         .route(
             "/listenbrainz/submit",
             axum::routing::post(listenbrainz_submit),
@@ -209,6 +210,32 @@ async fn external_artist(
     .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, format!("Deezer {e}")))?;
     log(&r.lookups);
     Ok(Json(r))
+}
+
+#[derive(Deserialize)]
+struct AboutRequest {
+    /// The song's page on YouTube or SoundCloud.
+    url: String,
+}
+
+/// What the site says about a song found online, for Song info. Nothing is
+/// downloaded or saved.
+async fn external_about(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<AboutRequest>,
+) -> ApiResult<Json<Value>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let page = crate::source::about_page(&req.url).ok_or_else(|| {
+        ApiError::bad_request("only YouTube and SoundCloud songs have more details")
+    })?;
+    let mut lookups = Vec::new();
+    let r = crate::source::about(&s, &page, &mut lookups).await;
+    log(&lookups);
+    let info = r.map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(json!({ "about": info.about(), "lookups": lookups })))
 }
 
 async fn external_search(

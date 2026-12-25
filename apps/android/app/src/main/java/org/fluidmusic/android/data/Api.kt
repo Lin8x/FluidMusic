@@ -233,6 +233,10 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun externalArtist(name: String): ArtistProfile =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/artist", json.encodeToString(ArtistRequest.serializer(), ArtistRequest(name)).toRequestBody(JSON)).second.decodeToString())
 
+    /** What YouTube or SoundCloud says about a song's page, without downloading it. yt-dlp can take a while. */
+    suspend fun externalAbout(url: String): AboutResult =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/external/about", json.encodeToString(AboutRequest.serializer(), AboutRequest(url)).toRequestBody(JSON)).second.decodeToString())
+
     /** Artists that sound like yours (Deezer, through your server), leaving out [SimilarRequest.skip]. */
     suspend fun externalSimilar(req: SimilarRequest): SimilarResult =
         json.decodeFromString(Api(conn, slow).call("POST", "/api/external/similar", json.encodeToString(SimilarRequest.serializer(), req).toRequestBody(JSON)).second.decodeToString())

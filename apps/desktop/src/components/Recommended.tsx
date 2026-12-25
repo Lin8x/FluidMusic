@@ -7,6 +7,7 @@ import { loadRecs, recItems, recWhy, recsAllowed, recsBusy } from '../lib/recomm
 import { api } from '../lib/store';
 import { Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
+import { FoundMore } from './Found';
 import { Shelf } from './LibItems';
 
 export function RecommendedFromYouTube() {
@@ -17,7 +18,7 @@ export function RecommendedFromYouTube() {
   return (
     <Shelf title="Recommended from YouTube" sub={recsBusy.value ? 'Looking for more…' : 'From the artists you play and save, and ones that sound like them'}>
       {list.map((r) => (
-        <div class="card shelf-card" key={r.hit.url}>
+        <div class="card shelf-card has-more" key={r.hit.url}>
           <button class="b card-main" onClick={() => playExternal(r.hit)} aria-label={`Play ${r.hit.title} on YouTube`} title={r.hit.title}>
             <span class="card-art">
               <Cover src={r.hit.image ? (api.value?.mediaImageUrl(r.hit.image) ?? null) : null} trackId={null} seed={r.hit.title} radius={8} />
@@ -27,6 +28,7 @@ export function RecommendedFromYouTube() {
               <ArtistNames name={r.artist} rest={[recWhy(r)]} />
             </span>
           </button>
+          <FoundMore h={r.hit} cls="card-more" size={17} />
         </div>
       ))}
     </Shelf>
