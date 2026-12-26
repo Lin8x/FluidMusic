@@ -50,4 +50,18 @@ describe('empty responses', () => {
       await expect(api.syncAddDevice('s', 'd', 1, { id: 'n', name: 'n', public_key: 'p', wrapped_key: 'w' })).resolves.toBeUndefined();
     }
   });
+
+  // Same words as the Android and iPhone apps.
+  it('says why an online song does not play', async () => {
+    const answers = (status: number, body: string) => new Api(conn, (async () => new Response(body, { status })) as unknown as typeof fetch);
+    expect(await answers(206, 'xx').whyNotPlaying('yt-abc_DEF-123')).toBeNull();
+    expect(await answers(502, '{"error":"YouTube took too long"}').whyNotPlaying('yt-abc_DEF-123')).toBe('YouTube took too long');
+    expect(await answers(502, '<html>').whyNotPlaying('yt-abc_DEF-123')).toBe('your server answered 502');
+    expect(await answers(404, '{"error":"song not found"}').whyNotPlaying('yt-abc_DEF-123')).toBe('your server needs an update to play YouTube songs');
+    expect(await answers(404, '').whyNotPlaying('4f2a')).toBe('your server no longer has its link. Search for it again');
+    const down = new Api(conn, (async () => {
+      throw new TypeError('network');
+    }) as unknown as typeof fetch);
+    expect(await down.whyNotPlaying('4f2a')).toBe("can't reach your server");
+  });
 });

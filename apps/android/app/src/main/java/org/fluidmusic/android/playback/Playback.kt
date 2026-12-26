@@ -18,11 +18,14 @@ import androidx.media3.common.PlaybackException
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -110,7 +113,7 @@ object Playback {
     }
 
     @OptIn(UnstableApi::class)
-    fun init(ctx: Context, s: AppState) {
+    fun init(ctx: Context, s: AppState, online: OnlineSongs) {
         if (::player.isInitialized) return
         state = s
         // The visuals hear the sound on its way to the speaker (see AudioTap).
@@ -122,7 +125,9 @@ object Playback {
                     .setAudioProcessors(arrayOf(TeeAudioProcessor(AudioTap)))
                     .build()
         }
+        val sources = ResolvingDataSource.Factory(DefaultDataSource.Factory(ctx.applicationContext), online)
         player = ExoPlayer.Builder(ctx.applicationContext, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true, // handle audio focus
@@ -204,7 +209,8 @@ object Playback {
                     player.seekTo(index, at)
                     player.play()
                 } else {
-                    state.showToast("Can't play ${t.displayTitle}")
+                    val why = t.external?.let { OnlineSongs.why(error, it.id) }
+                    state.showToast("Can't play ${t.displayTitle}" + (why?.let { ": $it" } ?: ""))
                     // Go on with the next song instead of stopping on this one.
                     if (player.hasNextMediaItem()) {
                         player.seekToNextMediaItem()
@@ -246,6 +252,12 @@ object Playback {
             }
             .build()
         return MediaItem.Builder().setMediaId(t.id.toString()).setUri(url).setMediaMetadata(meta).build()
+    }
+
+    /** Plays a song from YouTube without saving it: its sound is fetched first (see OnlineSongs.kt). */
+    fun playOnline(t: Track) {
+        playTracks(listOf(t))
+        state.showToast("Getting it from YouTube. This takes a few seconds.")
     }
 
     /** `external` is true for commands from another device (never re-routed). */

@@ -22,6 +22,7 @@ import org.fluidmusic.android.data.Updater
 import org.fluidmusic.android.data.dataLoads
 import java.io.File
 import org.fluidmusic.android.playback.NextSong
+import org.fluidmusic.android.playback.OnlineSongs
 import org.fluidmusic.android.playback.Playback
 
 class FluidApp : Application() {
@@ -69,7 +70,7 @@ class FluidApp : Application() {
         podcasts = Podcasts(state, discovery)
         lyrics = LyricsStore(state, discovery)
         phoneDownloads = PhoneDownloader(this, state)
-        Playback.init(this, state)
+        Playback.init(this, state, OnlineSongs(state, phoneDownloads))
         Playback.discovery = discovery
         Playback.nextSong = NextSong(state, discovery, phoneDownloads)
         Playback.remote = remote

@@ -20,8 +20,19 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+
+/** What to say when the server can't play a song found online; [body] is its answer (same words on desktop and iPhone). */
+fun playProblem(id: String, status: Int, body: String): String {
+    if (status == 404) {
+        return if (id.startsWith("yt-")) "your server needs an update to play YouTube songs" else "your server no longer has its link. Search for it again"
+    }
+    val said = runCatching { json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+    return said?.ifEmpty { null } ?: "your server answered $status"
+}
 
 class ApiException(val status: Int, message: String) : Exception(message)
 
@@ -181,6 +192,8 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
+        /** For answers that come only once the server has fetched a whole song. */
+        private val patient: OkHttpClient = defaultClient.newBuilder().readTimeout(5, TimeUnit.MINUTES).build()
         internal val JSON = "application/json".toMediaType()
         private val OCTET = "application/octet-stream".toMediaType()
     }
@@ -337,6 +350,27 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         json.decodeFromString(Api(conn, slow).call("POST", "/api/discover/save/${enc(id)}").second.decodeToString())
 
     fun externalStreamUrl(e: ExternalSong) = "${conn.url}/api/discover/stream/${e.id}?token=${enc(conn.token)}"
+
+    /**
+     * Waits until the server has the song found online ready to play. Returns
+     * null then, or why it can't play it, in the server's words. Blocks, for
+     * the player's loading thread (see playback/OnlineSongs.kt).
+     */
+    fun whyNotPlaying(id: String): String? {
+        val req = Request.Builder().url("${conn.url}/api/discover/stream/${enc(id)}")
+            .header("Authorization", "Bearer ${conn.token}").header("Range", "bytes=0-1").build()
+        return try {
+            patient.newCall(req).execute().use { r ->
+                if (r.isSuccessful) null else playProblem(id, r.code, r.body?.bytes()?.decodeToString().orEmpty())
+            }
+        } catch (e: SocketTimeoutException) {
+            "your server took too long to get it"
+        } catch (e: InterruptedIOException) {
+            throw e // The song was skipped.
+        } catch (e: IOException) {
+            "can't reach your server"
+        }
+    }
 
     fun externalCoverUrl(e: ExternalSong) = if (e.has_cover) "${conn.url}/api/discover/cover/${e.id}?token=${enc(conn.token)}" else null
 
