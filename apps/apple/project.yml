@@ -24,8 +24,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.lin8x.fluidmusic$(BUNDLE_ID_SUFFIX)
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.10"
-        MARKETING_VERSION: "0.30.0"
-        CURRENT_PROJECT_VERSION: "30000"
+        MARKETING_VERSION: "0.31.0"
+        CURRENT_PROJECT_VERSION: "31000"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Every other app icon set, for Settings > Appearance > App icon.
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
