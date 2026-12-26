@@ -6,7 +6,7 @@ import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
 import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active } from '../lib/profiles';
 import { visibleTracks } from '../lib/library';
-import { go, libraryLoaded } from '../lib/store';
+import { go, libraryLoaded, showToast } from '../lib/store';
 
 export function LikedPage() {
   const list = resolveKeys(viewData.value.likes, visibleTracks.value);
@@ -96,8 +96,9 @@ export function PlaylistPage({ id }: { id: string }) {
                   class="b btn danger"
                   onClick={() => {
                     if (!confirm(`Delete ${p.name}? The songs stay in your library.`)) return;
-                    deletePlaylist(id);
+                    const undo = deletePlaylist(id);
                     go({ name: 'home' });
+                    showToast(`Deleted ${p.name}`, { label: 'Undo', run: undo });
                   }}
                 >
                   Delete

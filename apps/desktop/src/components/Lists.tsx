@@ -5,7 +5,7 @@ import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
 import { askDeleteSong } from '../lib/deleteSong';
-import { KIND_GROUPS, canHideFiles, moveOutOfMusic, putBackSong } from '../lib/hidden';
+import { KIND_GROUPS, canHideFiles, hideAsk, moveOutOfMusic, putBackSong } from '../lib/hidden';
 import { ArtistCover, Cover, TrackCover } from './Cover';
 import { isLibraryTrack, type Album, type Artist, type Track } from '../lib/api';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
@@ -112,7 +112,7 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
           {back(`${trackTitle(t)} isn't a song?`)}
           <p class="menu-note">It leaves Home, mixes and your music, and goes to Your Library › Hidden. Nothing is deleted.</p>
           {KIND_GROUPS.map(([k]) => (
-            <button role="menuitem" class="b hv menu-i" onClick={act(() => void moveOutOfMusic(t, k))}>
+            <button role="menuitem" class="b hv menu-i" onClick={act(() => moveOutOfMusic(t, k))}>
               {KIND_PHRASE[k]}
             </button>
           ))}
@@ -183,8 +183,8 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
               )}
               {canHideFiles.value && (
                 <>
-                  <button role="menuitem" class="b hv menu-i" onClick={act(() => void moveOutOfMusic(t, 'hide'))}>
-                    Hide from library
+                  <button role="menuitem" class="b hv menu-i" aria-haspopup="dialog" onClick={act(() => (hideAsk.value = t))}>
+                    Hide from library…
                   </button>
                   <button role="menuitem" class="b hv menu-i bad" aria-haspopup="dialog" onClick={act(() => askDeleteSong(t))}>
                     Delete song…

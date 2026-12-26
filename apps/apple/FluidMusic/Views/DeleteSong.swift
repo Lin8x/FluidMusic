@@ -2,17 +2,20 @@ import SwiftUI
 
 func songCount(_ n: Int) -> String { n == 1 ? "1 song" : "\(n) songs" }
 
-/// A song, a file hidden from the library, or an artist and all their songs, that someone wants to delete for good.
+/// A song, a file hidden from the library, or an artist and all their songs, that someone wants to delete,
+/// or songs in Recently deleted that should go for good.
 enum DeleteAsk: Identifiable {
     case song(Track)
     case hidden(HiddenFile)
     case artist(ArtistDetail)
+    case forGood([DeletedSong], String)
 
     var id: String {
         switch self {
         case .song(let t): "song \(t.id)"
         case .hidden(let f): "file \(f.path)"
         case .artist(let d): "artist \(d.artist.id)"
+        case .forGood(let list, _): "for good \(list.map(\.id).joined(separator: " "))"
         }
     }
 
@@ -21,28 +24,38 @@ enum DeleteAsk: Identifiable {
         case .song(let t): t.displayTitle
         case .hidden(let f): f.title ?? f.name
         case .artist(let d): d.artist.name
+        case .forGood(_, let what): what
         }
     }
 
+    /// Whether the files are removed for good, with no way back.
+    var isForGood: Bool { if case .forGood = self { true } else { false } }
+
     /// Whether more than one song goes.
     var many: Bool {
-        if case .artist(let d) = self { d.tracks.count > 1 } else { false }
+        switch self {
+        case .artist(let d): d.tracks.count > 1
+        case .forGood(let list, _): list.count > 1
+        case .song, .hidden: false
+        }
     }
 
     var question: String {
         if case .artist(let d) = self {
             "Delete \(title) and \(many ? "all \(d.tracks.count) songs" : "their 1 song")?"
+        } else if isForGood {
+            "Delete \(many ? title : "“\(title)”") for good?"
         } else {
             "Delete “\(title)”?"
         }
     }
 
     var button: String {
-        if case .artist(let d) = self, many { "Delete \(d.tracks.count) songs" } else { "Delete song" }
+        if case .artist(let d) = self, many { "Delete \(d.tracks.count) songs" } else if isForGood { "Delete for good" } else { "Delete song" }
     }
 }
 
-/// "Delete this song?", or an artist and all their songs. Asked before every delete, since the files can't be brought back.
+/// "Delete this song?", or an artist and all their songs. Asked before every delete.
 struct DeleteSongSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -53,6 +66,8 @@ struct DeleteSongSheet: View {
     @State private var picked: Bool?
     @State private var busy = false
     @State private var err = ""
+    /// Whether the server keeps deleted songs for a while; nil until it has said. Older ones don't.
+    @State private var keeps: Bool?
 
     var body: some View {
         let block = picked ?? app.settings.blockDeleted
@@ -65,13 +80,19 @@ struct DeleteSongSheet: View {
                     let who = app.conn?.local == true ? "" : ", for everyone who uses this library"
                     // The bar at the top cuts off a long name.
                     if case .artist = ask { Text(ask.question).font(.headline) }
-                    Text("\(files) deleted from your music folder\(who). This can't be undone.")
+                    if ask.isForGood {
+                        Text("The \(ask.many ? "files are" : "file is") removed for good. This can't be undone.")
+                    } else {
+                        Text("\(files) deleted from your music folder\(who).\(undoNote)")
+                    }
                 }
                 if case .artist(let d) = ask { others(d) }
-                Section {
-                    Toggle("Keep \(them) from coming back", isOn: Binding(get: { block }, set: { picked = $0 }))
-                } footer: {
-                    Text("Downloads, added files and synced folders skip \(these). You can allow \(them) again in Your Library › Hidden.")
+                if !ask.isForGood {
+                    Section {
+                        Toggle("Keep \(them) from coming back", isOn: Binding(get: { block }, set: { picked = $0 }))
+                    } footer: {
+                        Text("Downloads, added files and synced folders skip \(these). You can allow \(them) again in Your Library › Hidden.")
+                    }
                 }
                 Section {
                     Button(busy ? "Deleting…" : ask.button, role: .destructive) { delete(block) }
@@ -87,7 +108,22 @@ struct DeleteSongSheet: View {
             }
         }
         .interactiveDismissDisabled(busy)
+        .task {
+            do {
+                if try await app.api?.deleted() != nil { keeps = true }
+            } catch {
+                if let e = error as? ApiError, e.status == 404 || e.status == 405 { keeps = false }
+            }
+        }
         .presentationDetents([.medium, .large])
+    }
+
+    private var undoNote: String {
+        switch keeps {
+        case nil: ""
+        case true?: " You can put \(ask.many ? "them" : "it") back for 30 days in Your Library › Hidden."
+        case false?: " This can't be undone."
+        }
     }
 
     /// What else changes: songs that go from other artists' pages, and songs that keep the artist here.

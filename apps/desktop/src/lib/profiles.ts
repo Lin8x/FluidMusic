@@ -530,8 +530,14 @@ export function renamePlaylist(id: string, name: string): void {
   updateData((d) => ({ ...d, playlists: d.playlists.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p)) }));
 }
 
-export function deletePlaylist(id: string): void {
+/** Deletes a playlist, and returns what puts it back in its place. */
+export function deletePlaylist(id: string): () => void {
+  const at = viewData.value.playlists.findIndex((p) => p.id === id);
+  const old = viewData.value.playlists[at];
   updateData((d) => ({ ...d, playlists: d.playlists.filter((p) => p.id !== id) }));
+  return () => {
+    if (old) updateData((d) => (d.playlists.some((p) => p.id === id) ? d : { ...d, playlists: d.playlists.toSpliced(at, 0, old) }));
+  };
 }
 
 /** Resolves track keys for the connected server to tracks in the library. */

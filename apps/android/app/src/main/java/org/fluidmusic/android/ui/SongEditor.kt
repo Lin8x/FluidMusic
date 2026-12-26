@@ -190,7 +190,6 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
     var searching by remember { mutableStateOf(false) }
     var found by remember(id) { mutableStateOf<SongLookup?>(null) }
     var picked by remember(id) { mutableIntStateOf(-1) }
-    var confirmHide by remember { mutableStateOf(false) }
     /** A picture from the search, saved as the cover with the details. */
     var cover by remember(id) { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -386,22 +385,7 @@ fun SongEditor(id: Long, top: (LazyListScope.() -> Unit)? = null) {
             Section("Not a song?") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Muted("Hide this file from your library: a voice note, a ringtone or a sound from another app. The file isn't deleted. Hidden files are listed in Your Library › Hidden, where you can bring them back.", 13.sp)
-                    if (!confirmHide) Btn("Hide from library", danger = true) { confirmHide = true }
-                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Btn("Hide it", danger = true) {
-                            scope.launch {
-                                try {
-                                    app.api!!.hide(id)
-                                    app.refreshLibrary()
-                                    app.showToast("Hidden. Bring it back in Your Library › Hidden.")
-                                    Nav.back()
-                                } catch (e: Exception) {
-                                    err = e.message ?: "Couldn't hide it."
-                                }
-                            }
-                        }
-                        Btn("Cancel") { confirmHide = false }
-                    }
+                    track?.let { t -> Btn("Hide from library…", danger = true) { HideAsk.open = t } }
                     track?.let { t ->
                         Muted("Or delete the file itself. You're asked first.", 13.sp)
                         Btn("Delete song…", danger = true) { DeleteAsk.open = DeleteAsk(t) }

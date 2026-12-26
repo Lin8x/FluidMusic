@@ -1,7 +1,8 @@
-//! Deleting songs for good, and keeping deleted songs from coming back.
+//! Deleting songs, and keeping deleted songs from coming back.
 //!
-//! Hiding (`/api/hidden`) leaves the file where it is; this removes the file
-//! itself, and there's no undo, so the apps always ask first. Only files the
+//! Hiding (`/api/hidden`) leaves the file where it is; this takes the file out
+//! of the music folder. It's kept for a while so it can be put back (see
+//! `trash`), and the apps always ask first. Only files the
 //! library lists (its songs and its hidden files) can be deleted, never a
 //! path an app makes up. With `block`, the song is also remembered, so a
 //! download, an upload or a synced folder doesn't bring it back until it's
@@ -21,6 +22,7 @@ use serde_json::{Value, json};
 use crate::api::Admin;
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
+use crate::trash::{self, Batch};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -37,6 +39,9 @@ struct TrackQuery {
     /// Keep the song from coming back.
     #[serde(default)]
     block: bool,
+    /// The system has the file in its own bin (Android's).
+    #[serde(default)]
+    trashed: bool,
 }
 
 /// Where a song's file is. Android lets an app delete a file another app put
@@ -65,7 +70,7 @@ async fn delete_track(
         .with_library(move |l| l.track(id))
         .await?
         .ok_or_else(|| ApiError::not_found("song"))?;
-    delete_file(&s, Some(id), row.track, q.block).await
+    delete_file(&s, Some(id), row.track, q.into()).await
 }
 
 #[derive(Deserialize)]
@@ -74,6 +79,11 @@ struct TracksBody {
     /// Keep the songs from coming back.
     #[serde(default)]
     block: bool,
+    #[serde(default)]
+    trashed: bool,
+    /// What to call them together in Recently deleted, such as the artist.
+    #[serde(default)]
+    name: Option<String>,
 }
 
 /// `POST /api/tracks/delete`: deletes many songs at once, such as everything
@@ -87,10 +97,19 @@ async fn delete_tracks(
 ) -> ApiResult<Json<Value>> {
     // On its own task, so an app that closes halfway doesn't leave deleted
     // files listed in the library.
-    tokio::spawn(async move { delete_all(&s, b.ids, b.block).await }).await?
+    tokio::spawn(async move { delete_all(&s, b).await }).await?
 }
 
-async fn delete_all(s: &AppState, ids: Vec<i64>, block: bool) -> ApiResult<Json<Value>> {
+async fn delete_all(s: &AppState, b: TracksBody) -> ApiResult<Json<Value>> {
+    let how = How {
+        block: b.block,
+        trashed: b.trashed,
+        batch: b.name.map(|name| Batch {
+            id: crate::sync::random_hex(),
+            name,
+        }),
+    };
+    let ids = b.ids;
     let _scan = s.inner.scan_lock.lock().await;
     let rows = s
         .with_library({
@@ -109,7 +128,7 @@ async fn delete_all(s: &AppState, ids: Vec<i64>, block: bool) -> ApiResult<Json<
             deleted.push(id);
             continue;
         };
-        match remove_file(s, Some(id), row.track, block).await {
+        match remove_file(s, Some(id), row.track, None, &how).await {
             Ok(g) => {
                 gone.push(g);
                 deleted.push(id);
@@ -121,8 +140,11 @@ async fn delete_all(s: &AppState, ids: Vec<i64>, block: bool) -> ApiResult<Json<
             })),
         }
     }
+    let undo: Vec<String> = gone.iter().filter_map(|g| g.undo.clone()).collect();
     forget(s, gone).await?;
-    Ok(Json(json!({ "deleted": deleted, "failed": failed })))
+    Ok(Json(
+        json!({ "deleted": deleted, "failed": failed, "undo": undo }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -130,6 +152,8 @@ struct HiddenQuery {
     path: String,
     #[serde(default)]
     block: bool,
+    #[serde(default)]
+    trashed: bool,
 }
 
 /// Deletes a hidden file.
@@ -157,7 +181,32 @@ async fn delete_hidden(
     // As it was called when it was hidden, with any edits kept outside the file.
     track.title = hidden.title.or(track.title);
     track.artist = hidden.artist.or(track.artist);
-    delete_file(&s, None, track, q.block).await
+    let how = How {
+        block: q.block,
+        trashed: q.trashed,
+        batch: None,
+    };
+    let gone = remove_file(&s, None, track, Some(hidden.hidden_at), &how).await?;
+    done(&s, gone).await
+}
+
+/// How songs are deleted.
+struct How {
+    /// Keep them from coming back.
+    block: bool,
+    /// The system has their files in its own bin.
+    trashed: bool,
+    batch: Option<Batch>,
+}
+
+impl From<TrackQuery> for How {
+    fn from(q: TrackQuery) -> Self {
+        Self {
+            block: q.block,
+            trashed: q.trashed,
+            batch: None,
+        }
+    }
 }
 
 /// Deletes the file of `track` and lets go of the song. The caller holds the
@@ -166,11 +215,20 @@ async fn delete_file(
     s: &AppState,
     id: Option<i64>,
     track: Track,
-    block: bool,
+    how: How,
 ) -> ApiResult<Json<Value>> {
-    let gone = remove_file(s, id, track, block).await?;
+    let gone = remove_file(s, id, track, None, &how).await?;
+    done(s, gone).await
+}
+
+async fn done(s: &AppState, gone: Gone) -> ApiResult<Json<Value>> {
+    let blocked = gone.blocked.is_some();
+    // Empty when there was no file left to keep, so nothing to put back.
+    let undo: Vec<String> = gone.undo.iter().cloned().collect();
     forget(s, vec![gone]).await?;
-    Ok(Json(json!({ "deleted": true, "blocked": block })))
+    Ok(Json(
+        json!({ "deleted": true, "blocked": blocked, "undo": undo }),
+    ))
 }
 
 /// A song whose file was deleted, but that the library still lists.
@@ -179,10 +237,19 @@ struct Gone {
     path: PathBuf,
     /// Set to keep it from coming back.
     blocked: Option<BlockedSong>,
+    /// What puts it back (see `trash`).
+    undo: Option<String>,
 }
 
-/// Deletes the file of `track`, and only that. Call [`forget`] next.
-async fn remove_file(s: &AppState, id: Option<i64>, track: Track, block: bool) -> ApiResult<Gone> {
+/// Moves the file of `track` to Recently deleted, and only that. Call
+/// [`forget`] next. `hidden_at` is set when the file was hidden.
+async fn remove_file(
+    s: &AppState,
+    id: Option<i64>,
+    track: Track,
+    hidden_at: Option<i64>,
+    how: &How,
+) -> ApiResult<Gone> {
     let path = track.path.clone();
     let root = crate::library::roots(s)
         .into_iter()
@@ -191,9 +258,41 @@ async fn remove_file(s: &AppState, id: Option<i64>, track: Track, block: bool) -
             conflict("that song isn't in one of your music folders, so it wasn't deleted")
         })?;
     let now = crate::sync::now();
-    let blocked = tokio::task::spawn_blocking({
-        let path = path.clone();
-        move || -> ApiResult<Option<BlockedSong>> {
+    let read = |p: PathBuf| std::fs::read_to_string(p).ok();
+    let info = trash::Info {
+        folder: root.clone(),
+        path: path
+            .strip_prefix(&root)
+            .unwrap_or(&path)
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/"),
+        title: track.title.clone(),
+        artist: track.artist.clone(),
+        duration_ms: track.duration_ms,
+        deleted_at: now,
+        song: crate::libfile::song_at(s, &path, id).await?,
+        edits: s
+            .with_library({
+                let path = path.clone();
+                move |l| {
+                    let mut all = l.overrides()?;
+                    Ok(all.remove(path.to_string_lossy().as_ref()))
+                }
+            })
+            .await?
+            .unwrap_or_default(),
+        hidden_at,
+        system: how.trashed,
+        batch: how.batch.clone(),
+        lyrics: read(crate::lyrics::kept_path(s, &path)),
+        found_lyrics: read(crate::lyrics::found_path(s, &path)),
+    };
+    let (block, trashed) = (how.block, how.trashed);
+    let (blocked, undo) = tokio::task::spawn_blocking({
+        let (s, path) = (s.clone(), path.clone());
+        move || -> ApiResult<(Option<BlockedSong>, Option<String>)> {
             // An unplugged drive: the file would be back with it.
             if !root.is_dir() {
                 return Err(conflict(
@@ -213,29 +312,51 @@ async fn remove_file(s: &AppState, id: Option<i64>, track: Track, block: bool) -
                 source: track.source,
                 blocked_at: now,
             });
-            match std::fs::remove_file(&path) {
-                Ok(()) => {}
+            let kept = match std::fs::metadata(&path) {
+                Ok(m) if m.is_file() => trash::keep(
+                    &s,
+                    &root,
+                    &path,
+                    trash::Info {
+                        system: false,
+                        ..info
+                    },
+                )
+                .map(Some),
+                Ok(_) => return Err(conflict("the file couldn't be deleted: it's a folder")),
                 // Already gone: only the library still lists it.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    tracing::warn!("couldn't delete {}: {e}", path.display());
-                    return Err(match e.kind() {
-                        std::io::ErrorKind::PermissionDenied
-                        | std::io::ErrorKind::ReadOnlyFilesystem => ApiError::new(
-                            StatusCode::FORBIDDEN,
-                            "FluidMusic isn't allowed to delete files in that folder",
-                        ),
-                        _ => conflict(format!("the file couldn't be deleted: {e}")),
-                    });
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if trashed {
+                        trash::keep(&s, &root, &path, info).map(Some)
+                    } else {
+                        Ok(None)
+                    }
                 }
-            }
+                Err(e) => Err(e),
+            };
+            let undo = kept.map_err(|e| {
+                tracing::warn!("couldn't delete {}: {e}", path.display());
+                match e.kind() {
+                    std::io::ErrorKind::PermissionDenied
+                    | std::io::ErrorKind::ReadOnlyFilesystem => ApiError::new(
+                        StatusCode::FORBIDDEN,
+                        "FluidMusic isn't allowed to delete files in that folder",
+                    ),
+                    _ => conflict(format!("the file couldn't be deleted: {e}")),
+                }
+            })?;
             remove_empty_folders(&path, &root);
-            Ok(blocked)
+            Ok((blocked, undo))
         }
     })
     .await??;
 
-    Ok(Gone { id, path, blocked })
+    Ok(Gone {
+        id,
+        path,
+        blocked,
+        undo,
+    })
 }
 
 /// Takes songs whose files were deleted out of the library, with what was
@@ -275,7 +396,7 @@ async fn forget(s: &AppState, gone: Vec<Gone>) -> ApiResult<()> {
     Ok(())
 }
 
-fn conflict(msg: impl Into<String>) -> ApiError {
+pub(crate) fn conflict(msg: impl Into<String>) -> ApiError {
     ApiError::new(StatusCode::CONFLICT, msg)
 }
 

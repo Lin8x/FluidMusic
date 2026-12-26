@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +38,7 @@ import org.fluidmusic.android.data.NamePart
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.BlockedSong
+import org.fluidmusic.android.data.DeletedSong
 import org.fluidmusic.android.data.HiddenFile
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.formatTime
@@ -73,9 +75,24 @@ fun rememberBlockedSongs(app: AppState, rev: Int = 0): List<BlockedSong> {
     return list
 }
 
+/** Deleted songs that can still be put back (admin); empty when this connection can't see them. */
+@Composable
+fun rememberDeletedSongs(app: AppState): List<DeletedSong> {
+    var list by remember { mutableStateOf<List<DeletedSong>>(emptyList()) }
+    LaunchedEffect(app.conn?.url, RestoreAsk.changes, app.tracks) {
+        list = if (!canManage(app)) emptyList() else runCatching { app.api?.deleted() ?: emptyList() }.getOrDefault(emptyList())
+    }
+    return list
+}
+
+/** Deleted songs as Hidden lists them: the ones deleted together under one name. */
+fun deletedGroups(list: List<DeletedSong>): List<Pair<String?, List<DeletedSong>>> =
+    list.groupBy { it.batch?.id ?: it.id }.values.map { songs -> songs.first().batch?.name.takeIf { songs.size > 1 } to songs }
+
 /**
  * Your Library › Hidden: every file kept out of your music, grouped by why,
- * each with Put back and Delete, and the deleted songs kept from coming back.
+ * each with Put back and Delete, the songs deleted in the last 30 days with Restore,
+ * and the deleted songs kept from coming back.
  */
 @Composable
 fun HiddenScreen() {
@@ -83,11 +100,13 @@ fun HiddenScreen() {
     val scope = rememberCoroutineScope()
     var rev by remember { mutableIntStateOf(0) }
     var only by remember { mutableStateOf<String?>(null) }
-    val files = rememberHiddenFiles(app, rev)
-    val blocked = rememberBlockedSongs(app, rev)
+    val files = rememberHiddenFiles(app, rev + RestoreAsk.changes)
+    val blocked = rememberBlockedSongs(app, rev + RestoreAsk.changes)
+    val deleted = rememberDeletedSongs(app)
     val songs = notSongs(app)
     val groups = HIDDEN_GROUPS.map { (k, title) -> Triple(k, title, songs.count { app.kindOf(it) == k }) } +
         Triple("hidden", "Just hidden", files?.size ?: 0) +
+        Triple("deleted", "Recently deleted", deleted.size) +
         Triple("blocked", "Deleted, kept from coming back", blocked.size)
     val present = groups.filter { it.third > 0 }
     val total = present.sumOf { it.third }
@@ -95,7 +114,7 @@ fun HiddenScreen() {
         item {
             T("Hidden", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(4.dp))
-            Muted("Files kept out of Home, mixes and your music. They stay on disk until you delete them. Put one back to make it a song again.", 13.sp)
+            Muted("Files kept out of Home, mixes and your music. They stay on disk until you delete them. Put one back to make it a song again. Deleted songs stay here for 30 days, so you can restore them.", 13.sp)
             if (files != null && total == 0) {
                 Muted("Nothing is hidden. To hide a voice memo, a podcast episode or a sound, open a song's menu and choose Move out of music or Hide from library.", 14.sp, Modifier.padding(vertical = 16.dp))
             }
@@ -109,9 +128,29 @@ fun HiddenScreen() {
         }
         present.filter { only == null || it.first == only }.forEach { (k, title, n) ->
             item {
-                Section(title, if (n == 1) "1 file" else "$n files") {
+                val what = if (k == "deleted" || k == "blocked") "song" else "file"
+                Section(title, if (n == 1) "1 $what" else "$n ${what}s") {
                     Column(Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(14.dp))) {
-                        if (k == "blocked") {
+                        if (k == "deleted") {
+                            deletedGroups(deleted).forEachIndexed { i, (name, list) ->
+                                if (i > 0) Line()
+                                if (name != null) {
+                                    val all = "${list.size} songs by $name"
+                                    HidRow(name, emptyList(), "${list.size} songs deleted together", null, "Restore all", icon = Icons.Filled.Delete, onDelete = { DeleteAsk.open = DeleteAsk(list, all) }) {
+                                        RestoreAsk.open = RestoreAsk(list.map { it.id }, all)
+                                    }
+                                    Line()
+                                }
+                                list.forEachIndexed { j, d ->
+                                    if (j > 0) Line()
+                                    val called = d.title ?: d.name
+                                    val days = d.daysLeft()
+                                    HidRow(called, nameParts(d.artist, app.knownArtists), if (days == 1) "1 day left" else "$days days left", null, "Restore", icon = Icons.Filled.Delete, onDelete = { DeleteAsk.open = DeleteAsk(listOf(d), called) }) {
+                                        RestoreAsk.open = RestoreAsk(listOf(d.id), called)
+                                    }
+                                }
+                            }
+                        } else if (k == "blocked") {
                             blocked.forEachIndexed { i, b ->
                                 if (i > 0) Line()
                                 HidRow(b.title ?: b.name, nameParts(b.artist, app.knownArtists), if (b.title != null) "" else b.name, null, "Allow again") {
@@ -126,12 +165,7 @@ fun HiddenScreen() {
                             files.orEmpty().forEachIndexed { i, h ->
                                 if (i > 0) Line()
                                 HidRow(h.title ?: h.name, nameParts(h.artist, app.knownArtists), if (h.exists) h.name else "File not found", null, onDelete = { DeleteAsk.open = DeleteAsk(h) }) {
-                                    scope.launch {
-                                        val err = runCatching { app.api!!.unhide(h.path) }.exceptionOrNull()?.message
-                                        app.showToast(err ?: "${h.title ?: h.name} is back in your music")
-                                        app.refreshLibrary()
-                                        rev++
-                                    }
+                                    scope.launch { putBack(app, h) }
                                 }
                             }
                         } else {
@@ -154,13 +188,13 @@ fun HiddenScreen() {
 private fun Line() = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(P.pal.ctl.color()))
 
 @Composable
-private fun HidRow(title: String, by: List<NamePart>, rest: String, t: Track?, action: String = "Put back", onDelete: (() -> Unit)? = null, putBack: () -> Unit) {
+private fun HidRow(title: String, by: List<NamePart>, rest: String, t: Track?, action: String = "Put back", icon: ImageVector = Icons.Filled.VisibilityOff, onDelete: (() -> Unit)? = null, putBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (t != null) {
             Box(Modifier.tappable { Playback.playTracks(listOf(t)) }) { TrackCover(t, 40.dp) }
         } else {
             Box(Modifier.size(40.dp).background(P.pal.ctl.color(), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.VisibilityOff, null, tint = P.pal.muted.color(), modifier = Modifier.size(18.dp))
+                Icon(icon, null, tint = P.pal.muted.color(), modifier = Modifier.size(18.dp))
             }
         }
         Spacer(Modifier.width(12.dp))

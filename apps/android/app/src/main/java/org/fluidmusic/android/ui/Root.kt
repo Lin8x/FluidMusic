@@ -3,6 +3,7 @@ package org.fluidmusic.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -45,7 +46,16 @@ fun Root(app: AppState, tv: Boolean, sync: Sync, backups: Backups) {
                     Box(
                         Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp)
                             .background(pal.ink.color(), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) { T(msg, 13.sp, FontWeight.SemiBold, pal.bg.color()) }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T(msg, 13.sp, FontWeight.SemiBold, pal.bg.color(), modifier = Modifier.weight(1f, fill = false))
+                            if (app.toastUndo != null) {
+                                Box(Modifier.padding(start = 6.dp).tappable(RoundedCornerShape(7.dp)) { app.undoFromToast() }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    T("Undo", 13.sp, FontWeight.ExtraBold, pal.bg.color())
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

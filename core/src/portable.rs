@@ -177,8 +177,8 @@ pub struct Song {
     /// app's own setting is used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visual: Option<String>,
-    /// Unix time in seconds the song was deleted for good. Only its id is
-    /// kept then, so a new song never takes over its likes and playlists.
+    /// Unix time in seconds the song was deleted. Only its id is
+    /// kept here then, so a new song never takes over its likes and playlists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted_at: Option<i64>,
 }
@@ -447,6 +447,41 @@ pub fn delete_song(file: &mut LibraryFile, path: &Path, id: Option<i64>, now: i6
             s.delete(now);
         }
     }
+}
+
+/// Takes a deleted song back in, with its old id and edits, now that its file
+/// is at `path` again (inside `folder`). [`reconcile`] then gives the library's
+/// song that id. Does nothing when the id has gone to another song.
+pub fn restore_song(file: &mut LibraryFile, song: Song, folder: &Path, path: &Path, now: i64) {
+    let Some(rel) = relative(folder, path) else {
+        return;
+    };
+    let same_id = |s: &Song| s.id == song.id;
+    if file
+        .songs
+        .iter()
+        .any(|s| same_id(s) && s.deleted_at.is_none())
+    {
+        return;
+    }
+    // Newer than the note that it was deleted, in any copy of the library file.
+    let deleted = file
+        .songs
+        .iter()
+        .find(|s| same_id(s))
+        .map_or(0, |s| s.seen_at);
+    let folder = folder.to_string_lossy().into_owned();
+    // Its file may have been found again as a new song meanwhile.
+    file.songs
+        .retain(|s| !same_id(s) && !(s.folder == folder && s.path == rel));
+    file.songs.push(Song {
+        folder,
+        path: rel,
+        seen_at: now.max(deleted + 1),
+        missing_since: None,
+        deleted_at: None,
+        ..song
+    });
 }
 
 fn relative(folder: &Path, path: &Path) -> Option<String> {

@@ -46,22 +46,13 @@ val MOVE_OUT = listOf(
     "sound" to "It's a sound or ringtone",
 )
 
-/** Moves a song out of your music as [kind] ("podcast", "memo", …), or hides its file for "hide". */
+/** Moves a song out of your music as [kind] ("podcast", "memo", …). */
 fun moveOutOfMusic(app: AppState, t: Track, kind: String) {
-    if (kind != "hide") {
-        app.setKind(t, kind)
-        val label = org.fluidmusic.android.data.FILE_KINDS.firstOrNull { it.first == kind }?.second?.lowercase() ?: kind
-        app.showToast("${t.displayTitle} is now a $label. Find it in Your Library › Hidden.")
-        return
-    }
-    app.scope.launch {
-        try {
-            app.api!!.hide(t.id)
-            app.refreshLibrary()
-            app.showToast("${t.displayTitle} is hidden. The file is kept: put it back in Your Library › Hidden.")
-        } catch (e: Exception) {
-            app.showToast(e.message ?: "Couldn't hide it")
-        }
+    app.setKind(t, kind)
+    val label = org.fluidmusic.android.data.FILE_KINDS.firstOrNull { it.first == kind }?.second?.lowercase() ?: kind
+    app.showToast("${t.displayTitle} is now a $label. Find it in Your Library › Hidden.") {
+        app.setKind(t, "song")
+        app.showToast("${t.displayTitle} is back in your music")
     }
 }
 
@@ -130,7 +121,7 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                         DropdownMenuItem({ Text("Move out of music") }, { level = "hide" }, trailingIcon = { Arrow() })
                     }
                     if (canManage(app)) {
-                        DropdownMenuItem({ Text("Hide from library") }, { close(); moveOutOfMusic(app, t, "hide") })
+                        DropdownMenuItem({ Text("Hide from library…") }, { close(); HideAsk.open = t })
                         DropdownMenuItem({ Text("Delete song…", color = BAD) }, { close(); DeleteAsk.open = DeleteAsk(t) })
                     }
                 }

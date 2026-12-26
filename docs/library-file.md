@@ -36,8 +36,20 @@ file from a newer version rather than overwrite it.
 `blocked` lists deleted songs you chose to keep from coming back, by title,
 artist, length, source and fingerprint. Scans, downloads and added files leave
 them out until you allow them again in Your Library › Hidden. A song you
-deleted for good keeps only its `id` and `deleted_at` in `songs`, so a new
+deleted keeps only its `id` and `deleted_at` in `songs`, so a new
 song never takes over its likes and playlists.
+
+## Recently deleted
+
+A deleted song can be put back for 30 days, in Your Library › Hidden. Its file
+is moved to `.fluidmusic/deleted/` in the same music folder, next to an
+`info.json` that says where it was and what was known about it (its `id` and
+edits, as in `songs`). Putting it back gives it that `id` again, so it's back
+in your likes and playlists. After 30 days, or when you delete it for good,
+both are removed. Until then the file still takes up space.
+
+On Android, songs that another app put on the phone go to Android's own bin
+instead, which also keeps them for 30 days. Only that phone can put them back.
 
 Likes, playlists and listening history are **not** in it: they stay
 encrypted in the profiles (see [encryption.md](encryption.md)), and come back

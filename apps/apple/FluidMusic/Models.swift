@@ -188,6 +188,52 @@ struct DeletedSongs: Codable {
     struct Failed: Codable { let id: Int64; let error: String }
     var deleted: [Int64]
     var failed: [Failed]
+    /// What puts them back; older servers have none.
+    var undo: [String]?
+}
+
+/// What puts one deleted song back.
+struct UndoDelete: Codable { var undo: [String]? }
+
+/// A deleted song that can still be put back. `name` is the deleted file's name, and the times are Unix seconds.
+struct DeletedSong: Codable, Identifiable, Equatable {
+    /// Songs deleted together, such as everything by an artist.
+    struct Batch: Codable, Equatable { var id: String; var name: String }
+    var id: String
+    var name: String
+    var title: String?
+    var artist: String?
+    var expires_at: Int64
+    var batch: Batch?
+    /// Set when an Android phone keeps the file in its own bin. Only that phone can put it back.
+    var system_path: String?
+
+    func daysLeft(now: Int64 = Int64(Date().timeIntervalSince1970)) -> Int { max(1, Int((expires_at - now + 86_399) / 86_400)) }
+}
+
+struct DeletedSongList: Codable { var deleted: [DeletedSong] }
+
+/// Deleted songs under one name when they were deleted together.
+struct DeletedGroup: Identifiable {
+    var id: String
+    var name: String?
+    var songs: [DeletedSong]
+
+    static func of(_ list: [DeletedSong]) -> [DeletedGroup] {
+        var out: [DeletedGroup] = []
+        for d in list {
+            let id = d.batch?.id ?? d.id
+            if let i = out.firstIndex(where: { $0.id == id }) { out[i].songs.append(d) } else { out.append(DeletedGroup(id: id, name: d.batch?.name, songs: [d])) }
+        }
+        return out.map { g in g.songs.count > 1 ? g : DeletedGroup(id: g.id, name: nil, songs: g.songs) }
+    }
+}
+
+/// The answer to putting deleted songs back, or removing them for good.
+struct RestoredSongs: Codable {
+    struct Failed: Codable { let id: String; let error: String }
+    var restored: [String]?
+    var failed: [Failed]
 }
 
 struct SearchResults: Codable {
@@ -213,6 +259,8 @@ struct HiddenFile: Codable, Identifiable, Equatable {
     var artist: String?
     var id: String { path }
 }
+
+struct HidFile: Codable { var hidden: HiddenFile }
 
 struct HiddenFiles: Codable { var hidden: [HiddenFile] }
 

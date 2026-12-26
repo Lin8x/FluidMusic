@@ -923,7 +923,7 @@ function NotMusic() {
   return (
     <div class="set-block">
       <div class="set-t">Hidden and deleted songs</div>
-      <div class="set-s">Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, files you hid, and deleted songs kept from coming back are in Your Library › Hidden.</div>
+      <div class="set-s">Voice memos, podcast episodes, audiobooks and sounds you moved out of your music, files you hid, songs you deleted in the last 30 days, and deleted songs kept from coming back are in Your Library › Hidden.</div>
       <Row title="Hidden" sub={n ? `${n} ${n === 1 ? 'item' : 'items'}` : 'Nothing hidden'}>
         <button class="b btn sm" onClick={() => go({ name: 'hidden' })}>
           Open

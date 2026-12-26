@@ -1,4 +1,4 @@
-//! Deleting songs for good, and keeping them from coming back. Every file
+//! Deleting songs, putting them back, and keeping them away. Every file
 //! here is made in a temporary folder.
 
 use std::path::Path;
@@ -140,7 +140,10 @@ async fn deleting_removes_the_file_and_only_that_file() {
     let id = l.id("Static Bloom").await;
     let (st, v) = l.call("DELETE", &format!("/api/tracks/{id}"), "").await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(v, json!({ "deleted": true, "blocked": false }));
+    assert_eq!(
+        (&v["deleted"], &v["blocked"]),
+        (&json!(true), &json!(false))
+    );
     assert!(!l.file(BLOOM).exists());
     // Its album folder is empty now; the artist's still holds another album.
     assert!(!l.file("Harbor Lights/Bloom").exists());
@@ -335,7 +338,11 @@ async fn an_artists_songs_go_together_and_the_artist_with_them() {
         )
         .await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(v, json!({ "deleted": ids, "failed": [] }));
+    assert_eq!(
+        (&v["deleted"], &v["failed"]),
+        (&json!(ids), &json!([])),
+        "{v}"
+    );
     assert!(!l.file("Harbor Lights").exists());
     // The song with Mira Vale is gone from her page too; hers alone stays.
     assert_eq!(l.titles().await, ["Alone"]);
@@ -379,4 +386,215 @@ async fn a_song_that_cant_be_deleted_doesnt_stop_the_others() {
     assert_eq!(l.titles().await, ["Low Tide"]);
     let (_, v) = l.call("GET", "/api/blocked", "").await;
     assert_eq!(v["blocked"], json!([]));
+}
+
+impl Lib {
+    /// Recently deleted, by title, with the keys that put songs back.
+    async fn deleted(&self) -> Vec<(String, String)> {
+        let (st, v) = self.call("GET", "/api/deleted", "").await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        let mut out: Vec<_> = v["deleted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d["title"].as_str().unwrap().to_owned(),
+                    d["id"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    async fn restore(&self, keys: &Value) -> Value {
+        let body = json!({ "ids": keys }).to_string();
+        let (st, v) = self.call("POST", "/api/deleted/restore", body).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        v
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_puts_a_song_back_as_it_was() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide"), (BLOOM, 2, "Static Bloom")]).await;
+    let bytes = std::fs::read(l.file(BLOOM)).unwrap();
+    let id = l.id("Static Bloom").await;
+    // A setting kept in the library file, to see that it comes back too.
+    let visual = format!("/api/tracks/{id}/visual");
+    let body = json!({ "visual": "Waves" }).to_string();
+    let (st, v) = l.call("PUT", &visual, body).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+
+    let (_, v) = l
+        .call("DELETE", &format!("/api/tracks/{id}?block=true"), "")
+        .await;
+    l.scan().await;
+    assert_eq!(l.titles().await, ["Low Tide"]);
+    assert_eq!(l.deleted().await.len(), 1);
+    // A new song doesn't take its id.
+    song(&l.file("new.wav"), 3, "Night Ferry", None);
+    l.scan().await;
+
+    let r = l.restore(&v["undo"]).await;
+    assert_eq!((&r["restored"], &r["failed"]), (&v["undo"], &json!([])));
+    assert_eq!(std::fs::read(l.file(BLOOM)).unwrap(), bytes);
+    assert_eq!(l.id("Static Bloom").await, id);
+    let (_, vis) = l.call("GET", "/api/visuals", "").await;
+    assert!(vis.to_string().contains("Waves"), "{vis}");
+    let (_, b) = l.call("GET", "/api/blocked", "").await;
+    assert_eq!(b["blocked"], json!([]));
+    assert!(l.deleted().await.is_empty());
+    assert!(!l.file(".fluidmusic/deleted").exists());
+    l.scan().await;
+    assert_eq!(l.id("Static Bloom").await, id);
+    assert_eq!(l.songs().await.len(), 3);
+
+    // It's back already, so a second try says so.
+    let r = l.restore(&v["undo"]).await;
+    assert_eq!(r["failed"][0]["status"], 404, "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_never_replaces_a_file_and_brings_many_back() {
+    let l = Lib::new(&[
+        (LOW, 1, "Low Tide"),
+        (BLOOM, 2, "Static Bloom"),
+        ("Harbor Lights/Salt/03 Both.wav", 3, "Both"),
+    ])
+    .await;
+    let before = l.songs().await;
+    let ids: Vec<i64> = before.iter().map(|s| s.1).collect();
+    let body = json!({ "ids": ids, "name": "Harbor Lights" }).to_string();
+    let (_, v) = l.call("POST", "/api/tracks/delete", body).await;
+    assert_eq!(v["undo"].as_array().unwrap().len(), 3, "{v}");
+    let (_, d) = l.call("GET", "/api/deleted", "").await;
+    assert!(
+        d["deleted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["batch"]["name"] == "Harbor Lights"
+                && x["batch"]["id"] == d["deleted"][0]["batch"]["id"]),
+        "{d}"
+    );
+
+    // Another file has taken one's place meanwhile.
+    song(&l.file(LOW), 9, "Newcomer", None);
+    let theirs = std::fs::read(l.file(LOW)).unwrap();
+    l.scan().await;
+    let r = l.restore(&v["undo"]).await;
+    assert_eq!(r["failed"], json!([]));
+    assert_eq!(std::fs::read(l.file(LOW)).unwrap(), theirs);
+    assert!(l.file("Harbor Lights/Salt/01 Low Tide (2).wav").exists());
+    let after = l.songs().await;
+    assert_eq!(after.len(), 4);
+    for s in &before {
+        assert!(after.contains(s), "{s:?} isn't in {after:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_file_comes_back_hidden() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide")]).await;
+    let id = l.id("Low Tide").await;
+    let body = json!({ "track_id": id }).to_string();
+    l.call("POST", "/api/hidden", body).await;
+    let path = l.file(LOW).to_string_lossy().replace(' ', "%20");
+    let (st, v) = l
+        .call("DELETE", &format!("/api/hidden/file?path={path}"), "")
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    l.restore(&v["undo"]).await;
+    assert!(l.file(LOW).exists());
+    assert!(l.songs().await.is_empty());
+    let (_, h) = l.call("GET", "/api/hidden", "").await;
+    assert_eq!(h["hidden"][0]["title"], "Low Tide");
+    let (st, _) = l
+        .call("DELETE", &format!("/api/hidden?path={path}"), "")
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(l.id("Low Tide").await, id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleted_songs_go_for_good_when_asked_or_after_a_month() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide"), (BLOOM, 2, "Static Bloom")]).await;
+    for t in ["Low Tide", "Static Bloom"] {
+        let id = l.id(t).await;
+        l.call("DELETE", &format!("/api/tracks/{id}"), "").await;
+    }
+    let list = l.deleted().await;
+    assert_eq!(list.len(), 2);
+    let kept = |key: &str| l.file(&format!(".fluidmusic/deleted/{key}"));
+    assert!(kept(&list[0].1).is_dir());
+    let body = json!({ "ids": [list[0].1] }).to_string();
+    let (st, v) = l.call("POST", "/api/deleted/remove", body).await;
+    assert_eq!((st, &v["failed"]), (StatusCode::OK, &json!([])));
+    assert!(!kept(&list[0].1).exists());
+    assert_eq!(l.deleted().await, list[1..]);
+
+    // The other one was deleted a month and a bit ago.
+    let info = kept(&list[1].1).join("info.json");
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&info).unwrap()).unwrap();
+    v["deleted_at"] = json!(v["deleted_at"].as_i64().unwrap() - 31 * 24 * 60 * 60);
+    std::fs::write(&info, v.to_string()).unwrap();
+    l.scan().await;
+    assert!(!kept(&list[1].1).exists());
+    assert!(l.deleted().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn info_in_the_music_folder_cant_name_another_place() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide")]).await;
+    let id = l.id("Low Tide").await;
+    let (_, v) = l.call("DELETE", &format!("/api/tracks/{id}"), "").await;
+    let key = v["undo"][0].as_str().unwrap();
+    let info = l.file(&format!(".fluidmusic/deleted/{key}/info.json"));
+    let mut i: Value = serde_json::from_slice(&std::fs::read(&info).unwrap()).unwrap();
+    i["path"] = json!("../../01 Low Tide.wav");
+    std::fs::write(&info, i.to_string()).unwrap();
+    let r = l.restore(&v["undo"]).await;
+    assert_eq!(r["restored"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_the_phone_keeps_comes_back_once_the_phone_put_it_back() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide"), (BLOOM, 2, "Static Bloom")]).await;
+    let id = l.id("Low Tide").await;
+    // Android renames a file in its bin, in the same folder.
+    let bin = l.file("Harbor Lights/Salt/.trashed-1-01 Low Tide.wav");
+    std::fs::rename(l.file(LOW), &bin).unwrap();
+    let (st, v) = l
+        .call("DELETE", &format!("/api/tracks/{id}?trashed=true"), "")
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, d) = l.call("GET", "/api/deleted", "").await;
+    assert_eq!(
+        d["deleted"][0]["system_path"],
+        l.file(LOW).to_string_lossy().as_ref()
+    );
+    let r = l.restore(&v["undo"]).await;
+    assert_eq!(r["failed"][0]["status"], 409, "{r}");
+    std::fs::rename(&bin, l.file(LOW)).unwrap();
+    // A scan may see it first, as a new song.
+    l.scan().await;
+    assert_ne!(l.id("Low Tide").await, id);
+    let r = l.restore(&v["undo"]).await;
+    assert_eq!(r["failed"], json!([]));
+    assert_eq!(l.id("Low Tide").await, id);
+    assert_eq!(l.songs().await.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_song_without_a_file_has_nothing_to_undo() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide")]).await;
+    let id = l.id("Low Tide").await;
+    std::fs::remove_file(l.file(LOW)).unwrap();
+    let (st, v) = l.call("DELETE", &format!("/api/tracks/{id}"), "").await;
+    assert_eq!((st, &v["undo"]), (StatusCode::OK, &json!([])));
+    assert!(l.deleted().await.is_empty());
+    let (st, _) = l.call_as("not-a-token", "GET", "/api/deleted", "").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
 }

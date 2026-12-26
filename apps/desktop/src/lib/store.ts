@@ -304,10 +304,16 @@ export function forward(): void {
 export type Overlay = null | 'palette' | 'playon' | 'profile' | 'nowplaying' | 'rewind' | 'addmusic';
 export const overlay = signal<Overlay>(null);
 
-export const toast = signal<{ text: string; id: number } | null>(null);
+/** Something to do about what a toast says, such as undoing it. */
+export interface ToastAction {
+  label: string;
+  run: () => unknown;
+}
+export const toast = signal<{ text: string; id: number; action?: ToastAction } | null>(null);
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function showToast(text: string): void {
-  toast.value = { text, id: Date.now() };
+export function showToast(text: string, action?: ToastAction): void {
+  toast.value = { text, id: Date.now(), action };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toast.value = null), 3200);
+  // Longer when there is something to press.
+  toastTimer = setTimeout(() => (toast.value = null), action ? 8000 : 3200);
 }

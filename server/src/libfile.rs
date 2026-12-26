@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
-use fluidmusic_core::portable::{self, LibraryFile};
+use fluidmusic_core::portable::{self, LibraryFile, Song};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -305,6 +305,24 @@ pub async fn sync_with(s: &AppState, change: Option<Change>) -> ApiResult<()> {
 
 pub async fn sync(s: &AppState) -> ApiResult<()> {
     sync_with(s, None).await
+}
+
+/// What the library file has about the song whose file is at `path`, or
+/// that has this id.
+pub async fn song_at(s: &AppState, path: &Path, id: Option<i64>) -> ApiResult<Option<Song>> {
+    if lock(&s.inner.library_file.current).is_none() {
+        sync(s).await?;
+    }
+    Ok(lock(&s.inner.library_file.current).as_ref().and_then(|f| {
+        f.songs
+            .iter()
+            .filter(|x| x.deleted_at.is_none())
+            .find(|x| {
+                id == Some(x.id)
+                    || (!x.folder.is_empty() && Path::new(&x.folder).join(&x.path) == path)
+            })
+            .cloned()
+    }))
 }
 
 /// Records a tag edit made in FluidMusic.

@@ -537,6 +537,17 @@ export function Toast() {
   return (
     <div class="toast" role="status" key={t.id}>
       {t.text}
+      {t.action && (
+        <button
+          class="b toast-act"
+          onClick={() => {
+            toast.value = null;
+            void t.action!.run();
+          }}
+        >
+          {t.action.label}
+        </button>
+      )}
     </div>
   );
 }

@@ -4,7 +4,12 @@ import { act } from 'preact/test-utils';
 import { DeleteSong } from './DeleteSong';
 import { askDeleteArtist, askDeleteSong, deleteAsk } from '../lib/deleteSong';
 import { ApiError, type ArtistDetail, type Track } from '../lib/api';
-import { api, conn, settings } from '../lib/store';
+import { api, conn, settings, toast } from '../lib/store';
+import { deletedSongs, hideAsk, keepsDeleted } from '../lib/hidden';
+import type { DeletedSong } from '../lib/api';
+import { askDeleteForGood } from '../lib/deleteSong';
+import { deletedGroups } from '../views/Hidden';
+import { Toast } from './Overlays';
 
 const song = { id: 7, album_id: 1, artist_id: 1, title: 'Low Tide', artist: 'Harbor Lights', duration_ms: 1000 } as Track;
 let root: HTMLElement | null = null;
@@ -106,7 +111,7 @@ describe('Delete artist', () => {
     await ask();
     act(() => box().click());
     await act(async () => button('Delete 2 songs').click());
-    expect(del).toHaveBeenCalledExactlyOnceWith([7, 8], true);
+    expect(del).toHaveBeenCalledExactlyOnceWith([7, 8], true, 'Harbor Lights');
     await vi.waitFor(() => expect(done).toHaveBeenCalledWith(true));
   });
 
@@ -130,5 +135,98 @@ describe('Delete artist', () => {
     await ask();
     await act(async () => button('Delete 2 songs').click());
     await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('too old'));
+  });
+});
+
+describe('Undo', () => {
+  const press = () => act(async () => document.querySelector<HTMLButtonElement>('.toast-act')!.click());
+  const mountBoth = () => {
+    mount();
+    act(() =>
+      render(
+        <>
+          <DeleteSong />
+          <Toast />
+        </>,
+        root!,
+      ),
+    );
+  };
+  beforeEach(() => {
+    conn.value = { url: 'http://x', token: 'fm_x', local: true } as typeof conn.value;
+    settings.value = { ...settings.value, blockDeleted: undefined };
+    deleteAsk.value = null;
+    hideAsk.value = null;
+    toast.value = null;
+    keepsDeleted.value = null;
+    api.value!.deleted = vi.fn().mockResolvedValue({ deleted: [], days: 30 }) as never;
+  });
+
+  it('puts a deleted song back, and says beforehand that it can', async () => {
+    api.value!.deleteSong = vi.fn().mockResolvedValue({ deleted: true, blocked: false, undo: ['k1'] }) as never;
+    const restore = vi.fn().mockResolvedValue({ restored: ['k1'], failed: [] });
+    api.value!.restoreDeleted = restore as never;
+    mountBoth();
+    await act(async () => askDeleteSong(song));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('You can put it back for 30 days'));
+    await act(async () => button('Delete song').click());
+    await vi.waitFor(() => expect(document.querySelector('.toast-act')).toBeTruthy());
+    await press();
+    expect(restore).toHaveBeenCalledExactlyOnceWith(['k1']);
+    await vi.waitFor(() => expect(toast.value?.text).toBe('Low Tide is back in your music'));
+  });
+
+  it("doesn't promise it on an older server", async () => {
+    api.value!.deleted = vi.fn().mockRejectedValue(new ApiError(404, 'not found')) as never;
+    api.value!.deleteSong = vi.fn().mockResolvedValue({ deleted: true, blocked: false }) as never;
+    mountBoth();
+    await act(async () => askDeleteSong(song));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("This can't be undone."));
+    await act(async () => button('Delete song').click());
+    await vi.waitFor(() => expect(toast.value?.text).toBe('Deleted Low Tide'));
+    expect(document.querySelector('.toast-act')).toBeNull();
+  });
+
+  it('asks before hiding a song, and unhides it', async () => {
+    const hide = vi.fn().mockResolvedValue({ hidden: { path: '/music/low.flac', name: 'low.flac', title: 'Low Tide' } });
+    const unhide = vi.fn().mockResolvedValue({ unhidden: true });
+    api.value!.hide = hide as never;
+    api.value!.unhide = unhide as never;
+    mountBoth();
+    act(() => void (hideAsk.value = song));
+    expect(document.body.textContent).toContain('Hide “Low Tide”?');
+    expect(document.activeElement).toBe(button('Cancel'));
+    act(() => button('Cancel').click());
+    expect(hide).not.toHaveBeenCalled();
+    act(() => void (hideAsk.value = song));
+    await act(async () => button('Hide song').click());
+    await vi.waitFor(() => expect(document.querySelector('.toast-act')).toBeTruthy());
+    expect(hide).toHaveBeenCalledExactlyOnceWith(7);
+    await press();
+    expect(unhide).toHaveBeenCalledExactlyOnceWith('/music/low.flac');
+  });
+
+  it('asks again before a deleted song goes for good', async () => {
+    const remove = vi.fn().mockResolvedValue({ failed: [] });
+    api.value!.removeDeleted = remove as never;
+    const d = { id: 'k1', name: 'low.flac', title: 'Low Tide', batch: null } as DeletedSong;
+    deletedSongs.value = [d];
+    mountBoth();
+    act(() => askDeleteForGood([d], 'Low Tide'));
+    expect(document.body.textContent).toContain('Delete “Low Tide” for good?');
+    expect(box()).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => button('Delete for good').click());
+    expect(remove).toHaveBeenCalledExactlyOnceWith(['k1']);
+  });
+
+  it('lists songs deleted together under one name', () => {
+    const d = (id: string, batch: string | null) => ({ id, batch: batch && { id: batch, name: 'Harbor Lights' } }) as DeletedSong;
+    const groups = deletedGroups([d('a', 'x'), d('b', null), d('c', 'x'), d('e', 'y')]);
+    expect(groups.map((g) => [g.name, g.songs.map((s) => s.id)])).toEqual([
+      ['Harbor Lights', ['a', 'c']],
+      [null, ['b']],
+      [null, ['e']],
+    ]);
   });
 });

@@ -314,6 +314,7 @@ pub async fn run_scan(s: &AppState) -> ApiResult<Value> {
     if let Err(e) = crate::libfile::sync(s).await {
         tracing::warn!("can't update the library file: {}", e.message);
     }
+    crate::trash::clear_old(s).await;
     Ok(json!({ "libraries": reports }))
 }
 

@@ -20,7 +20,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,12 +39,18 @@ import kotlinx.coroutines.withContext
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.ArtistDetail
+import org.fluidmusic.android.data.DeletedSong
+import org.fluidmusic.android.data.DeletedSongs
 import org.fluidmusic.android.data.HiddenFile
 import org.fluidmusic.android.data.NotDeleted
+import org.fluidmusic.android.data.Playlist
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.playback.Playback
 
-/** A song, a file hidden from the library, or an artist and all their songs, that someone wants to delete for good. */
+/**
+ * A song, a file hidden from the library, or an artist and all their songs, that someone wants to delete,
+ * or songs in Recently deleted that should go for good.
+ */
 class DeleteAsk private constructor(
     val title: String,
     val artist: String?,
@@ -50,20 +58,29 @@ class DeleteAsk private constructor(
     private val hiddenPath: String?,
     /** Set when it's an artist and everything by them. */
     val all: ArtistDetail? = null,
+    /** Set when they're in Recently deleted already, and their files go for good. */
+    val forGood: List<DeletedSong> = emptyList(),
 ) {
     constructor(t: Track) : this(t.displayTitle, t.artist, listOf(t), null)
     constructor(f: HiddenFile) : this(f.title ?: f.name, f.artist, emptyList(), f.path)
+    constructor(list: List<DeletedSong>, title: String) : this(title, null, emptyList(), null, null, list)
     constructor(d: ArtistDetail) : this(d.artist.name, d.artist.name, d.tracks, null, d)
 
-    /** Deletes it. Returns the songs that couldn't be deleted when there are many; a single one throws. */
-    suspend fun delete(app: AppState, block: Boolean): List<NotDeleted> {
+    /**
+     * Deletes it. Says what puts it back, and which songs couldn't be deleted when there are many; a single
+     * one throws. [trashed] says Android has moved the files to its bin.
+     */
+    suspend fun delete(app: AppState, block: Boolean, trashed: Boolean): DeletedSongs {
         val api = app.api ?: throw ApiException(0, "Can't reach the server")
-        when {
-            all != null -> return api.deleteSongs(tracks.map { it.id }, block).failed
-            hiddenPath != null -> api.deleteHidden(hiddenPath, block)
-            else -> api.deleteSong(tracks.first().id, block)
+        return when {
+            forGood.isNotEmpty() -> {
+                api.removeDeleted(forGood.map { it.id }).failed.firstOrNull()?.let { throw ApiException(0, it.error) }
+                DeletedSongs()
+            }
+            all != null -> api.deleteSongs(tracks.map { it.id }, block, title, trashed)
+            hiddenPath != null -> DeletedSongs(undo = api.deleteHidden(hiddenPath, block, trashed))
+            else -> DeletedSongs(undo = api.deleteSong(tracks.first().id, block, trashed))
         }
-        return emptyList()
     }
 
     /**
@@ -107,8 +124,8 @@ fun deleteError(e: Throwable): String = when {
 }
 
 /**
- * Android's name for a music file, to ask it to delete one that belongs to
- * another app or was copied here by hand. Those can't be deleted directly.
+ * Android's name for a music file, to ask it to move one to its bin that belongs to
+ * another app or was copied here by hand. Those can't be moved directly.
  */
 private suspend fun mediaUri(ctx: Context, path: String): Uri? = withContext(Dispatchers.IO) {
     val all = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -121,7 +138,157 @@ private suspend fun mediaUri(ctx: Context, path: String): Uri? = withContext(Dis
     }.getOrNull()
 }
 
-/** "Delete this song?" Asked before every delete, since the file can't be brought back. */
+/**
+ * The files Android has in its bin for us, by where they were. Only it can put them back, and only by the
+ * name it had for them.
+ */
+private object SystemBin {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("system-bin", Context.MODE_PRIVATE)
+
+    fun remember(ctx: Context, files: Map<String, Uri>) =
+        prefs(ctx).edit().apply { files.forEach { (path, uri) -> putString(path, uri.toString()) } }.apply()
+
+    fun find(ctx: Context, path: String): Uri? = prefs(ctx).getString(path, null)?.let(Uri::parse)
+
+    fun forget(ctx: Context, paths: List<String>) = prefs(ctx).edit().apply { paths.forEach { remove(it) } }.apply()
+}
+
+/** Deleted songs that someone wants back. */
+class RestoreAsk(val ids: List<String>, val what: String) {
+    companion object {
+        /** What's being put back; null when nothing is. */
+        var open by mutableStateOf<RestoreAsk?>(null)
+
+        /** Goes up when something was deleted, hidden or put back, so the lists of those look again. */
+        var changes by mutableIntStateOf(0)
+    }
+}
+
+/** Puts deleted songs back, asking Android first for the files it keeps. */
+@Composable
+fun RestoreHost() {
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    var waiting by remember { mutableStateOf<Pair<RestoreAsk, List<String>>?>(null) }
+
+    suspend fun restore(ask: RestoreAsk) {
+        val many = ask.ids.size > 1
+        val said = try {
+            val r = app.api?.restoreDeleted(ask.ids) ?: throw ApiException(0, "Can't reach the server")
+            when {
+                r.failed.isEmpty() -> "${ask.what} ${if (many) "are" else "is"} back in your music"
+                r.restored.isEmpty() -> "Couldn't put ${if (many) "them" else "it"} back: ${r.failed.first().error}"
+                else -> "${r.restored.size} of ${songs(ask.ids.size)} are back. The rest couldn't be put back: ${r.failed.first().error}"
+            }
+        } catch (e: Exception) {
+            e.message ?: "Couldn't put it back"
+        }
+        app.refreshLibrary()
+        RestoreAsk.changes++
+        app.showToast(said)
+    }
+
+    val system = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val (ask, paths) = waiting ?: return@rememberLauncherForActivityResult
+        waiting = null
+        if (r.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        app.scope.launch {
+            restore(ask)
+            SystemBin.forget(ctx, paths)
+        }
+    }
+    val ask = RestoreAsk.open ?: return
+    LaunchedEffect(ask) {
+        RestoreAsk.open = null
+        app.scope.launch {
+            val files = if (app.conn?.local == true && Build.VERSION.SDK_INT >= 30) {
+                runCatching { app.api?.deleted() }.getOrNull().orEmpty()
+                    .filter { it.id in ask.ids }.mapNotNull { it.system_path }
+                    .mapNotNull { p -> SystemBin.find(ctx, p)?.let { p to it } }
+            } else emptyList()
+            if (files.isNotEmpty() && Build.VERSION.SDK_INT >= 30) {
+                try {
+                    val sender = MediaStore.createTrashRequest(ctx.contentResolver, files.map { it.second }, false).intentSender
+                    waiting = ask to files.map { it.first }
+                    system.launch(IntentSenderRequest.Builder(sender).build())
+                    return@launch
+                } catch (_: Exception) {
+                    // Gone from Android's bin: the library says so.
+                    waiting = null
+                }
+            }
+            restore(ask)
+        }
+    }
+}
+
+/** The song "Hide this song?" is asking about. */
+object HideAsk {
+    var open by mutableStateOf<Track?>(null)
+}
+
+/** "Hide this song?" */
+@Composable
+fun HideHost() {
+    val t = HideAsk.open ?: return
+    val app = LocalApp.current
+    val who = if (app.conn?.local == true) "It leaves your library." else "It leaves the library for everyone who uses it."
+    Confirm(
+        "Hide “${t.displayTitle}”?",
+        "$who The file isn't deleted, and you can put the song back at any time in Your Library › Hidden.",
+        "Hide song",
+        { HideAsk.open = null },
+    ) {
+        HideAsk.open = null
+        app.scope.launch {
+            try {
+                val f = app.api?.hide(t.id) ?: throw ApiException(0, "Can't reach the server")
+                if (Nav.current == Route.SongInfo(t.id)) Nav.back()
+                app.refreshLibrary()
+                RestoreAsk.changes++
+                app.showToast("${t.displayTitle} is hidden. It's in Your Library › Hidden.") { app.scope.launch { putBack(app, f) } }
+            } catch (e: Exception) {
+                app.showToast(e.message ?: "Couldn't hide it")
+            }
+        }
+    }
+}
+
+/** Lets a hidden file back into the library. */
+suspend fun putBack(app: AppState, f: HiddenFile) {
+    val err = runCatching { app.api!!.unhide(f.path) }.exceptionOrNull()
+    app.refreshLibrary()
+    RestoreAsk.changes++
+    app.showToast(if (err == null) "${f.title ?: f.name} is back in your music" else err.message ?: "Couldn't put it back")
+}
+
+/** The playlist "Delete this playlist?" is asking about. */
+object DeletePlaylistAsk {
+    var open by mutableStateOf<Playlist?>(null)
+}
+
+@Composable
+fun DeletePlaylistHost() {
+    val p = DeletePlaylistAsk.open ?: return
+    val app = LocalApp.current
+    Confirm("Delete ${p.name}?", "The songs stay in your library.", "Delete playlist", { DeletePlaylistAsk.open = null }, danger = true) {
+        DeletePlaylistAsk.open = null
+        val undo = app.deletePlaylist(p.id)
+        Nav.back()
+        app.showToast("Deleted ${p.name}", undo)
+    }
+}
+
+@Composable
+private fun Confirm(title: String, text: String, yes: String, onClose: () -> Unit, danger: Boolean = false, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(title) },
+    text = { Muted(text, 14.sp) },
+    confirmButton = { TextButton(onClick = onYes) { Text(yes, color = if (danger) Color(0xFFFF6961) else Color.Unspecified) } },
+    dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+)
+
+/** "Delete this song?" Asked before every delete. */
 @Composable
 fun DeleteHost() {
     val ask = DeleteAsk.open ?: return
@@ -130,10 +297,31 @@ fun DeleteHost() {
     var block by remember(ask) { mutableStateOf(app.settings.blockDeleted) }
     var busy by remember(ask) { mutableStateOf(false) }
     var err by remember(ask) { mutableStateOf("") }
-    val many = ask.tracks.size > 1
+    val good = ask.forGood.isNotEmpty()
+    val count = if (good) ask.forGood.size else ask.tracks.size
+    val many = count > 1
+    // What puts them back. Kept over a second try, once Android let go of the files we may not move.
+    val undo = remember(ask) { mutableListOf<String>() }
+    var binned by remember(ask) { mutableStateOf<Map<String, Uri>>(emptyMap()) }
+    // Whether the server keeps deleted songs for a while; null until it has said. Older ones don't.
+    var keeps by remember(ask) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(ask) {
+        keeps = try {
+            app.api?.deleted()?.let { true }
+        } catch (e: Exception) {
+            if (e is ApiException && (e.status == 404 || e.status == 405)) false else null
+        }
+    }
 
-    suspend fun finish() {
-        val left = ask.delete(app, block)
+    suspend fun finish(trashed: Boolean = false) {
+        val r = ask.delete(app, block, trashed)
+        undo += r.undo
+        RestoreAsk.changes++
+        val left = r.failed
+        if (good) {
+            DeleteAsk.open = null
+            return app.showToast("Deleted ${ask.title} for good")
+        }
         val kept = left.map { it.id }.toSet()
         val gone = ask.tracks.filter { it.id !in kept }
         if (gone.isNotEmpty()) {
@@ -153,7 +341,11 @@ fun DeleteHost() {
         app.refreshLibrary()
         val what = if (ask.all != null) "${songs(ask.tracks.size)} by ${ask.title}" else ask.title
         val back = if (many) "They won't come back unless you allow them" else "It won't come back unless you allow it"
-        app.showToast(if (block) "Deleted $what. $back in Your Library › Hidden." else "Deleted $what")
+        val keys = undo.toList()
+        app.showToast(
+            if (block) "Deleted $what. $back in Your Library › Hidden." else "Deleted $what",
+            if (keys.isEmpty()) null else ({ RestoreAsk.open = RestoreAsk(keys, what) }),
+        )
     }
 
     val system = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
@@ -161,10 +353,11 @@ fun DeleteHost() {
             busy = false
             return@rememberLauncherForActivityResult
         }
-        // Android deleted the files; now the library lets go of the songs.
+        // Android moved the files to its bin; now the library lets go of the songs.
+        SystemBin.remember(ctx, binned)
         err = ""
         app.scope.launch {
-            runCatching { finish() }.onFailure { err = deleteError(it) }
+            runCatching { finish(trashed = true) }.onFailure { err = deleteError(it) }
             busy = false
         }
     }
@@ -176,13 +369,14 @@ fun DeleteHost() {
             try {
                 finish()
             } catch (e: Exception) {
-                val uris = if (app.conn?.local == true && Build.VERSION.SDK_INT >= 30) {
-                    ask.refusedPaths(app, e).mapNotNull { mediaUri(ctx, it) }
-                } else emptyList()
-                if (uris.isNotEmpty() && Build.VERSION.SDK_INT >= 30) {
+                val files = if (app.conn?.local == true && Build.VERSION.SDK_INT >= 30) {
+                    ask.refusedPaths(app, e).mapNotNull { p -> mediaUri(ctx, p)?.let { p to it } }.toMap()
+                } else emptyMap()
+                if (files.isNotEmpty() && Build.VERSION.SDK_INT >= 30) {
                     // What to say when Android is told no after some songs went.
                     if (e is PartlyDeleted) err = deleteError(e)
-                    val sender = MediaStore.createDeleteRequest(ctx.contentResolver, uris).intentSender
+                    binned = files
+                    val sender = MediaStore.createTrashRequest(ctx.contentResolver, files.values.toList(), true).intentSender
                     system.launch(IntentSenderRequest.Builder(sender).build())
                     asking = true
                 } else {
@@ -197,6 +391,7 @@ fun DeleteHost() {
         title = {
             Text(
                 when {
+                    good -> "Delete ${if (many) ask.title else "“${ask.title}”"} for good?"
                     ask.all == null -> "Delete “${ask.title}”?"
                     many -> "Delete ${ask.title} and all ${ask.tracks.size} songs?"
                     else -> "Delete ${ask.title} and their 1 song?"
@@ -208,7 +403,15 @@ fun DeleteHost() {
                 val by = ask.artist?.let { " by $it" } ?: ""
                 val who = if (app.conn?.local == true) "" else ", for everyone who uses this library"
                 val files = if (many) "The files of these songs are" else "The song's file$by is"
-                Muted("$files deleted from your music folder$who. This can't be undone.", 14.sp)
+                val undoing = when (keeps) {
+                    null -> ""
+                    true -> " You can put ${if (many) "them" else "it"} back for 30 days in Your Library › Hidden."
+                    false -> " This can't be undone."
+                }
+                Muted(
+                    if (good) "The ${if (many) "files are" else "file is"} removed for good. This can't be undone." else "$files deleted from your music folder$who.$undoing",
+                    14.sp,
+                )
                 ask.all?.let { d ->
                     if (d.shared.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         T("${songs(d.shared.size)} with other artists will be gone from their pages too:", 14.sp, FontWeight.SemiBold)
@@ -222,7 +425,7 @@ fun DeleteHost() {
                         Muted("${songs(d.songsByOthers)} by others on ${ask.title}'s albums $stay, so ${ask.title} stays in your library too.", 14.sp)
                     }
                 }
-                Row(
+                if (!good) Row(
                     Modifier.fillMaxWidth().tappable { if (!busy) block = !block },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -238,7 +441,7 @@ fun DeleteHost() {
             }
         },
         confirmButton = {
-            TextButton(onClick = go, enabled = !busy) { Text(if (busy) "Deleting…" else if (many) "Delete ${ask.tracks.size} songs" else "Delete song", color = Color(0xFFFF6961)) }
+            TextButton(onClick = go, enabled = !busy) { Text(if (busy) "Deleting…" else if (good) "Delete for good" else if (many) "Delete $count songs" else "Delete song", color = Color(0xFFFF6961)) }
         },
         dismissButton = { TextButton(onClick = { DeleteAsk.open = null }, enabled = !busy) { Text("Cancel") } },
     )

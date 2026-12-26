@@ -488,7 +488,18 @@ class AppState(private val ctx: Context) {
         d.copy(playlists = d.playlists.map { if (it.id == id) it.copy(tracks = it.tracks.filterIndexed { i, _ -> i != index }) else it })
     }
 
-    fun deletePlaylist(id: String) = update { d -> d.copy(playlists = d.playlists.filter { it.id != id }) }
+    /** Deletes a playlist, and returns what puts it back in its place. */
+    fun deletePlaylist(id: String): () -> Unit {
+        val at = viewData.playlists.indexOfFirst { it.id == id }
+        val old = viewData.playlists.getOrNull(at)
+        update { d -> d.copy(playlists = d.playlists.filter { it.id != id }) }
+        return {
+            if (old != null) update { d ->
+                if (d.playlists.any { it.id == id }) d
+                else d.copy(playlists = d.playlists.toMutableList().apply { add(at.coerceAtMost(size), old) })
+            }
+        }
+    }
 
     fun resolve(keys: List<String>): List<Track> {
         val prefix = "$serverKey|"
@@ -558,13 +569,28 @@ class AppState(private val ctx: Context) {
     var toast by mutableStateOf<String?>(null)
     private var toastJob: Job? = null
 
-    fun showToast(text: String) {
+    /** Set when what the toast says can be undone. */
+    var toastUndo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    fun showToast(text: String, undo: (() -> Unit)? = null) {
         toast = text
+        toastUndo = undo
         toastJob?.cancel()
         toastJob = scope.launch {
-            delay(3200)
+            // Longer when there is something to press.
+            delay(if (undo == null) 3200 else 8000)
             toast = null
+            toastUndo = null
         }
+    }
+
+    fun undoFromToast() {
+        val undo = toastUndo
+        toastJob?.cancel()
+        toast = null
+        toastUndo = null
+        undo?.invoke()
     }
 
     suspend fun <T> io(f: suspend () -> T): T = withContext(Dispatchers.IO) { f() }

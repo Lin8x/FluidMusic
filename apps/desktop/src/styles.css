@@ -1707,6 +1707,24 @@ span.cover {
   animation: fmIn 0.15s;
   max-width: calc(100% - 32px);
 }
+.toast:has(.toast-act) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.toast-act {
+  flex: none;
+  margin: -4px -8px -4px 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.toast-act:hover {
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+}
 
 /* ---------- connect ---------- */
 
