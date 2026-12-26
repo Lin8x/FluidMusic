@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.30.0",
+          "buildVersion": "30000",
+          "date": "2026-12-26",
+          "localizedDescription": "### Added\n- A new Rewind: a two minute animated show of your year. Every scene plays a clip of the song it's about and moves to the beat, you guess your most played song, and at the end you can save a picture or make a playlist of your top songs. On the desktop app, web, Android, iPhone and iPad. To get it in the web app, update your server too (#95, #96)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.30.0/FluidMusic-iOS.ipa",
+          "size": 22865738,
+          "minOSVersion": "17.0",
+          "sha256": "b3438679ed11fb1ce00fa8954025c17380454ba5deaf740659da2e62461dcd88"
+        },
+        {
           "version": "0.29.0",
           "buildVersion": "29000",
           "date": "2026-12-26",
@@ -213,16 +223,6 @@
           "size": 10991963,
           "minOSVersion": "17.0",
           "sha256": "68c25c03b1453169faf55000f00e87b96c72515774377b2131635ec4e273b26d"
-        },
-        {
-          "version": "0.10.0",
-          "buildVersion": "10000",
-          "date": "2026-12-11",
-          "localizedDescription": "### Added\n- Home and Your Library grow with your music (#13)",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.10.0/FluidMusic-iOS.ipa",
-          "size": 10992357,
-          "minOSVersion": "17.0",
-          "sha256": "bddc29ab9ab3b6633595252726b4caa3ddb7647191fb0f275a37e6821d5ee3a0"
         }
       ]
     }
