@@ -13,13 +13,14 @@ import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
 import { LibDownloads } from '../components/LibDownloads';
 import { MusicSources } from '../components/MusicSources';
-import { ArtistAdd, ArtistMore, canManage } from '../components/ArtistAdd';
+import { ArtistAdd, canManage } from '../components/ArtistAdd';
 import { ArtistEdit, SameArtistPrompt } from '../components/ArtistEdit';
 import { askDeleteArtist } from '../lib/deleteSong';
 import { ArtistCover } from '../components/Cover';
 import { artistsOf } from '../lib/credits';
 import { FollowButton } from '../components/Follow';
 import { TrackArtists } from '../components/ArtistLink';
+import { ArtistSongs } from '../components/ArtistSongs';
 import { ArtistOnline } from '../components/ArtistOnline';
 import { libraryArtist } from '../lib/artistPages';
 
@@ -267,7 +268,7 @@ export function ArtistPage({ id }: { id: number }) {
       {d.tracks.length > 0 && (
         <section>
           <div class="sec-h">
-            <h2>Songs</h2>
+            <h2>In your library</h2>
             {d.tracks.length > 10 && (
               <button class="b lnk" onClick={() => setAllSongs(!allSongs)}>
                 {allSongs ? 'Show fewer' : `Show all ${d.tracks.length}`}
@@ -277,7 +278,7 @@ export function ArtistPage({ id }: { id: number }) {
           <TrackList list={allSongs ? d.tracks : d.tracks.slice(0, 10)} showAlbum />
         </section>
       )}
-      <ArtistMore name={d.artist.name} owned={d.tracks} />
+      <ArtistSongs name={d.artist.name} owned={d.tracks} />
       {d.albums.length > 0 && (
         <section>
           <div class="sec-h">

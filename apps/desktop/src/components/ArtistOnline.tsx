@@ -9,8 +9,9 @@ import { internet } from '../lib/net';
 import { inDecoy } from '../lib/profiles';
 import { externalRequest } from '../lib/services';
 import { api, go, settings } from '../lib/store';
-import { ArtistMore, canManage } from './ArtistAdd';
+import { canManage } from './ArtistAdd';
 import { MergeInto } from './ArtistEdit';
+import { ArtistSongs } from './ArtistSongs';
 import { Cover, pictures } from './Cover';
 import { FollowButton } from './Follow';
 import { Icon } from './Icon';
@@ -84,7 +85,7 @@ export function ArtistOnline({ name }: { name: string }) {
           )}
         </section>
       )}
-      <ArtistMore name={name} owned={[]} title="Songs" />
+      <ArtistSongs name={name} owned={[]} />
       {albums.length > 0 && (
         <section>
           <div class="sec-h">

@@ -301,6 +301,8 @@ struct EmbedSheet: View {
 struct ExternalRow: View {
     @Environment(AppModel.self) private var app
     let hit: ExternalHit
+    /// Shown before the service's name.
+    var detail: String? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -315,7 +317,7 @@ struct ExternalRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(hit.title).lineLimit(1)
                 let len = hit.duration_ms.map { ms in String(format: "%d:%02d", Int(ms / 60000), Int(ms / 1000 % 60)) }
-                let rest = [externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · ")
+                let rest = [detail, externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · ")
                 ArtistLine(parts: nameParts(hit.artist, known: app.knownArtists), rest: (hit.artist ?? "").isEmpty ? rest : " · \(rest)", color: .secondary)
                     .font(.footnote).lineLimit(1)
             }

@@ -29,6 +29,10 @@ pub fn router() -> Router<AppState> {
         .route("/external/similar", axum::routing::post(external_similar))
         .route("/external/releases", axum::routing::post(external_releases))
         .route("/external/artist", axum::routing::post(external_artist))
+        .route(
+            "/external/artist/songs",
+            axum::routing::post(external_artist_songs),
+        )
         .route("/external/about", axum::routing::post(external_about))
         .route(
             "/listenbrainz/submit",
@@ -205,6 +209,35 @@ async fn external_artist(
         &s.inner.open_http,
         &crate::external::Endpoints::default(),
         &req.name,
+    )
+    .await
+    .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, format!("Deezer {e}")))?;
+    log(&r.lookups);
+    Ok(Json(r))
+}
+
+#[derive(Deserialize)]
+struct ArtistSongsRequest {
+    name: String,
+    /// Where to go on from: `next` of the part before.
+    #[serde(default)]
+    from: usize,
+}
+
+/// Every song by an artist, a part at a time, newest releases first.
+async fn external_artist_songs(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<ArtistSongsRequest>,
+) -> ApiResult<Json<crate::external::ArtistSongs>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let r = crate::external::artist_songs(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &req.name,
+        req.from,
     )
     .await
     .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, format!("Deezer {e}")))?;

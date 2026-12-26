@@ -37,9 +37,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.ArtistDetail
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.ExternalRequest
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.Within
 import org.fluidmusic.android.data.alreadyHave
@@ -160,6 +162,42 @@ private fun androidx.compose.foundation.lazy.LazyListScope.findOnline(name: Stri
     item(key = "online-$name") { FindOnline(name, owned) }
 }
 
+/** Songs by an artist found online, and what went wrong looking for them. */
+internal class FoundOnline(val free: List<Track>, val ext: List<ExternalHit>, val notes: List<String>)
+
+/** Looks on free music sites (with [freeOn]), your plugins and the services in [req], leaving out songs you have. */
+internal suspend fun findSongsOnline(app: AppState, name: String, owned: List<Track>, freeOn: Boolean, req: ExternalRequest?): FoundOnline {
+    val api = app.api ?: return FoundOnline(emptyList(), emptyList(), emptyList())
+    val disc = Playback.discovery
+    val notes = mutableListOf<String>()
+    val titles = owned.map { it.title }
+    val mine = app.owned
+    fun keep(title: String?, artist: String?, url: String? = null, ms: Long? = null) =
+        isBy(name, artist, title) && !alreadyHave(titles, title) && mine.copyOf(url, title, artist, ms) == null
+    return coroutineScope {
+        val f1 = async {
+            if (!freeOn) emptyList()
+            else runCatching { disc!!.searchFree(name)?.map { it.toTrack() }.orEmpty() }
+                .getOrElse { notes += "Free music sites couldn't be reached."; emptyList() }
+        }
+        val f2 = async {
+            if (app.inDecoy) emptyList()
+            else runCatching { api.pluginSearch(name).also { disc?.log(it.lookups) }.suggestions.map { it.toTrack() } }.getOrDefault(emptyList())
+        }
+        val f3 = async {
+            if (req == null) emptyList()
+            else runCatching {
+                val r = api.externalSearch(req)
+                disc?.log(r.lookups)
+                r.sources.filter { it.error != null }.forEach { s -> notes += "${EXTERNAL_NAMES[s.service] ?: s.service} ${s.error}." }
+                r.results
+            }.getOrElse { notes += "YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating."; emptyList() }
+        }
+        val free = (f1.await() + f2.await()).filter { keep(it.title, it.artist, null, it.duration_ms) }.distinctBy { it.external?.id ?: it.id.toString() }
+        FoundOnline(free, f3.await().filter { keep(it.title, it.artist, it.url, it.duration_ms) }, notes)
+    }
+}
+
 @Composable
 internal fun FindOnline(name: String, owned: List<Track>) {
     val app = LocalApp.current
@@ -173,33 +211,10 @@ internal fun FindOnline(name: String, owned: List<Track>) {
         free = null
         ext = null
         notes = emptyList()
-        val api = app.api ?: return@LaunchedEffect
-        val titles = owned.map { it.title }
-        val mine = app.owned
-        fun keep(title: String?, artist: String?, url: String? = null, ms: Long? = null) =
-            isBy(name, artist, title) && !alreadyHave(titles, title) && mine.copyOf(url, title, artist, ms) == null
-        coroutineScope {
-            val f1 = async {
-                if (!freeOn) emptyList()
-                else runCatching { disc!!.searchFree(name)?.map { it.toTrack() }.orEmpty() }
-                    .getOrElse { notes = notes + "Free music sites couldn't be reached."; emptyList() }
-            }
-            val f2 = async {
-                if (app.inDecoy) emptyList()
-                else runCatching { api.pluginSearch(name).also { disc?.log(it.lookups) }.suggestions.map { it.toTrack() } }.getOrDefault(emptyList())
-            }
-            val f3 = async {
-                if (req == null) emptyList()
-                else runCatching {
-                    val r = api.externalSearch(req)
-                    disc?.log(r.lookups)
-                    r.sources.filter { it.error != null }.forEach { s -> notes = notes + "${EXTERNAL_NAMES[s.service] ?: s.service} ${s.error}." }
-                    r.results
-                }.getOrElse { notes = notes + "YouTube, Spotify and SoundCloud couldn't be searched. Your server may need updating."; emptyList() }
-            }
-            free = (f1.await() + f2.await()).filter { keep(it.title, it.artist, null, it.duration_ms) }.distinctBy { it.external?.id ?: it.id.toString() }
-            ext = f3.await().filter { keep(it.title, it.artist, it.url, it.duration_ms) }
-        }
+        val r = findSongsOnline(app, name, owned, freeOn, req)
+        notes = r.notes
+        free = r.free
+        ext = r.ext
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when {

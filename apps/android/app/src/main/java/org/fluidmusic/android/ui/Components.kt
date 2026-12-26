@@ -302,7 +302,7 @@ fun LikeButton(t: Track) {
 }
 
 @Composable
-fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (() -> Unit)? = null) {
+fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: String? = null, onRemove: (() -> Unit)? = null) {
     val app = LocalApp.current
     val t = list[i]
     val cur = Playback.current?.id == t.id
@@ -322,7 +322,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, onRemove: (()
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            ArtistLine(t.nameParts(app.knownArtists), " · " + (t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)))
+            ArtistLine(t.nameParts(app.knownArtists), " · " + (detail ?: t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)))
             // Being kept on this device, or waiting its turn.
             app.downloads.part(t)?.let { ProgressLine(it, Modifier.padding(top = 4.dp)) }
         }

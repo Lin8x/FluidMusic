@@ -6,7 +6,7 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, suggestionTrack, type ExternalHit, type Track } from '../lib/api';
-import { alreadyHave, creditable, eachOnce, isBy } from '../lib/artistSongs';
+import { alreadyHave, creditable, isBy } from '../lib/artistSongs';
 import { discoveryAllowed, logLookups } from '../lib/discovery';
 import { visibleTracks } from '../lib/library';
 import { internet } from '../lib/net';
@@ -20,8 +20,8 @@ import { TrackCover, Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { Icon } from './Icon';
 import { SaveButtons } from './PasteLink';
-import { FoundMore, FoundTracks, useOwned } from './Found';
-import { SongMore, TrackList } from './Lists';
+import { FoundMore, useOwned } from './Found';
+import { SongMore } from './Lists';
 import { errText } from './InfoPanel';
 
 /** Whoever manages the library: the only one who can change songs or add files. */
@@ -324,45 +324,5 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
         </button>
       </div>
     </>
-  );
-}
-
-/** On the artist's page: more of their songs, ones you don't have yet, in the same list as yours. */
-export function ArtistMore({ name, owned, title = `More by ${name}` }: { name: string; owned: Track[]; title?: string }) {
-  const { free, ext, notes, freeOn, req } = useArtistOnline(name, owned);
-  const [open, setOpen] = useState(false);
-  const [openFree, setOpenFree] = useState(false);
-  const songs = useMemo(() => eachOnce(ext ?? []), [ext]);
-  if (inDecoy.value || !internet.value || (!freeOn && !req)) return null;
-  const loading = free === null || ext === null;
-  const none = !loading && !free!.length && !ext!.length;
-  return (
-    <section>
-      <div class="sec-h">
-        <h2>{title}</h2>
-        <span class="sec-s">Songs you don't have yet, from {[req?.youtube && 'YouTube', req?.soundcloud && 'SoundCloud', req?.spotify && 'Spotify', freeOn && 'free music'].filter(Boolean).join(', ')}</span>
-        {songs.length > 10 && (
-          <button class="b lnk" onClick={() => setOpen(!open)}>
-            {open ? 'Show fewer' : `Show all ${songs.length}`}
-          </button>
-        )}
-      </div>
-      {notes.map((n) => (
-        <p class="muted">{n}</p>
-      ))}
-      {loading && <p class="muted">Looking for more songs by {name}…</p>}
-      {none && <p class="muted">Nothing by {name} turned up that you don't already have.</p>}
-      {!!ext?.length && <FoundTracks list={open ? songs : songs.slice(0, 10)} />}
-      {!!free?.length && (
-        <>
-          <TrackList list={openFree ? free : free.slice(0, 5)} />
-          {free.length > 5 && (
-            <button class="b lnk see-more" onClick={() => setOpenFree(!openFree)}>
-              {openFree ? 'Show fewer' : `See ${free.length - 5} more free songs`}
-            </button>
-          )}
-        </>
-      )}
-    </section>
   );
 }

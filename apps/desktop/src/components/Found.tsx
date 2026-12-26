@@ -17,7 +17,7 @@ import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
 import { openHitInfo } from '../lib/info';
 import { t as tr } from '../lib/i18n';
-import { SaveButtons, SaveSong, canSave } from './PasteLink';
+import { SaveButtons, canSave } from './PasteLink';
 import { startSiteDownload } from '../lib/siteDownloads';
 
 /** Your songs, to tell which results you already have. Recomputed when the library changes. */
@@ -79,47 +79,6 @@ export function FoundList({ list, first = 8, open, onOpen }: { list: ExternalHit
         </button>
       )}
     </>
-  );
-}
-
-/** Found songs in the same rows as your own, for the artist's page. Where each one is from stands in for the album. */
-export function FoundTracks({ list }: { list: ExternalHit[] }) {
-  return (
-    <div class="tracks with-album" role="table" aria-label="Songs found online">
-      <div class="tr head" role="row">
-        <span role="columnheader">#</span>
-        <span role="columnheader">Title</span>
-        <span role="columnheader" class="c-album">From</span>
-        <span role="columnheader" class="c-fmt" />
-        <span role="columnheader" class="c-time">Time</span>
-        <span />
-      </div>
-      {list.map((h, i) => (
-        <div class="tr row" role="row" key={`${h.service}:${h.id}`} onDblClick={() => playExternal(h)}>
-          <span class="c-n" role="cell">
-            <span class="rn">{i + 1}</span>
-            <button class="b rp" aria-label={`Play ${h.title} from ${EXTERNAL_NAMES[h.service] ?? h.service}`} onClick={() => playExternal(h)}>
-              <Icon name="play" size={13} fill />
-            </button>
-          </span>
-          <span class="c-title" role="cell">
-            <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} size={40} />
-            <span class="tt">
-              <span class="tn" title={h.title}>{h.title}</span>
-              <span class="ta">
-                <ArtistNames name={h.artist} />
-              </span>
-            </span>
-          </span>
-          <span class="c-album" role="cell">{EXTERNAL_NAMES[h.service] ?? h.service}</span>
-          <span class="c-fmt" role="cell">{canSave(h.service) && <SaveSong url={h.url} />}</span>
-          <span class="c-time" role="cell">{h.duration_ms ? fmtTime(h.duration_ms / 1000) : ''}</span>
-          <span class="c-more" role="cell">
-            <FoundMore h={h} />
-          </span>
-        </div>
-      ))}
-    </div>
   );
 }
 
