@@ -1,6 +1,13 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.31.0] - 2026-12-26
+
+### Added
+- On Android, choose where music plays from Now playing: the phone's speaker, its earpiece, plugged-in headphones or a connected Bluetooth device. The button shows where it's playing now (#99)
+
+### Fixed
+- Rewind is easier to read and quicker. Words no longer sit on top of the moving picture, long names fit, the show takes about a minute and a half, and a button counts down to the next scene so you can see it's still going. To get it in the web app, update your server too (#98)
 ## [0.30.0] - 2026-12-26
 
 ### Added
