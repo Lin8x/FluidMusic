@@ -53,6 +53,7 @@ import org.fluidmusic.android.data.artistSongs
 import org.fluidmusic.android.data.asNew
 import org.fluidmusic.android.data.cameOut
 import org.fluidmusic.android.data.externalRequest
+import org.fluidmusic.android.data.formatTime
 import org.fluidmusic.android.data.matchHit
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.pick
