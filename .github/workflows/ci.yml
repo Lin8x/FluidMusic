@@ -47,6 +47,10 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: npm run build
+      - name: The Rewind page the phone apps carry is current
+        run: |
+          npm run build:rewind
+          git diff --exit-code --stat ../rewind || { echo "Run 'npm run build:rewind' in apps/desktop and commit apps/rewind."; exit 1; }
       - name: Layout screenshots at six window shapes
         run: |
           npx playwright install --with-deps chromium
