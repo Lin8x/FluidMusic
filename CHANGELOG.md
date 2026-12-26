@@ -1,6 +1,10 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.30.0] - 2026-12-26
+
+### Added
+- A new Rewind: a two minute animated show of your year. Every scene plays a clip of the song it's about and moves to the beat, you guess your most played song, and at the end you can save a picture or make a playlist of your top songs. On the desktop app, web, Android, iPhone and iPad. To get it in the web app, update your server too (#95, #96)
 ## [0.29.0] - 2026-12-26
 
 ### Added
