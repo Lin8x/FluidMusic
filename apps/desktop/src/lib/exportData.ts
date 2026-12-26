@@ -39,7 +39,11 @@ export function buildExport(d: ProfileData, library: Track[], profile: string, n
 
 /** Saves text as a download (the web app and the desktop app's web view). */
 export function downloadText(name: string, text: string, type = 'application/json'): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  downloadBlob(name, new Blob([text], { type }));
+}
+
+export function downloadBlob(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;

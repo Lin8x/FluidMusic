@@ -86,6 +86,31 @@ describe('Rewind', () => {
     expect(longestStreak([])).toBe(0);
   });
 
+  it('remembers the first song, the biggest day and favourites in each group', () => {
+    const r = buildRewind(history, 2026, library);
+    expect(r.first).toMatchObject({ title: 'Low Tide Letters', at: at(2026, 0, 3, 22) });
+    // Plays from other years don't count.
+    expect(r.binge?.plays).toBe(1);
+    const twice = [...history, play(2, 'Static Bloom', 'Harbor Lights', 'Salt & Static', at(2026, 10, 9, 23))];
+    expect(buildRewind(twice, 2026, library).binge).toMatchObject({ title: 'Static Bloom', plays: 2 });
+    expect(r.styleSongs[0]).toMatchObject({ title: 'Low Tide Letters', plays: 3 });
+    expect(r.peakSongs.map((s) => s.title)).toEqual(['Static Bloom', 'Low Tide Letters', 'Glass Orchard']);
+    expect(r.artistSongs[0].map((s) => s.plays)).toEqual([3, 1]);
+    expect(r.albumSongs[1][0].title).toBe('Glass Orchard');
+    // Harbor Lights: two plays by the end of January, four in November.
+    expect(r.race[0]).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4]);
+    expect(r.days).toHaveLength(365);
+    expect(r.days[2]).toBe(3);
+    expect(r.best).toEqual([1, 2, 3]);
+  });
+
+  it('says which decade the music is from, when most songs have a year', () => {
+    const many = Array.from({ length: 12 }, (_, i) => play((i % 3) + 1, `Song ${i % 3}`, 'Harbor Lights', null, at(2026, 2, i + 1, 12)));
+    const dated = library.map((x, i) => ({ ...x, year: i === 0 ? 2003 : 1994 }));
+    expect(buildRewind(many, 2026, dated).era).toMatchObject({ decade: 1990, share: 8 / 12 });
+    expect(buildRewind(many, 2026, library).era).toBeNull();
+  });
+
   it('is empty for a year without plays', () => {
     const r = buildRewind(history, 2024, library);
     expect(r.plays).toBe(0);
@@ -93,6 +118,10 @@ describe('Rewind', () => {
     expect(r.topSongs).toEqual([]);
     expect(r.peakHour).toBe(-1);
     expect(r.streak).toBe(0);
+    expect(r.first).toBeNull();
+    expect(r.binge).toBeNull();
+    expect(r.era).toBeNull();
+    expect(r.peakSongs).toEqual([]);
   });
 
   it('counts a play for everyone the song is by', () => {
