@@ -78,7 +78,7 @@ open FluidMusic.xcodeproj
 ```
 
 The generated files (`build/`, `FluidVault/Sources/FluidVault/FluidVault.swift`,
-`FluidMusic.xcodeproj`, `FluidMusic/Info.plist`) aren't committed.
+`FluidMusic.xcodeproj`, `FluidMusic/Info.plist`, `FluidMusic/rewind.html`) aren't committed.
 
 Signing and App Store/TestFlight builds are a later milestone; there are no
 certificates, profiles or keys in this repository.

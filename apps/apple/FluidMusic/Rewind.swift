@@ -23,15 +23,6 @@ struct RewindCount: Equatable {
 
 enum ListeningStyle: Int, CaseIterable {
     case night, morning, daytime, evening
-
-    var name: String {
-        switch self {
-        case .night: "The Night Owl"
-        case .morning: "The Early Bird"
-        case .daytime: "The Daytime Soundtracker"
-        case .evening: "The Evening Unwinder"
-        }
-    }
 }
 
 struct Rewind: Equatable {
@@ -51,16 +42,6 @@ struct Rewind: Equatable {
     var style: ListeningStyle
     /// Share of plays (0-1) in that part of the day.
     var styleShare: Double
-
-    var styleSub: String {
-        let pct = Int((styleShare * 100).rounded())
-        switch style {
-        case .night: return "\(pct)% of your plays came after 9 PM."
-        case .morning: return "\(pct)% of your plays came before 11 AM."
-        case .daytime: return "\(pct)% of your plays came between 11 AM and 5 PM."
-        case .evening: return "\(pct)% of your plays came between 5 and 9 PM."
-        }
-    }
 }
 
 private func parts(_ at: Int64, _ cal: Calendar) -> DateComponents {
