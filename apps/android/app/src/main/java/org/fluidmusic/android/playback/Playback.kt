@@ -123,6 +123,7 @@ object Playback {
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                     .setAudioProcessors(arrayOf(TeeAudioProcessor(AudioTap)))
+                    .setAudioOutputProvider(AudioOutputs.provider(context))
                     .build()
         }
         val sources = ResolvingDataSource.Factory(DefaultDataSource.Factory(ctx.applicationContext), online)
@@ -134,11 +135,13 @@ object Playback {
             )
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged
             .build()
+        AudioOutputs.init(ctx.applicationContext, player)
         player.pauseAtEndOfMediaItems = !s.settings.gapless && s.settings.crossfade == 0
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
                 AudioTap.setPlaying(isPlaying, rate)
+                AudioOutputs.update()
                 if (isPlaying) startTicker() else {
                     ticker?.cancel()
                     listen.pause()
@@ -706,7 +709,14 @@ object Playback {
      * other routes the system knows). Falls back to Bluetooth settings.
      */
     fun openOutputSwitcher(ctx: Context) {
+        // What's picked there counts, not what was picked here before.
+        AudioOutputs.follow()
         if (Build.VERSION.SDK_INT >= 34 && runCatching { MediaRouter2.getInstance(ctx).showSystemOutputSwitcher() }.getOrDefault(false)) return
+        // Android 12 and 13 open it with a broadcast (the same one AndroidX uses).
+        if (Build.VERSION.SDK_INT in 31..33) {
+            val ask = Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage("com.android.systemui").putExtra("package_name", ctx.packageName)
+            if (runCatching { ctx.packageManager.queryBroadcastReceivers(ask, 0).isNotEmpty() }.getOrDefault(false)) return ctx.sendBroadcast(ask)
+        }
         val intents = listOf(
             Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", ctx.packageName),
             Intent(Settings.ACTION_BLUETOOTH_SETTINGS),

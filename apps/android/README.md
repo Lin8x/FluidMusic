@@ -15,8 +15,9 @@ backup crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   Profile keys mix in a device secret sealed by the Android Keystore.
 - **Playback**: Media3 ExoPlayer in a media-session service (background
   play, notification, lock screen, headset buttons). Formats the device
-  can't decode fall back to a server transcode. "Play on" opens Android's
-  output switcher (speaker, wired, Bluetooth, Cast routes the system knows).
+  can't decode fall back to a server transcode. "Play on" shows where the
+  music comes out and switches between the speaker, earpiece, wired and
+  connected Bluetooth devices; Android's output switcher has the rest (Cast).
 - **Discovery**: "Made for you" mixes, "New to you" and "Mix from this song"
   (Creative Commons songs through your server; only genre and artist names
   are sent, logged under Settings › Privacy, never in decoy mode).

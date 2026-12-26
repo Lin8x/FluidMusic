@@ -16,6 +16,8 @@
 
     <!-- The app stores FluidMusic can be installed from, so "Updates come from …" can open them. -->
     <queries>
+        <!-- Android 12 and 13: its output switcher, from Play on. -->
+        <package android:name="com.android.systemui" />
         <package android:name="org.fdroid.fdroid" />
         <package android:name="org.fdroid.basic" />
         <package android:name="com.looker.droidify" />
