@@ -78,7 +78,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -1119,6 +1118,7 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Controls(big = true) }
                     Spacer(Modifier.height(12.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutputChip { playOn = true }
                         if (t.isLibrary) NpChip(stringResource(R.string.lyrics_title), store.open) {
                             store.open = !store.open
                             if (store.open) showVisual = false
@@ -1146,7 +1146,6 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                         LikeButton(t)
                         IconButton(onClick = { openSongInfo(t) }) { Icon(Icons.Outlined.Info, "Song info", tint = P.pal.ink2.color()) }
                         IconButton(onClick = { Nav.go(Route.Queue) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = P.pal.ink2.color()) }
-                        IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = P.pal.ink2.color()) }
                     }
                 }
             }

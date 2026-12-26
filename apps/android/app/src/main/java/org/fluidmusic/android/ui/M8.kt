@@ -1,5 +1,7 @@
 package org.fluidmusic.android.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +19,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
@@ -36,8 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import org.fluidmusic.android.R
 import androidx.compose.ui.unit.dp
@@ -46,7 +57,10 @@ import kotlinx.coroutines.delay
 import org.fluidmusic.android.FluidApp
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.Discovery
+import org.fluidmusic.android.data.Output
+import org.fluidmusic.android.data.OutputKind
 import org.fluidmusic.android.data.Remote
+import org.fluidmusic.android.playback.AudioOutputs
 import org.fluidmusic.android.playback.Playback
 import java.text.DateFormat
 import java.util.Date
@@ -111,8 +125,10 @@ fun DiscoverySections() {
 @Composable
 fun PlayOnDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val app = LocalApp.current
     val r = remote()
     LaunchedEffect(Unit) {
+        AudioOutputs.update()
         while (true) {
             r.refreshOthers()
             delay(8000)
@@ -125,17 +141,20 @@ fun PlayOnDialog(onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Muted("THIS DEVICE", 11.sp)
-                Row(
-                    Modifier.fillMaxWidth().tappable { r.select(null); Playback.openOutputSwitcher(ctx) }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Speaker, null, tint = P.pal.ink2.color())
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        T(if (LocalTv.current) "This TV" else "This device", 15.sp, FontWeight.SemiBold)
-                        Muted("Speaker, headphones, Bluetooth and Cast: opens Android's output picker", 12.sp)
+                AudioOutputs.all.forEach { o ->
+                    val name = outputName(o)
+                    OutputRow(outputIcon(o.kind), name, outputSub(o.kind), on = r.target == null && o == AudioOutputs.current) {
+                        r.select(null)
+                        AudioOutputs.pick(o) { app.showToast("This device doesn't let music play on: $name") }
                     }
-                    if (r.target == null) Icon(Icons.Filled.Check, null, tint = P.pal.accentInk.color())
+                }
+                OutputRow(Icons.Filled.Cast, "More outputs", "Cast, and other devices Android can play on") {
+                    r.select(null)
+                    Playback.openOutputSwitcher(ctx)
+                }
+                OutputRow(Icons.Filled.Bluetooth, "Connect a Bluetooth device", "Opens Bluetooth settings. It shows here once it's connected.") {
+                    runCatching { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { app.showToast("This device has no Bluetooth settings") }
                 }
                 if (r.others.isNotEmpty()) {
                     HorizontalDivider(color = P.pal.line.color())
@@ -160,6 +179,68 @@ fun PlayOnDialog(onClose: () -> Unit) {
             }
         },
     )
+}
+
+@Composable
+private fun OutputRow(icon: ImageVector, name: String, sub: String, on: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().tappable(onClick = onClick).semantics { selected = on }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (on) P.pal.accentInk.color() else P.pal.ink2.color())
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(name, 15.sp, FontWeight.SemiBold, if (on) P.pal.accentInk.color() else P.pal.ink.color())
+            Muted(sub, 12.sp)
+        }
+        if (on) Icon(Icons.Filled.Check, null, tint = P.pal.accentInk.color())
+    }
+}
+
+private fun outputIcon(k: OutputKind?): ImageVector = when (k) {
+    OutputKind.Earpiece -> Icons.Filled.PhoneInTalk
+    OutputKind.Wired, OutputKind.Usb -> Icons.Filled.Headphones
+    OutputKind.Tv -> Icons.Filled.Tv
+    OutputKind.Bluetooth -> Icons.Filled.Bluetooth
+    else -> Icons.Filled.Speaker
+}
+
+@Composable
+private fun outputName(o: Output): String = o.name ?: when (o.kind) {
+    OutputKind.Speaker -> if (LocalTv.current) "TV speaker" else if (LocalConfiguration.current.smallestScreenWidthDp >= 600) "Tablet speaker" else "Phone speaker"
+    OutputKind.Earpiece -> "Phone earpiece"
+    OutputKind.Wired -> "Headphones"
+    OutputKind.Usb -> "USB audio"
+    OutputKind.Tv -> "HDMI"
+    OutputKind.Bluetooth -> "Bluetooth device"
+}
+
+private fun outputSub(k: OutputKind): String = when (k) {
+    OutputKind.Speaker -> "Out loud"
+    OutputKind.Earpiece -> "Quiet, held to your ear like a call"
+    OutputKind.Wired -> "Plugged in"
+    OutputKind.Usb -> "Plugged in over USB"
+    OutputKind.Tv -> "The screen or receiver plugged in over HDMI"
+    OutputKind.Bluetooth -> "Bluetooth, connected"
+}
+
+/** Now playing's button for where the music comes out: shows it, and opens Play on to change it. */
+@Composable
+fun OutputChip(onClick: () -> Unit) {
+    val target = remote().target
+    val now = AudioOutputs.current
+    val name = target?.name ?: now?.let { outputName(it) } ?: "Play on"
+    val ink = if (target != null || now?.kind == OutputKind.Bluetooth) P.pal.accentInk.color() else P.pal.ink2.color()
+    Row(
+        Modifier.tappable(RoundedCornerShape(16.dp), onClick).background(P.pal.ctl.color())
+            .semantics { contentDescription = "Playing on $name. Change where music plays" }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (target != null) Icons.Filled.Computer else outputIcon(now?.kind), null, Modifier.size(16.dp), tint = ink)
+        Spacer(Modifier.width(6.dp))
+        T(name, 13.sp, FontWeight.SemiBold, ink, Modifier.widthIn(max = 180.dp), maxLines = 1)
+    }
 }
 
 /** The accent-coloured "Playing on" bar while another device plays. */
