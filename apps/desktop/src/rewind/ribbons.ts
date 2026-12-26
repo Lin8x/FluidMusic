@@ -8,7 +8,7 @@ import type { SceneId } from './story';
 export const RIBBONS = 24;
 const POINTS = 260;
 /** Seconds until every ribbon has arrived in a new scene. */
-const SETTLED = 1.4;
+const SETTLED = 0.8;
 const TAU = Math.PI * 2;
 
 export interface Look {
@@ -137,12 +137,15 @@ function squircle(p: [number, number], u: number, x: number, y: number, w: numbe
   p[1] = y + px * Math.sin(turn) + py * Math.cos(turn);
 }
 
+/** Bars that never quite stand still, so you can see the show is on. */
+const sway = (n: Now, i: number) => 0.97 + 0.03 * Math.sin(n.clock * 3.2 - i * 0.7) + n.ears.beat * 0.04;
+
 const barsArea = (f: Frame) => (f.wide ? { x0: f.w * 0.46, x1: f.w * 0.95, y0: f.h * 0.24, y1: f.h * 0.8 } : { x0: f.w * 0.07, x1: f.w * 0.93, y0: f.h * 0.5, y1: f.h * 0.82 });
 
 const raceArea = (f: Frame) => (f.wide ? { x0: f.w * 0.46, x1: f.w * 0.95, y0: f.h * 0.2, y1: f.h * 0.82 } : { x0: f.w * 0.07, x1: f.w * 0.93, y0: f.h * 0.4, y1: f.h * 0.84 });
 
 /** How far into the year the race is, in months (0 to 11). */
-export const raceMonth = (t: number) => clamp((t - 1.1) / 7) * 11;
+export const raceMonth = (t: number) => clamp((t - 0.8) / 5.2) * 11;
 function raceValue(r: Rewind, i: number, month: number): number {
   const l = r.race[i] ?? [];
   const a = Math.floor(month);
@@ -208,8 +211,8 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   // A bundle comes in from the side, turns round the cover and leaves.
   first: {
     apart: () => 6,
-    at(p, i, u, { f }) {
-      const R = f.r * (1.2 + (i % 6) * 0.125);
+    at(p, i, u, { f, clock }) {
+      const R = f.r * (1.2 + (i % 6) * 0.125 + Math.sin(clock * 2.4 - (i % 6) * 0.8) * 0.025);
       if (u < 0.25) [p[0], p[1]] = [lerp(f.w * 1.08, f.x, u / 0.25), f.y - R];
       else if (u < 0.75) {
         const a = -Math.PI / 2 - ((u - 0.25) / 0.5) * Math.PI;
@@ -221,10 +224,10 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   // Sound waves right across, one ribbon for each part of the sound.
   minutes: {
     at(p, i, u, { f, clock, ears }) {
-      const top = f.wide ? 0.66 : 0.54;
+      const top = f.wide ? 0.68 : 0.64;
       const row = i / (RIBBONS - 1);
       const band = ears.bands[i % 16] ?? 0;
-      const swell = Math.sin(u * Math.PI) * f.h * (0.02 + band * 0.1 + ears.beat * 0.025);
+      const swell = Math.sin(u * Math.PI) * f.h * (0.02 + band * (f.wide ? 0.1 : 0.07) + ears.beat * 0.02);
       p[0] = f.w * (u * 1.1 - 0.05);
       p[1] = f.h * (top + row * (1 - top)) + Math.sin(u * (7 + row * 5) + clock * (1.4 + row) + i * 0.5) * swell;
     },
@@ -233,18 +236,20 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   // Bars, one a month.
   months: {
     apart: () => 12,
-    at(p, i, u, { f, r, t, ears }) {
+    at(p, i, u, n) {
+      const { f, r, t } = n;
       const a = barsArea(f);
       const m = i % 12;
       const max = Math.max(1, ...r.months);
-      const grow = spring((t - 0.5 - m * 0.09) / 1.3);
-      const tall = Math.max(0.012, (r.months[m] / max) * grow * (m === r.peakMonth ? 1 + ears.beat * 0.03 : 1));
+      const grow = spring((t - 0.3 - m * 0.05) / 0.9);
+      const tall = Math.max(0.012, (r.months[m] / max) * grow * sway(n, m));
       p[0] = lerp(a.x0, a.x1, (m + 0.5) / 12);
       p[1] = lerp(a.y1, a.y0, u * tall);
     },
     width: (_, { f }) => ((barsArea(f).x1 - barsArea(f).x0) / 12) * 0.78,
     cap: 'butt',
-    over(g, { f, r, t }, look, font) {
+    over(g, n, look, font) {
+      const { f, r, t } = n;
       const a = barsArea(f);
       const max = Math.max(1, ...r.months);
       const col = (a.x1 - a.x0) / 12;
@@ -252,14 +257,15 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
       g.textAlign = 'center';
       g.textBaseline = 'top';
       g.globalAlpha = clamp((t - 0.4) * 3);
-      g.font = `700 ${Math.min(col * 0.46, f.s * 2.2)}px ${font}`;
+      g.font = `800 ${Math.max(13, Math.min(col * 0.5, f.s * 2.4))}px ${font}`;
       for (let m = 0; m < 12; m++) g.fillText(monthLetter(m), a.x0 + col * (m + 0.5), a.y1 + f.s * 1.2);
-      const on = out((t - 2) * 2);
+      const on = out((t - 1.1) * 2.5);
       if (r.peakMonth >= 0 && on > 0) {
         g.globalAlpha = on;
         g.fillStyle = LIME;
         const x = a.x0 + col * (r.peakMonth + 0.5);
-        g.fillRect(x - col * 0.39, lerp(a.y1, a.y0, (r.months[r.peakMonth] / max) * on), col * 0.78, (a.y1 - a.y0) * (r.months[r.peakMonth] / max) * on);
+        const tall = (r.months[r.peakMonth] / max) * on * sway(n, r.peakMonth) * (a.y1 - a.y0);
+        g.fillRect(x - col * 0.39, a.y1 - tall, col * 0.78, tall);
       }
       g.globalAlpha = 1;
     },
@@ -270,7 +276,7 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
     at(p, i, u, { f, r, clock, t, ears }) {
       const loops = Math.min(11, r.binge?.plays ?? 6);
       const g = (i % 4) - 1.5;
-      const span = (f.wide ? f.w * 0.36 : f.w * 0.66) * out((t - 0.1) / 2.4);
+      const span = (f.wide ? f.w * 0.36 : f.w * 0.66) * out((t - 0.1) / 1.5);
       const R = f.r * (0.72 + ears.beat * 0.05);
       const a = u * loops * TAU + Math.PI / 2;
       const w = f.r * 0.055;
@@ -281,30 +287,31 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   },
   // The hours as spokes, midnight on top.
   clock: {
-    at(p, i, u, { f, r, t, ears }) {
+    at(p, i, u, n) {
+      const { f, r, t } = n;
       const max = Math.max(1, ...r.hours);
       const a = (i / 24) * TAU - Math.PI / 2;
-      const grow = spring((t - 0.3 - i * 0.04) / 1.2);
+      const grow = spring((t - 0.2 - i * 0.025) / 0.9);
       const r0 = f.r * 0.5;
-      const len = f.r * (0.05 + (r.hours[i] / max) * 0.72 * (1 + ears.beat * 0.07)) * grow;
+      const len = f.r * (0.05 + (r.hours[i] / max) * 0.72 * sway(n, i)) * grow;
       const d = r0 + u * Math.max(0.5, len);
       p[0] = f.x + Math.cos(a) * d;
       p[1] = f.y + Math.sin(a) * d;
     },
     width: (_, { f }) => f.r * 0.105,
     over(g, { f, r, t }, look, font) {
-      g.globalAlpha = clamp((t - 0.6) * 2);
+      g.globalAlpha = clamp((t - 0.5) * 3);
       g.fillStyle = look.ink;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.font = `700 ${Math.max(11, f.r * 0.095)}px ${font}`;
+      g.font = `800 ${Math.max(14, f.r * 0.1)}px ${font}`;
       for (const h of [0, 6, 12, 18]) {
         const a = (h / 24) * TAU - Math.PI / 2;
         g.fillText(hourLabel(h), f.x + Math.cos(a) * f.r * 1.45, f.y + Math.sin(a) * f.r * 1.42);
       }
       if (r.peakHour >= 0) {
         // The hand swings round to your hour.
-        const turn = spring((t - 1.4) / 1.6);
+        const turn = spring((t - 0.7) / 1.3);
         const a = (r.peakHour / 24) * TAU * turn - Math.PI / 2;
         g.strokeStyle = BUTTER;
         g.lineWidth = f.r * 0.05;
@@ -324,10 +331,10 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   // A rainbow over the decade.
   era: {
     apart: () => 6,
-    at(p, i, u, { f, ears }) {
+    at(p, i, u, { f, ears, clock }) {
       const g = i % 6;
       const reach = f.wide ? Math.min(f.w * 0.27, f.h * 0.72) : Math.min(f.w * 0.62, f.h * 0.44);
-      const R = reach * (1 - g * 0.13) * (1 + (ears.bands[g * 2] ?? 0) * 0.05);
+      const R = reach * (1 - g * 0.13) * (1 + (ears.bands[g * 2] ?? 0) * 0.05 + Math.sin(clock * 2.6 - g * 0.7) * 0.012);
       const a = Math.PI * (1 + u);
       p[0] = f.x + Math.cos(a) * R;
       p[1] = f.h * 1.01 + Math.sin(a) * R;
@@ -346,7 +353,7 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
       const month = raceMonth(t);
       const lead = Math.max(1, ...r.topArtists.map((_, j) => raceValue(r, j, month)));
       const row = (a.y1 - a.y0) / count;
-      const len = (raceValue(r, k, month) / lead) * out(t - 0.6);
+      const len = (raceValue(r, k, month) / lead) * out((t - 0.35) * 1.5);
       p[0] = lerp(a.x0, a.x1, u * Math.max(0.015, len * 0.84));
       p[1] = a.y0 + row * ((places[k] ?? k) + 0.5) + row * 0.16;
     },
@@ -360,18 +367,28 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
       const month = raceMonth(t);
       const lead = Math.max(1, ...r.topArtists.map((_, j) => raceValue(r, j, month)));
       const size = Math.min(row * 0.24, f.s * 2.7);
-      g.globalAlpha = clamp((t - 0.7) * 2);
+      g.globalAlpha = clamp((t - 0.5) * 3);
       g.textBaseline = 'alphabetic';
-      r.topArtists.forEach((x, k) => {
+      // From the bottom up, each on its own strip: one that's passing covers the one it passes.
+      const order = r.topArtists.map((_, k) => k).sort((p, q) => (places[q] ?? q) - (places[p] ?? p));
+      for (const k of order) {
+        const x = r.topArtists[k];
         const y = a.y0 + row * (places[k] ?? k);
         const v = raceValue(r, k, month);
+        const w = (a.x1 - a.x0) * Math.max(0.015, (v / lead) * 0.84);
+        if (t > SETTLED) {
+          g.fillStyle = look.bg;
+          g.fillRect(a.x0 - 1, y + row * 0.06, a.x1 - a.x0 + 2, row * 0.84);
+          g.fillStyle = look.colors[k % look.colors.length];
+          g.fillRect(a.x0, y + row * 0.45, w, row * 0.42);
+        }
         g.fillStyle = look.ink;
         g.textAlign = 'left';
         g.font = `800 ${size}px ${font}`;
         g.fillText(cut(g, x.name, (a.x1 - a.x0) * 0.95), a.x0, y + row * 0.36);
         g.font = `900 ${row * 0.3}px ${font}`;
-        g.fillText(Math.round(v).toLocaleString(), a.x0 + (a.x1 - a.x0) * Math.max(0.015, (v / lead) * 0.84) + f.s, y + row * 0.77);
-      });
+        g.fillText(Math.round(v).toLocaleString(), a.x0 + w + f.s, y + row * 0.77);
+      }
       g.globalAlpha = 1;
     },
   },
@@ -425,13 +442,13 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   // The top five: each ribbon turns into a row as its song lands.
   five: {
     apart: (r) => r.topSongs.length,
-    at(p, i, u, { f, r, landed, ears }) {
+    at(p, i, u, { f, r, landed, ears, clock }) {
       const n = r.topSongs.length;
       const k = i % n;
       const row = fiveRow(f, n, k);
       const is = n - landed;
       p[0] = k >= is ? f.w * (u * 1.1 - 0.05) : -f.w * 0.1 - u * f.w * 0.05;
-      p[1] = row.y + (k === is ? Math.sin(u * 14 + i) * ears.beat * row.h * 0.015 : 0);
+      p[1] = row.y + (k === is ? Math.sin(u * 9 - clock * 5) * (0.012 + ears.beat * 0.02) * row.h : 0);
     },
     width: (i, { f, r }) => fiveRow(f, r.topSongs.length, i % r.topSongs.length).h + 1,
     color: (i, { r }) => i % r.topSongs.length,
@@ -447,12 +464,12 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
       p[1] = lerp(y[0], y[1], ((i % 12) + 0.5) / 12);
     },
     width: (_, { f }) => (f.wide ? f.h * 0.72 : f.h * 0.395) / 12 - 3,
-    over(g, { f, r, t, ears }) {
+    over(g, { f, r, t, ears, clock }) {
       const a = barsArea(f);
       const y = f.wide ? [f.h * 0.14, f.h * 0.86] : [f.h * 0.5, f.h * 0.895];
       const cell = (a.x1 - a.x0) / 31;
       const max = Math.max(1, ...r.days);
-      const shown = clamp((t - 0.7) / 3.2) * r.days.length;
+      const shown = clamp((t - 0.5) / 2) * r.days.length;
       const day = new Date(r.year, 0, 1);
       for (let d = 0; d < r.days.length && d < shown; d++) {
         const cx = a.x0 + cell * (day.getDate() - 0.5);
@@ -462,7 +479,7 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
         const size = Math.min(cell * 0.46, ((y[1] - y[0]) / 12) * 0.4);
         g.fillStyle = v > 0 ? (v > max * 0.55 ? TOMATO : v > max * 0.2 ? BUTTER : CREAM) : '#2B6478';
         g.beginPath();
-        g.arc(cx, cy, Math.max(0.5, size * (v > 0 ? (0.62 + 0.38 * Math.sqrt(v / max)) * pop * (1 + ears.beat * 0.12) : 0.22)), 0, TAU);
+        g.arc(cx, cy, Math.max(0.5, size * (v > 0 ? (0.62 + 0.38 * Math.sqrt(v / max)) * pop * (0.9 + ears.beat * 0.12 + 0.22 * Math.max(0, Math.sin(clock * 3 - d * 0.045))) : 0.22)), 0, TAU);
         g.fill();
         day.setDate(day.getDate() + 1);
       }
@@ -482,10 +499,26 @@ const SHAPES: Record<SceneId | 'intro', Shape> = {
   },
 };
 
+/** Where a tall window's picture starts, as a part of its height: the words above it end there. */
+export const PICTURE_TOP: Partial<Record<SceneId | 'intro', number>> = {
+  intro: 0.61,
+  first: 0.465,
+  minutes: 0.55,
+  months: 0.49,
+  binge: 0.57,
+  clock: 0.5,
+  era: 0.52,
+  race: 0.395,
+  artist: 0.46,
+  album: 0.45,
+  song: 0.445,
+  days: 0.495,
+};
+
 /** Where the picture you can save goes on the last page (4 wide, 5 tall). */
 export function cardBox(f: Frame): { w: number; h: number; y: number } {
-  const h = f.wide ? Math.min(f.h * 0.72, f.w * 0.42) : Math.min(f.h * 0.47, f.h - 360, f.w * 0.92);
-  return { w: h * 0.8, h, y: f.wide ? f.h * 0.5 : (f.h - 184) / 2 };
+  const h = f.wide ? Math.min(f.h * 0.72, f.w * 0.42) : Math.min(f.h * 0.47, f.h - 380, f.w * 0.92);
+  return { w: h * 0.8, h, y: f.wide ? f.h * 0.52 : (f.h - 150) / 2 };
 }
 
 const monthLetter = (m: number) => new Date(2026, m, 1).toLocaleString(undefined, { month: 'narrow' });
@@ -588,7 +621,7 @@ export class Ribbons {
     const n: Now = { f, r, t: this.still ? 99 : t, clock: this.still ? 1 : clock, ears, landed, places: this.places };
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     // The new page's colour spreads out from the picture.
-    const wipe = out(this.since / 0.75);
+    const wipe = out(this.since / 0.45);
     g.fillStyle = wipe < 1 ? this.oldBg : this.look.bg;
     g.fillRect(0, 0, f.w, f.h);
     if (wipe < 1) {
@@ -601,9 +634,11 @@ export class Ribbons {
     g.lineCap = shape.cap ?? 'round';
     const p: [number, number] = [0, 0];
     for (let i = 0; i < many; i++) {
-      const e = this.since > SETTLED ? 1 : ease((this.since - i * 0.012) / 0.95);
+      const e = this.since > SETTLED ? 1 : ease((this.since - i * 0.006) / 0.6);
+      // The new colours come first, so words never wait on the old ones.
+      const tint = clamp(this.since / 0.3);
       const c = rgb(this.look.colors[(shape.color?.(i, n) ?? i) % this.look.colors.length]);
-      for (let k = 0; k < 3; k++) this.rgb[i][k] = e < 1 ? lerp(this.fromRgb[i][k], c[k], e) : c[k];
+      for (let k = 0; k < 3; k++) this.rgb[i][k] = lerp(this.fromRgb[i][k], c[k], tint);
       const w = shape.width(i, n);
       this.widths[i] = e < 1 ? lerp(this.fromW[i], w, e) : w;
       const at = i * POINTS * 2;

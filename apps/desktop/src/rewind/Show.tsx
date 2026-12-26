@@ -13,10 +13,10 @@ import type { LrcLine } from '../lib/lrc';
 import { activeLine } from '../lib/lrc';
 import type { Rewind, RewindSong } from '../lib/rewind';
 import { cardBlob, drawCard } from './card';
-import { LOOKS, raceMonth, Ribbons, SKIES, cardBox, fiveRow, type Frame } from './ribbons';
+import { LOOKS, PICTURE_TOP, raceMonth, Ribbons, SKIES, cardBox, fiveRow, type Frame } from './ribbons';
 import './rewind.css';
 import { Sound, type SoundHost } from './sound';
-import { buildScenes, FIVE_STEP_MS, finder, guessOptions, type Scene, type SceneId } from './story';
+import { buildScenes, finder, fiveLanded, guessOptions, type Scene, type SceneId } from './story';
 
 export const FONT = "'Anybody', Inter, system-ui, sans-serif";
 
@@ -33,6 +33,7 @@ export interface ShowHost extends SoundHost {
 /** Runs once a frame with the scene's time in milliseconds. */
 type Tick = (ms: number) => void;
 interface Stage {
+  id: SceneId | 'intro';
   r: Rewind;
   still: boolean;
   /** The song this scene picked to tell about. */
@@ -162,7 +163,40 @@ const Figure = ({ children, size = 1, class: cls = '' }: { children: ComponentCh
     {children}
   </div>
 );
-const Copy = ({ children, class: cls = '' }: { children: ComponentChildren; class?: string }) => <div class={`rs-copy ${cls}`}>{children}</div>;
+
+/** A scene's words. When they'd run into the picture (a long name, a small window), all of them shrink together. */
+function Copy({ children, class: cls = '' }: { children: ComponentChildren; class?: string }) {
+  const { frame, id } = useStage();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const high = el.offsetHeight;
+      const fits = (room: number) => Math.max(0.5, Math.min(1, room / Math.max(1, high)));
+      let k;
+      if (!frame.wide) k = fits(frame.h * (PICTURE_TOP[id] ?? 0.9) - el.offsetTop);
+      else if (cls === 'top') k = fits(frame.h * 0.68 - el.offsetTop);
+      else if (id !== 'song') k = fits(frame.h * 0.76);
+      else {
+        // The song's words end above its lyrics, and move up when they have to.
+        const end = frame.h - 56 - frame.s * 14;
+        k = fits(end - (frame.h > 480 ? 76 : 28));
+        el.style.top = `${Math.min(frame.h * 0.52, end - (high * k) / 2)}px`;
+      }
+      el.style.setProperty('--k', String(k));
+    };
+    fit();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    watch?.observe(el);
+    return () => watch?.disconnect();
+  }, [frame, id]);
+  return (
+    <div ref={ref} class={`rs-copy ${cls}`}>
+      {children}
+    </div>
+  );
+}
 
 // ---------- scenes ----------
 
@@ -173,7 +207,7 @@ function Spool() {
   const start = new Date(r.year, 0, 1).getTime();
   const end = Math.min(now, new Date(r.year, 11, 31).getTime());
   useTick((ms) => {
-    const p = still ? 1 : Math.min(1, Math.max(0, (ms - 250) / 3300));
+    const p = still ? 1 : Math.min(1, Math.max(0, (ms - 150) / 2100));
     // Winds up, races, and stops on January 1.
     const e = p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2;
     const s = new Date(end - (end - start) * e).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -192,11 +226,11 @@ function First() {
   return (
     <>
       <Copy>
-        <Say delay={350}>{t('rewind.firstOn', { day: longDay(s.at) })}</Say>
+        <Say delay={150}>{t('rewind.firstOn', { day: longDay(s.at) })}</Say>
         <Big max={13} lines={3}>
-          <Words delay={900}>{s.title}</Words>
+          <Words delay={600}>{s.title}</Words>
         </Big>
-        <Note delay={1500}>{t('rewind.by', { artist: s.artist })}</Note>
+        <Note delay={1050}>{t('rewind.by', { artist: s.artist })}</Note>
       </Copy>
       <Figure size={1.62}>
         <Art id={s.track_id} seed={s.title} />
@@ -211,13 +245,13 @@ function Minutes() {
   const days = r.minutes / 1440;
   return (
     <Copy class="top">
-      <Say delay={250}>{t('rewind.listenedFor')}</Say>
+      <Say delay={150}>{t('rewind.listenedFor')}</Say>
       <Big max={26} lines={1} class="beat num">
-        <Count to={r.minutes} ms={2400} />
+        <Count to={r.minutes} ms={1500} />
       </Big>
-      <Say delay={700}>{t(r.minutes === 1 ? 'rewind.minuteOf' : 'rewind.minutesOf')}</Say>
+      <Say delay={450}>{t(r.minutes === 1 ? 'rewind.minuteOf' : 'rewind.minutesOf')}</Say>
       {hours >= 2 && (
-        <Note delay={2700}>{days >= 2 ? t('rewind.daysLine', { days: days.toFixed(days < 10 ? 1 : 0) }) : t('rewind.hoursLine', { hours: hours.toLocaleString() })}</Note>
+        <Note delay={1700}>{days >= 2 ? t('rewind.daysLine', { days: days.toFixed(days < 10 ? 1 : 0) }) : t('rewind.hoursLine', { hours: hours.toLocaleString() })}</Note>
       )}
     </Copy>
   );
@@ -227,11 +261,11 @@ function Months() {
   const { r, song: s } = useStage();
   return (
     <Copy class="top narrow">
-      <Say delay={300}>{t('rewind.loudest')}</Say>
+      <Say delay={150}>{t('rewind.loudest')}</Say>
       <Big max={15} lines={1}>
-        <Words delay={1900}>{month(r.peakMonth)}</Words>
+        <Words delay={1000}>{month(r.peakMonth)}</Words>
       </Big>
-      {s && <Note delay={2600}>{t('rewind.monthSong', { minutes: plural(r.months[r.peakMonth], 'minute'), song: s.title })}</Note>}
+      {s && <Note delay={1450}>{t('rewind.monthSong', { minutes: plural(r.months[r.peakMonth], 'minute'), song: s.title })}</Note>}
     </Copy>
   );
 }
@@ -241,12 +275,12 @@ function Binge() {
   const s = r.binge!;
   return (
     <Copy>
-      <Say delay={300}>{t('rewind.bingeOn', { day: longDay(s.at), song: s.title })}</Say>
+      <Say delay={150}>{t('rewind.bingeOn', { day: longDay(s.at), song: s.title })}</Say>
       <Big max={24} lines={1} class="beat num">
-        <Count to={s.plays} ms={2100} />
+        <Count to={s.plays} ms={1400} />
       </Big>
-      <Say delay={900}>{t('rewind.bingeTimes')}</Say>
-      <Note delay={2600}>{t('rewind.bingeNote')}</Note>
+      <Say delay={500}>{t('rewind.bingeTimes')}</Say>
+      <Note delay={1700}>{t('rewind.bingeNote')}</Note>
     </Copy>
   );
 }
@@ -255,11 +289,11 @@ function Clock() {
   const { r } = useStage();
   return (
     <Copy>
-      <Say delay={300}>{t('rewind.styleIs')}</Say>
+      <Say delay={150}>{t('rewind.styleIs')}</Say>
       <Big max={12} lines={2}>
-        <Words delay={1500}>{t(`rewind.style.${r.style}`)}</Words>
+        <Words delay={750}>{t(`rewind.style.${r.style}`)}</Words>
       </Big>
-      <Note delay={2300}>
+      <Note delay={1250}>
         {t(`rewind.styleSub.${r.style}`, { pct: Math.round(r.styleShare * 100) })} {r.peakHour >= 0 && t('rewind.peakHour', { hour: hourName(r.peakHour) })}
       </Note>
     </Copy>
@@ -271,11 +305,11 @@ function Era() {
   const e = r.era!;
   return (
     <Copy class="top">
-      <Say delay={300}>{t('rewind.eraIs', { now: r.year })}</Say>
+      <Say delay={150}>{t('rewind.eraIs', { now: r.year })}</Say>
       <Big max={22} lines={1} class="beat">
-        <Words delay={1000}>{t('rewind.decade', { decade: e.decade })}</Words>
+        <Words delay={650}>{t('rewind.decade', { decade: e.decade })}</Words>
       </Big>
-      <Note delay={1900}>{t('rewind.eraNote', { pct: Math.round(e.share * 100), song: song?.title ?? '' })}</Note>
+      <Note delay={1150}>{t('rewind.eraNote', { pct: Math.round(e.share * 100), song: song?.title ?? '' })}</Note>
     </Copy>
   );
 }
@@ -283,17 +317,21 @@ function Era() {
 function Race() {
   const { r, still } = useStage();
   const ref = useRef<HTMLSpanElement>(null);
+  // As wide as the longest month, so none runs off the side and none changes size.
+  const longest = useMemo(() => Array.from({ length: 12 }, (_, i) => month(i)).reduce((a, b) => (b.length > a.length ? b : a)), []);
   useTick((ms) => {
     const s = month(Math.round(raceMonth(still ? 99 : ms / 1000)));
     if (ref.current && ref.current.textContent !== s) ref.current.textContent = s;
   });
   return (
     <Copy class="top narrow">
-      <Say delay={300}>{t('rewind.raceTitle')}</Say>
-      <div class="rs-big rs-month">
-        <span ref={ref} />
-      </div>
-      <Note delay={900}>{t('rewind.artistsCount', { n: plural(r.artists, 'artist') })}</Note>
+      <Say delay={150}>{t('rewind.raceTitle')}</Say>
+      <Big max={8.5} lines={1}>
+        <span class="rs-month" data-to={longest}>
+          <span ref={ref} />
+        </span>
+      </Big>
+      <Note delay={600}>{t('rewind.artistsCount', { n: plural(r.artists, 'artist') })}</Note>
     </Copy>
   );
 }
@@ -305,13 +343,13 @@ function TopArtist() {
   return (
     <>
       <Copy>
-        <Say delay={300}>{t('rewind.topArtistIs')}</Say>
+        <Say delay={150}>{t('rewind.topArtistIs')}</Say>
         <Big max={15} lines={3} class="beat">
-          <Words delay={1500} step={130}>
+          <Words delay={900} step={100}>
             {a.name}
           </Words>
         </Big>
-        <Note delay={2300}>{t('rewind.artistNote', { minutes: plural(a.minutes, 'minute'), pct: share })}</Note>
+        <Note delay={1450}>{t('rewind.artistNote', { minutes: plural(a.minutes, 'minute'), pct: share })}</Note>
       </Copy>
       <Figure size={1.9} class="round late">
         <Art id={a.track_id} seed={a.name} />
@@ -326,11 +364,11 @@ function TopAlbum() {
   return (
     <>
       <Copy>
-        <Say delay={300}>{t('rewind.albumIs')}</Say>
+        <Say delay={150}>{t('rewind.albumIs')}</Say>
         <Big max={13} lines={3}>
-          <Words delay={1200}>{a.name}</Words>
+          <Words delay={700}>{a.name}</Words>
         </Big>
-        <Note delay={1900}>{t('rewind.albumNote', { artist: a.artist, plays: plural(a.plays, 'play') })}</Note>
+        <Note delay={1150}>{t('rewind.albumNote', { artist: a.artist, plays: plural(a.plays, 'play') })}</Note>
       </Copy>
       <Figure size={1.8}>
         <Art id={a.track_id} seed={a.name} />
@@ -353,16 +391,24 @@ function Guess() {
       const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
       confetti(b.left + b.width / 2, b.top + b.height / 2);
     }
-    setTimeout(next, 1900);
+    setTimeout(next, 1700);
   };
   return (
     <div class="rs-guess">
-      <Say delay={300}>{t('rewind.guess')}</Say>
+      {/* The answer takes the question's place. */}
+      <div class="rs-ask">
+        <div style={{ visibility: picked === null ? 'visible' : 'hidden' }}>
+          <Say delay={300}>{t('rewind.guess')}</Say>
+        </div>
+        <p class="rs-say rs-verdict" aria-live="polite">
+          {picked !== null && <Words>{t(picked === right ? 'rewind.guessRight' : 'rewind.guessWrong')}</Words>}
+        </p>
+      </div>
       <div class="rs-options">
         {options.map((s, i) => (
           <button
             class={`b rs-option${picked === null ? '' : i === right ? ' right' : i === picked ? ' wrong' : ' out'}`}
-            style={{ animationDelay: `${700 + i * 160}ms` }}
+            style={{ animationDelay: `${500 + i * 110}ms` }}
             onClick={(e) => pick(i, e as unknown as MouseEvent)}
           >
             <Art id={s.track_id} seed={s.title} />
@@ -371,9 +417,6 @@ function Guess() {
           </button>
         ))}
       </div>
-      <p class="rs-verdict" aria-live="polite">
-        {picked === null ? '' : t(picked === right ? 'rewind.guessRight' : 'rewind.guessWrong')}
-      </p>
     </div>
   );
 }
@@ -411,9 +454,9 @@ function TopSong() {
   return (
     <>
       <Copy>
-        <Say delay={150}>{t('rewind.songOfYear')}</Say>
+        <Say delay={250}>{t('rewind.songOfYear')}</Say>
         <Big max={15} lines={3} class="beat">
-          <Words delay={350} step={120}>
+          <Words delay={500} step={100}>
             {s.title}
           </Words>
         </Big>
@@ -434,7 +477,7 @@ function TopFive() {
   const n = r.topSongs.length;
   const [landed, setLanded] = useState(still ? n : 0);
   useTick((ms) => {
-    const k = still ? n : Math.min(n, Math.floor(Math.max(0, ms - 250) / FIVE_STEP_MS) + 1);
+    const k = still ? n : fiveLanded(ms, n);
     if (k !== landed) setLanded(k);
   });
   return (
@@ -443,7 +486,7 @@ function TopFive() {
       {r.topSongs.map((s, i) => {
         const row = fiveRow(frame, n, i);
         return (
-          <div class={`rs-row${i >= n - landed ? ' in' : ''}${i === n - landed ? ' now' : ''}`} style={{ top: `${row.y - row.h / 2}px`, height: `${row.h}px` }}>
+          <div class={`rs-row${i >= n - landed ? ' in' : ''}${i === n - landed ? ' now' : ''}${i === n - landed - 1 ? ' soon' : ''}`} style={{ top: `${row.y - row.h / 2}px`, height: `${row.h}px` }}>
             <span class="rs-place">{i + 1}</span>
             <Art id={s.track_id} seed={s.title} />
             <span class="rs-row-t">
@@ -462,12 +505,12 @@ function Days() {
   const { r } = useStage();
   return (
     <Copy class="top narrow">
-      <Say delay={300}>{t('rewind.daysTitle')}</Say>
+      <Say delay={150}>{t('rewind.daysTitle')}</Say>
       <Big max={20} lines={1} class="num">
-        <Count to={r.activeDays} ms={3200} delay={700} />
+        <Count to={r.activeDays} ms={2000} delay={500} />
       </Big>
-      <Say delay={600}>{t(r.activeDays === 1 ? 'rewind.dayOf' : 'rewind.daysOf')}</Say>
-      <Note delay={3700}>{t('rewind.daysNote', { streak: plural(r.streak, 'day'), songs: plural(r.newSongs, 'song') })}</Note>
+      <Say delay={400}>{t(r.activeDays === 1 ? 'rewind.dayOf' : 'rewind.daysOf')}</Say>
+      <Note delay={1700}>{t('rewind.daysNote', { streak: plural(r.streak, 'day'), songs: plural(r.newSongs, 'song') })}</Note>
     </Copy>
   );
 }
@@ -602,13 +645,14 @@ export function Show({ r, library, years, onYear, still, host }: { r: Rewind; li
   const canvas = useRef<HTMLCanvasElement>(null);
   const ribbons = useRef<Ribbons | null>(null);
   const bars = useRef<HTMLDivElement>(null);
+  const ring = useRef<SVGCircleElement>(null);
   const ticks = useRef(new Set<Tick>()).current;
   const sound = useRef<Sound | null>(null);
   sound.current ??= new Sound(host);
   const pressedAt = useRef(0);
 
   const scene = at < 0 ? null : scenes[at];
-  const id = scene?.id ?? 'intro';
+  const id: SceneId | 'intro' = scene?.id ?? 'intro';
   const hold = paused || pressed;
   // The frame loop reads the latest of these without starting over.
   const live = useRef({ at, scene, hold, r, ms: 0, cue: 0 });
@@ -699,11 +743,13 @@ export function Show({ r, library, years, onYear, still, host }: { r: Rewind; li
       const beat = still ? 0 : s.beat;
       root.current?.style.setProperty('--beat', beat.toFixed(3));
       const n = l.r.topSongs.length;
-      const landed = l.scene?.id === 'five' ? (still ? n : Math.min(n, Math.floor(Math.max(0, l.ms - 250) / FIVE_STEP_MS) + 1)) : 0;
+      const landed = l.scene?.id === 'five' ? (still ? n : fiveLanded(l.ms, n)) : 0;
       rb.go(l.scene?.id ?? 'intro', lookOf(l.scene?.id ?? 'intro', l.r));
       rb.draw(l.r, l.ms / 1000, clock, run, { beat, level: still ? 0 : s.level, bands: still ? SILENT : s.bands }, landed);
       const bar = bars.current?.children[l.at]?.firstElementChild as HTMLElement | undefined;
-      if (bar && l.scene) bar.style.transform = `scaleX(${Math.min(1, l.ms / l.scene.ms)})`;
+      const done = l.scene ? Math.max(0, Math.min(1, l.ms < 0 ? 1 : l.ms / l.scene.ms)) : 0;
+      if (bar && l.scene) bar.style.transform = `scaleX(${done})`;
+      if (ring.current) ring.current.style.strokeDashoffset = String(1 - done);
       if (l.scene && l.ms >= l.scene.ms && l.at === live.current.at) {
         l.ms = -1e9; // once
         nextRef.current();
@@ -717,7 +763,7 @@ export function Show({ r, library, years, onYear, still, host }: { r: Rewind; li
   }, [scenes, still]);
 
   const look = lookOf(id, r);
-  const stage = frame && { r, still, song: scene?.song ?? null, frame, host, sound: sound.current, find, ticks, next, confetti: (x: number, y: number) => ribbons.current?.confetti(x, y) };
+  const stage = frame && { id, r, still, song: scene?.song ?? null, frame, host, sound: sound.current, find, ticks, next, confetti: (x: number, y: number) => ribbons.current?.confetti(x, y) };
   const press = (d: number) => ({
     onPointerDown: () => {
       pressedAt.current = Date.now();
@@ -740,6 +786,8 @@ export function Show({ r, library, years, onYear, still, host }: { r: Rewind; li
       aria-modal="true"
       aria-label={t('rewind.title', { year: r.year })}
       style={{ '--bg': look.bg, '--fg': look.ink, ...vars }}
+      // A clicked button doesn't keep the focus, or the space bar would press it again instead of pausing.
+      onMouseDown={(e) => e.preventDefault()}
     >
       <canvas ref={canvas} class="rs-tape" aria-hidden="true" />
       {stage && (
@@ -749,6 +797,21 @@ export function Show({ r, library, years, onYear, still, host }: { r: Rewind; li
               <button class="b rs-side prev" aria-label={t('rewind.prev')} {...press(-1)} />
               <button class="b rs-side next" aria-label={t('rewind.next')} {...press(1)} />
             </>
+          )}
+          {/* Runs down to the next scene, so there's never a doubt it's coming. */}
+          {scene && id !== 'spool' && id !== 'card' && (
+            <button class="b rs-next" aria-label={t('rewind.next')} onClick={next}>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <circle cx="24" cy="24" r="20" />
+                <circle ref={ring} class="on" cx="24" cy="24" r="20" pathLength={1} />
+              </svg>
+              <Icon name="fwd" size={20} stroke={2.6} />
+            </button>
+          )}
+          {scene && paused && (
+            <button class="b rs-btn main rs-paused" onClick={() => setPaused(false)}>
+              <Icon name="play" size={18} fill /> {t('rewind.paused')}
+            </button>
           )}
           <div class="rs-scene" key={at}>
             {at < 0 && <Intro years={years} onYear={onYear} onPlay={begin} music={music} />}
