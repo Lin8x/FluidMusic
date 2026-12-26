@@ -809,6 +809,15 @@ export class ApiError extends Error {
   }
 }
 
+/** What to say when the server can't play a song found online (same words on Android and iPhone). */
+export function playProblem(id: string, status: number, said: string): string {
+  if (status === 404)
+    return id.startsWith("yt-")
+      ? "your server needs an update to play YouTube songs"
+      : "your server no longer has its link. Search for it again";
+  return said || `your server answered ${status}`;
+}
+
 /** Normalises a typed server address: adds http:// and strips trailing slashes. */
 export function normaliseUrl(input: string): string {
   let u = input.trim();
@@ -1495,6 +1504,41 @@ export class Api {
     if (t.podcast)
       return `${this.conn.url}/api/podcasts/stream/${encodeURIComponent(t.podcast.id)}?${tok}`;
     return this.streamUrl(t.id, quality, canTranscode, t.external);
+  }
+
+  /**
+   * Why a song found online doesn't play, in your server's words, or null
+   * when your server can play it after all. Waits while the server gets it.
+   */
+  async whyNotPlaying(id: string): Promise<string | null> {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 5 * 60_000);
+    try {
+      const r = await this.fetcher(
+        `${this.conn.url}/api/discover/stream/${encodeURIComponent(id)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${this.conn.token}`,
+            Range: "bytes=0-1",
+          },
+          signal: stop.signal,
+        },
+      );
+      if (r.ok) return null;
+      const said = await r
+        .json()
+        .then((b: { error?: unknown }) => b?.error)
+        .catch(() => null);
+      return playProblem(id, r.status, typeof said === "string" ? said : "");
+    } catch {
+      return stop.signal.aborted
+        ? "your server took too long to get it"
+        : "can't reach your server";
+    } finally {
+      clearTimeout(timer);
+      // Only whether it plays matters here, not the sound itself.
+      stop.abort();
+    }
   }
 
   /** Station and podcast artwork, fetched by your server. */

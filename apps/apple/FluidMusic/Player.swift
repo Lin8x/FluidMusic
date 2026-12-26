@@ -39,6 +39,10 @@ final class Player {
     @ObservationIgnored var nextSong: NextSong?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var fallbackTried = Set<Int64>()
+    /// The current online song was already looked into once after failing.
+    @ObservationIgnored private var onlineRetried = false
+    /// The failed online song the server is being asked about.
+    @ObservationIgnored private weak var asked: AVPlayerItem?
     @ObservationIgnored private var order: [Int] = []
     /// Songs played before the current queue, oldest first, so Back can go to them.
     @ObservationIgnored private var earlier: [Track] = []
@@ -184,6 +188,8 @@ final class Player {
     /// Things to do whenever a new item becomes the current one.
     private func started(_ t: Track, _ item: AVPlayerItem) {
         let resume = resumeAt(t)
+        onlineRetried = false
+        asked = nil
         position = resume
         duration = t.radio != nil ? 0 : Double(t.duration_ms) / 1000
         applyVolume()
@@ -226,19 +232,43 @@ final class Player {
 
     private func fallback() {
         guard let t = loadedTrack else { return }
+        // A song found online: the server says why it can't play it. If it can
+        // after all (the player gave up while the server was still getting it),
+        // try again, once.
+        if let asked, asked === curItem { return }
+        if let e = t.external, let failed = curItem, let api = app?.api, !onlineRetried {
+            onlineRetried = true
+            asked = failed
+            let at = player.currentTime()
+            Task { [weak self] in
+                let why = await api.whyNotPlaying(e.id)
+                guard let self, self.curItem === failed else { return }
+                if let why {
+                    self.playing = false
+                    self.app?.showToast("Can't play \(t.displayTitle): \(why)")
+                } else if let u = self.url(t) {
+                    self.replay(u, at: at)
+                }
+            }
+            return
+        }
         guard t.isLibrary, let app, app.health?.transcoding == true, fallbackTried.insert(t.id).inserted,
               let u = url(t, forceTranscode: true) else {
             playing = false
             app?.showToast(t.radio != nil ? "Can't play \(t.displayTitle) right now" : "Can't play \(t.displayTitle)")
             return
         }
-        let at = player.currentTime()
+        replay(u, at: player.currentTime())
+    }
+
+    /// Loads the current song again from `u` and carries on from `at`.
+    private func replay(_ u: URL, at: CMTime) {
         dropNext()
         player.removeAllItems()
         let item = makeItem(u)
         player.insert(item, after: nil)
         curItem = item
-        player.seek(to: at)
+        if at.isNumeric, at.seconds > 0 { player.seek(to: at) }
         player.play()
         watch(item, resume: 0)
     }

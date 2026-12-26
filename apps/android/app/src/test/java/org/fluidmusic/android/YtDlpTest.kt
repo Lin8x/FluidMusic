@@ -52,4 +52,31 @@ class YtDlpTest {
         assertEquals("yt-dlp doesn't know that site", PhoneDownloader.friendly("ERROR: Unsupported URL: https://x"))
         assertEquals("That's protected (DRM), so it can't be downloaded", PhoneDownloader.friendly("ERROR: This video is DRM protected"))
     }
+
+    @Test
+    fun explainsTheBotCheck() {
+        val e = "ERROR: [youtube] abc: Sign in to confirm you're not a bot."
+        assertTrue(PhoneDownloader.isBotCheck(e))
+        assertTrue(PhoneDownloader.friendly(e).startsWith("YouTube wants to check"))
+        assertFalse(PhoneDownloader.isBotCheck("ERROR: Private video. Sign in if you've been granted access"))
+    }
+
+    @Test
+    fun onlyVideoIds() {
+        assertTrue(YtDlp.isVideoId("abc_DEF-123"))
+        assertFalse(YtDlp.isVideoId("../../etc/x"))
+        assertFalse(YtDlp.isVideoId("abc"))
+    }
+
+    @Test
+    fun tidiesTemporarySounds() {
+        val dir = java.nio.file.Files.createTempDirectory("listen").toFile()
+        val now = System.currentTimeMillis()
+        listOf("old" to 7 * 3600_000L, "a" to 3000L, "b" to 2000L, "c" to 1000L).forEach { (n, age) ->
+            java.io.File(dir, "$n.m4a").apply { writeText("x") }.setLastModified(now - age)
+        }
+        PhoneDownloader.tidyListen(dir, now, max = 2)
+        assertEquals(setOf("b.m4a", "c.m4a"), dir.list()!!.toSet())
+        dir.deleteRecursively()
+    }
 }

@@ -65,7 +65,7 @@ interface Deck {
   fallback: boolean;
   /** Set when the source is the downloaded copy (the network one failed). */
   offline?: boolean;
-  /** Set once a failed podcast episode was tried again with a fresh link. */
+  /** Set once a failed podcast episode or online song was tried again. */
   retried?: boolean;
   /** Fade multiplier, 0..1. */
   fade: number;
@@ -249,6 +249,22 @@ function onError(d: Deck): void {
     });
     return;
   }
+  // A song found online: your server says why it can't play it. If it can
+  // after all (the player gave up while the server was still getting it),
+  // try again, once.
+  if (tr.external && !d.retried) {
+    d.retried = true;
+    const at = d.el.currentTime;
+    buffering.value = true;
+    void a.whyNotPlaying(tr.external.id).then((why) => {
+      if (d.track !== tr || decks?.[cur] !== d) return;
+      if (why) return cantPlay(tr, why);
+      d.el.src = a.playUrl(tr, settings.value.streamQ, false);
+      if (at > 0) d.el.addEventListener('loadedmetadata', () => d.track === tr && (d.el.currentTime = at), { once: true });
+      void d.el.play().catch(() => undefined);
+    });
+    return;
+  }
   cantPlay(tr);
 }
 
@@ -263,10 +279,10 @@ async function freshEpisodeId(a: NonNullable<typeof api.value>, feed: string, gu
   }
 }
 
-function cantPlay(tr: Track): void {
+function cantPlay(tr: Track, why?: string): void {
   playing.value = false;
   buffering.value = false;
-  showToast(tr.radio ? t('radio.cantPlay', { name: trackTitle(tr) }) : `Can't play ${trackTitle(tr)}`);
+  showToast(tr.radio ? t('radio.cantPlay', { name: trackTitle(tr) }) : `Can't play ${trackTitle(tr)}${why ? `: ${why}` : ''}`);
 }
 
 /** Things to do whenever a new item becomes the current one. */
