@@ -101,19 +101,24 @@
   position: absolute;
   left: calc(var(--s) * 3.4);
   right: calc(var(--s) * 3.4);
-  top: calc(env(safe-area-inset-top, 0px) + var(--s) * 10.5);
+  top: max(calc(var(--s) * 10.5), calc(env(safe-area-inset-top, 0px) + 70px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: calc(var(--s) * 1.5);
+  /* Not before the new page is there to read it on. */
+  animation: rsFade 0.2s 0.2s both;
+  transform: scale(var(--k, 1));
+  transform-origin: 0 0;
 }
 
 .wide .rs-copy {
   left: 6vw;
   right: auto;
   width: 36vw;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 52%;
+  transform: translateY(-50%) scale(var(--k, 1));
+  transform-origin: 0 50%;
 }
 
 .wide .rs-copy.narrow {
@@ -123,7 +128,8 @@
 .wide .rs-copy.top:not(.narrow) {
   width: 80vw;
   top: calc(var(--s) * 10);
-  transform: none;
+  transform: scale(var(--k, 1));
+  transform-origin: 0 0;
 }
 
 .rs-say {
@@ -171,7 +177,7 @@
   max-width: 34em;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-  animation: rsFade 0.5s both;
+  animation: rsFade 0.3s both;
 }
 
 .rs-fine {
@@ -195,22 +201,25 @@
 
 .rs-mask > span {
   display: inline-block;
-  animation: rsRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rsRise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Holds the finished number's width, so counting doesn't move anything. */
-.rs-count {
+.rs-count,
+.rs-month {
   display: inline-grid;
   font-variant-numeric: tabular-nums;
 }
 
-.rs-count::before {
+.rs-count::before,
+.rs-month::before {
   content: attr(data-to);
   visibility: hidden;
   grid-area: 1 / 1;
 }
 
-.rs-count > span {
+.rs-count > span,
+.rs-month > span {
   grid-area: 1 / 1;
 }
 
@@ -227,15 +236,13 @@
   letter-spacing: -0.02em;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  animation: rsWind 3.6s both;
+  animation:
+    rsWind 2.4s both,
+    rsFade 0.2s 0.35s both;
 }
 
 .wide .rs-date {
   font-size: calc(var(--s) * 17);
-}
-
-.rs-month {
-  font-size: calc(var(--s) * 8.5);
 }
 
 .rs-digits {
@@ -258,11 +265,11 @@
   aspect-ratio: 1;
   translate: -50% -50%;
   scale: calc(1 + var(--beat) * 0.035);
-  animation: rsPop 0.9s 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rsPop 0.7s 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .rs-figure.late {
-  animation-delay: 1.35s;
+  animation-delay: 0.7s;
 }
 
 .rs-art {
@@ -311,6 +318,8 @@
 
 .rs-sung {
   position: absolute;
+  /* In front of the record. */
+  z-index: 1;
   left: calc(var(--s) * 3.4);
   right: calc(var(--s) * 3.4);
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 5 + 48px);
@@ -372,7 +381,7 @@
   transition:
     opacity 0.3s,
     scale 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  animation: rsPop 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rsPop 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .rs .rs-option:nth-child(2) {
@@ -448,10 +457,20 @@
   scale: 0.95;
 }
 
+.rs-ask {
+  position: relative;
+}
+
 .rs-verdict {
-  min-height: 1.2em;
-  font-size: calc(var(--s) * 3.4);
-  font-weight: 800;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
+.rs-verdict .rs-words {
+  padding: 0.1em 0.35em;
+  background: #c6f62e;
+  color: #17120e;
 }
 
 /* ---------- top five ---------- */
@@ -460,7 +479,8 @@
   position: absolute;
   left: calc(var(--s) * 3.4);
   right: calc(var(--s) * 3.4);
-  top: calc(env(safe-area-inset-top, 0px) + var(--s) * 10);
+  /* Just above the first row, which starts a fifth of the way down. */
+  bottom: calc(80% + var(--s) * 1.4);
   color: #fff1d6;
   font-size: calc(var(--s) * 4.4);
   font-weight: 900;
@@ -470,6 +490,7 @@
   left: 6vw;
   font-size: calc(var(--s) * 5.6);
   top: calc(var(--s) * 8.5);
+  bottom: auto;
 }
 
 .rs-row {
@@ -497,8 +518,25 @@
   opacity: 1;
   transform: none;
   transition:
-    opacity 0.2s 0.25s,
-    transform 0.7s 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.15s 0.12s,
+    transform 0.5s 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The places still to come, waiting in the dark. */
+.rs-row > .rs-place {
+  opacity: 0.38;
+  color: #fff1d6;
+  transform: none;
+}
+
+.rs-row.in > .rs-place {
+  opacity: 1;
+  color: #17120e;
+  transition: color 0.1s;
+}
+
+.rs-row.soon > .rs-place {
+  animation: rsSoon 0.7s ease-in-out infinite alternate;
 }
 
 .rs-place {
@@ -568,7 +606,7 @@
 
 .rs-card {
   position: absolute;
-  animation: rsDeal 1.1s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rsDeal 0.8s 0.1s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .rs-end-t {
@@ -671,8 +709,8 @@
 
 .rs-bars {
   position: absolute;
-  z-index: 3;
-  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  z-index: 4;
+  top: calc(env(safe-area-inset-top, 0px) + 9px);
   left: 14px;
   right: 14px;
   display: flex;
@@ -681,9 +719,9 @@
 
 .rs-bars span {
   flex: 1;
-  height: 4px;
+  height: 5px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--fg) 28%, transparent);
+  background: color-mix(in srgb, var(--fg) 30%, transparent);
 }
 
 .rs-bars i {
@@ -696,9 +734,12 @@
 .rs-top {
   position: absolute;
   z-index: 3;
-  top: calc(env(safe-area-inset-top, 0px) + 20px);
-  left: 16px;
-  right: 8px;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 18px) 8px 0 16px;
+  /* Flat behind the words, whatever flies past. */
+  background: var(--bg);
   display: flex;
   align-items: center;
   pointer-events: none;
@@ -719,12 +760,13 @@
   pointer-events: auto;
 }
 
-[data-scene='spool'] .rs-top b,
-[data-scene='five'] .rs-top {
+[data-scene='five'] .rs-top,
+[data-scene='five'] .rs-next {
   color: #fff1d6;
 }
 
-[data-scene='five'] .rs-bars {
+[data-scene='five'] .rs-bars,
+[data-scene='five'] .rs-next {
   --fg: #fff1d6;
 }
 
@@ -734,7 +776,7 @@
   z-index: 2;
   left: calc(var(--s) * 3.4);
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 3);
-  max-width: min(78vw, 340px);
+  max-width: min(calc(100% - var(--s) * 6.8 - 64px), 340px);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -760,12 +802,12 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .rs-now b {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
 }
 
@@ -773,6 +815,65 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rs .rs-next {
+  position: absolute;
+  z-index: 3;
+  right: calc(var(--s) * 3.4);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 3 - 2px);
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.rs.wide .rs-next {
+  right: 5vw;
+}
+
+.rs-next > * {
+  grid-area: 1 / 1;
+}
+
+.rs-next > svg:first-child {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.rs-next circle {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 4;
+  opacity: 0.25;
+}
+
+.rs-next .on {
+  opacity: 1;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.rs .rs-paused {
+  position: absolute;
+  z-index: 4;
+  /* Down by the song, off the scene's words. */
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 3 + 68px);
+  translate: -50% 0;
+  white-space: nowrap;
+  box-shadow: 0 0 0 6px var(--bg);
+}
+
+.rs.wide .rs-paused {
+  left: auto;
+  right: calc(5vw + 70px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 3);
+  translate: none;
 }
 
 .rs-eq {
@@ -823,6 +924,12 @@
 @keyframes rsFade {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes rsSoon {
+  to {
+    opacity: 0.9;
   }
 }
 
@@ -879,6 +986,10 @@
 
 /* A phone on its side: every line counts. */
 @media (max-height: 480px) {
+  .rs-top {
+    background: none;
+  }
+
   .rs-top b {
     visibility: hidden;
   }

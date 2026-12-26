@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Track } from '../lib/api';
 import type { HistoryEntry } from '../lib/history';
 import { buildRewind } from '../lib/rewind';
-import { buildScenes, clipStart, FIVE_STEP_MS, finder, guessOptions } from './story';
+import { buildScenes, clipStart, FIVE_STEP_MS, finder, fiveLanded, guessOptions } from './story';
 
 const NAMES = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
 const song = (id: number) => ({ id, title: NAMES[id - 1], artist: id % 2 ? 'Harbor Lights' : 'Mira Okafor', year: 2014 });
@@ -31,6 +31,13 @@ describe('the Rewind show', () => {
     expect(plays('five')).toEqual(['Five', 'Four', 'Three', 'Two', 'One']);
     expect(scenes.find((s) => s.id === 'five')!.cues.map((c) => c.after)).toEqual([0, 1, 2, 3, 4].map((k) => k * FIVE_STEP_MS));
     for (const s of scenes) if (s.song && s.cues[0]) expect(s.cues[0].clip.track.title).toBe(s.song.title);
+  });
+
+  it('keeps moving: under a minute and three quarters, and never long on one song', () => {
+    const timed = scenes.filter((s) => s.id !== 'card');
+    expect(timed.reduce((a, s) => a + s.ms, 0)).toBeLessThan(105_000);
+    for (const s of timed) if (s.id !== 'guess') expect(s.ms / Math.max(1, s.cues.length)).toBeLessThanOrEqual(8500);
+    expect([0, 450, 450 + FIVE_STEP_MS, 1e6].map((ms) => fiveLanded(ms, 5))).toEqual([0, 1, 2, 5]);
   });
 
   it('keeps the song of the year for the end', () => {

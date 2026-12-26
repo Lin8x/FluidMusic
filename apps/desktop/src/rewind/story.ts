@@ -45,7 +45,10 @@ export interface Scene {
 }
 
 /** How long each place in the top five gets, counting down. */
-export const FIVE_STEP_MS = 3600;
+export const FIVE_STEP_MS = 2300;
+
+/** How many of the top five have landed, this far into their scene. */
+export const fiveLanded = (ms: number, n: number) => (ms < 450 ? 0 : Math.min(n, Math.floor((ms - 450) / FIVE_STEP_MS) + 1));
 
 const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
 
@@ -77,7 +80,7 @@ export function buildScenes(r: Rewind, lib: Track[]): Scene[] {
     const track = find(s);
     return track ? [{ after: 0, clip: { track, from: 'chorus' } }] : [];
   };
-  const out: Scene[] = [{ id: 'spool', ms: 4200, song: null, cues: [] }];
+  const out: Scene[] = [{ id: 'spool', ms: 2700, song: null, cues: [] }];
   const add = (id: SceneId, ms: number, cues: Cue[], song: RewindSong | null = null) => out.push({ id, ms, cues, song });
   const about = (id: SceneId, ms: number, songs: RewindSong[]) => {
     const s = pick(songs);
@@ -89,19 +92,19 @@ export function buildScenes(r: Rewind, lib: Track[]): Scene[] {
   if (r.first) told.push(r.first);
   if (binge) told.push(binge);
 
-  if (r.first) add('first', 7500, chorus(find(r.first) ? r.first : pick(r.topSongs)));
-  about('minutes', 8000, [...r.topSongs.slice(1), ...r.topSongs.slice(0, 1)]);
-  if (r.months.filter((m) => m > 0).length >= 2) about('months', 8500, r.peakSongs);
-  if (binge) add('binge', 7500, chorus(binge));
-  if (r.plays >= 5) about('clock', 8500, r.styleSongs);
-  if (r.era) about('era', 7500, r.era.songs);
-  if (r.topArtists.length >= 3 && r.race[0]?.[11] >= 4) about('race', 11000, r.artistSongs[1]);
-  if (r.topArtists.length) about('artist', 8500, r.artistSongs[0]);
-  if (r.topAlbums[0]?.plays >= 3) about('album', 7500, r.albumSongs[0]);
+  if (r.first) add('first', 5400, chorus(find(r.first) ? r.first : pick(r.topSongs)));
+  about('minutes', 5800, [...r.topSongs.slice(1), ...r.topSongs.slice(0, 1)]);
+  if (r.months.filter((m) => m > 0).length >= 2) about('months', 5800, r.peakSongs);
+  if (binge) add('binge', 5400, chorus(binge));
+  if (r.plays >= 5) about('clock', 5800, r.styleSongs);
+  if (r.era) about('era', 5400, r.era.songs);
+  if (r.topArtists.length >= 3 && r.race[0]?.[11] >= 4) about('race', 8000, r.artistSongs[1]);
+  if (r.topArtists.length) about('artist', 6000, r.artistSongs[0]);
+  if (r.topAlbums[0]?.plays >= 3) about('album', 5400, r.albumSongs[0]);
   if (r.topSongs.length >= 3 && r.topSongs[0].plays > r.topSongs[1].plays) {
-    add('guess', 14000, top[0] ? [{ after: 0, clip: { track: top[0], from: 'intro', muffled: true } }] : []);
+    add('guess', 11000, top[0] ? [{ after: 0, clip: { track: top[0], from: 'intro', muffled: true } }] : []);
   }
-  if (r.topSongs.length) add('song', 11000, chorus(r.topSongs[0]));
+  if (r.topSongs.length) add('song', 8500, chorus(r.topSongs[0]));
   if (r.topSongs.length >= 3) {
     // Number 5 first; each plays as its row lands.
     const n = r.topSongs.length;
@@ -109,9 +112,9 @@ export function buildScenes(r: Rewind, lib: Track[]): Scene[] {
       const track = top[n - 1 - k];
       return track ? [{ after: k * FIVE_STEP_MS, clip: { track, from: 'chorus' } }] : [];
     });
-    add('five', n * FIVE_STEP_MS + 2200, cues);
+    add('five', n * FIVE_STEP_MS + 1600, cues);
   }
-  if (r.activeDays >= 3) add('days', 7500, []);
+  if (r.activeDays >= 3) add('days', 5600, []);
   add('card', Infinity, chorus(r.topSongs.find(find)));
   return out;
 }
