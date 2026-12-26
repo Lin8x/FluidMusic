@@ -1,6 +1,15 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.28.0] - 2026-12-25
+
+### Added
+- Merge artists: a button on every artist page, also ones you have no songs by, to combine the same artist under another name or from another platform, whatever the names. On the desktop app, web, Android, iPhone and iPad. Update your server too (#85)
+- Delete songs for good, so they don't come back on the next scan. Update your server too (#87)
+- Song info for songs online, with the full name, before you play or save them. For YouTube and SoundCloud songs, update your server too (#86)
+
+### Changed
+- Back always goes to the previous song, and Next always plays one (#84)
 ## [0.27.0] - 2026-12-24
 
 ### Added
