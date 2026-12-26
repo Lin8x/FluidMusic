@@ -6,6 +6,14 @@ struct ApiError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// What to say when the server can't play a song found online (same words as the desktop and Android apps).
+func playProblem(_ id: String, _ status: Int, _ said: String) -> String {
+    if status == 404 {
+        return id.hasPrefix("yt-") ? "your server needs an update to play YouTube songs" : "your server no longer has its link. Search for it again"
+    }
+    return said.isEmpty ? "your server answered \(status)" : said
+}
+
 /// Normalises a typed server address: adds http:// and strips trailing slashes.
 func normaliseUrl(_ input: String) -> String {
     var u = input.trimmingCharacters(in: .whitespaces)
@@ -343,6 +351,33 @@ extension Api {
         return r.blocked
     }
     func unblock(_ id: Int64) async throws { _ = try await request("DELETE", "/api/blocked/\(id)") }
+
+    /// Why a song found online doesn't play, in the server's words, or nil when
+    /// the server can play it after all. Waits while the server gets it.
+    func whyNotPlaying(_ id: String) async -> String? {
+        guard let url = URL(string: "\(conn.url)/api/discover/stream/\(q(id))") else { return "its address didn't work" }
+        var r = URLRequest(url: url, timeoutInterval: 300)
+        r.setValue("Bearer \(conn.token)", forHTTPHeaderField: "Authorization")
+        r.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        do {
+            // Only the answer's start is read, not the sound itself.
+            let (bytes, resp) = try await URLSession.shared.bytes(for: r)
+            guard let http = resp as? HTTPURLResponse else { return "can't reach your server" }
+            if (200..<300).contains(http.statusCode) {
+                bytes.task.cancel()
+                return nil
+            }
+            var data = Data()
+            for try await b in bytes {
+                data.append(b)
+                if data.count > 4096 { break }
+            }
+            let said = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            return playProblem(id, http.statusCode, said ?? "")
+        } catch {
+            return "can't reach your server"
+        }
+    }
 
     func siteDownloads() async throws -> [SiteJob] {
         let r: SiteJobs = try await get("/api/downloads")

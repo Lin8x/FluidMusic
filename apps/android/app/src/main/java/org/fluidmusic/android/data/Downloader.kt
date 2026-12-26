@@ -15,11 +15,15 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,6 +82,8 @@ object YtDlp {
         }
         return false
     }
+
+    fun isVideoId(s: String): Boolean = s.length == 11 && s.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
 
     fun isLink(s: String): Boolean = runCatching {
         val u = java.net.URI(s.trim())
@@ -304,8 +310,7 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
         if (!tool.exists()) throw IllegalStateException("Turn on downloads in Settings › Sources first")
         val work = File(ctx.cacheDir, "dl-${job.id}").apply { mkdirs() }
         try {
-            if (!Python.isStarted()) Python.start(AndroidPlatform(ctx))
-            val out = Python.getInstance().getModule("fm_download").callAttr(
+            val out = python().callAttr(
                 "run",
                 tool.absolutePath,
                 job.url,
@@ -345,7 +350,81 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
         }
     }
 
+    // ---------- listening without saving ----------
+
+    private val listening = mutableMapOf<String, Deferred<File>>()
+
+    /**
+     * The sound of a YouTube video as a temporary file, to play without
+     * saving it: what the server does in listen.rs, for a library on this
+     * phone. Asked twice at once, it's fetched once.
+     */
+    suspend fun listen(video: String): File {
+        require(YtDlp.isVideoId(video)) { "that isn't a YouTube video" }
+        if (!ready) throw IllegalStateException("turn on the YouTube downloader in Settings › Sources to listen here")
+        val job = synchronized(listening) {
+            listening.getOrPut(video) {
+                scope.async {
+                    try {
+                        fetchSound(video)
+                    } finally {
+                        synchronized(listening) { listening.remove(video) }
+                    }
+                }
+            }
+        }
+        return job.await()
+    }
+
+    private suspend fun fetchSound(video: String): File {
+        val kept = File(ctx.cacheDir, "listen").apply { mkdirs() }
+        tidyListen(kept)
+        kept.listFiles()?.find { it.nameWithoutExtension == video }?.let { return it }
+        val work = File(ctx.cacheDir, "listen-$video").apply { mkdirs() }
+        try {
+            var tries = 0
+            while (true) {
+                tries++
+                try {
+                    val out = python().callAttr(
+                        "run", tool.absolutePath, "https://www.youtube.com/watch?v=$video", work.absolutePath, false,
+                        File(dir, "yt-dlp-cache").absolutePath, DoubleConsumer { },
+                    ).toString()
+                    val got = json.decodeFromString(Found.serializer(), out).file?.let(::File)
+                        ?.takeIf { it.exists() && it.canonicalPath.startsWith(work.canonicalPath) }
+                        ?: throw IllegalStateException("yt-dlp didn't say where it saved the sound")
+                    val file = File(kept, "$video.${got.extension}")
+                    if (!got.renameTo(file)) throw IllegalStateException("couldn't keep the sound on this phone")
+                    return file
+                } catch (e: Exception) {
+                    val why = e.message ?: "yt-dlp couldn't get that video"
+                    // YouTube's bot check comes and goes: a second try often gets through.
+                    if (tries > 1 || !isBotCheck(why)) throw IllegalStateException(friendly(why))
+                    delay(3000)
+                }
+            }
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    @Synchronized
+    private fun python(): PyObject {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx))
+        return Python.getInstance().getModule("fm_download")
+    }
+
     companion object {
+        /** Removes temporary sounds older than 6 hours, and the oldest past [max] (same as the server). */
+        fun tidyListen(dir: File, now: Long = System.currentTimeMillis(), max: Int = 40) {
+            dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.forEachIndexed { i, f ->
+                if (i >= max || now - f.lastModified() > 6 * 3600_000L) f.delete()
+            }
+        }
+
+        /** YouTube asking to sign in to prove this isn't a bot. */
+        fun isBotCheck(e: String): Boolean = e.lowercase().let { "not a bot" in it || "confirm you" in it }
+
         private const val WORK = "ytdlp-update"
 
         /** The daily check for a newer yt-dlp, while downloads are on. */
@@ -365,6 +444,7 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
         fun friendly(e: String): String {
             val l = e.lowercase()
             return when {
+                isBotCheck(e) -> "YouTube wants to check that you aren't a bot. Try again in a few minutes, or open it on YouTube"
                 "unsupported url" in l -> "yt-dlp doesn't know that site"
                 "sign in" in l || "login" in l || "private" in l -> "That needs an account, so it can't be downloaded"
                 "drm" in l -> "That's protected (DRM), so it can't be downloaded"

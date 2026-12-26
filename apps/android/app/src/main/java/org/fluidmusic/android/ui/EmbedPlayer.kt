@@ -55,7 +55,7 @@ object Embed {
     fun play(h: ExternalHit) {
         // YouTube plays in FluidMusic's own player, from a temporary download on
         // your server (server listen.rs); nothing is kept in your library.
-        if (h.service == "youtube") return Playback.playTracks(listOf(youtubeTrack(h)))
+        if (h.service == "youtube") return Playback.playOnline(youtubeTrack(h))
         if (Playback.playing) Playback.toggle()
         open = h
     }

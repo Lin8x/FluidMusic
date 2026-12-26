@@ -55,4 +55,12 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(tasteArtists(tracks, plays: { $0.id == 2 ? 15 : 0 }), ["Mira Vale", "Kite", "Okon"])
         XCTAssertEqual(tasteArtists(tracks, plays: { $0.id == 2 ? 15 : 0 }, max: 1), ["Mira Vale"])
     }
+
+    /// Same words as the desktop and Android apps.
+    func testSaysWhyAnOnlineSongDoesNotPlay() {
+        XCTAssertEqual(playProblem("yt-abc_DEF-123", 502, "YouTube took too long"), "YouTube took too long")
+        XCTAssertEqual(playProblem("yt-abc_DEF-123", 502, ""), "your server answered 502")
+        XCTAssertEqual(playProblem("yt-abc_DEF-123", 404, "song not found"), "your server needs an update to play YouTube songs")
+        XCTAssertEqual(playProblem("4f2a", 404, ""), "your server no longer has its link. Search for it again")
+    }
 }
