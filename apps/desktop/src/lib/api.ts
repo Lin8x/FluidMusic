@@ -53,6 +53,12 @@ export interface NewSong {
   url: string;
 }
 
+/** One song in an artist's catalogue. `artist` is someone else when they're a guest on it. */
+export interface CatalogueSong extends NewSong {
+  /** How much it's played on Deezer: higher is more. */
+  rank: number;
+}
+
 /** One album, EP or single by an artist who may not be in your library. */
 export interface ArtistAlbum {
   title: string;
@@ -1118,6 +1124,10 @@ export class Api {
 
   /** An artist's photo and releases (Deezer, through your server), for the page of one you have no songs by. */
   externalArtist = (name: string) => this.req<ArtistProfile>("POST", "/api/external/artist", { name });
+
+  /** Every song by an artist (Deezer, through your server), a part at a time: go on from `next` until it's null. */
+  externalArtistSongs = (name: string, from = 0) =>
+    this.req<{ songs: CatalogueSong[]; next: number | null; lookups: Lookup[] }>("POST", "/api/external/artist/songs", { name, from });
 
   /** What YouTube or SoundCloud says about a song's page, without downloading it. */
   externalAbout = (url: string) => this.req<{ about: OnlineAbout; lookups: Lookup[] }>("POST", "/api/external/about", { url });

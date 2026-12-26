@@ -306,6 +306,7 @@ fun ArtistScreen(id: Long) {
     }
     val a = d ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
     if (a.tracks.isEmpty() && a.albums.isEmpty()) return Muted("Artist not found", 18.sp, Modifier.padding(32.dp))
+    val songs = rememberArtistSongs(a.artist.name, a.tracks)
     Page {
         item {
             Hero(
@@ -323,15 +324,15 @@ fun ArtistScreen(id: Long) {
             )
             if (merging) MergeArtistsDialog(a.artist.name, id) { merging = false }
         }
-        if (a.tracks.isNotEmpty()) item { Section("Songs") {} }
+        if (a.tracks.isNotEmpty()) item { Section("In your library") {} }
         itemsIndexed(if (allSongs) a.tracks else a.tracks.take(10)) { i, _ -> TrackRow(a.tracks, i) }
         if (a.tracks.size > 10) item {
             Box(Modifier.tappable { allSongs = !allSongs }.padding(10.dp)) {
                 T(if (allSongs) "Show fewer" else "Show all ${a.tracks.size}", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())
             }
         }
-        // Their songs online that you don't have yet, to play or save.
-        if (!app.inDecoy) item(key = "more-${a.artist.name}") { Section("More by ${a.artist.name}") { FindOnline(a.artist.name, a.tracks) } }
+        // Everything they released, to play or save.
+        if (!app.inDecoy) allSongs(a.artist.name, songs)
         if (a.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(a.albums) } }
     }
 }
@@ -690,9 +691,13 @@ private fun FilterPanel(hits: List<Hit<Any>>, f: Filters, set: (Filters) -> Unit
     }
 }
 
-/** A song on YouTube, Spotify or SoundCloud: tap to play it in the service's player. */
+/**
+ * A song on YouTube, Spotify or SoundCloud: tap to play it in the service's
+ * player. [detail] goes before the service's name; with [start] it plays right
+ * away, once, and says so with [started].
+ */
 @Composable
-internal fun ExtRow(h: ExternalHit) {
+internal fun ExtRow(h: ExternalHit, detail: String? = null, start: Boolean = false, started: () -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val name = EXTERNAL_NAMES[h.service] ?: h.service
     val open = {
@@ -700,12 +705,19 @@ internal fun ExtRow(h: ExternalHit) {
         else runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(h.url))) }
         Unit
     }
+    androidx.compose.runtime.LaunchedEffect(start) {
+        if (start) {
+            started()
+            open()
+        }
+    }
+    val from = listOfNotNull(detail, name).joinToString(" · ")
     Row(Modifier.fillMaxWidth().tappable { open() }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         MediaArt(h.image, h.title, 44.dp, 4.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(h.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) name else " · $name")
+            ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) from else " · $from")
         }
         h.duration_ms?.let { Muted(formatTime(it / 1000)) }
         val mine = LocalApp.current.owned.copyOf(h)

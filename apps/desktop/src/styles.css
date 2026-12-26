@@ -9777,3 +9777,47 @@ kbd {
   min-width: 0;
   line-height: 1.45;
 }
+
+/* All songs on an artist's page: find, sort and filter. */
+.as-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.as-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  max-width: 340px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  background: var(--ctl);
+  color: var(--muted);
+}
+.as-find:focus-within {
+  outline: 2px solid var(--accent);
+}
+.as-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.as-have {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+}
+:root[data-w='compact'] .as-find {
+  flex-basis: 100%;
+  max-width: none;
+}

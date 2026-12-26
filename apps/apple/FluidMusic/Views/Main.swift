@@ -579,9 +579,10 @@ struct ArtistView: View {
                         if app.canManage && !d.tracks.isEmpty { FMButton(title: "Delete artist…", danger: true) { askDelete() } }
                     }
                     if !d.tracks.isEmpty {
-                        Text("Songs").font(.title2.bold())
+                        Text("In your library").font(.title2.bold())
                         ForEach(Array(d.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: d.tracks, i: i) }
                     }
+                    if !app.inDecoy { ArtistSongsView(name: d.artist.name, owned: d.tracks) }
                     if !d.albums.isEmpty {
                         Text("Albums").font(.title2.bold())
                         AlbumGrid(albums: d.albums)

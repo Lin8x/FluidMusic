@@ -91,12 +91,6 @@ private struct ArtistOnlineView: View {
     @Environment(\.pal) private var pal
     let name: String
     @State private var profile: ArtistProfile?
-    @State private var hits: [ExternalHit] = []
-    @State private var free: [Track] = []
-    @State private var notes: [String] = []
-    @State private var looking = true
-    /// Their songs were found already, so coming back to the page doesn't ask again.
-    @State private var found = false
     @State private var merging = false
 
     var body: some View {
@@ -106,7 +100,7 @@ private struct ArtistOnlineView: View {
                     HStack(alignment: .bottom, spacing: 24) { photo(220); info }
                     VStack(alignment: .leading, spacing: 16) { photo(200); info }
                 }
-                if !app.inDecoy { songs }
+                if !app.inDecoy { ArtistSongsView(name: name, owned: []) }
                 if let albums = profile?.albums, !albums.isEmpty { releases(albums) }
             }
             .padding()
@@ -114,8 +108,6 @@ private struct ArtistOnlineView: View {
         .environment(\.onArtist, .artistNamed(name))
         .sheet(isPresented: $merging) { MergeArtistsView(name: name, id: nil) }
         .task(id: "\(name)-\(app.inDecoy)") { await loadProfile() }
-        .task(id: "songs-\(name)-\(app.inDecoy)") { await loadSongs() }
-        .task(id: app.canManage) { await app.checkDownloader() }
     }
 
     private func photo(_ size: CGFloat) -> some View {
@@ -133,20 +125,6 @@ private struct ArtistOnlineView: View {
                 if app.canManage { FMButton(title: "Merge artists") { merging = true } }
             }
         }
-    }
-
-    @ViewBuilder private var songs: some View {
-        Text("Songs").font(.title2.bold())
-        if looking {
-            ProgressView("Looking for songs by \(name)…")
-        } else if hits.isEmpty && free.isEmpty {
-            Text(app.settings.externalRequest(name) == nil
-                ? "Turn on YouTube, SoundCloud or Spotify in Settings › Services to see \(name)'s songs here. Only the artist's name is sent."
-                : "No songs by \(name) found online.").foregroundStyle(pal.muted)
-        }
-        ForEach(free.indices, id: \.self) { i in PluginSongRow(list: free, i: i) }
-        ForEach(hits) { h in ExternalSongRow(hit: h) }
-        ForEach(notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(pal.muted) }
     }
 
     @ViewBuilder private func releases(_ albums: [ArtistAlbum]) -> some View {
@@ -178,31 +156,6 @@ private struct ArtistOnlineView: View {
         app.logLookups(p.lookups)
         seenProfiles[name] = p
         profile = p
-    }
-
-    private func loadSongs() async {
-        guard !app.inDecoy, let api = app.api else { looking = false; return }
-        if found { return }
-        looking = true
-        if let req = app.settings.externalRequest(name) {
-            do {
-                let r = try await api.externalSearch(req)
-                app.logLookups(r.lookups)
-                hits = r.results.filter { foundIsBy(name, artist: $0.artist, title: $0.title) }
-                notes = r.sources.compactMap { s in s.error.map { "\(externalNames[s.service] ?? s.service): \($0)" } }
-            } catch {
-                if Task.isCancelled { return }
-                notes = [error.localizedDescription]
-            }
-        }
-        // Free music sources from Settings › Plugins (an older server has none).
-        if let r = try? await api.pluginSearch(name) {
-            app.logLookups(r.lookups)
-            free = r.suggestions.map(\.track).filter { foundIsBy(name, artist: $0.artist, title: $0.displayTitle) }
-        }
-        if Task.isCancelled { return }
-        looking = false
-        found = true
     }
 }
 
@@ -236,6 +189,9 @@ struct ExternalSongRow: View {
     @Environment(\.pal) private var pal
     @Environment(Player.self) private var player
     let hit: ExternalHit
+    var detail: String? = nil
+    /// True to play right away, once.
+    var start: Binding<Bool> = .constant(false)
     @State private var playing: ExternalHit?
 
     /// The server's YouTube downloader is off (it's unknown when you can't manage the server).
@@ -243,7 +199,7 @@ struct ExternalSongRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            ExternalRow(hit: hit)
+            ExternalRow(hit: hit, detail: detail)
                 .tapRow(perform: play)
                 .contextMenu { actions }
             Menu { actions } label: {
@@ -253,6 +209,11 @@ struct ExternalSongRow: View {
         }
         .sheet(item: $playing) { h in EmbedSheet(hit: h) { app.goTo = GoTo(.search($0)) } }
         .onChange(of: app.goTo) { playing = nil }
+        .onAppear {
+            guard start.wrappedValue else { return }
+            start.wrappedValue = false
+            play()
+        }
     }
 
     /// The menu behind the three dots, and a long press.
