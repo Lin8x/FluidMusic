@@ -2,6 +2,8 @@
 name: FluidMusic
 options:
   bundleIdPrefix: io.github.lin8x
+  # The Rewind show is the same page in every app (npm run build:rewind in apps/desktop).
+  preGenCommand: if [ -f ../rewind/rewind.html ]; then cp ../rewind/rewind.html FluidMusic/rewind.html; fi
   deploymentTarget:
     iOS: "17.0"
 packages:
@@ -45,6 +47,7 @@ targets:
         # Finding FluidMusic servers on the local network (Connect screen).
         NSBonjourServices: [_fluidmusic._tcp]
         NSFaceIDUsageDescription: "FluidMusic can unlock your profile with Face ID instead of your PIN or password."
+        NSPhotoLibraryAddUsageDescription: "FluidMusic saves your Rewind picture to your photos when you ask it to."
         BGTaskSchedulerPermittedIdentifiers: [io.github.lin8x.fluidmusic.refresh]
         LSApplicationQueriesSchemes: [altstore, sidestore, itms-beta, itms-apps]
         ITSAppUsesNonExemptEncryption: false

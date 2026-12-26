@@ -98,4 +98,10 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(r.topArtists.map(\.plays), [2, 1])
         XCTAssertEqual(r.topAlbums.map(\.artist), ["Jamie Paige"])
     }
+
+    func testRewindPageIsInTheAppAndTakesItsData() throws {
+        let html = try XCTUnwrap(rewindPage(["title": "</script><b>"]))
+        XCTAssertTrue(html.contains(#"window.REWIND = {"title":"\u003c\/script>\u003cb>"}"#))
+        XCTAssertFalse(html.contains("__REWIND__"))
+    }
 }

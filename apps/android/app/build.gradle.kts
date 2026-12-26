@@ -64,6 +64,8 @@ android {
     }
     // The instrument model for the visuals, shared with the web app (scripts/instruments-model.py).
     sourceSets.getByName("main").assets.srcDir("../../desktop/public/models")
+    // The Rewind show, also shared (npm run build:rewind in apps/desktop).
+    sourceSets.getByName("main").assets.srcDir("../../rewind")
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

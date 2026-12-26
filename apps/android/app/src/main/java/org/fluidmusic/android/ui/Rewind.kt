@@ -1,87 +1,102 @@
 package org.fluidmusic.android.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.delay
-import org.fluidmusic.android.data.ListeningStyle
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.data.CoverVersions
+import org.fluidmusic.android.data.HistoryEntry
 import org.fluidmusic.android.data.Rewind
+import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.buildRewind
+import org.fluidmusic.android.data.json
 import org.fluidmusic.android.data.rewindYears
+import org.fluidmusic.android.playback.Playback
 import java.text.NumberFormat
-import java.time.Month
-import java.time.format.TextStyle
-import java.util.Locale
 
-/** Opens the Rewind stories over everything else. */
+// Rewind: the card on Home, and the show. The show is the same page as on the
+// desktop and the web (apps/rewind/rewind.html, made from apps/desktop/src/rewind),
+// opened over everything else. It gets your history and songs from here, plays
+// clips from your own server, and nothing it's given leaves the phone.
+
+/** Opens the Rewind show over everything else. */
 object RewindUi {
     var open by mutableStateOf(false)
 }
 
-private const val SLIDES = 6
-private const val SLIDE_MS = 6500L
+private val Ink = Color(0xFF17120E)
+private val Cream = Color(0xFFFFF1D6)
+private val Tape = listOf(Color(0xFFFF4B1F), Color(0xFFFFCB2E), Color(0xFFFF9BD2), Color(0xFF8FCBFF), Color(0xFFC6F62E), Cream)
 
-private val styleName = mapOf(
-    ListeningStyle.Night to "The Night Owl",
-    ListeningStyle.Morning to "The Early Bird",
-    ListeningStyle.Daytime to "The Daytime Soundtracker",
-    ListeningStyle.Evening to "The Evening Unwinder",
-)
-
-private fun styleSub(r: Rewind): String {
-    val pct = Math.round(r.styleShare * 100)
-    return when (r.style) {
-        ListeningStyle.Night -> "$pct% of your plays came after 9 PM."
-        ListeningStyle.Morning -> "$pct% of your plays came before 11 AM."
-        ListeningStyle.Daytime -> "$pct% of your plays came between 11 AM and 5 PM."
-        ListeningStyle.Evening -> "$pct% of your plays came between 5 and 9 PM."
-    }
-}
-
-private fun n(x: Int) = NumberFormat.getIntegerInstance().format(x)
-private fun plural(x: Int, word: String) = "${n(x)} $word${if (x == 1) "" else "s"}"
-private fun month(i: Int, style: TextStyle = TextStyle.SHORT) = Month.of(i + 1).getDisplayName(style, Locale.getDefault())
+private fun plural(x: Int, word: String) = "${NumberFormat.getIntegerInstance().format(x)} $word${if (x == 1) "" else "s"}"
 
 /** The year's Rewind, or null with no history (and always in decoy mode). */
 @Composable
@@ -105,225 +120,237 @@ fun RewindCard() {
     if (r.plays == 0) return
     val top = r.topSongs.firstOrNull()
     val times = top?.plays?.let { if (it == 1) "once" else plural(it, "time") } ?: ""
+    val minutes = if (r.minutes == 0) "Under a minute" else plural(r.minutes, "minute")
     Column(
-        Modifier.fillMaxWidth().padding(top = 18.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF5E5CE6), Color(0xFFBF5AF2), Color(0xFFFF375F))))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(12.dp)).background(Ink).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        T(r.year.toString(), 34.sp, FontWeight.ExtraBold, Color.White)
-        T("YOUR YEAR IN MUSIC", 11.sp, FontWeight.Bold, Color.White.copy(alpha = .8f))
-        T("Your Rewind is ready", 18.sp, FontWeight.Bold, Color.White)
-        T(
-            "${plural(r.minutes, "minute")}, ${plural(r.artists, "artist")} and one song you played $times: ${top?.title ?: ""}.",
-            13.sp, color = Color.White.copy(alpha = .9f),
-        )
+        T("Your ${r.year}, played back", 30.sp, FontWeight.Black, Cream)
+        T("$minutes, ${plural(r.artists, "artist")} and one song you played $times: ${top?.title ?: ""}.", 14.sp, color = Cream)
         Spacer(Modifier.height(4.dp))
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).tappable(RoundedCornerShape(20.dp)) { RewindUi.open = true }.padding(horizontal = 16.dp, vertical = 9.dp)) {
-            T("Play my Rewind", 14.sp, FontWeight.Bold, Color.Black)
+        Row(
+            Modifier.background(Cream).tappable(RoundedCornerShape(0.dp)) { RewindUi.open = true }.padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.PlayArrow, null, tint = Ink, modifier = Modifier.size(18.dp))
+            T("Play my Rewind", 14.sp, FontWeight.Bold, Ink)
         }
+        Reels(Modifier.padding(top = 14.dp).widthIn(max = 320.dp).fillMaxWidth().aspectRatio(2f).align(Alignment.CenterHorizontally))
     }
+}
+
+/** Tape wound round two reels, which wind on for a moment when they come into view. */
+@Composable
+private fun Reels(modifier: Modifier) {
+    val turn = remember { Animatable(0f) }
+    val moves = motionAllowed()
+    LaunchedEffect(moves) {
+        if (moves) turn.animateTo(-540f, tween(2600, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
+    }
+    Canvas(modifier) {
+        val band = size.height / 2 * 0.115f
+        Tape.reversed().forEachIndexed { i, c ->
+            val d = i * band
+            drawRoundRect(c, Offset(d, d), Size(size.width - 2 * d, size.height - 2 * d), CornerRadius(size.height / 2 - d))
+        }
+        val d = Tape.size * band
+        drawRoundRect(Ink, Offset(d, d), Size(size.width - 2 * d, size.height - 2 * d), CornerRadius(size.height / 2 - d))
+        val r = size.height / 2 - d
+        reel(Offset(size.height / 2, size.height / 2), r * 0.86f, turn.value)
+        reel(Offset(size.width - size.height / 2, size.height / 2), r * 0.86f, turn.value)
+    }
+}
+
+private fun DrawScope.reel(at: Offset, r: Float, turn: Float) {
+    drawCircle(Cream, r, at)
+    drawCircle(Ink, r * 0.33f, at)
+    for (k in 0 until 6) rotate(turn + k * 60f, at) {
+        drawRect(Ink, Offset(at.x - r * 0.11f, at.y - r * 1.04f), Size(r * 0.22f, r * 0.48f))
+    }
+}
+
+/** What the page is given (phone.tsx, `Given`). */
+@Serializable
+private data class RewindGiven(
+    val history: List<HistoryEntry>,
+    val tracks: List<Track>,
+    val url: String,
+    val token: String,
+    val covers: Map<Long, Long>,
+    val files: Map<Long, String>,
+    val transcoding: Boolean,
+    val format: String,
+    val normalize: Boolean,
+    val calm: Boolean,
+    val lyricsOnline: Boolean,
+    val playlists: List<String>,
+)
+
+/** What the page says back (phone.tsx, `Message`). */
+@Serializable
+private data class RewindSays(val `do`: String, val name: String = "", val ids: List<Long> = emptyList(), val data: String = "")
+
+/** Hears the page. Called on a thread of the WebView's own. */
+private class RewindBridge(private val heard: (RewindSays) -> Unit) {
+    @JavascriptInterface
+    fun tell(message: String) {
+        runCatching { json.decodeFromString(RewindSays.serializer(), message) }.getOrNull()?.let(heard)
+    }
+}
+
+/** Where the page fetches songs kept on this phone. It never reaches the network. */
+private const val KEPT = "/rewind-kept/"
+
+private fun given(app: AppState, url: String, token: String, still: Boolean): RewindGiven {
+    val tracks = app.visibleTracks
+    val s = app.settings
+    return RewindGiven(
+        history = app.viewData.history.orEmpty(),
+        tracks = tracks,
+        url = url,
+        token = token,
+        covers = tracks.mapNotNull { t -> CoverVersions.of(t.id)?.let { t.id to it } }.toMap(),
+        files = tracks.filter { app.downloads.has(app.downloadServer, it) }.associate { it.id to "$url$KEPT${it.id}" },
+        transcoding = app.health?.transcoding == true,
+        format = "opus",
+        normalize = s.normalize,
+        calm = still,
+        lyricsOnline = s.lyricsOnline,
+        playlists = app.viewData.playlists.map { it.name },
+    )
 }
 
 @Composable
 fun RewindHost() {
     if (!RewindUi.open) return
-    Dialog(onDismissRequest = { RewindUi.open = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        RewindStories()
-    }
-}
-
-@Composable
-private fun RewindStories() {
     val app = LocalApp.current
-    val years = remember(app.viewData.history) { rewindYears(app.viewData.history ?: emptyList()) }
-    var year by remember { mutableStateOf(years.firstOrNull()) }
-    val r = rememberRewind(year)
-    var at by remember { mutableIntStateOf(-1) }
-    var paused by remember { mutableStateOf(false) }
-    LaunchedEffect(at, paused) {
-        if (at < 0 || at >= SLIDES - 1 || paused) return@LaunchedEffect
-        delay(SLIDE_MS)
-        at += 1
+    val api = app.api
+    if (app.inDecoy || api == null || app.viewData.history.isNullOrEmpty()) {
+        LaunchedEffect(Unit) { RewindUi.open = false }
+        return
     }
-    val bg = Brush.verticalGradient(listOf(Color(0xFF1B1446), Color(0xFF3A0F3F), Color(0xFF0B0B10)))
-    Box(Modifier.fillMaxSize().background(bg)) {
-        if (r == null) {
-            Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                T("Nothing to rewind yet", 22.sp, FontWeight.Bold, Color.White)
-                T("Play some music and your year shows up here.", 14.sp, color = Color.White.copy(alpha = .8f))
-            }
-        } else if (at < 0) {
-            CoverPage(r, years, onYear = { year = it }, onPlay = { at = 0 })
-        } else {
-            // Tap the left third for the previous story, the rest for the next.
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight().tappable(RoundedCornerShape(0.dp)) { at = maxOf(0, at - 1) })
-                Box(Modifier.weight(2f).fillMaxHeight().tappable(RoundedCornerShape(0.dp)) { at = minOf(SLIDES - 1, at + 1) })
-            }
-            Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(end = 44.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(SLIDES) { i ->
-                        Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = if (i <= at) .95f else .3f)))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("Rewind ${r.year}", 13.sp, FontWeight.SemiBold, Color.White, Modifier.weight(1f))
-                    Box(Modifier.tappable { paused = !paused }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        T(if (paused) "Play" else "Pause", 13.sp, FontWeight.SemiBold, Color.White)
-                    }
-                }
-                AnimatedContent(at, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "rewind", modifier = Modifier.weight(1f)) { i ->
-                    Box(Modifier.fillMaxSize().padding(top = 20.dp), contentAlignment = Alignment.CenterStart) { Slide(r, i, again = { at = 0 }) }
-                }
+    // Your own music waits while the show plays, and carries on after.
+    DisposableEffect(Unit) {
+        val was = Playback.playing
+        if (was) Playback.toggle()
+        onDispose { if (was && !Playback.playing) Playback.toggle() }
+    }
+    val ctx = LocalContext.current
+    val still = !motionAllowed()
+    val url = remember { api.conn.url.trimEnd('/') }
+    // Put together once, so a sync in the middle of the show doesn't start it over.
+    val parts = remember { given(app, url, api.conn.token, still) }
+    val page by produceState<String?>(null) {
+        value = withContext(Dispatchers.Default) {
+            // No "<" in the data, so nothing in a song's name can end the script it's in.
+            val data = json.encodeToString(RewindGiven.serializer(), parts).replace("<", "\\u003c")
+            ctx.assets.open("rewind.html").use { it.readBytes().decodeToString() }.replace("\"__REWIND__\"", data)
+        }
+    }
+    Dialog(onDismissRequest = { RewindUi.open = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val view = LocalView.current
+        LaunchedEffect(view) {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+            WindowCompat.getInsetsController(window, window.decorView).run {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
             }
         }
-        IconButton(onClick = { RewindUi.open = false }, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(6.dp)) {
-            Icon(Icons.Filled.Close, "Close Rewind", tint = Color.White)
+        Box(Modifier.fillMaxSize().background(Ink)) {
+            page?.let { RewindPage(it, url) }
         }
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun CoverPage(r: Rewind, years: List<Int>, onYear: (Int) -> Unit, onPlay: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        T("FLUIDMUSIC REWIND", 12.sp, FontWeight.Bold, Color.White.copy(alpha = .75f))
-        T(r.year.toString(), 88.sp, FontWeight.ExtraBold, Color.White)
-        T("Your year in music, made on your own device.", 15.sp, color = Color.White.copy(alpha = .85f), align = TextAlign.Center)
-        if (years.size > 1) Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            years.forEach { y ->
-                val on = y == r.year
-                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = if (on) .95f else .15f)).tappable(RoundedCornerShape(16.dp)) { onYear(y) }.padding(horizontal = 14.dp, vertical = 7.dp)) {
-                    T(y.toString(), 13.sp, FontWeight.SemiBold, if (on) Color.Black else Color.White)
-                }
-            }
-        }
-        Spacer(Modifier.height(26.dp))
-        Box(Modifier.clip(RoundedCornerShape(26.dp)).background(Color.White).tappable(RoundedCornerShape(26.dp), onPlay).padding(horizontal = 26.dp, vertical = 13.dp)) {
-            T("Play my Rewind", 16.sp, FontWeight.Bold, Color.Black)
-        }
-        T("About 30 seconds · tap the sides to skip", 12.sp, color = Color.White.copy(alpha = .6f), modifier = Modifier.padding(top = 12.dp))
+private fun RewindPage(page: String, url: String) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var web by remember { mutableStateOf<WebView?>(null) }
+    var unsaved by remember { mutableStateOf<ByteArray?>(null) }
+    fun saved(ok: Boolean) {
+        web?.evaluateJavascript("REWIND_REPLY('image', $ok)", null)
     }
-}
-
-@Composable
-private fun Slide(r: Rewind, i: Int, again: () -> Unit) {
-    val white = Color.White
-    val soft = Color.White.copy(alpha = .8f)
-    when (i) {
-        0 -> Column {
-            T("You listened for", 18.sp, color = soft)
-            T(n(r.minutes), 72.sp, FontWeight.ExtraBold, white)
-            T("minutes, over ${plural(r.plays, "play")} of ${plural(r.songs, "song")}.", 16.sp, color = soft)
-            val peak = maxOf(1, r.months.maxOrNull() ?: 1)
-            Row(Modifier.fillMaxWidth().height(120.dp).padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-                r.months.forEach { m ->
-                    Box(Modifier.weight(1f).fillMaxHeight(maxOf(.03f, m.toFloat() / peak)).clip(RoundedCornerShape(4.dp)).background(white.copy(alpha = .85f)))
-                }
+    // Android 9 can't add to the gallery without another permission, so there you choose where it goes.
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { to ->
+        val png = unsaved
+        unsaved = null
+        val c = web?.context
+        if (to == null || png == null || c == null) saved(false)
+        else scope.launch { saved(withContext(Dispatchers.IO) { writeTo(c, to, png) }) }
+    }
+    fun heard(m: RewindSays, ctx: Context) {
+        when (m.`do`) {
+            "close" -> RewindUi.open = false
+            "playlist" -> {
+                val byId = app.visibleTracks.associateBy { it.id }
+                app.createPlaylist(m.name, m.ids.mapNotNull { byId[it] })
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                T(month(0), 11.sp, color = soft)
-                T(if (r.peakMonth >= 0) "Your peak: ${month(r.peakMonth, TextStyle.FULL)}" else "", 11.sp, color = soft, modifier = Modifier.weight(1f), align = TextAlign.Center)
-                T(month(11), 11.sp, color = soft)
-            }
-        }
-        1 -> Column {
-            Box(Modifier.size(140.dp).clip(RoundedCornerShape(70.dp)).background(Brush.radialGradient(listOf(Color(0xFFFFD60A), Color(0xFFFF375F), Color.Transparent))))
-            Spacer(Modifier.height(24.dp))
-            T("Your listening style", 18.sp, color = soft)
-            T(styleName.getValue(r.style), 38.sp, FontWeight.ExtraBold, white)
-            T(styleSub(r), 15.sp, color = soft)
-        }
-        2 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            T("Top artists", 28.sp, FontWeight.ExtraBold, white)
-            r.topArtists.forEachIndexed { k, a ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T("${k + 1}", 22.sp, FontWeight.Bold, white, Modifier.width(30.dp))
-                    Cover(a.trackId, a.name, 56.dp, round = true)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        T(a.name, 17.sp, FontWeight.Bold, white, maxLines = 1)
-                        T("${plural(a.plays, "play")} · ${a.minutes} min", 13.sp, color = soft)
+            "image" -> scope.launch {
+                val png = withContext(Dispatchers.Default) { runCatching { Base64.decode(m.data, Base64.DEFAULT) }.getOrNull() }
+                when {
+                    png == null -> saved(false)
+                    Build.VERSION.SDK_INT >= 29 -> saved(withContext(Dispatchers.IO) { addToGallery(ctx, m.name, png) })
+                    else -> {
+                        unsaved = png
+                        if (runCatching { choose.launch(m.name) }.isFailure) saved(false)
                     }
                 }
             }
         }
-        3 -> {
-            val song = r.topSongs.firstOrNull() ?: return
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                T("Your song of the year", 18.sp, color = soft)
-                Spacer(Modifier.height(16.dp))
-                Cover(song.trackId, song.title, 220.dp, 18.dp)
-                Spacer(Modifier.height(16.dp))
-                T(song.title, 30.sp, FontWeight.ExtraBold, white, align = TextAlign.Center, maxLines = 2)
-                T(song.artist, 16.sp, color = soft)
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(plural(song.plays, "play"))
-                    Chip(plural(song.minutes, "minute"))
-                }
-            }
-        }
-        4 -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T("Top songs", 28.sp, FontWeight.ExtraBold, white)
-            r.topSongs.forEachIndexed { k, s -> Line(k, s.title, s.artist) }
-            if (r.topAlbums.isNotEmpty()) {
-                T("Top albums", 20.sp, FontWeight.Bold, white, Modifier.padding(top = 14.dp))
-                r.topAlbums.forEachIndexed { k, a -> Line(k, a.name, a.artist ?: "") }
-            }
-            if (r.topGenres.isNotEmpty()) {
-                T("Top genres", 20.sp, FontWeight.Bold, white, Modifier.padding(top = 14.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { r.topGenres.forEach { Chip(it.name) } }
-            }
-        }
-        else -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF5E5CE6), Color(0xFFBF5AF2), Color(0xFFFF375F)))).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row {
-                    T("Rewind ${r.year}", 20.sp, FontWeight.ExtraBold, white, Modifier.weight(1f))
-                    T("FluidMusic", 13.sp, FontWeight.SemiBold, soft)
-                }
-                Row {
-                    Column(Modifier.weight(1f)) {
-                        Muted2("TOP ARTISTS")
-                        r.topArtists.take(3).forEachIndexed { k, a -> T("${k + 1} ${a.name}", 14.sp, FontWeight.SemiBold, white, maxLines = 1) }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Muted2("TOP SONGS")
-                        r.topSongs.take(3).forEachIndexed { k, s -> T("${k + 1} ${s.title}", 14.sp, FontWeight.SemiBold, white, maxLines = 1) }
+    }
+    AndroidView(
+        factory = { c ->
+            WebView(c).apply {
+                settings.javaScriptEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                setBackgroundColor(android.graphics.Color.rgb(0x17, 0x12, 0x0E))
+                overScrollMode = android.view.View.OVER_SCROLL_NEVER
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    // The show has no links; nothing else opens in here.
+                    override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
+
+                    override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                        val id = req.url.toString().takeIf { it.startsWith(url + KEPT) }?.removePrefix(url + KEPT)?.toLongOrNull() ?: return null
+                        val file = app.visibleTracks.find { it.id == id }?.let { app.downloads.file(app.downloadServer, it) }
+                        val sound = file?.let { runCatching { it.inputStream() }.getOrNull() }
+                            ?: return WebResourceResponse("text/plain", null, 404, "Not Found", emptyMap(), "".byteInputStream())
+                        return WebResourceResponse("application/octet-stream", null, sound)
                     }
                 }
-                Row {
-                    Column(Modifier.weight(1f)) { Muted2("MINUTES"); T(n(r.minutes), 28.sp, FontWeight.ExtraBold, white) }
-                    Column(Modifier.weight(1f)) { Muted2("STYLE"); T(styleName.getValue(r.style), 14.sp, FontWeight.SemiBold, white) }
-                }
+                addJavascriptInterface(RewindBridge { m -> post { heard(m, c) } }, "FluidRewind")
+                loadDataWithBaseURL("$url/", page, "text/html", "utf-8", null)
+                web = this
+                // For remotes and keyboards.
+                isFocusableInTouchMode = true
+                requestFocus()
             }
-            Spacer(Modifier.height(18.dp))
-            Box(Modifier.clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .15f)).tappable(RoundedCornerShape(22.dp), again).padding(horizontal = 20.dp, vertical = 10.dp)) {
-                T("Watch again", 14.sp, FontWeight.Bold, white)
-            }
-            T("Made on this device from your history. Nothing is uploaded.", 12.sp, color = soft, modifier = Modifier.padding(top = 12.dp), align = TextAlign.Center)
-        }
-    }
+        },
+        modifier = Modifier.fillMaxSize(),
+        onRelease = {
+            web = null
+            it.destroy()
+        },
+    )
 }
 
-@Composable
-private fun Chip(text: String) {
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .15f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-        T(text, 13.sp, FontWeight.SemiBold, Color.White)
-    }
-}
+private fun writeTo(ctx: Context, to: Uri, png: ByteArray): Boolean = runCatching {
+    ctx.contentResolver.openOutputStream(to)!!.use { it.write(png) }
+}.isSuccess
 
-@Composable
-private fun Line(k: Int, title: String, sub: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        T("${k + 1}", 16.sp, FontWeight.Bold, Color.White, Modifier.width(26.dp))
-        T(title, 16.sp, FontWeight.SemiBold, Color.White, Modifier.weight(1f, fill = false), maxLines = 1)
-        T("  $sub", 14.sp, color = Color.White.copy(alpha = .7f), maxLines = 1)
+/** Adds the picture to Pictures/FluidMusic. */
+private fun addToGallery(ctx: Context, name: String, png: ByteArray): Boolean {
+    if (Build.VERSION.SDK_INT < 29) return false
+    val about = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, name)
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/FluidMusic")
     }
+    val to = runCatching { ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, about) }.getOrNull() ?: return false
+    if (writeTo(ctx, to, png)) return true
+    runCatching { ctx.contentResolver.delete(to, null, null) }
+    return false
 }
-
-@Composable
-private fun Muted2(text: String) = T(text, 10.sp, FontWeight.Bold, Color.White.copy(alpha = .75f))

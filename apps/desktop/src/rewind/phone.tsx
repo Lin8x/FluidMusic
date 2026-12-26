@@ -21,7 +21,7 @@ interface Given {
   token: string;
   /** Covers changed on this phone: song id to version. */
   covers?: Record<string, number>;
-  /** Songs on this phone: song id to an address the page can play. */
+  /** Songs kept on this phone: song id to an address to fetch it from, or '' to ask the app for it. */
   files?: Record<string, string>;
   transcoding: boolean;
   /** Format the phone's player can always play when your server converts. */
@@ -33,11 +33,13 @@ interface Given {
   playlists: string[];
 }
 
-type Message = { do: 'close' } | { do: 'playlist'; name: string; ids: number[] } | { do: 'image'; name: string; data: string };
+type Message = { do: 'close' } | { do: 'playlist'; name: string; ids: number[] } | { do: 'image'; name: string; data: string } | { do: 'song'; id: number };
 
 declare global {
   interface Window {
     REWIND?: Given;
+    /** The app's answers: 'image' with whether it was saved, 'song:<id>' with the file in base64 (or null). */
+    REWIND_REPLY?: (to: string, answer: unknown) => void;
     /** Android. */
     FluidRewind?: { tell(json: string): void };
     /** iPhone and iPad. */
@@ -51,6 +53,18 @@ function tell(m: Message): void {
   else window.webkit?.messageHandlers?.rewind?.postMessage(json);
 }
 
+const waiting = new Map<string, (answer: unknown) => void>();
+window.REWIND_REPLY = (to, answer) => {
+  waiting.get(to)?.(answer);
+  waiting.delete(to);
+};
+/** Sends a message and waits for the app's answer to it. */
+const ask = (m: Message, to: string): Promise<unknown> =>
+  new Promise((done) => {
+    waiting.set(to, done);
+    tell(m);
+  });
+
 const base64 = (b: Blob): Promise<string> =>
   new Promise((done, fail) => {
     const r = new FileReader();
@@ -61,11 +75,27 @@ const base64 = (b: Blob): Promise<string> =>
 
 function hostFor(g: Given): ShowHost {
   const at = (path: string, q: Record<string, string> = {}) => `${g.url}${path}?${new URLSearchParams({ token: g.token, ...q })}`;
+  const kept = new Map<number, Promise<string | null>>();
+  /** A song kept on this phone, so the show plays away from your server too. */
+  const keptUrl = (id: number) => {
+    let got = kept.get(id);
+    if (!got) {
+      const from = g.files?.[id];
+      got = (async () => {
+        const src = from || (await ask({ do: 'song', id }, `song:${id}`));
+        if (typeof src !== 'string') return null;
+        const r = await fetch(from ? src : `data:application/octet-stream;base64,${src}`);
+        return r.ok ? URL.createObjectURL(await r.blob()) : null;
+      })().catch(() => null);
+      kept.set(id, got);
+    }
+    return got;
+  };
   const words = new Map<number, Promise<LrcLine[] | null>>();
   return {
     async url(tr, attempt) {
       const ways = [
-        g.files?.[tr.id] ?? null,
+        g.files?.[tr.id] !== undefined ? await keptUrl(tr.id) : null,
         at(`/api/tracks/${tr.id}/stream`),
         g.transcoding ? at(`/api/tracks/${tr.id}/stream`, { format: g.format, bitrate: '256' }) : null,
       ].filter((x) => x !== null);
@@ -87,8 +117,7 @@ function hostFor(g: Given): ShowHost {
     savePlaylist: (name, list) => tell({ do: 'playlist', name, ids: list.map((x) => x.id) }),
     hasPlaylist: (name) => g.playlists.includes(name),
     async saveImage(name, png) {
-      tell({ do: 'image', name, data: await base64(png) });
-      return true;
+      return (await ask({ do: 'image', name, data: await base64(png) }, 'image')) === true;
     },
     close: () => tell({ do: 'close' }),
   };

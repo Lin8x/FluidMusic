@@ -1,18 +1,25 @@
+import Photos
 import SwiftUI
+import UIKit
+import WebKit
 
-private let slides = 6
-private let slideSeconds = 6.5
-private let rewindGradient = LinearGradient(
-    colors: [Color(red: 0.37, green: 0.36, blue: 0.9), Color(red: 0.75, green: 0.35, blue: 0.95), Color(red: 1, green: 0.22, blue: 0.37)],
-    startPoint: .topLeading, endPoint: .bottomTrailing
-)
+// Rewind: the card on Home, and the show. The show is the same page as on the
+// desktop and the web (apps/rewind/rewind.html, made from apps/desktop/src/rewind),
+// opened over everything else. It gets your history and songs from here, plays
+// clips from your own server, and nothing it's given leaves the phone.
 
-private func num(_ x: Int) -> String { x.formatted() }
-private func plural(_ x: Int, _ word: String) -> String { "\(num(x)) \(word)\(x == 1 ? "" : "s")" }
-private func monthName(_ i: Int, short: Bool = true) -> String {
-    let f = DateFormatter()
-    return (short ? f.shortMonthSymbols : f.monthSymbols)[i]
-}
+private let ink = Color(red: 0x17 / 255, green: 0x12 / 255, blue: 0x0E / 255)
+private let cream = Color(red: 1, green: 0xF1 / 255, blue: 0xD6 / 255)
+private let tape: [Color] = [
+    Color(red: 1, green: 0x4B / 255, blue: 0x1F / 255),
+    Color(red: 1, green: 0xCB / 255, blue: 0x2E / 255),
+    Color(red: 1, green: 0x9B / 255, blue: 0xD2 / 255),
+    Color(red: 0x8F / 255, green: 0xCB / 255, blue: 1),
+    Color(red: 0xC6 / 255, green: 0xF6 / 255, blue: 0x2E / 255),
+    cream,
+]
+
+private func plural(_ x: Int, _ word: String) -> String { "\(x.formatted()) \(word)\(x == 1 ? "" : "s")" }
 
 extension AppModel {
     /// The year's Rewind, or nil with no history (and always in decoy mode).
@@ -35,262 +42,251 @@ struct RewindCard: View {
         if let r = app.rewind(), r.plays > 0 {
             let top = r.topSongs.first
             let times = top.map { $0.plays == 1 ? "once" : plural($0.plays, "time") } ?? ""
-            VStack(alignment: .leading, spacing: 6) {
-                Text(String(r.year)).font(.system(size: 34, weight: .heavy))
-                Text("YOUR YEAR IN MUSIC").font(.caption2.bold()).opacity(0.8)
-                Text("Your Rewind is ready").font(.title3.bold())
-                Text("\(plural(r.minutes, "minute")), \(plural(r.artists, "artist")) and one song you played \(times): \(top?.title ?? "").")
-                    .font(.footnote).opacity(0.9)
+            let minutes = r.minutes == 0 ? "Under a minute" : plural(r.minutes, "minute")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your \(String(r.year)), played back").font(.system(.title, weight: .black))
+                Text("\(minutes), \(plural(r.artists, "artist")) and one song you played \(times): \(top?.title ?? "").")
+                    .font(.subheadline)
                 Button { open = true } label: {
-                    Text("Play my Rewind").font(.subheadline.bold()).foregroundStyle(.black)
-                        .padding(.horizontal, 16).padding(.vertical, 9)
-                        .background(.white, in: Capsule())
+                    Label("Play my Rewind", systemImage: "play.fill").font(.subheadline.bold()).foregroundStyle(ink)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(cream)
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
+                Reels()
+                    .aspectRatio(2, contentMode: .fit)
+                    .frame(maxWidth: 320)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 14)
+                    .accessibilityHidden(true)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(cream)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(rewindGradient, in: RoundedRectangle(cornerRadius: 20))
+            .padding(20)
+            .background(ink, in: RoundedRectangle(cornerRadius: 12))
             .fullScreenCover(isPresented: $open) { RewindStories() }
         }
     }
 }
 
-struct RewindStories: View {
+/// Tape wound round two reels, which wind on for a moment when they come into view.
+private struct Reels: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    @State private var year: Int?
-    @State private var at = -1
-    @State private var paused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turn = 0.0
 
     var body: some View {
-        let years = rewindYears(app.viewData.history ?? [])
-        let r = app.rewind(year: year ?? years.first)
-        ZStack(alignment: .topTrailing) {
-            LinearGradient(colors: [Color(red: 0.1, green: 0.08, blue: 0.27), Color(red: 0.23, green: 0.06, blue: 0.25), Color(red: 0.04, green: 0.04, blue: 0.06)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            if let r {
-                if at < 0 {
-                    cover(r, years)
-                } else {
-                    stories(r)
-                }
-            } else {
-                VStack(spacing: 8) {
-                    Text("Nothing to rewind yet").font(.title2.bold())
-                    Text("Play some music and your year shows up here.").opacity(0.8)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline).padding(12)
-            }
-            .accessibilityLabel("Close Rewind")
-        }
-        .foregroundStyle(.white)
-        .task(id: "\(at)-\(paused)") {
-            guard at >= 0, at < slides - 1, !paused else { return }
-            try? await Task.sleep(nanoseconds: UInt64(slideSeconds * 1_000_000_000))
-            if !Task.isCancelled { withAnimation { at += 1 } }
-        }
-    }
-
-    private func cover(_ r: Rewind, _ years: [Int]) -> some View {
-        VStack(spacing: 10) {
-            Text("FLUIDMUSIC REWIND").font(.caption.bold()).opacity(0.75)
-            Text(String(r.year)).font(.system(size: 88, weight: .heavy))
-            Text("Your year in music, made on your own device.").multilineTextAlignment(.center).opacity(0.85)
-            if years.count > 1 {
-                HStack(spacing: 6) {
-                    ForEach(years, id: \.self) { y in
-                        Button { year = y } label: {
-                            Text(String(y)).font(.footnote.weight(.semibold))
-                                .foregroundStyle(y == r.year ? .black : .white)
-                                .padding(.horizontal, 14).padding(.vertical, 7)
-                                .background(.white.opacity(y == r.year ? 0.95 : 0.15), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.top, 8)
-            }
-            Button { withAnimation { at = 0 } } label: {
-                Text("Play my Rewind").font(.headline).foregroundStyle(.black)
-                    .padding(.horizontal, 26).padding(.vertical, 13)
-                    .background(.white, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 16)
-            Text("About 30 seconds · tap the sides to skip").font(.caption).opacity(0.6)
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func stories(_ r: Rewind) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(0..<slides, id: \.self) { i in
-                    Capsule().fill(.white.opacity(i <= at ? 0.95 : 0.3)).frame(height: 3)
-                }
-            }
-            .padding(.trailing, 44)
-            HStack {
-                Text("Rewind \(String(r.year))").font(.footnote.weight(.semibold))
-                Spacer()
-                Button(paused ? "Play" : "Pause") { paused.toggle() }.font(.footnote.weight(.semibold))
-            }
-            .padding(.top, 10)
+        GeometryReader { box in
+            let h = box.size.height
+            let band = h / 2 * 0.115
+            let hole = h / 2 - CGFloat(tape.count) * band
             ZStack {
-                // Tap the left third for the previous story, the rest for the next.
-                HStack(spacing: 0) {
-                    Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation { at = max(0, at - 1) } }
-                        .frame(maxWidth: .infinity)
-                    Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation { at = min(slides - 1, at + 1) } }
-                        .frame(maxWidth: .infinity).layoutPriority(2)
+                ForEach(Array(tape.reversed().enumerated()), id: \.offset) { i, c in
+                    Capsule().fill(c).padding(CGFloat(i) * band)
                 }
-                slide(r, at)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .transition(.opacity)
-                    .id(at)
+                Capsule().fill(ink).padding(CGFloat(tape.count) * band)
+                reel(hole * 0.86).position(x: h / 2, y: h / 2)
+                reel(hole * 0.86).position(x: box.size.width - h / 2, y: h / 2)
             }
-            .padding(.top, 20)
         }
-        .padding(16)
-    }
-
-    @ViewBuilder
-    private func slide(_ r: Rewind, _ i: Int) -> some View {
-        switch i {
-        case 0:
-            VStack(alignment: .leading, spacing: 4) {
-                Text("You listened for").font(.title3).opacity(0.8)
-                Text(num(r.minutes)).font(.system(size: 72, weight: .heavy))
-                Text("minutes, over \(plural(r.plays, "play")) of \(plural(r.songs, "song")).").opacity(0.8)
-                let peak = max(1, r.months.max() ?? 1)
-                HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(0..<12, id: \.self) { m in
-                        RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.85))
-                            .frame(height: max(4, 120 * CGFloat(r.months[m]) / CGFloat(peak)))
-                    }
-                }
-                .frame(height: 120, alignment: .bottom)
-                .padding(.top, 22)
-                HStack {
-                    Text(monthName(0))
-                    Spacer()
-                    if r.peakMonth >= 0 { Text("Your peak: \(monthName(r.peakMonth, short: false))") }
-                    Spacer()
-                    Text(monthName(11))
-                }
-                .font(.caption2).opacity(0.8)
-            }
-            .allowsHitTesting(false)
-        case 1:
-            VStack(alignment: .leading, spacing: 8) {
-                Circle().fill(RadialGradient(colors: [.yellow, .pink, .clear], center: .center, startRadius: 0, endRadius: 70))
-                    .frame(width: 140, height: 140)
-                Text("Your listening style").font(.title3).opacity(0.8).padding(.top, 16)
-                Text(r.style.name).font(.system(size: 38, weight: .heavy))
-                Text(r.styleSub).opacity(0.8)
-            }
-            .allowsHitTesting(false)
-        case 2:
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Top artists").font(.system(size: 28, weight: .heavy))
-                ForEach(Array(r.topArtists.enumerated()), id: \.offset) { k, a in
-                    HStack(spacing: 12) {
-                        Text("\(k + 1)").font(.title2.bold()).frame(width: 26)
-                        CoverView(trackId: a.trackId, seed: a.name, size: 56, round: true)
-                        VStack(alignment: .leading) {
-                            Text(a.name).font(.headline).lineLimit(1)
-                            Text("\(plural(a.plays, "play")) · \(a.minutes) min").font(.footnote).opacity(0.8)
-                        }
-                    }
-                }
-            }
-            .allowsHitTesting(false)
-        case 3:
-            if let s = r.topSongs.first {
-                VStack(spacing: 8) {
-                    Text("Your song of the year").font(.title3).opacity(0.8)
-                    CoverView(trackId: s.trackId, seed: s.title, size: 220, radius: 18).padding(.vertical, 8)
-                    Text(s.title).font(.system(size: 30, weight: .heavy)).multilineTextAlignment(.center).lineLimit(2)
-                    Text(s.artist).opacity(0.8)
-                    HStack { chip(plural(s.plays, "play")); chip(plural(s.minutes, "minute")) }.padding(.top, 8)
-                }
-                .frame(maxWidth: .infinity)
-                .allowsHitTesting(false)
-            }
-        case 4:
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Top songs").font(.system(size: 28, weight: .heavy))
-                ForEach(Array(r.topSongs.enumerated()), id: \.offset) { k, s in line(k, s.title, s.artist) }
-                if !r.topAlbums.isEmpty {
-                    Text("Top albums").font(.title3.bold()).padding(.top, 14)
-                    ForEach(Array(r.topAlbums.enumerated()), id: \.offset) { k, a in line(k, a.name, a.artist ?? "") }
-                }
-                if !r.topGenres.isEmpty {
-                    Text("Top genres").font(.title3.bold()).padding(.top, 14)
-                    HStack { ForEach(r.topGenres, id: \.name) { chip($0.name) } }
-                }
-            }
-            .allowsHitTesting(false)
-        default:
-            VStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("Rewind \(String(r.year))").font(.title3.weight(.heavy))
-                        Spacer()
-                        Text("FluidMusic").font(.footnote.weight(.semibold)).opacity(0.8)
-                    }
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            label("TOP ARTISTS")
-                            ForEach(Array(r.topArtists.prefix(3).enumerated()), id: \.offset) { k, a in Text("\(k + 1) \(a.name)").font(.subheadline.weight(.semibold)).lineLimit(1) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 2) {
-                            label("TOP SONGS")
-                            ForEach(Array(r.topSongs.prefix(3).enumerated()), id: \.offset) { k, s in Text("\(k + 1) \(s.title)").font(.subheadline.weight(.semibold)).lineLimit(1) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading) { label("MINUTES"); Text(num(r.minutes)).font(.system(size: 28, weight: .heavy)) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading) { label("STYLE"); Text(r.style.name).font(.subheadline.weight(.semibold)) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(20)
-                .background(rewindGradient, in: RoundedRectangle(cornerRadius: 22))
-                Button { withAnimation { at = 0 } } label: {
-                    Text("Watch again").font(.subheadline.bold())
-                        .padding(.horizontal, 20).padding(.vertical, 10)
-                        .background(.white.opacity(0.15), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                Text("Made on this device from your history. Nothing is uploaded.").font(.caption).opacity(0.8).multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
+        .onAppear {
+            guard !reduceMotion, !app.settings.calm else { return }
+            withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 2.6)) { turn -= 540 }
         }
     }
 
-    private func chip(_ s: String) -> some View {
-        Text(s).font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6).background(.white.opacity(0.15), in: Capsule())
+    private func reel(_ r: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(cream)
+            Circle().fill(ink).scaleEffect(0.33)
+            ForEach(0..<6, id: \.self) { k in
+                Rectangle().fill(ink)
+                    .frame(width: r * 0.22, height: r * 0.48)
+                    .offset(y: -r * 0.8)
+                    .rotationEffect(.degrees(Double(k) * 60))
+            }
+        }
+        .frame(width: r * 2, height: r * 2)
+        .rotationEffect(.degrees(turn))
     }
+}
 
-    private func line(_ k: Int, _ title: String, _ sub: String) -> some View {
-        HStack(spacing: 6) {
-            Text("\(k + 1)").font(.headline).frame(width: 22, alignment: .leading)
-            Text(title).font(.headline).lineLimit(1)
-            Text(sub).font(.subheadline).opacity(0.7).lineLimit(1)
+/// The show, over everything else.
+struct RewindStories: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var page: String?
+    @State private var wasPlaying = false
+
+    var body: some View {
+        ZStack {
+            ink.ignoresSafeArea()
+            if let page, let url = app.api?.conn.url {
+                RewindPage(html: page, url: url, app: app, close: { dismiss() }).ignoresSafeArea()
+            }
+        }
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        .onAppear {
+            // Your own music waits while the show plays, and carries on after.
+            wasPlaying = player.playing
+            if wasPlaying { player.toggle() }
+        }
+        .onDisappear { if wasPlaying && !player.playing { player.toggle() } }
+        .task {
+            // Put together once, so a sync in the middle of the show doesn't start it over.
+            guard page == nil else { return }
+            guard !app.inDecoy, let api = app.api, !(app.viewData.history ?? []).isEmpty else { return dismiss() }
+            let given = RewindGiven(app: app, conn: api.conn, still: reduceMotion || app.settings.calm)
+            page = await Task.detached { rewindPage(given) }.value
+            if page == nil { dismiss() }
         }
     }
+}
 
-    private func label(_ s: String) -> some View { Text(s).font(.caption2.bold()).opacity(0.75) }
+/// What the page is given (phone.tsx, `Given`).
+struct RewindGiven: Encodable, Sendable {
+    var history: [HistoryEntry]
+    var tracks: [Track]
+    var url: String
+    var token: String
+    var files: [String: String]
+    var transcoding: Bool
+    var format = "aac"
+    var normalize: Bool
+    var calm: Bool
+    var lyricsOnline: Bool
+    var playlists: [String]
+
+    @MainActor
+    init(app: AppModel, conn: ServerConn, still: Bool) {
+        history = app.viewData.history ?? []
+        tracks = app.visibleTracks
+        url = conn.url
+        token = conn.token
+        // Songs kept on this phone: the page asks for each one when it needs it.
+        let kept = tracks.filter { app.downloads.has(app.downloadServer, $0) }
+        files = Dictionary(kept.map { (String($0.id), "") }, uniquingKeysWith: { a, _ in a })
+        transcoding = app.health?.transcoding ?? false
+        normalize = app.settings.normalize
+        calm = still
+        lyricsOnline = app.settings.lyricsOnline
+        playlists = app.viewData.playlists.map(\.name)
+    }
+}
+
+/// The page with its data in it, or nil if it's missing from the app.
+func rewindPage<Given: Encodable>(_ given: Given) -> String? {
+    guard let file = Bundle.main.url(forResource: "rewind", withExtension: "html"),
+          let html = try? String(contentsOf: file, encoding: .utf8),
+          let json = try? JSONEncoder().encode(given) else { return nil }
+    // No "<" in the data, so nothing in a song's name can end the script it's in.
+    let data = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "<", with: "\\u003c")
+    return html.replacingOccurrences(of: "\"__REWIND__\"", with: data)
+}
+
+/// What the page says back (phone.tsx, `Message`).
+private struct RewindSays: Decodable {
+    var `do`: String
+    var id: Int64?
+    var name: String?
+    var ids: [Int64]?
+    var data: String?
+}
+
+private struct RewindPage: UIViewRepresentable {
+    let html: String
+    let url: String
+    let app: AppModel
+    let close: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(app: app, close: close) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let c = WKWebViewConfiguration()
+        c.allowsInlineMediaPlayback = true
+        c.mediaTypesRequiringUserActionForPlayback = []
+        c.websiteDataStore = .nonPersistent()
+        c.userContentController.add(context.coordinator, name: "rewind")
+        let w = WKWebView(frame: .zero, configuration: c)
+        w.navigationDelegate = context.coordinator
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.scrollView.isScrollEnabled = false
+        w.scrollView.contentInsetAdjustmentBehavior = .never
+        context.coordinator.web = w
+        w.loadHTMLString(html, baseURL: URL(string: url + "/"))
+        return w
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "rewind")
+        uiView.stopLoading()
+        uiView.loadHTMLString("", baseURL: nil)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        let app: AppModel
+        let close: () -> Void
+        weak var web: WKWebView?
+
+        init(app: AppModel, close: @escaping () -> Void) {
+            self.app = app
+            self.close = close
+        }
+
+        /// The show has no links; nothing else opens in here.
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(action.navigationType == .other ? .allow : .cancel)
+        }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let text = message.body as? String, let m = try? JSONDecoder().decode(RewindSays.self, from: Data(text.utf8)) else { return }
+            switch m.do {
+            case "close":
+                close()
+            case "playlist":
+                let byId = Dictionary(app.visibleTracks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                app.createPlaylist(m.name ?? "", adding: (m.ids ?? []).compactMap { byId[$0] })
+            case "image":
+                let png = m.data.flatMap { Data(base64Encoded: $0) }
+                Task { reply("image", await Self.addToPhotos(png) ? "true" : "false") }
+            case "song":
+                guard let id = m.id else { return }
+                let file = app.visibleTracks.first { $0.id == id }.flatMap { app.downloads.file(app.downloadServer, $0) }
+                Task {
+                    let sound = await Task.detached { file.flatMap { try? Data(contentsOf: $0) }?.base64EncodedString() }.value
+                    reply("song:\(id)", sound.map { "\"\($0)\"" } ?? "null")
+                }
+            default:
+                break
+            }
+        }
+
+        /// `answer` is JavaScript: true, false, null or a base64 string.
+        private func reply(_ to: String, _ answer: String) {
+            web?.evaluateJavaScript("REWIND_REPLY('\(to)', \(answer)); null", completionHandler: nil)
+        }
+
+        /// Asks to add to your photos the first time, and only ever adds.
+        private nonisolated static func addToPhotos(_ png: Data?) async -> Bool {
+            guard let png else { return false }
+            let allowed = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard allowed == .authorized || allowed == .limited else { return false }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: png, options: nil)
+                }
+                return true
+            } catch {
+                return false
+            }
+        }
+    }
 }

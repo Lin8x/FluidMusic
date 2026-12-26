@@ -27,6 +27,7 @@ apps/apple/build/
 apps/apple/FluidVault/Sources/FluidVault/FluidVault.swift
 apps/apple/FluidMusic.xcodeproj/
 apps/apple/FluidMusic/Info.plist
+apps/apple/FluidMusic/rewind.html
 
 # Demo created by scripts/try.sh
 /demo/
