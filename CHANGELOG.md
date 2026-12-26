@@ -1,6 +1,15 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.29.0] - 2026-12-26
+
+### Added
+- Every song by an artist on their page, newest first. Sort it, find words in it, show only songs you have or don't, hide remixes and live recordings, and play or save any song. On the desktop app, web, Android, iPhone and iPad. Update your server too (#91)
+- Undo deleting and hiding songs. Hiding asks first, like deleting, and deleted songs stay in Your Library › Hidden for 30 days, where you can restore them with their likes and playlists. Deleting a playlist asks first on phones too, and can be undone. Update your server too (#92)
+- Delete an artist and all their songs. Update your server too (#89)
+
+### Fixed
+- YouTube previews play with the library on your phone, and a song that can't play says why (#90)
 ## [0.28.0] - 2026-12-25
 
 ### Added
