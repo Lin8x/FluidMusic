@@ -36,6 +36,7 @@ pub mod stream;
 pub mod sync;
 pub mod targets;
 pub mod tls;
+pub mod trash;
 pub mod update;
 pub mod watch;
 
@@ -60,6 +61,7 @@ pub fn app(state: AppState) -> Router {
                 .merge(lyrics::router())
                 .merge(api_library::router())
                 .merge(delete::router())
+                .merge(trash::router())
                 .merge(api_artists::router())
                 .merge(api_targets::router())
                 .merge(plugins::router())

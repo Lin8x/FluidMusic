@@ -1,5 +1,6 @@
 // Your Library › Hidden: every file kept out of your music, grouped by why,
-// each with Put back and Delete, and the deleted songs kept from coming back. Files you said aren't songs (per profile) and files
+// each with Put back and Delete, the songs deleted in the last 30 days with
+// Restore, and the deleted songs kept from coming back. Files you said aren't songs (per profile) and files
 // hidden on the server (admin) used to live in two Settings pages.
 import { ArtistNames, TrackArtists } from '../components/ArtistLink';
 import { useEffect, useState } from 'preact/hooks';
@@ -7,12 +8,28 @@ import { Icon } from '../components/Icon';
 import { TrackCover } from '../components/Cover';
 import { fmtTime, plural, trackTitle } from '../lib/format';
 import { playTracks } from '../lib/player';
-import { allowAgain, askDeleteFile, askDeleteSong } from '../lib/deleteSong';
-import { KIND_GROUPS, blockedSongs, canHideFiles, hiddenCount, hiddenFiles, loadHidden, notSongs, putBackFile, putBackSong } from '../lib/hidden';
+import { allowAgain, askDeleteFile, askDeleteForGood, askDeleteSong } from '../lib/deleteSong';
+import { KIND_GROUPS, blockedSongs, canHideFiles, deletedSongs, hiddenCount, hiddenFiles, loadHidden, notSongs, putBackFile, putBackSong, restoreDeleted } from '../lib/hidden';
 import { back, canBack, go } from '../lib/store';
+import type { DeletedSong } from '../lib/api';
 import type { FileKind } from '../lib/fileKinds';
 
-type Group = Exclude<FileKind, 'song'> | 'hidden' | 'blocked';
+type Group = Exclude<FileKind, 'song'> | 'hidden' | 'deleted' | 'blocked';
+
+/** Deleted songs as the page lists them: the ones deleted together under one heading. */
+export function deletedGroups(list: DeletedSong[]): { name: string | null; songs: DeletedSong[] }[] {
+  const out: { id: string; name: string | null; songs: DeletedSong[] }[] = [];
+  for (const d of list) {
+    const id = d.batch?.id ?? d.id;
+    const g = out.find((x) => x.id === id);
+    if (g) g.songs.push(d);
+    else out.push({ id, name: d.batch?.name ?? null, songs: [d] });
+  }
+  return out.map((g) => ({ name: g.songs.length > 1 ? g.name : null, songs: g.songs }));
+}
+
+/** "12 days left". */
+const daysLeft = (d: DeletedSong): string => `${plural(Math.max(1, Math.ceil((d.expires_at - Date.now() / 1000) / 86400)), 'day')} left`;
 
 export function HiddenPage() {
   const [only, setOnly] = useState<Group | null>(null);
@@ -22,9 +39,11 @@ export function HiddenPage() {
   const songs = notSongs.value;
   const files = hiddenFiles.value ?? [];
   const blocked = blockedSongs.value;
+  const deleted = deletedSongs.value;
   const groups: { id: Group; title: string; n: number }[] = [
     ...KIND_GROUPS.map(([k, title]) => ({ id: k as Group, title, n: songs.filter((x) => x.kind === k).length })),
     { id: 'hidden' as Group, title: 'Just hidden', n: files.length },
+    { id: 'deleted' as Group, title: 'Recently deleted', n: deleted.length },
     { id: 'blocked' as Group, title: 'Deleted, kept from coming back', n: blocked.length },
   ].filter((g) => g.n > 0);
   const shown = groups.filter((g) => !only || g.id === only);
@@ -38,7 +57,7 @@ export function HiddenPage() {
         </button>
       </div>
       <p class="muted hid-lead">
-        Files kept out of Home, mixes and your music. They stay on disk until you delete them. Put one back to make it a song again.
+        Files kept out of Home, mixes and your music. They stay on disk until you delete them. Put one back to make it a song again. Deleted songs stay here for 30 days, so you can restore them.
       </p>
       {total === 0 && hiddenFiles.value !== null && (
         <p class="empty-s">
@@ -61,9 +80,60 @@ export function HiddenPage() {
         <section>
           <div class="sec-h">
             <h2>{g.title}</h2>
-            <span class="sec-s">{plural(g.n, g.id === 'blocked' ? 'song' : 'file')}</span>
+            <span class="sec-s">{plural(g.n, g.id === 'blocked' || g.id === 'deleted' ? 'song' : 'file')}</span>
           </div>
           <ul class="hid-list">
+            {g.id === 'deleted' &&
+              deletedGroups(deleted).map(({ name, songs: list }) => (
+                <>
+                  {name && (
+                    <li class="hid-row hid-batch">
+                      <span class="tt">
+                        <span class="tn">{name}</span>
+                        <span class="ta">{plural(list.length, 'song')} deleted together</span>
+                      </span>
+                      <button
+                        class="b btn sm danger"
+                        aria-label={`Delete all ${list.length} songs by ${name} for good`}
+                        onClick={() => askDeleteForGood(list, `${list.length} songs by ${name}`)}
+                      >
+                        Delete all…
+                      </button>
+                      <button
+                        class="b btn sm"
+                        aria-label={`Restore all ${list.length} songs by ${name}`}
+                        onClick={() =>
+                          void restoreDeleted(
+                            list.map((d) => d.id),
+                            `${list.length} songs by ${name}`,
+                          )
+                        }
+                      >
+                        Restore all
+                      </button>
+                    </li>
+                  )}
+                  {list.map((d) => (
+                    <li class="hid-row">
+                      <span class="hid-ic" aria-hidden="true">
+                        <Icon name="clock" size={16} />
+                      </span>
+                      <span class="tt">
+                        <span class="tn">{d.title || d.name}</span>
+                        <span class="ta">
+                          <ArtistNames name={d.artist} rest={[d.system_path ? 'Restore it on the phone it was on' : daysLeft(d)]} />
+                        </span>
+                      </span>
+                      <button class="b btn sm danger" aria-label={`Delete ${d.title || d.name} for good`} onClick={() => askDeleteForGood([d], d.title || d.name)}>
+                        Delete…
+                      </button>
+                      <button class="b btn sm" aria-label={`Restore ${d.title || d.name}`} onClick={() => void restoreDeleted([d.id], d.title || d.name)}>
+                        Restore
+                      </button>
+                    </li>
+                  ))}
+                </>
+              ))}
             {g.id === 'blocked' &&
               blocked.map((b) => (
                 <li class="hid-row">

@@ -337,20 +337,41 @@ extension Api {
         let r: HiddenFiles = try await get("/api/hidden")
         return r.hidden
     }
-    /// Takes a song out of the library; its file stays where it is.
-    func hide(_ trackId: Int64) async throws { _ = try await request("POST", "/api/hidden", body: json(["track_id": trackId]), headers: ["Content-Type": "application/json"]) }
+    /// Takes a song out of the library; its file stays where it is. Returns where, for `unhide`.
+    func hide(_ trackId: Int64) async throws -> HiddenFile {
+        let (_, d, _) = try await request("POST", "/api/hidden", body: json(["track_id": trackId]), headers: ["Content-Type": "application/json"])
+        return try JSONDecoder().decode(HidFile.self, from: d).hidden
+    }
     func unhide(_ path: String) async throws { _ = try await request("DELETE", "/api/hidden?path=\(q(path))") }
 
-    /// Deletes a song's file for good. `block` keeps the song from coming back.
-    func deleteSong(_ id: Int64, block: Bool) async throws { _ = try await request("DELETE", "/api/tracks/\(id)?block=\(block)") }
-    /// Deletes many songs' files for good. One that can't be deleted doesn't stop the others.
-    func deleteSongs(_ ids: [Int64], block: Bool) async throws -> DeletedSongs {
-        struct Body: Encodable { let ids: [Int64]; let block: Bool }
-        let (_, d, _) = try await request("POST", "/api/tracks/delete", body: try JSONEncoder().encode(Body(ids: ids, block: block)), headers: jsonHeader, timeout: 300)
+    /// Deletes a song's file. Returns what puts it back (nothing on older servers). `block` keeps the song from coming back.
+    func deleteSong(_ id: Int64, block: Bool) async throws -> [String] {
+        let (_, d, _) = try await request("DELETE", "/api/tracks/\(id)?block=\(block)")
+        return try JSONDecoder().decode(UndoDelete.self, from: d).undo ?? []
+    }
+    /// Deletes many songs' files, listed together as `name`. One that can't be deleted doesn't stop the others.
+    func deleteSongs(_ ids: [Int64], block: Bool, name: String) async throws -> DeletedSongs {
+        struct Body: Encodable { let ids: [Int64]; let block: Bool; let name: String }
+        let (_, d, _) = try await request("POST", "/api/tracks/delete", body: try JSONEncoder().encode(Body(ids: ids, block: block, name: name)), headers: jsonHeader, timeout: 300)
         return try JSONDecoder().decode(DeletedSongs.self, from: d)
     }
-    /// Deletes a hidden file for good.
-    func deleteHidden(_ path: String, block: Bool) async throws { _ = try await request("DELETE", "/api/hidden/file?path=\(q(path))&block=\(block)") }
+    /// Deletes a hidden file, like `deleteSong`.
+    func deleteHidden(_ path: String, block: Bool) async throws -> [String] {
+        let (_, d, _) = try await request("DELETE", "/api/hidden/file?path=\(q(path))&block=\(block)")
+        return try JSONDecoder().decode(UndoDelete.self, from: d).undo ?? []
+    }
+    /// Deleted songs that can still be put back, newest first.
+    func deleted() async throws -> [DeletedSong] {
+        let r: DeletedSongList = try await get("/api/deleted")
+        return r.deleted
+    }
+    func restoreDeleted(_ ids: [String]) async throws -> RestoredSongs { try await deletedSongs("restore", ids) }
+    /// Removes the files of deleted songs for good.
+    func removeDeleted(_ ids: [String]) async throws -> RestoredSongs { try await deletedSongs("remove", ids) }
+    private func deletedSongs(_ what: String, _ ids: [String]) async throws -> RestoredSongs {
+        let (_, d, _) = try await request("POST", "/api/deleted/\(what)", body: try JSONEncoder().encode(["ids": ids]), headers: jsonHeader, timeout: 300)
+        return try JSONDecoder().decode(RestoredSongs.self, from: d)
+    }
     /// Deleted songs kept from coming back.
     func blocked() async throws -> [BlockedSong] {
         let r: BlockedSongs = try await get("/api/blocked")

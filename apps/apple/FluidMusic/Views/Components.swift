@@ -237,6 +237,7 @@ struct SongMenu: View {
     let t: Track
     var onRemove: (() -> Void)? = nil
     @State private var deleting: DeleteAsk?
+    @State private var hiding = false
 
     var body: some View {
         Menu {
@@ -261,7 +262,7 @@ struct SongMenu: View {
             if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
             if app.canManage && t.isLibrary {
                 Divider()
-                Button("Hide from library") { app.removeFromLibrary(t) }
+                Button("Hide from library…") { hiding = true }
                 Button("Delete song…", role: .destructive) { deleting = .song(t) }
             }
         } label: {
@@ -269,6 +270,12 @@ struct SongMenu: View {
         }
         .accessibilityLabel("More for \(t.displayTitle)")
         .sheet(item: $deleting) { DeleteSongSheet(ask: $0) }
+        .alert("Hide “\(t.displayTitle)”?", isPresented: $hiding) {
+            Button("Cancel", role: .cancel) {}
+            Button("Hide song") { app.removeFromLibrary(t) }
+        } message: {
+            Text("\(app.conn?.local == true ? "It leaves your library." : "It leaves the library for everyone who uses it.") The file isn't deleted, and you can put the song back at any time in Your Library › Hidden.")
+        }
     }
 }
 

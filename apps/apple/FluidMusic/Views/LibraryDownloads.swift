@@ -71,12 +71,13 @@ struct HiddenView: View {
     @Environment(\.pal) private var pal
     @State private var files: [HiddenFile]?
     @State private var blocked: [BlockedSong] = []
+    @State private var deleted: [DeletedSong] = []
     @State private var deleting: DeleteAsk?
 
     var body: some View {
         List {
             if let files {
-                if files.isEmpty && blocked.isEmpty {
+                if files.isEmpty && blocked.isEmpty && deleted.isEmpty {
                     Text("Nothing is hidden. To take a song out of your library, open its menu and choose Hide from library.").foregroundStyle(pal.muted)
                 }
                 ForEach(files) { f in
@@ -89,7 +90,26 @@ struct HiddenView: View {
                         Button("Delete", systemImage: "trash", role: .destructive) { deleting = .hidden(f) }
                             .labelStyle(.iconOnly).buttonStyle(.bordered)
                             .accessibilityLabel("Delete \(f.title ?? f.name)")
-                        Button("Put back") { Task { await putBack(f) } }.buttonStyle(.bordered)
+                        Button("Put back") { Task { await app.putBack(f) } }.buttonStyle(.bordered)
+                    }
+                }
+                if !deleted.isEmpty {
+                    Section {
+                        ForEach(DeletedGroup.of(deleted)) { g in
+                            if let name = g.name {
+                                let all = "\(g.songs.count) songs by \(name)"
+                                deletedRow(name, "\(g.songs.count) songs deleted together", restore: "Restore all", g.songs, called: all)
+                            }
+                            ForEach(g.songs) { d in
+                                let left = d.daysLeft() == 1 ? "1 day left" : "\(d.daysLeft()) days left"
+                                let note = d.system_path == nil ? left : "Restore it on the phone it was on"
+                                deletedRow(d.title ?? d.name, d.artist.map { "\($0) · \(note)" } ?? note, restore: "Restore", [d], called: d.title ?? d.name)
+                            }
+                        }
+                    } header: {
+                        Text("Recently deleted")
+                    } footer: {
+                        Text("Deleted songs stay here for 30 days, so you can restore them.")
                     }
                 }
                 if !blocked.isEmpty {
@@ -112,8 +132,24 @@ struct HiddenView: View {
         }
         .listStyle(.plain)
         .navigationTitle("Hidden")
-        .task { await load() }
-        .sheet(item: $deleting) { ask in DeleteSongSheet(ask: ask) { Task { await load() } } }
+        .task(id: app.deletedChanges) { await load() }
+        .sheet(item: $deleting) { DeleteSongSheet(ask: $0) }
+    }
+
+    /// A deleted song, or the ones deleted together.
+    private func deletedRow(_ title: String, _ sub: String, restore: String, _ songs: [DeletedSong], called: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold)).lineLimit(1)
+                Text(sub).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+            }
+            Spacer()
+            Button("Delete for good", systemImage: "trash", role: .destructive) { deleting = .forGood(songs, called) }
+                .labelStyle(.iconOnly).buttonStyle(.bordered)
+                .accessibilityLabel("Delete \(called) for good")
+            Button(restore) { Task { await app.restoreDeleted(songs.map(\.id), what: called) } }.buttonStyle(.bordered)
+                .accessibilityLabel("Restore \(called)")
+        }
     }
 
     private func load() async {
@@ -122,7 +158,8 @@ struct HiddenView: View {
             return
         }
         files = (try? await app.api?.hidden()) ?? []
-        // Older servers can't delete songs.
+        // Older servers can't put songs back, or can't delete them.
+        deleted = (try? await app.api?.deleted()) ?? []
         blocked = (try? await app.api?.blocked()) ?? []
     }
 
@@ -130,17 +167,6 @@ struct HiddenView: View {
         do {
             try await app.api?.unblock(b.id)
             app.showToast("\(b.title ?? b.name) can be added again")
-        } catch {
-            app.showToast(error.localizedDescription)
-        }
-        await load()
-    }
-
-    private func putBack(_ f: HiddenFile) async {
-        do {
-            try await app.api?.unhide(f.path)
-            app.refreshLibrary()
-            app.showToast("\(f.title ?? f.name) is back in your music")
         } catch {
             app.showToast(error.localizedDescription)
         }

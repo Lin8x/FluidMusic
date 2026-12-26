@@ -14,7 +14,13 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             gate
             if let t = app.toast {
-                Text(t).font(.footnote.weight(.semibold)).foregroundStyle(pal.bg)
+                HStack(spacing: 14) {
+                    Text(t)
+                    if app.toastUndo != nil {
+                        Button { app.undoFromToast() } label: { Text("Undo").fontWeight(.heavy).underline() }.buttonStyle(.plain)
+                    }
+                }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(pal.bg)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(pal.ink, in: RoundedRectangle(cornerRadius: 10))
                     .padding(.bottom, 110)
@@ -772,6 +778,7 @@ struct PlaylistView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pal) private var pal
     let id: String
+    @State private var deleting = false
 
     var body: some View {
         ScrollView {
@@ -782,7 +789,7 @@ struct PlaylistView: View {
                          cover: AnyView(CoverView(trackId: list.first?.id, seed: p.name, radius: 10)),
                          play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) {
                         DownloadButton(list: list)
-                        if app.active?.preview != true { FMButton(title: "Delete", danger: true) { app.deletePlaylist(id); dismiss() } }
+                        if app.active?.preview != true { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
                     if list.isEmpty { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
                     LazyVStack {
@@ -795,6 +802,15 @@ struct PlaylistView: View {
             } else {
                 Text("Playlist not found").padding(32)
             }
+        }
+        .alert("Delete \(app.viewData.playlists.first { $0.id == id }?.name ?? "this playlist")?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete playlist", role: .destructive) {
+                app.deletePlaylist(id)
+                dismiss()
+            }
+        } message: {
+            Text("The songs stay in your library.")
         }
     }
 }

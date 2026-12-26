@@ -191,7 +191,7 @@ data class NotDeleted(val id: Long, val status: Int = 0, val error: String = "")
 
 /** The answer to deleting many songs at once. */
 @Serializable
-data class DeletedSongs(val deleted: List<Long> = emptyList(), val failed: List<NotDeleted> = emptyList())
+data class DeletedSongs(val deleted: List<Long> = emptyList(), val failed: List<NotDeleted> = emptyList(), val undo: List<String> = emptyList())
 
 @Serializable
 data class SearchResults(

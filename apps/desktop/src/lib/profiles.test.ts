@@ -153,7 +153,13 @@ describe('profiles', () => {
     P.renamePlaylist(id, 'Night');
     expect(P.data.value.playlists[0]).toMatchObject({ name: 'Night' });
     expect(P.resolveKeys(P.data.value.playlists[0].tracks, tracks.value).map((t) => t.id)).toEqual([11]);
-    P.deletePlaylist(id);
-    expect(P.data.value.playlists).toEqual([]);
+    const other = P.createPlaylist('Morning');
+    const before = P.data.value.playlists;
+    const undo = P.deletePlaylist(id);
+    expect(P.data.value.playlists.map((p) => p.id)).toEqual([other]);
+    // Undo puts it back in its place, once.
+    undo();
+    undo();
+    expect(P.data.value.playlists).toEqual(before);
   });
 });

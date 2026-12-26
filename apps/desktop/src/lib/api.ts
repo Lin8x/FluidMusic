@@ -423,6 +423,23 @@ export interface BlockedSong {
   blocked_at: number;
 }
 
+/** A deleted song that can still be put back (see `GET /api/deleted`). */
+export interface DeletedSong {
+  id: string;
+  /** The deleted file's name. */
+  name: string;
+  title: string | null;
+  artist: string | null;
+  duration_ms: number;
+  deleted_at: number;
+  /** When its file is removed for good. Unix seconds, like `deleted_at`. */
+  expires_at: number;
+  /** Songs deleted together, such as everything by an artist. */
+  batch: { id: string; name: string } | null;
+  /** Set when a phone keeps the file in its own bin. Only that phone can put it back. */
+  system_path: string | null;
+}
+
 export interface AddedSong {
   track: Track | null;
   /** The music folder it went to, and its path inside it. */
@@ -1358,18 +1375,24 @@ export class Api {
       "DELETE",
       `/api/hidden?path=${encodeURIComponent(path)}`,
     );
-  /** Deletes a song's file for good (admin). `block` keeps the song from coming back. */
+  /** Deletes a song's file (admin). `undo` puts it back (see `restoreDeleted`); older servers have none. `block` keeps the song from coming back. */
   deleteSong = (id: number, block: boolean) =>
-    this.req<{ deleted: boolean; blocked: boolean }>("DELETE", `/api/tracks/${id}?block=${block}`);
-  /** Deletes many songs' files for good (admin). One that can't be deleted doesn't stop the others. */
-  deleteSongs = (ids: number[], block: boolean) =>
-    this.req<{ deleted: number[]; failed: { id: number; error: string }[] }>("POST", "/api/tracks/delete", { ids, block });
-  /** Deletes a hidden file for good (admin). */
+    this.req<{ deleted: boolean; blocked: boolean; undo?: string[] }>("DELETE", `/api/tracks/${id}?block=${block}`);
+  /** Deletes many songs' files (admin), listed together as `name`. One that can't be deleted doesn't stop the others. */
+  deleteSongs = (ids: number[], block: boolean, name: string) =>
+    this.req<{ deleted: number[]; failed: { id: number; error: string }[]; undo?: string[] }>("POST", "/api/tracks/delete", { ids, block, name });
+  /** Deletes a hidden file (admin). */
   deleteHidden = (path: string, block: boolean) =>
-    this.req<{ deleted: boolean; blocked: boolean }>(
+    this.req<{ deleted: boolean; blocked: boolean; undo?: string[] }>(
       "DELETE",
       `/api/hidden/file?path=${encodeURIComponent(path)}&block=${block}`,
     );
+  /** Deleted songs that can still be put back (admin). */
+  deleted = () => this.req<{ deleted: DeletedSong[]; days: number }>("GET", "/api/deleted");
+  restoreDeleted = (ids: string[]) =>
+    this.req<{ restored: string[]; failed: { id: string; error: string }[] }>("POST", "/api/deleted/restore", { ids });
+  /** Removes the files of deleted songs for good (admin). */
+  removeDeleted = (ids: string[]) => this.req<{ failed: { id: string; error: string }[] }>("POST", "/api/deleted/remove", { ids });
   /** Deleted songs kept from coming back (admin). */
   blocked = () => this.req<{ blocked: BlockedSong[] }>("GET", "/api/blocked");
   unblock = (id: number) => this.req<{ unblocked: boolean }>("DELETE", `/api/blocked/${id}`);

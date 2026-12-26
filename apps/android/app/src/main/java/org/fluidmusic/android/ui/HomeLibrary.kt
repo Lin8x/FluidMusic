@@ -407,8 +407,8 @@ fun Library() {
     val lists = if (f == LibFilter.Songs) emptyList() else sortItems(filterItems(items, f), sort).filter { it.kind != ItemKind.Song && !(pinRow && it.kind == ItemKind.Liked) }
     val shown = if (f == LibFilter.All && !allItems) lists.take(FIRST_ITEMS) else lists
     val shownSongs = remember(songs, sort, withSongs, app.viewData) { if (withSongs) sortSongs(songs, sort, { plays(app, it) }) else emptyList() }
-    val hiddenFiles = rememberHiddenFiles(app)
-    val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0) + rememberBlockedSongs(app).size
+    val hiddenFiles = rememberHiddenFiles(app, RestoreAsk.changes)
+    val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0) + rememberBlockedSongs(app, RestoreAsk.changes).size + rememberDeletedSongs(app).size
     Page {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {

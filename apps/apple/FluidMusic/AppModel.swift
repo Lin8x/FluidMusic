@@ -194,13 +194,45 @@ final class AppModel {
     func removeFromLibrary(_ t: Track) {
         Task {
             do {
-                try await api?.hide(t.id)
+                guard let f = try await api?.hide(t.id) else { return }
                 refreshLibrary()
-                showToast("\(t.displayTitle) is hidden. The file is kept: put it back in Your Library › Hidden.")
+                deletedChanges += 1
+                showToast("\(t.displayTitle) is hidden. It's in Your Library › Hidden.") { Task { await self.putBack(f) } }
             } catch {
                 showToast(error.localizedDescription)
             }
         }
+    }
+
+    /// Lets a hidden file back into the library.
+    func putBack(_ f: HiddenFile) async {
+        do {
+            try await api?.unhide(f.path)
+            refreshLibrary()
+            showToast("\(f.title ?? f.name) is back in your music")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+        deletedChanges += 1
+    }
+
+    /// Puts deleted songs back in the library, with their likes and playlists.
+    func restoreDeleted(_ ids: [String], what: String) async {
+        let many = ids.count > 1
+        do {
+            guard let r = try await api?.restoreDeleted(ids) else { return }
+            refreshLibrary()
+            if let first = r.failed.first {
+                let back = ids.count - r.failed.count
+                showToast(back == 0 ? "Couldn't put \(many ? "them" : "it") back: \(first.error)"
+                    : "\(back) of \(songCount(ids.count)) are back. The rest couldn't be put back: \(first.error)")
+            } else {
+                showToast("\(what) \(many ? "are" : "is") back in your music")
+            }
+        } catch {
+            showToast(error.localizedDescription)
+        }
+        deletedChanges += 1
     }
 
     /// Deletes a song's file, or those of all an artist's songs, once someone confirmed it. `block` keeps
@@ -209,14 +241,22 @@ final class AppModel {
         guard let api else { throw ApiError(status: 0, message: "Can't reach the server") }
         var gone: [Track] = []
         var problem: String?
+        var undo: [String] = []
         switch ask {
         case .song(let t):
-            try await api.deleteSong(t.id, block: block)
+            undo = try await api.deleteSong(t.id, block: block)
             gone = [t]
         case .hidden(let f):
-            try await api.deleteHidden(f.path, block: block)
+            undo = try await api.deleteHidden(f.path, block: block)
+        case .forGood(let list, let what):
+            let r = try await api.removeDeleted(list.map(\.id))
+            deletedChanges += 1
+            if let first = r.failed.first { return ([], first.error) }
+            showToast("Deleted \(what) for good")
+            return ([], nil)
         case .artist(let d):
-            let r = try await api.deleteSongs(d.tracks.map(\.id), block: block)
+            let r = try await api.deleteSongs(d.tracks.map(\.id), block: block, name: d.artist.name)
+            undo = r.undo ?? []
             let kept = Set(r.failed.map(\.id))
             gone = d.tracks.filter { !kept.contains($0.id) }
             if let first = r.failed.first {
@@ -226,11 +266,14 @@ final class AppModel {
         // The copies kept on this device for offline go too.
         if let server = downloadServer, !gone.isEmpty { downloads.remove(server, gone) }
         refreshLibrary()
+        deletedChanges += 1
         if problem == nil {
             var what = ask.title
             if case .artist(let d) = ask { what = "\(songCount(d.tracks.count)) by \(ask.title)" }
             let back = ask.many ? "They won't come back unless you allow them" : "It won't come back unless you allow it"
-            showToast(block ? "Deleted \(what). \(back) in Your Library › Hidden." : "Deleted \(what)")
+            let restore: () -> Void = { [undo, what] in Task { await self.restoreDeleted(undo, what: what) } }
+            showToast(block ? "Deleted \(what). \(back) in Your Library › Hidden." : "Deleted \(what)",
+                      undo: undo.isEmpty ? nil : restore)
         }
         return (gone, problem)
     }
@@ -552,7 +595,17 @@ final class AppModel {
         }
     }
 
+    /// Deletes a playlist. The message right after can put it back in its place.
     func deletePlaylist(_ id: String) {
+        guard let at = viewData.playlists.firstIndex(where: { $0.id == id }) else { return }
+        let old = viewData.playlists[at]
+        showToast("Deleted \(old.name)") {
+            self.update { d in
+                var c = d
+                if !c.playlists.contains(where: { $0.id == id }) { c.playlists.insert(old, at: min(at, c.playlists.count)) }
+                return c
+            }
+        }
         update { d in
             var c = d
             c.playlists.removeAll { $0.id == id }
@@ -597,6 +650,10 @@ final class AppModel {
     // MARK: toasts
 
     var toast: String?
+    /// Set when what the toast says can be undone.
+    private(set) var toastUndo: (() -> Void)?
+    /// Goes up when something was deleted, hidden or put back, so the lists of those look again.
+    private(set) var deletedChanges = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     /// Offline with downloads: opens the library as it was last seen.
@@ -611,12 +668,25 @@ final class AppModel {
         libraryLoaded = true
     }
 
-    func showToast(_ text: String) {
+    func showToast(_ text: String, undo: (() -> Void)? = nil) {
         toast = text
+        toastUndo = undo
         toastTask?.cancel()
         toastTask = Task {
-            try? await Task.sleep(nanoseconds: 3_200_000_000)
-            if !Task.isCancelled { toast = nil }
+            // Longer when there is something to press.
+            try? await Task.sleep(nanoseconds: undo == nil ? 3_200_000_000 : 8_000_000_000)
+            if !Task.isCancelled {
+                toast = nil
+                toastUndo = nil
+            }
         }
+    }
+
+    func undoFromToast() {
+        let undo = toastUndo
+        toastTask?.cancel()
+        toast = nil
+        toastUndo = nil
+        undo?()
     }
 }

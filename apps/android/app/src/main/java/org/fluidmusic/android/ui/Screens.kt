@@ -829,7 +829,7 @@ fun PlaylistScreen(id: String) {
             Hero("Playlist", p.name, null, "${list.size} songs", { Cover(list.firstOrNull()?.id, p.name, radius = 10.dp) },
                 { Playback.playTracks(list) }, { Playback.shufflePlay(list) }) {
                 DownloadButton(list)
-                if (app.active?.preview != true) Btn("Delete", danger = true) { app.deletePlaylist(id); Nav.back() }
+                if (app.active?.preview != true) Btn("Delete…", danger = true) { DeletePlaylistAsk.open = p }
             }
             Spacer(Modifier.height(16.dp))
             if (list.isEmpty()) Muted("Add songs from any list with the ⋮ button.")

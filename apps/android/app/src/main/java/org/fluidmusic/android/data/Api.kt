@@ -138,6 +138,42 @@ data class BlockedSong(val id: Long, val name: String = "", val title: String? =
 @Serializable
 data class BlockedList(val blocked: List<BlockedSong> = emptyList())
 
+/** Songs deleted together, such as everything by an artist. */
+@Serializable
+data class DeletedBatch(val id: String, val name: String = "")
+
+/** A deleted song that can still be put back. [name] is the deleted file's name, and the times are Unix seconds. */
+@Serializable
+data class DeletedSong(
+    val id: String,
+    val name: String = "",
+    val title: String? = null,
+    val artist: String? = null,
+    val deleted_at: Long = 0,
+    val expires_at: Long = 0,
+    val batch: DeletedBatch? = null,
+    /** Set when Android keeps the file in its own bin: where it was, and will be again. */
+    val system_path: String? = null,
+) {
+    fun daysLeft(now: Long = System.currentTimeMillis() / 1000): Int = ((expires_at - now + 86_399) / 86_400).toInt().coerceAtLeast(1)
+}
+
+@Serializable
+data class DeletedList(val deleted: List<DeletedSong> = emptyList())
+
+/** A deleted song that couldn't be put back or removed, and why. */
+@Serializable
+data class NotRestored(val id: String, val error: String = "")
+
+@Serializable
+data class Restored(val restored: List<String> = emptyList(), val failed: List<NotRestored> = emptyList())
+
+@Serializable
+private data class Undo(val undo: List<String> = emptyList())
+
+@Serializable
+private data class Hid(val hidden: HiddenFile)
+
 @Serializable
 data class SongFile(val path: String)
 
@@ -524,28 +560,48 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         return runCatching { json.parseToJsonElement(bytes.decodeToString()).jsonObject["duplicate"]?.jsonPrimitive?.content == "true" }.getOrDefault(false)
     }
 
-    suspend fun hide(trackId: Long) {
-        call("POST", "/api/hidden", buildJsonObject { put("track_id", trackId) }.toString().toRequestBody(JSON))
-    }
+    /** Hides a song's file from the library, and returns where it is, for [unhide]. */
+    suspend fun hide(trackId: Long): HiddenFile =
+        json.decodeFromString<Hid>(call("POST", "/api/hidden", buildJsonObject { put("track_id", trackId) }.toString().toRequestBody(JSON)).second.decodeToString()).hidden
 
     suspend fun unhide(path: String) {
         call("DELETE", "/api/hidden?path=${enc(path)}")
     }
 
-    /** Deletes a song's file for good. [block] keeps the song from coming back. */
-    suspend fun deleteSong(id: Long, block: Boolean) { call("DELETE", "/api/tracks/$id?block=$block") }
+    /**
+     * Deletes a song's file, and returns what puts it back (nothing on older servers). [block] keeps
+     * the song from coming back. [trashed] says Android has the file in its bin already.
+     */
+    suspend fun deleteSong(id: Long, block: Boolean, trashed: Boolean = false): List<String> =
+        json.decodeFromString<Undo>(call("DELETE", "/api/tracks/$id?block=$block&trashed=$trashed").second.decodeToString()).undo
 
-    /** Deletes many songs' files for good. One that can't be deleted doesn't stop the others. */
-    suspend fun deleteSongs(ids: List<Long>, block: Boolean): DeletedSongs {
+    /** Deletes many songs' files, listed together as [name]. One that can't be deleted doesn't stop the others. */
+    suspend fun deleteSongs(ids: List<Long>, block: Boolean, name: String, trashed: Boolean = false): DeletedSongs {
         val body = buildJsonObject {
             put("ids", JsonArray(ids.map { JsonPrimitive(it) }))
             put("block", block)
+            put("name", name)
+            put("trashed", trashed)
         }
         return json.decodeFromString(Api(conn, slow).call("POST", "/api/tracks/delete", body.toString().toRequestBody(JSON)).second.decodeToString())
     }
 
-    /** Deletes a hidden file for good. */
-    suspend fun deleteHidden(path: String, block: Boolean) { call("DELETE", "/api/hidden/file?path=${enc(path)}&block=$block") }
+    /** Deletes a hidden file, like [deleteSong]. */
+    suspend fun deleteHidden(path: String, block: Boolean, trashed: Boolean = false): List<String> =
+        json.decodeFromString<Undo>(call("DELETE", "/api/hidden/file?path=${enc(path)}&block=$block&trashed=$trashed").second.decodeToString()).undo
+
+    /** Deleted songs that can still be put back, newest first. */
+    suspend fun deleted(): List<DeletedSong> = get<DeletedList>("/api/deleted").deleted
+
+    suspend fun restoreDeleted(ids: List<String>): Restored = deletedSongs("restore", ids)
+
+    /** Removes the files of deleted songs for good. */
+    suspend fun removeDeleted(ids: List<String>): Restored = deletedSongs("remove", ids)
+
+    private suspend fun deletedSongs(what: String, ids: List<String>): Restored {
+        val body = buildJsonObject { put("ids", JsonArray(ids.map { JsonPrimitive(it) })) }
+        return json.decodeFromString(Api(conn, slow).call("POST", "/api/deleted/$what", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
 
     /** Where a song's file is. */
     suspend fun songFile(id: Long): String = get<SongFile>("/api/tracks/$id/file").path

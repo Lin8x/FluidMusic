@@ -167,7 +167,7 @@ describe('Songs and downloads in Your Library', () => {
     // The menu is on the page's body, so nothing in the list can cut it off.
     const menu = titles(document.body, '[role=menuitem]');
     expect(menu).toContain('Song info and edit');
-    expect(menu).toContain('Hide from library');
+    expect(menu).toContain('Hide from library…');
     expect(menu).toContain('Delete song…');
   });
 
