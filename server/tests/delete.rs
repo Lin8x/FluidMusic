@@ -278,3 +278,105 @@ async fn only_admins_learn_where_a_file_is() {
     }
     assert!(l.file(LOW).exists());
 }
+
+/// Changes who the song at `path` is by.
+fn by(path: &Path, artist: &str) {
+    let t = read_track(path).unwrap();
+    write_track(&Track {
+        artist: Some(artist.into()),
+        ..t
+    })
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_artists_songs_go_together_and_the_artist_with_them() {
+    const BOTH: &str = "Harbor Lights/Salt/03 Both.wav";
+    const OTHER: &str = "Mira Vale/Alone.wav";
+    let l = Lib::new(&[
+        (LOW, 1, "Low Tide"),
+        (BLOOM, 2, "Static Bloom"),
+        (BOTH, 3, "Both"),
+        (OTHER, 4, "Alone"),
+    ])
+    .await;
+    by(&l.file(BOTH), "Harbor Lights, Mira Vale");
+    let other = read_track(&l.file(OTHER)).unwrap();
+    write_track(&Track {
+        artist: Some("Mira Vale".into()),
+        album: Some("Vale".into()),
+        ..other
+    })
+    .unwrap();
+    l.scan().await;
+    let artist = |v: &Value, name: &str| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == name)
+            .cloned()
+    };
+    let (_, all) = l.call("GET", "/api/artists", "").await;
+    let id = artist(&all, "Harbor Lights").unwrap()["id"].clone();
+    let (_, d) = l.call("GET", &format!("/api/artists/{id}"), "").await;
+    let ids: Vec<i64> = d["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 3, "{d}");
+
+    let (st, v) = l
+        .call(
+            "POST",
+            "/api/tracks/delete",
+            json!({ "ids": ids, "block": true }).to_string(),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "deleted": ids, "failed": [] }));
+    assert!(!l.file("Harbor Lights").exists());
+    // The song with Mira Vale is gone from her page too; hers alone stays.
+    assert_eq!(l.titles().await, ["Alone"]);
+    let (_, all) = l.call("GET", "/api/artists", "").await;
+    assert!(artist(&all, "Harbor Lights").is_none(), "{all}");
+    assert_eq!(artist(&all, "Mira Vale").unwrap()["track_count"], 1);
+    let (_, v) = l.call("GET", "/api/blocked", "").await;
+    assert_eq!(v["blocked"].as_array().unwrap().len(), 3);
+    let (_, v) = l.call("GET", "/api/library-file", "").await;
+    assert_eq!((&v["songs"], &v["missing"]), (&json!(1), &json!(0)), "{v}");
+    l.scan().await;
+    assert_eq!(l.titles().await, ["Alone"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_song_that_cant_be_deleted_doesnt_stop_the_others() {
+    let l = Lib::new(&[(LOW, 1, "Low Tide"), (BLOOM, 2, "Static Bloom")]).await;
+    let (low, bloom) = (l.id("Low Tide").await, l.id("Static Bloom").await);
+    let body = json!({ "ids": [low, bloom, 9999] }).to_string();
+    let (st, _) = l
+        .call_as("not-a-token", "POST", "/api/tracks/delete", body.clone())
+        .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert!(l.file(LOW).exists());
+
+    // A folder in the file's place can't be removed as a file.
+    std::fs::remove_file(l.file(LOW)).unwrap();
+    std::fs::create_dir(l.file(LOW)).unwrap();
+    let (st, v) = l.call("POST", "/api/tracks/delete", body).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    // One that's not in the library any more counts as deleted.
+    assert_eq!(v["deleted"], json!([bloom, 9999]));
+    assert_eq!(v["failed"][0]["id"], json!(low));
+    assert!(
+        v["failed"][0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("couldn't be deleted")
+    );
+    assert!(!l.file(BLOOM).exists());
+    assert_eq!(l.titles().await, ["Low Tide"]);
+    let (_, v) = l.call("GET", "/api/blocked", "").await;
+    assert_eq!(v["blocked"], json!([]));
+}

@@ -658,11 +658,11 @@ object Playback {
         if (changed) queue = next
     }
 
-    /** Takes a deleted song out of the queue; when it's playing, the next song takes over. */
-    fun drop(id: Long) {
+    /** Takes deleted songs out of the queue; when one is playing, the next song that stays takes over. */
+    fun drop(ids: Set<Long>) {
         if (!::player.isInitialized) return
         for (i in queue.indices.reversed()) {
-            if (!queue[i].isLibrary || queue[i].id != id) continue
+            if (!queue[i].isLibrary || queue[i].id !in ids) continue
             // The song you picked is deleted: what plays after it takes its place for Back.
             if (from == i) from = order().let { o -> o.getOrNull(o.indexOf(i) + 1) } ?: 0
             if (from > i) from--

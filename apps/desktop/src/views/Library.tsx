@@ -15,6 +15,7 @@ import { LibDownloads } from '../components/LibDownloads';
 import { MusicSources } from '../components/MusicSources';
 import { ArtistAdd, ArtistMore, canManage } from '../components/ArtistAdd';
 import { ArtistEdit, SameArtistPrompt } from '../components/ArtistEdit';
+import { askDeleteArtist } from '../lib/deleteSong';
 import { ArtistCover } from '../components/Cover';
 import { artistsOf } from '../lib/credits';
 import { FollowButton } from '../components/Follow';
@@ -214,6 +215,7 @@ export function ArtistPage({ id }: { id: number }) {
     if (to !== id) go({ name: 'artist', id: to });
     else setReload((n) => n + 1);
   };
+  const deleted = (gone: boolean) => (gone ? go({ name: 'artists' }) : setReload((n) => n + 1));
   const appearsOn = visibleAlbums.value.filter(
     (al) => al.album_artist_id !== id && d.tracks.some((t) => t.album_id === al.id),
   );
@@ -249,6 +251,11 @@ export function ArtistPage({ id }: { id: number }) {
             {manage && (
               <button class="b btn" title="The same artist under another name, or on another platform? Merge them" onClick={() => setEditing('merge')}>
                 <Icon name="merge" size={14} /> Merge artists
+              </button>
+            )}
+            {manage && d.tracks.length > 0 && (
+              <button class="b btn danger" aria-haspopup="dialog" onClick={() => void askDeleteArtist(id, deleted)}>
+                Delete artist…
               </button>
             )}
           </div>

@@ -173,7 +173,25 @@ data class Artist(val id: Long, val name: String, val album_count: Int = 0, val 
 data class AlbumDetail(val album: Album, val tracks: List<Track>)
 
 @Serializable
-data class ArtistDetail(val artist: Artist, val albums: List<Album>, val tracks: List<Track>)
+data class ArtistDetail(val artist: Artist, val albums: List<Album>, val tracks: List<Track>) {
+    /** Songs with other artists too: deleting them takes them off those artists' pages as well. */
+    val shared: List<Track> get() = tracks.filter { t -> t.allArtists.any { it.id != artist.id } }
+
+    /** Songs by others on this artist's albums. They stay when the artist is deleted, and so does the artist. */
+    val songsByOthers: Int
+        get() {
+            val mine = albums.map { it.id }.toSet()
+            return maxOf(0, albums.sumOf { it.track_count } - tracks.count { it.album_id in mine })
+        }
+}
+
+/** A song that couldn't be deleted with the others, and why. */
+@Serializable
+data class NotDeleted(val id: Long, val status: Int = 0, val error: String = "")
+
+/** The answer to deleting many songs at once. */
+@Serializable
+data class DeletedSongs(val deleted: List<Long> = emptyList(), val failed: List<NotDeleted> = emptyList())
 
 @Serializable
 data class SearchResults(

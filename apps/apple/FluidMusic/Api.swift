@@ -329,6 +329,12 @@ extension Api {
 
     /// Deletes a song's file for good. `block` keeps the song from coming back.
     func deleteSong(_ id: Int64, block: Bool) async throws { _ = try await request("DELETE", "/api/tracks/\(id)?block=\(block)") }
+    /// Deletes many songs' files for good. One that can't be deleted doesn't stop the others.
+    func deleteSongs(_ ids: [Int64], block: Bool) async throws -> DeletedSongs {
+        struct Body: Encodable { let ids: [Int64]; let block: Bool }
+        let (_, d, _) = try await request("POST", "/api/tracks/delete", body: try JSONEncoder().encode(Body(ids: ids, block: block)), headers: jsonHeader, timeout: 300)
+        return try JSONDecoder().decode(DeletedSongs.self, from: d)
+    }
     /// Deletes a hidden file for good.
     func deleteHidden(_ path: String, block: Bool) async throws { _ = try await request("DELETE", "/api/hidden/file?path=\(q(path))&block=\(block)") }
     /// Deleted songs kept from coming back.

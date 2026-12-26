@@ -166,7 +166,29 @@ struct Artist: Codable, Identifiable, Hashable {
 }
 
 struct AlbumDetail: Codable { var album: Album; var tracks: [Track] }
-struct ArtistDetail: Codable { var artist: Artist; var albums: [Album]; var tracks: [Track] }
+struct ArtistDetail: Codable {
+    var artist: Artist
+    var albums: [Album]
+    var tracks: [Track]
+
+    /// Songs with other artists too: deleting them takes them off those artists' pages as well.
+    var shared: [Track] { tracks.filter { t in t.allArtists.contains { $0.id != artist.id } } }
+
+    /// Songs by others on this artist's albums. They stay when the artist is deleted, and so does the artist.
+    var songsByOthers: Int {
+        let mine = Set(albums.map(\.id))
+        let onAlbums = tracks.filter { t in t.album_id.map(mine.contains) ?? false }.count
+        return max(0, albums.reduce(0) { $0 + $1.track_count } - onAlbums)
+    }
+}
+
+/// The answer to deleting many songs at once.
+struct DeletedSongs: Codable {
+    /// A song that couldn't be deleted with the others, and why.
+    struct Failed: Codable { let id: Int64; let error: String }
+    var deleted: [Int64]
+    var failed: [Failed]
+}
 
 struct SearchResults: Codable {
     var tracks: [Track] = []

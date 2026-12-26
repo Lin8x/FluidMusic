@@ -61,14 +61,16 @@ impl BlockedSong {
 }
 
 impl Library {
-    /// Takes the song at `path` out of the library, with everything kept
-    /// about its file (tag edits, being hidden). Call it once the file is
-    /// deleted, or the next scan brings the song back.
-    pub fn forget_file(&mut self, path: &Path) -> Result<()> {
-        let p = path_str(path)?.to_owned();
+    /// Takes the songs at `paths` out of the library, with everything kept
+    /// about their files (tag edits, being hidden). Call it once the files
+    /// are deleted, or the next scan brings the songs back.
+    pub fn forget_files(&mut self, paths: &[&Path]) -> Result<()> {
         let tx = self.conn.transaction()?;
-        for table in ["tracks", "hidden", "tag_overrides"] {
-            tx.execute(&format!("DELETE FROM {table} WHERE path = ?1"), [&p])?;
+        for path in paths {
+            let p = path_str(path)?;
+            for table in ["tracks", "hidden", "tag_overrides"] {
+                tx.execute(&format!("DELETE FROM {table} WHERE path = ?1"), [p])?;
+            }
         }
         links::relink(&tx)?;
         prune_orphans(&tx)?;

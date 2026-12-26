@@ -6,7 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonPrimitive
@@ -494,6 +496,15 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
 
     /** Deletes a song's file for good. [block] keeps the song from coming back. */
     suspend fun deleteSong(id: Long, block: Boolean) { call("DELETE", "/api/tracks/$id?block=$block") }
+
+    /** Deletes many songs' files for good. One that can't be deleted doesn't stop the others. */
+    suspend fun deleteSongs(ids: List<Long>, block: Boolean): DeletedSongs {
+        val body = buildJsonObject {
+            put("ids", JsonArray(ids.map { JsonPrimitive(it) }))
+            put("block", block)
+        }
+        return json.decodeFromString(Api(conn, slow).call("POST", "/api/tracks/delete", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
 
     /** Deletes a hidden file for good. */
     suspend fun deleteHidden(path: String, block: Boolean) { call("DELETE", "/api/hidden/file?path=${enc(path)}&block=$block") }

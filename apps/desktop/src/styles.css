@@ -8663,6 +8663,17 @@ kbd {
   line-height: 1.4;
   color: var(--muted);
 }
+.del-shared ul {
+  margin: 6px 0 0;
+  padding: 8px 12px 8px 28px;
+  max-height: 24vh;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--ctl);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .btn.del-go {
   background: #d92d20;
   color: #fff;
