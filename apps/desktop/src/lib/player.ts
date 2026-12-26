@@ -772,11 +772,12 @@ function mixInSuggestions(): void {
 }
 
 /**
- * Takes a deleted song out of the queue. When it's the one playing, the next
- * song takes over.
+ * Takes deleted songs out of the queue. When one is playing, the next song
+ * that stays takes over.
  */
-export function dropFromQueue(id: number): void {
-  const gone = (t: Track) => isLibraryTrack(t) && t.id === id;
+export function dropFromQueue(ids: number[]): void {
+  const all = new Set(ids);
+  const gone = (t: Track) => isLibraryTrack(t) && all.has(t.id);
   if (!queue.value.items.some(gone)) return;
   const cur = Q.current(queue.value);
   const wasPlaying = playing.value;

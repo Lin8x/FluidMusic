@@ -633,9 +633,9 @@ final class Player {
         load()
     }
 
-    /// Takes a deleted song out of the queue; when it's playing, the next song takes over.
-    func drop(_ id: Int64) {
-        let stays = queue.indices.filter { !(queue[$0].isLibrary && queue[$0].id == id) }
+    /// Takes deleted songs out of the queue; when one is playing, the next song that stays takes over.
+    func drop(_ ids: Set<Int64>) {
+        let stays = queue.indices.filter { !(queue[$0].isLibrary && ids.contains(queue[$0].id)) }
         guard stays.count < queue.count else { return }
         let place = Dictionary(uniqueKeysWithValues: stays.enumerated().map { ($0.element, $0.offset) })
         let pos = order.firstIndex(of: index) ?? 0

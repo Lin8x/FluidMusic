@@ -318,6 +318,7 @@ fun ArtistScreen(id: Long) {
                     FollowButton(a.artist.name)
                     // The same artist under another name, or on another platform.
                     if (canManage(app)) Btn("Merge artists") { merging = true }
+                    if (canManage(app) && a.tracks.isNotEmpty()) Btn("Delete artist…", danger = true) { DeleteAsk.artist(app, id) }
                 },
             )
             if (merging) MergeArtistsDialog(a.artist.name, id) { merging = false }

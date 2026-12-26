@@ -11,7 +11,7 @@ use std::path::{Path as FsPath, PathBuf};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use fluidmusic_core::db::{BlockedSong, TrackRow};
 use fluidmusic_core::tags::Track;
@@ -25,6 +25,7 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/tracks/{id}", delete(delete_track))
+        .route("/tracks/delete", post(delete_tracks))
         .route("/tracks/{id}/file", get(track_file))
         .route("/hidden/file", delete(delete_hidden))
         .route("/blocked", get(blocked_list))
@@ -68,6 +69,63 @@ async fn delete_track(
 }
 
 #[derive(Deserialize)]
+struct TracksBody {
+    ids: Vec<i64>,
+    /// Keep the songs from coming back.
+    #[serde(default)]
+    block: bool,
+}
+
+/// `POST /api/tracks/delete`: deletes many songs at once, such as everything
+/// by an artist. The app sends the songs it showed, so nothing it didn't show
+/// goes with them. A song that can't be deleted doesn't stop the others: it
+/// stays in the library, and the answer says why.
+async fn delete_tracks(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(b): Json<TracksBody>,
+) -> ApiResult<Json<Value>> {
+    // On its own task, so an app that closes halfway doesn't leave deleted
+    // files listed in the library.
+    tokio::spawn(async move { delete_all(&s, b.ids, b.block).await }).await?
+}
+
+async fn delete_all(s: &AppState, ids: Vec<i64>, block: bool) -> ApiResult<Json<Value>> {
+    let _scan = s.inner.scan_lock.lock().await;
+    let rows = s
+        .with_library({
+            let ids = ids.clone();
+            move |l| {
+                ids.iter()
+                    .map(|id| l.track(*id))
+                    .collect::<Result<Vec<_>, _>>()
+            }
+        })
+        .await?;
+    let (mut gone, mut deleted, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+    for (id, row) in ids.into_iter().zip(rows) {
+        // Not in the library any more: there's nothing left to delete.
+        let Some(row) = row else {
+            deleted.push(id);
+            continue;
+        };
+        match remove_file(s, Some(id), row.track, block).await {
+            Ok(g) => {
+                gone.push(g);
+                deleted.push(id);
+            }
+            Err(e) => failed.push(json!({
+                "id": id,
+                "status": e.status.as_u16(),
+                "error": e.message,
+            })),
+        }
+    }
+    forget(s, gone).await?;
+    Ok(Json(json!({ "deleted": deleted, "failed": failed })))
+}
+
+#[derive(Deserialize)]
 struct HiddenQuery {
     path: String,
     #[serde(default)]
@@ -102,13 +160,29 @@ async fn delete_hidden(
     delete_file(&s, None, track, q.block).await
 }
 
-/// Deletes the file of `track`. The caller holds the scan lock.
+/// Deletes the file of `track` and lets go of the song. The caller holds the
+/// scan lock.
 async fn delete_file(
     s: &AppState,
     id: Option<i64>,
     track: Track,
     block: bool,
 ) -> ApiResult<Json<Value>> {
+    let gone = remove_file(s, id, track, block).await?;
+    forget(s, vec![gone]).await?;
+    Ok(Json(json!({ "deleted": true, "blocked": block })))
+}
+
+/// A song whose file was deleted, but that the library still lists.
+struct Gone {
+    id: Option<i64>,
+    path: PathBuf,
+    /// Set to keep it from coming back.
+    blocked: Option<BlockedSong>,
+}
+
+/// Deletes the file of `track`, and only that. Call [`forget`] next.
+async fn remove_file(s: &AppState, id: Option<i64>, track: Track, block: bool) -> ApiResult<Gone> {
     let path = track.path.clone();
     let root = crate::library::roots(s)
         .into_iter()
@@ -161,31 +235,44 @@ async fn delete_file(
     })
     .await??;
 
-    let _ = std::fs::remove_file(crate::lyrics::kept_path(s, &path));
-    let _ = std::fs::remove_file(crate::lyrics::found_path(s, &path));
-    if let Some(id) = id {
-        s.inner.lyrics_cache.forget(id);
+    Ok(Gone { id, path, blocked })
+}
+
+/// Takes songs whose files were deleted out of the library, with what was
+/// kept about them.
+async fn forget(s: &AppState, gone: Vec<Gone>) -> ApiResult<()> {
+    if gone.is_empty() {
+        return Ok(());
     }
-    let is_blocked = blocked.is_some();
-    s.with_library({
-        let path = path.clone();
-        move |l| {
-            if let Some(b) = &blocked {
-                l.block(b)?;
-            }
-            l.forget_file(&path)
+    for g in &gone {
+        let _ = std::fs::remove_file(crate::lyrics::kept_path(s, &g.path));
+        let _ = std::fs::remove_file(crate::lyrics::found_path(s, &g.path));
+        if let Some(id) = g.id {
+            s.inner.lyrics_cache.forget(id);
         }
+    }
+    let songs: Vec<(PathBuf, Option<i64>)> = gone.iter().map(|g| (g.path.clone(), g.id)).collect();
+    s.with_library(move |l| {
+        for b in gone.iter().filter_map(|g| g.blocked.as_ref()) {
+            l.block(b)?;
+        }
+        let paths: Vec<&FsPath> = gone.iter().map(|g| g.path.as_path()).collect();
+        l.forget_files(&paths)
     })
     .await?;
-    let change: crate::libfile::Change =
-        Box::new(move |f| fluidmusic_core::portable::delete_song(f, &path, id, now));
+    let now = crate::sync::now();
+    let change: crate::libfile::Change = Box::new(move |f| {
+        for (path, id) in &songs {
+            fluidmusic_core::portable::delete_song(f, path, *id, now);
+        }
+    });
     if let Err(e) = crate::libfile::sync_with(s, Some(change)).await {
         tracing::warn!(
-            "can't record the deleted song in the library file: {}",
+            "can't record the deleted songs in the library file: {}",
             e.message
         );
     }
-    Ok(Json(json!({ "deleted": true, "blocked": is_blocked })))
+    Ok(())
 }
 
 fn conflict(msg: impl Into<String>) -> ApiError {

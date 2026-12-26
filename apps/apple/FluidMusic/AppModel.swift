@@ -203,19 +203,36 @@ final class AppModel {
         }
     }
 
-    /// Deletes a song's file, once someone confirmed it. `block` keeps the song from coming back.
-    func deleteForGood(_ ask: DeleteAsk, block: Bool) async throws {
+    /// Deletes a song's file, or those of all an artist's songs, once someone confirmed it. `block` keeps
+    /// them from coming back. Returns the songs that are gone, and what to say when some couldn't be deleted.
+    func deleteForGood(_ ask: DeleteAsk, block: Bool) async throws -> (gone: [Track], problem: String?) {
         guard let api else { throw ApiError(status: 0, message: "Can't reach the server") }
+        var gone: [Track] = []
+        var problem: String?
         switch ask {
         case .song(let t):
             try await api.deleteSong(t.id, block: block)
-            // The copy kept on this device for offline goes too.
-            if let server = downloadServer { downloads.remove(server, [t]) }
+            gone = [t]
         case .hidden(let f):
             try await api.deleteHidden(f.path, block: block)
+        case .artist(let d):
+            let r = try await api.deleteSongs(d.tracks.map(\.id), block: block)
+            let kept = Set(r.failed.map(\.id))
+            gone = d.tracks.filter { !kept.contains($0.id) }
+            if let first = r.failed.first {
+                problem = "Deleted \(gone.count) of \(songCount(d.tracks.count)). The rest couldn't be deleted: \(first.error)"
+            }
         }
+        // The copies kept on this device for offline go too.
+        if let server = downloadServer, !gone.isEmpty { downloads.remove(server, gone) }
         refreshLibrary()
-        showToast(block ? "Deleted \(ask.title). It won't come back unless you allow it in Your Library › Hidden." : "Deleted \(ask.title)")
+        if problem == nil {
+            var what = ask.title
+            if case .artist(let d) = ask { what = "\(songCount(d.tracks.count)) by \(ask.title)" }
+            let back = ask.many ? "They won't come back unless you allow them" : "It won't come back unless you allow it"
+            showToast(block ? "Deleted \(what). \(back) in Your Library › Hidden." : "Deleted \(what)")
+        }
+        return (gone, problem)
     }
 
     /// Likes and playlists are keyed by the server's stable id.

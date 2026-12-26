@@ -1342,6 +1342,9 @@ export class Api {
   /** Deletes a song's file for good (admin). `block` keeps the song from coming back. */
   deleteSong = (id: number, block: boolean) =>
     this.req<{ deleted: boolean; blocked: boolean }>("DELETE", `/api/tracks/${id}?block=${block}`);
+  /** Deletes many songs' files for good (admin). One that can't be deleted doesn't stop the others. */
+  deleteSongs = (ids: number[], block: boolean) =>
+    this.req<{ deleted: number[]; failed: { id: number; error: string }[] }>("POST", "/api/tracks/delete", { ids, block });
   /** Deletes a hidden file for good (admin). */
   deleteHidden = (path: string, block: boolean) =>
     this.req<{ deleted: boolean; blocked: boolean }>(

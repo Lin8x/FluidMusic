@@ -558,9 +558,13 @@ struct ArtistsView: View {
 struct ArtistView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(\.dismiss) private var dismiss
     let id: Int64
     @State private var detail: ArtistDetail?
     @State private var merging = false
+    @State private var deleting: DeleteAsk?
+    /// The artist was deleted, so this page closes with the sheet.
+    @State private var leaving = false
 
     var body: some View {
         ScrollView {
@@ -572,6 +576,7 @@ struct ArtistView: View {
                         DownloadButton(list: d.tracks)
                         // The same artist under another name, or on another platform.
                         if app.canManage { FMButton(title: "Merge artists") { merging = true } }
+                        if app.canManage && !d.tracks.isEmpty { FMButton(title: "Delete artist…", danger: true) { askDelete() } }
                     }
                     if !d.tracks.isEmpty {
                         Text("Songs").font(.title2.bold())
@@ -591,9 +596,29 @@ struct ArtistView: View {
         }
         .environment(\.onArtist, .artist(id))
         .sheet(isPresented: $merging) { MergeArtistsView(name: detail?.artist.name ?? "", id: id) }
-        .task(id: "\(id)-\(app.inDecoy)") {
-            guard let r = try? await app.api?.artist(id) else { return }
-            detail = ArtistDetail(artist: r.artist, albums: r.albums.filter { app.albumVisible($0.id) }, tracks: r.tracks.filter { app.albumVisible($0.album_id) })
+        .sheet(item: $deleting, onDismiss: { if leaving { dismiss() } else { Task { await load() } } }) { ask in
+            DeleteSongSheet(ask: ask) {
+                // Nothing left to show, unless songs by others keep the artist here.
+                if case .artist(let d) = ask, d.songsByOthers == 0 { leaving = true }
+            }
+        }
+        .task(id: "\(id)-\(app.inDecoy)") { await load() }
+    }
+
+    private func load() async {
+        guard let r = try? await app.api?.artist(id) else { return }
+        detail = ArtistDetail(artist: r.artist, albums: r.albums.filter { app.albumVisible($0.id) }, tracks: r.tracks.filter { app.albumVisible($0.album_id) })
+    }
+
+    /// Asks before deleting, with the songs as the library has them now.
+    private func askDelete() {
+        Task {
+            do {
+                guard let d = try await app.api?.artist(id) else { return }
+                if d.tracks.isEmpty { app.showToast("\(d.artist.name) has no songs to delete") } else { deleting = .artist(d) }
+            } catch {
+                app.showToast(error.localizedDescription)
+            }
         }
     }
 }
