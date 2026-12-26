@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.29.0",
+          "buildVersion": "29000",
+          "date": "2026-12-26",
+          "localizedDescription": "### Added\n- Every song by an artist on their page, newest first. Sort it, find words in it, show only songs you have or don't, hide remixes and live recordings, and play or save any song. On the desktop app, web, Android, iPhone and iPad. Update your server too (#91)\n- Undo deleting and hiding songs. Hiding asks first, like deleting, and deleted songs stay in Your Library › Hidden for 30 days, where you can restore them with their likes and playlists. Deleting a playlist asks first on phones too, and can be undone. Update your server too (#92)\n- Delete an artist and all their songs. Update your server too (#89)\n\n### Fixed\n- YouTube previews play with the library on your phone, and a song that can't play says why (#90)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.29.0/FluidMusic-iOS.ipa",
+          "size": 22759884,
+          "minOSVersion": "17.0",
+          "sha256": "02ff653ede84eb74434836eef7410d1f7dbfe25705a3b0d048607f968e20356d"
+        },
+        {
           "version": "0.28.0",
           "buildVersion": "28000",
           "date": "2026-12-26",
@@ -213,16 +223,6 @@
           "size": 10992357,
           "minOSVersion": "17.0",
           "sha256": "bddc29ab9ab3b6633595252726b4caa3ddb7647191fb0f275a37e6821d5ee3a0"
-        },
-        {
-          "version": "0.9.0",
-          "buildVersion": "9000",
-          "date": "2026-12-11",
-          "localizedDescription": "### Added\n- Find every song in your folders, edit song details with an online lookup, and hide files (#12)",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.9.0/FluidMusic-iOS.ipa",
-          "size": 10991926,
-          "minOSVersion": "17.0",
-          "sha256": "936711e11bb96245b81d82487d3d3f7ca675f65e809fbe40d85bffffa9d083c4"
         }
       ]
     }
