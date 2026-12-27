@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.31.0",
+          "buildVersion": "31000",
+          "date": "2026-12-27",
+          "localizedDescription": "### Added\n- On Android, choose where music plays from Now playing: the phone's speaker, its earpiece, plugged-in headphones or a connected Bluetooth device. The button shows where it's playing now (#99)\n\n### Fixed\n- Rewind is easier to read and quicker. Words no longer sit on top of the moving picture, long names fit, the show takes about a minute and a half, and a button counts down to the next scene so you can see it's still going. To get it in the web app, update your server too (#98)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.31.0/FluidMusic-iOS.ipa",
+          "size": 22863098,
+          "minOSVersion": "17.0",
+          "sha256": "3acb5d6e7a76243cf02071d92165711a14d76edc1a5f5d2899409575ec1249d6"
+        },
+        {
           "version": "0.30.0",
           "buildVersion": "30000",
           "date": "2026-12-26",
@@ -213,16 +223,6 @@
           "size": 10993929,
           "minOSVersion": "17.0",
           "sha256": "61b2ce8600dfe96f299f13632e0c939b35025a65992ce1cff32c1ad9a522e6ea"
-        },
-        {
-          "version": "0.11.0",
-          "buildVersion": "11000",
-          "date": "2026-12-11",
-          "localizedDescription": "### Added\n- Every song shows up as an album, and stronger accent colours",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.11.0/FluidMusic-iOS.ipa",
-          "size": 10991963,
-          "minOSVersion": "17.0",
-          "sha256": "68c25c03b1453169faf55000f00e87b96c72515774377b2131635ec4e273b26d"
         }
       ]
     }
