@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidMusic: Reach from anywhere</title>
+<meta name="claude:search" content="Interactive mockup of FluidMusic's remote access, device linking and security screens, shown as the web UI, desktop app, phone app and Android TV app. Click through a step-by-step setup wizard, a QR linking flow, a connection test and a linked devices list. Dark app interface with a storyboard of screens beside a device frame.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M9 18V5l11-2v13" stroke="#FFFFFF" stroke-width="2" fill="none"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg></span><span>FluidMusic</span></div>
+  <nav class="seg" aria-label="Choose a device">
+    <button type="button" data-a="dev" data-v="web" data-dev="web">Web UI (server)</button>
+    <button type="button" data-a="dev" data-v="desktop" data-dev="desktop">Desktop</button>
+    <button type="button" data-a="dev" data-v="phone" data-dev="phone">Phone</button>
+    <button type="button" data-a="dev" data-v="tv" data-dev="tv">Android TV</button>
+  </nav>
+  <div class="note">Mockup: Reach from anywhere</div>
+</header>
+<main class="stage">
+  <aside class="story" id="story" aria-label="Screens in this mockup"></aside>
+  <div class="vp wide" id="vp"><div id="frame"></div></div>
+</main>
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

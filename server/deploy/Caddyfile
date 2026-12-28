@@ -1,0 +1,18 @@
+# Caddy in front of FluidMusic's remote listener (docker compose --profile caddy).
+# Automatic HTTPS from Let's Encrypt, TLS 1.3 only.
+{$FLUIDMUSIC_DOMAIN} {
+	tls {
+		protocols tls1.3
+	}
+	# Optional gate: Authelia forward-auth for browsers, with the app API let
+	# through on its own per-device credential. Uncomment, and run Authelia on
+	# the fm-remote network (see docs/remote-access.md).
+	# @browser not path /api/*
+	# forward_auth @browser authelia:9091 {
+	# 	uri /api/authz/forward-auth
+	# 	copy_headers Remote-User Remote-Groups
+	# }
+	reverse_proxy fluidmusic:8921 {
+		flush_interval -1
+	}
+}

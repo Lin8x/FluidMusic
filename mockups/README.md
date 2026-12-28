@@ -14,6 +14,8 @@ the same link until it's approved.
 |---|---|---|---|
 | [fluidmusic](fluidmusic) | approved | 2026-12-21 | Every screen of the desktop and web, phone, tablet and Android TV apps |
 | [app-icons](app-icons) | approved | 2026-12-23 | 12 app icon concepts to pick from, and the App icon setting |
+| [remote-access](remote-access) | superseded | 2026-12-10 | The first remote access and linking screens; replaced by connections |
+| [connections](connections) | draft | | Connect away from home, linking, Test connection and Linked devices in every app and the command line |
 
 ## Layout
 
