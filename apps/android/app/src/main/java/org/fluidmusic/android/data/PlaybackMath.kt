@@ -77,6 +77,11 @@ fun fadeLength(crossfade: Int, durationReal: Double): Double {
     return min(crossfade.toDouble(), durationReal / 2)
 }
 
+/** When you press a song, the old one fades out this fast, so the new one still starts soon. */
+const val PICK_FADE_OUT = 0.4
+/** ... and the new one fades in over at most this long. */
+const val PICK_FADE_IN_MAX = 1.5
+
 /** What the player should do about the next item at this moment. */
 fun planTransition(i: TransitionInput): TransitionPlan {
     if (!i.hasNext || !(i.duration > 0) || !i.duration.isFinite()) return TransitionPlan.None
@@ -97,6 +102,7 @@ fun planTransition(i: TransitionInput): TransitionPlan {
  * Returns the fade factor (0..1) for this moment.
  *
  * @param fadeIn the song started by running into it from the previous one with a fade.
+ * @param fadeInMax the longest that fade in may take, in seconds (shorter for a song you pressed).
  */
 fun crossfadeGain(
     position: Double,
@@ -106,6 +112,7 @@ fun crossfadeGain(
     hasNext: Boolean,
     canFade: Boolean,
     fadeIn: Boolean,
+    fadeInMax: Double = Double.MAX_VALUE,
 ): Double {
     if (crossfade <= 0 || !canFade || !(duration > 0) || !duration.isFinite()) return 1.0
     val r = if (rate > 0) rate else 1.0
@@ -118,7 +125,8 @@ fun crossfadeGain(
         g = min(g, fadeGains(1 - remaining / fade).out)
     }
     val elapsed = max(0.0, position / r)
-    if (fadeIn && elapsed < fade) g = min(g, fadeGains(elapsed / fade).into)
+    val into = min(fade, fadeInMax)
+    if (fadeIn && elapsed < into) g = min(g, fadeGains(elapsed / into).into)
     return g
 }
 

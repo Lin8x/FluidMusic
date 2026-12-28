@@ -38,7 +38,7 @@ crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
 
 - **Playback options** (saved per profile): gapless (the next song is queued
   ahead in the `AVQueuePlayer`), crossfade Off/3/6/12 s (volume fades around
-  the change), even out volume (ReplayGain, never above full volume), podcast
+  the change, also when you press a song, Next or Back), even out volume (ReplayGain, never above full volume), podcast
   speed 1–2× with −15/+30 s.
 - **Now playing**: visuals (Waves, Bars, Pulse, Orbit; off with Calm motion or
   Reduce Motion) and lyrics (synced lines highlight; tap one to play from

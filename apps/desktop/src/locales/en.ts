@@ -66,7 +66,7 @@ export const en = {
   'playback.gapless': 'Gapless playback',
   'playback.gaplessSub': 'No silence between songs that run into each other.',
   'playback.crossfade': 'Crossfade',
-  'playback.crossfadeSub': 'Blend the end of one song into the next.',
+  'playback.crossfadeSub': 'Blend one song into the next, also when you press a new one.',
   'playback.crossfadeOff': 'Off',
   'playback.crossfadeSecs': '{n} s',
   'playback.normalize': 'Even out volume',

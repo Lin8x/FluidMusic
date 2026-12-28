@@ -2,7 +2,7 @@ import { active as profileActive, data, episodeKey, inDecoy, replaceData, update
 import { computed, effect, signal } from '@preact/signals';
 import type { PlayerState, RemoteCommand, Track } from './api';
 import { isLibraryTrack, suggestionTrack } from './api';
-import { deckVolume, fadeGains, gainFactor, planTransition } from './playback';
+import { deckVolume, fadeGains, gainFactor, pickFade, planTransition } from './playback';
 import { t } from './i18n';
 import * as Q from './queue';
 import { api, health, settings, showToast, tracks as libraryTracks, updateSettings } from './store';
@@ -73,7 +73,9 @@ interface Deck {
 
 let decks: [Deck, Deck] | null = null;
 let cur = 0;
-let fading: { from: Deck; to: Deck; start: number; len: number; timer: ReturnType<typeof setInterval> } | null = null;
+let fading: { from: Deck; to: Deck; timer: ReturnType<typeof setInterval> } | null = null;
+/** iPhone and iPad browsers ignore volume, so two songs there would play over each other at full volume. */
+let canSetVolume = true;
 let gapTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Decides when a play counts for history, Rewind and ListenBrainz. */
@@ -133,6 +135,8 @@ function makeDeck(): Deck {
 function allDecks(): [Deck, Deck] {
   if (!decks) {
     decks = [makeDeck(), makeDeck()];
+    decks[0].el.volume = 0.5;
+    canSetVolume = decks[0].el.volume === 0.5;
     outputsSupported.value = typeof (decks[0].el as HTMLAudioElement & { setSinkId?: unknown }).setSinkId === 'function';
     applyVolumes();
   }
@@ -320,6 +324,8 @@ function loadCurrent(autoplay = true): void {
   allDecks();
   const old = curDeck();
   if (old.track?.podcast) saveProgress(old, false, true);
+  const leaving = autoplay && tr && a ? fadesOutOf(tr) : null;
+  if (tr && a && leaving) return blendInto(tr, a, leaving);
   const preloaded = spare();
   cancelTransitions(true);
   if (!tr || !a) {
@@ -353,6 +359,71 @@ function loadCurrent(autoplay = true): void {
   }
 }
 
+/**
+ * The deck to fade out when `tr` is picked while something else plays, or null
+ * to cut to it: crossfade is off, nothing is sounding, or either isn't a song.
+ */
+function fadesOutOf(tr: Track): Deck | null {
+  if (settings.value.crossfade <= 0 || !canSetVolume || tr.radio || tr.podcast) return null;
+  const now = curDeck();
+  if (!fading && same(now.track, tr)) return null;
+  // Picked again during a fade: go on from whichever song is louder.
+  const d = fading && fading.from.fade > fading.to.fade ? fading.from : now;
+  if (!d.track || d.track.radio || d.track.podcast) return null;
+  return d.el.paused || d.el.ended || d.el.readyState < 3 ? null : d;
+}
+
+/** Plays `tr` on the other deck and fades `from` out under it. */
+function blendInto(tr: Track, a: NonNullable<typeof api.value>, from: Deck): void {
+  clearTimeout(gapTimer);
+  gapTimer = undefined;
+  const to = allDecks()[0] === from ? allDecks()[1] : allDecks()[0];
+  // Already loaded there (you pressed Next near the end): use it.
+  const preloaded = !fading && same(to.track, tr) && !!to.el.getAttribute('src');
+  if (fading) clearInterval(fading.timer);
+  fading = null;
+  if (preloaded) to.el.currentTime = 0;
+  else setSource(to, tr, a);
+  cur = allDecks()[0] === to ? 0 : 1;
+  started(tr, a);
+  startFade(from, to, pickFade(settings.value.crossfade, tr.duration_ms / 1000));
+  playDeck(to);
+}
+
+/** Fades `from` out from where its volume is, and `to` in from when it's first heard. */
+function startFade(from: Deck, to: Deck, len: number): void {
+  const level = from.fade;
+  const start = performance.now();
+  let heard = 0;
+  to.fade = 0;
+  fading = {
+    from,
+    to,
+    timer: setInterval(() => {
+      const now = performance.now();
+      if (!heard && !to.el.paused && to.el.readyState >= 3) heard = now;
+      const out = (now - start) / (len * 1000);
+      const into = heard ? (now - heard) / (len * 1000) : 0;
+      // The new one is still loading and the old one is silent: nothing left to blend.
+      if (into >= 1 || (out >= 1 && !heard)) return finishFade();
+      from.fade = level * fadeGains(out).out;
+      to.fade = fadeGains(into).in;
+      applyVolumes();
+    }, 50),
+  };
+  applyVolumes();
+}
+
+function playDeck(d: Deck): void {
+  buffering.value = d.el.readyState < 3;
+  void d.el.play().catch(() => {
+    // Another song was picked meanwhile: that one decides.
+    if (decks?.[cur] !== d || !d.el.paused) return;
+    buffering.value = false;
+    playing.value = false;
+  });
+}
+
 /** The item that plays after the current one ends by itself, if it can be loaded ahead. */
 function upcoming(): Track | null {
   const q = queue.value;
@@ -373,7 +444,7 @@ function plan(): void {
     position: d.el.currentTime,
     duration: duration.value,
     rate: d.el.playbackRate || 1,
-    crossfade: s.crossfade,
+    crossfade: canSetVolume ? s.crossfade : 0,
     gapless: s.gapless,
     hasNext: !!next,
     canFade: !tr.podcast && !next?.podcast,
@@ -411,35 +482,13 @@ function switchTo(next: Track, fade: number): void {
   cur = 1 - cur;
   started(next, a);
   if (from.track?.podcast) saveProgress(from, fade === 0 || from.el.ended, true);
-  if (fade > 0) {
-    to.fade = 0;
-    from.fade = 1;
-    const start = performance.now();
-    fading = {
-      from,
-      to,
-      start,
-      len: fade,
-      timer: setInterval(() => {
-        const f = fading;
-        if (!f) return;
-        const g = fadeGains((performance.now() - f.start) / (f.len * 1000));
-        f.from.fade = g.out;
-        f.to.fade = g.in;
-        applyVolumes();
-        if (g.in >= 1) finishFade();
-      }, 50),
-    };
-  } else {
+  if (fade > 0) startFade(from, to, fade);
+  else {
     to.fade = 1;
     stopDeck(from);
+    applyVolumes();
   }
-  applyVolumes();
-  buffering.value = to.el.readyState < 3;
-  void to.el.play().catch(() => {
-    buffering.value = false;
-    playing.value = false;
-  });
+  playDeck(to);
 }
 
 // Drop a preload that's no longer next (queue edited, shuffle, repeat).
@@ -461,6 +510,7 @@ function advance(auto: boolean): void {
   const again = n.pos === queue.value.pos;
   queue.value = n;
   if (again) {
+    finishFade();
     el().currentTime = 0;
     // Repeat one: each time round is a new play.
     listens.start(Q.current(n));
@@ -683,16 +733,15 @@ export function toggle(): void {
 export function nextTrack(): void {
   if (remote.value) return send({ action: 'next' });
   if (isLive.value) return;
-  finishFade();
   advance(false);
 }
 
 export function prevTrack(): void {
   if (remote.value) return send({ action: 'previous' });
   if (isLive.value) return;
-  finishFade();
   // Turned on in Settings: the first press starts the song over.
   if (settings.value.backRestarts && el().currentTime > 3) {
+    finishFade();
     el().currentTime = 0;
     return;
   }
