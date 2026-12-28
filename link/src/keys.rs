@@ -61,8 +61,7 @@ impl Public {
         let (ed, pq) = self.raw.split_at(ED);
         let ed = EdPublic::from_bytes(ed.try_into().map_err(|_| Error::Format)?)
             .map_err(|_| Error::Format)?;
-        let ed_sig =
-            ed25519_dalek::Signature::from_slice(ed_sig).map_err(|_| Error::Signature)?;
+        let ed_sig = ed25519_dalek::Signature::from_slice(ed_sig).map_err(|_| Error::Signature)?;
         ed.verify_strict(&bound(context, msg), &ed_sig)
             .map_err(|_| Error::Signature)?;
         let ok = match self.alg {
@@ -70,13 +69,13 @@ impl Public {
                 let key = ml_dsa::VerifyingKey::<MlDsa87>::decode(
                     &pq.try_into().map_err(|_| Error::Format)?,
                 );
-                let sig = ml_dsa::Signature::<MlDsa87>::try_from(pq_sig)
-                    .map_err(|_| Error::Signature)?;
+                let sig =
+                    ml_dsa::Signature::<MlDsa87>::try_from(pq_sig).map_err(|_| Error::Signature)?;
                 key.verify_with_context(msg, context.as_bytes(), &sig)
             }
             Alg::SlhDsa256fEd25519 => {
-                let key = slh_dsa::VerifyingKey::<Shake256f>::try_from(pq)
-                    .map_err(|_| Error::Format)?;
+                let key =
+                    slh_dsa::VerifyingKey::<Shake256f>::try_from(pq).map_err(|_| Error::Format)?;
                 let sig = slh_dsa::Signature::<Shake256f>::try_from(pq_sig)
                     .map_err(|_| Error::Signature)?;
                 key.try_verify_with_context(msg, context.as_bytes(), &sig)
@@ -148,10 +147,7 @@ impl std::str::FromStr for Public {
     type Err = Error;
     fn from_str(s: &str) -> Result<Self> {
         let (name, data) = s.split_once(':').ok_or(Error::Format)?;
-        let (alg, _, len) = *Alg::ALL
-            .iter()
-            .find(|a| a.1 == name)
-            .ok_or(Error::Format)?;
+        let (alg, _, len) = *Alg::ALL.iter().find(|a| a.1 == name).ok_or(Error::Format)?;
         let raw = unb64(data)?;
         if raw.len() != ED + len {
             return Err(Error::Format);
@@ -376,8 +372,7 @@ impl SignKey {
             }
             SignKey::P256(k) => {
                 use p256::ecdsa::signature::Verifier as _;
-                let k =
-                    p256::ecdsa::VerifyingKey::from_sec1_bytes(k).map_err(|_| Error::Format)?;
+                let k = p256::ecdsa::VerifyingKey::from_sec1_bytes(k).map_err(|_| Error::Format)?;
                 let s = p256::ecdsa::Signature::from_slice(sig).map_err(|_| Error::Signature)?;
                 k.verify(msg, &s).map_err(|_| Error::Signature)
             }
@@ -528,7 +523,13 @@ pub(crate) mod tests {
     }
     impl Signer for Chip {
         fn public(&self) -> SignKey {
-            SignKey::P256(self.0.verifying_key().to_sec1_point(true).as_bytes().to_vec())
+            SignKey::P256(
+                self.0
+                    .verifying_key()
+                    .to_sec1_point(true)
+                    .as_bytes()
+                    .to_vec(),
+            )
         }
         fn sign(&self, msg: &[u8]) -> Result<Vec<u8>> {
             use p256::ecdsa::signature::Signer as _;
@@ -588,7 +589,11 @@ pub(crate) mod tests {
         ];
         let pin = a.public().fingerprint();
         assert!(Successor::follows(&pin, &chain, &c.public()));
-        assert!(Successor::follows(&b.public().fingerprint(), &chain, &c.public()));
+        assert!(Successor::follows(
+            &b.public().fingerprint(),
+            &chain,
+            &c.public()
+        ));
         assert!(Successor::follows(&pin, &[], &a.public()));
         assert!(!Successor::follows(&pin, &[], &c.public()));
         assert!(!Successor::follows(&pin, &chain[1..], &c.public()));
@@ -601,8 +606,7 @@ pub(crate) mod tests {
     #[test]
     fn device_ids_come_from_the_keys() {
         let d = device().public();
-        let back: DevicePublic =
-            serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        let back: DevicePublic = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
         assert_eq!(back.id(), d.id());
         assert_eq!(d.id().len(), 32);
         let mut other = d.clone();

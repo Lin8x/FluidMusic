@@ -17,7 +17,13 @@ tables below mark what's done.
 | What | How |
 |---|---|
 | Profile data, sync and backups | See [encryption.md](encryption.md): Argon2id, XChaCha20-Poly1305, sync keys wrapped with X25519 + ML-KEM-768 |
-| Separate listeners | `bind` for the home network, `remote_bind` (8921) for the tunnel or proxy. Everything on the remote listener is treated as remote, whatever its headers say, and `/metrics` isn't served there |
+| Linking | A one-time code (10 minutes, stored only as a hash) lets a device ask. Both screens then show the same six digits, made from both ends' keys, and someone has to approve on the server's own command line, at home as an admin, or on a linked device. New devices can only ask on the home listener, or through a device that's already linked |
+| Server identity key | ML-DSA-87 + Ed25519, remembered by a device when it links, so another server at the same address is refused whatever the provider does. A new key counts only when the old one signed it |
+| Encrypted channel | TLS 1.3 (rustls) inside whatever carries it, with X25519 + ML-KEM-768 as the only key exchange, and both ends proving their pinned keys over that connection. The provider sees ciphertext. Sessions last 10 minutes and are never resumed. rustls has no ML-KEM-1024 hybrid yet |
+| Signed requests | Every request in the channel is signed by the device's key (RFC 9421) with a time and one-time number; changed, replayed and more than 60-second-old ones are refused |
+| Permissions | Full app, Listen only, Sync only or Store backups. Servers and scripts can never have the full app. Deleting, approving, tokens, updates and other risky calls also need a second signature from a key made for confirming it's you |
+| Removing a device | Its key stops working at once and open connections are cut. It can be undone for 7 days |
+| Separate listeners | `bind` for the home network, `remote_bind` (8921) for the tunnel or proxy. Everything on the remote listener is treated as remote, whatever its headers say, and `/metrics` isn't served there. Without a token or a linked device's key it says nothing about what the app is: no version, no name, no web page (unless `remote_web` is on) |
 | Forwarding headers | `Forwarded`, `X-Forwarded-For`, `CF-Connecting-IP` and `X-Real-IP` are read only from `trusted_proxies`, and only to find the client's address for rate limiting. Headers from anyone else are ignored. Nothing a tunnel, proxy or neighbouring container sends can make a request count as "this computer" |
 | Rate limiting | Wrong tokens are limited per client address by the server itself, whether or not a provider also limits them |
 | Caching | Every `/api/` answer carries `Cache-Control: no-store` |
@@ -29,10 +35,10 @@ tables below mark what's done.
 
 | Planned | Status |
 |---|---|
-| Personal root key (SLH-DSA + Ed25519), recovery words, cross-signed devices | Not started |
-| Server identity key (ML-DSA-87 + Ed25519) pinned at linking, with signed rotation | Not started |
-| Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | Not started |
-| End-to-end channel inside HTTPS (Noise or HPKE with X25519 + ML-KEM-1024), signed requests, 60-second replay window | Not started |
+| The apps using the channel | The server, its command line and server-to-server copying use it now. The phone, computer and web apps still connect with a token, so for them the provider can read traffic as described below |
+| Personal root key (SLH-DSA + Ed25519) and recovery words | Built and tested in `link/`, and the server checks it; no app makes one yet |
+| Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | The server accepts P-256 keys from a security chip; no app makes them yet. Servers use a key file only their own user can read, shown as "Software key" |
+| Changing the server's key, and new sync keys after removing a device | Devices accept a properly signed new server key, but there's no command to make one yet. Removing a linked device doesn't yet change the sync keys it had |
 | Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
 | Per-device gate credentials (Cloudflare client certificates or service tokens, Pangolin, forward-auth) | Not started |
 | In-app "Reach from anywhere" guide, Test connection and Linked devices screens | Mockup approved; not built |
@@ -44,15 +50,31 @@ tables below mark what's done.
 - **Someone on the internet:** with nothing forwarded and no tunnel, the server
   isn't reachable from outside. Through a tunnel or proxy, every API call
   needs a token, and wrong tokens are rate limited per client.
-- **A tunnel or proxy provider:** today it terminates TLS and **can read
-  traffic** between the apps and the server, except sync data and backups,
-  which are end-to-end encrypted. The planned end-to-end channel removes this;
-  until then, prefer a self-hosted tunnel or your own proxy if this matters to
+- **A tunnel or proxy provider:** it terminates the outer TLS. Between linked
+  servers it sees only ciphertext and can't pretend to be either one. The
+  apps don't use the channel yet, so it **can read their traffic**, except
+  sync data and backups, which are end-to-end encrypted. Until they do, prefer a self-hosted tunnel or your own proxy if this matters to
   you.
 - **Another container or device on your network:** it can reach the LAN
   listener and needs a token like anyone else. It never counts as local.
 - **Someone with your unlocked device:** they can use the app like you. Profile
   PINs and decoy mode limit what they see ([encryption.md](encryption.md)).
+
+## Known limits
+
+- A provider can see when you connect and how much data moves, and can block
+  it.
+- A hacked provider could serve a changed web page, and the page itself can't
+  reliably notice. Prefer the apps for anything sensitive.
+- Malware on an unlocked device, a hacked server or a stolen release key can
+  get around parts of this. The server can read the music it streams.
+- The post-quantum signature libraries (`ml-dsa`, `slh-dsa`) haven't had an
+  independent audit. That's one reason each is always paired with Ed25519:
+  both would have to fail.
+- An admin token used at home over plain HTTP can be read by someone on that
+  network, and an admin at home can approve devices.
+- Restoring an old copy of the server's databases also brings back devices
+  removed since. Check the list afterwards.
 
 ## What a provider can still see
 

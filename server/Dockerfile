@@ -16,6 +16,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY core core
 COPY vault vault
 COPY ffi ffi
+COPY link link
 COPY server server
 COPY docs/updater-key.pub docs/updater-key.pub
 RUN cargo build --release -p fluidmusic-server

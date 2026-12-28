@@ -146,6 +146,11 @@ impl Host {
         self.identity.public()
     }
 
+    /// Earlier keys of this server, each signing the next.
+    pub fn chain(&self) -> &[Successor] {
+        &self.chain
+    }
+
     /// Takes a connection. `find` returns a linked device's keys. Newcomers
     /// are turned away unless `newcomers`.
     pub async fn accept<S, F>(
@@ -402,7 +407,11 @@ mod tests {
             let (c, key) = connect(a, &pin(&h), Some(&d)).await.unwrap();
             assert_eq!(key, h.public());
             assert_eq!(
-                c.get_ref().1.negotiated_key_exchange_group().unwrap().name(),
+                c.get_ref()
+                    .1
+                    .negotiated_key_exchange_group()
+                    .unwrap()
+                    .name(),
                 rustls::NamedGroup::X25519MLKEM768
             );
             echo(c).await;
@@ -450,7 +459,12 @@ mod tests {
     #[tokio::test]
     async fn newcomers_only_get_in_where_allowed() {
         let h = host();
-        for (allowed, expect) in [(true, Expect::Unknown), (true, pin(&h)), (false, pin(&h)), (false, Expect::Unknown)] {
+        for (allowed, expect) in [
+            (true, Expect::Unknown),
+            (true, pin(&h)),
+            (false, pin(&h)),
+            (false, Expect::Unknown),
+        ] {
             let (a, b) = duplex(64 * 1024);
             let s = serve(h.clone(), b, allowed, None);
             let r = connect(a, &expect, None).await;

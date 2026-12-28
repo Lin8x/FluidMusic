@@ -25,6 +25,14 @@ pub struct Config {
     /// address for rate limiting. Addresses or networks, like `172.20.0.2`
     /// or `10.0.0.0/8`. Empty: every forwarding header is ignored.
     pub trusted_proxies: Vec<String>,
+    /// Addresses devices reach this server at, for linking: at home, over a
+    /// VPN and away from home, like `http://192.168.1.20:8920` or
+    /// `https://music-api.example.com`. Addresses of this computer are found
+    /// by themselves; in Docker they have to be listed.
+    pub addresses: Vec<String>,
+    /// Also serve the web app on `remote_bind`. Off by default: strangers
+    /// then can't even see which app this is.
+    pub remote_web: bool,
     /// Where the server keeps its databases and the admin token.
     pub data_dir: PathBuf,
     /// Music folders to scan.
@@ -185,6 +193,8 @@ impl Default for Config {
             bind: SocketAddr::from(([127, 0, 0, 1], DEFAULT_PORT)),
             remote_bind: None,
             trusted_proxies: Vec::new(),
+            addresses: Vec::new(),
+            remote_web: false,
             data_dir: PathBuf::from("fluidmusic-data"),
             libraries: Vec::new(),
             web_dir: None,
@@ -222,6 +232,8 @@ pub enum ConfigError {
     Proxy(#[from] crate::trust::ProxyListError),
     #[error("remote_bind must differ from bind ({0})")]
     SameListener(SocketAddr),
+    #[error("address {0:?} must start with http:// or https://")]
+    Address(String),
     #[error("mirror {0:?} needs an http(s) URL and an admin token (fm_...) from that server")]
     Mirror(String),
 }
@@ -254,6 +266,12 @@ impl Config {
         self.proxies()?;
         if self.remote_bind == Some(self.bind) {
             return Err(ConfigError::SameListener(self.bind));
+        }
+        for a in &self.addresses {
+            let host = a.strip_prefix("http://").or(a.strip_prefix("https://"));
+            if host.is_none_or(|h| h.is_empty() || a.contains([',', '&', ' '])) {
+                return Err(ConfigError::Address(a.clone()));
+            }
         }
         for m in &self.mirrors {
             let ok = (m.url.starts_with("http://") || m.url.starts_with("https://"))

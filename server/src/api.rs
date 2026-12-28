@@ -76,6 +76,10 @@ impl FromRequestParts<AppState> for Auth {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
+        // Linked devices prove themselves with their keys, never a token.
+        if let Some(l) = parts.extensions.get::<crate::link_api::Peer>() {
+            return Ok(Auth(l.as_token()));
+        }
         let ip = client_ip(parts, state);
         let fail = || {
             // Count wrong tokens per address; past the limit, it has to wait.
@@ -141,16 +145,20 @@ impl FromRequestParts<AppState> for Admin {
     }
 }
 
-async fn health(State(s): State<AppState>) -> Json<Value> {
+async fn health(State(s): State<AppState>, mut parts: Parts) -> ApiResult<Json<Value>> {
+    // Away from home, strangers don't learn what this is.
+    if listener(&parts).is_remote() {
+        Auth::from_request_parts(&mut parts, &s).await?;
+    }
     let c = &s.inner.config;
-    Json(json!({
+    Ok(Json(json!({
         "ok": true,
         "id": s.inner.server_id(),
         "name": c.name,
         "version": env!("CARGO_PKG_VERSION"),
         "onion_address": c.tor.onion_address,
         "transcoding": s.inner.ffmpeg.is_some(),
-    }))
+    })))
 }
 
 async fn me(Auth(info): Auth) -> Json<TokenInfo> {

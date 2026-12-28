@@ -11,6 +11,9 @@
 //!   screen approves.
 //! - [`channel`]: a TLS 1.3 channel run inside any byte stream, with both ends
 //!   proving their pinned identity.
+//! - [`carry`]: turning messages (a WebSocket) into the byte stream the channel
+//!   runs in.
+//! - `client`: the connecting side, for apps, servers and the command line.
 //! - [`request`]: signed requests (RFC 9421), refused when old, changed or
 //!   replayed.
 //! - [`routes`]: trying the home network, a VPN and a public address almost
@@ -22,7 +25,10 @@
 //! Ed25519.
 
 pub mod approve;
+pub mod carry;
 pub mod channel;
+#[cfg(feature = "client")]
+pub mod client;
 pub mod keys;
 pub mod request;
 pub mod routes;
@@ -50,6 +56,12 @@ pub enum Error {
     Unreachable,
     #[error("the other side took too long")]
     Timeout,
+    #[error("the code is wrong, used or more than 10 minutes old")]
+    BadCode,
+    #[error("the request to link was turned down")]
+    Denied,
+    #[error("the server answered: {0}")]
+    Answer(String),
     #[error("secure channel: {0}")]
     Tls(#[from] rustls::Error),
     #[error(transparent)]

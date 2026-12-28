@@ -6,12 +6,20 @@
 //! keep syncing with a backup server while the main one is off. The data is
 //! end-to-end encrypted: mirrors can't read it either.
 //!
+//! Linked servers ([`run_linked`]) work the other way round: the backup server
+//! connects to the main one over the encrypted channel and fetches, with a
+//! permission that allows nothing else.
+//!
 //! `.onion` mirrors go through the configured Tor SOCKS proxy.
 
 use std::time::Duration;
 
+use fluidmusic_link::channel::Expect;
+use fluidmusic_link::client::Client;
 use serde::Deserialize;
 
+use crate::api_sync::{Changes, MAX_BACKUP, with_sync, write_stream};
+use crate::links::{Links, Peer, Visit};
 use crate::state::AppState;
 use crate::sync::now;
 
@@ -129,6 +137,149 @@ pub async fn push(state: &AppState, m: &MirrorConfig, since: i64) -> Round {
         }
     }
     round
+}
+
+/// Copies everything new from a linked server to this one, over the encrypted
+/// channel. This server connects out, so it can stay hidden, and it only has
+/// the "store backups" permission there.
+pub async fn pull(state: &AppState, p: &Peer) -> Result<Round, String> {
+    let links = state.links().map_err(|e| e.to_string())?;
+    let r = visit(state, &links, p).await;
+    let (outcome, out) = match r {
+        Ok((v, round)) if round.errors.is_empty() => (Ok(v), Ok(round)),
+        Ok((_, round)) => (Err(round.errors.join("; ")), Ok(round)),
+        Err(e) => (Err(e.clone()), Err(e)),
+    };
+    links
+        .peer_seen(&p.server, outcome)
+        .map_err(|e| e.to_string())?;
+    out
+}
+
+/// Connects to a linked server, over whichever route proves it's the one.
+pub async fn reach(links: &Links, p: &Peer) -> Result<Client, String> {
+    use fluidmusic_link::Error;
+    let keys = links.peer_keys(&p.server).map_err(|e| e.to_string())?;
+    Client::open(
+        &p.routes,
+        false,
+        Expect::Pinned(p.server.clone()),
+        Some(keys),
+    )
+    .await
+    .map_err(|e| match e {
+        Error::Refused => format!("{} has removed this server; link them again", p.name),
+        Error::WrongServer => format!(
+            "the address answers, but it isn't {}; check the address",
+            p.name
+        ),
+        _ => format!(
+            "{} doesn't answer at any of its addresses; check that it's on",
+            p.name
+        ),
+    })
+}
+
+async fn visit(state: &AppState, links: &Links, p: &Peer) -> Result<(Visit, Round), String> {
+    let c = reach(links, p).await?;
+    let text = |e: fluidmusic_link::Error| e.to_string();
+    let mut round = Round::default();
+    let routes = c.get("/api/link/routes").await.map_err(text)?;
+    let new: Changes = c
+        .get(&format!("/api/mirror/changes?since={}", p.since))
+        .await
+        .map_err(text)?;
+    for id in new.spaces.iter().filter(|i| crate::sync::valid_id(i)) {
+        let r = async {
+            let ex: crate::sync::SpaceExport = c
+                .get(&format!("/api/mirror/sync/{id}"))
+                .await
+                .map_err(text)?;
+            let id = id.clone();
+            with_sync(state, move |st| st.import_space(&id, &ex))
+                .await
+                .map_err(|e| e.message)
+        };
+        match r.await {
+            Ok(true) => round.spaces += 1,
+            Ok(false) => {}
+            Err(e) => round.errors.push(format!("sync {id}: {e}")),
+        }
+    }
+    for (ns, name) in &new.backups {
+        match fetch_backup(state, &c, ns, name).await {
+            Ok(true) => round.backups += 1,
+            Ok(false) => {}
+            Err(e) => round.errors.push(format!("backup {name}: {e}")),
+        }
+    }
+    let route = serde_json::to_value(c.route.kind).unwrap_or_default();
+    let v = Visit {
+        since: new.until,
+        route: route.as_str().unwrap_or_default().to_owned(),
+        routes,
+    };
+    Ok((v, round))
+}
+
+/// Copies one backup unless it's here already.
+async fn fetch_backup(state: &AppState, c: &Client, ns: &str, name: &str) -> Result<bool, String> {
+    let (n, m) = (ns.to_owned(), name.to_owned());
+    // Also refuses names that would leave the backups folder.
+    let path = with_sync(state, move |st| st.backup_path(&n, &m))
+        .await
+        .map_err(|e| e.message)?;
+    if tokio::fs::try_exists(&path).await.unwrap_or(false) {
+        return Ok(false);
+    }
+    let res = c
+        .send(
+            axum::http::Method::GET,
+            &format!("/api/mirror/backups/{ns}/{name}"),
+            Default::default(),
+            &fluidmusic_link::request::digest(b""),
+            fluidmusic_link::client::body(""),
+            false,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    if !res.status().is_success() {
+        return Err(res.status().to_string());
+    }
+    let from = axum::body::Body::new(res.into_body()).into_data_stream();
+    let size = write_stream(&path, from, MAX_BACKUP)
+        .await
+        .map_err(|e| e.message)?;
+    let (n, m) = (ns.to_owned(), name.to_owned());
+    with_sync(state, move |st| st.record_backup(&n, &m, size as i64))
+        .await
+        .map_err(|e| e.message)?;
+    Ok(true)
+}
+
+/// Runs forever, copying from every linked server each `interval`.
+pub async fn run_linked(state: AppState, interval: Duration) {
+    loop {
+        // Read again each time: the command line adds and removes links.
+        let peers = state.links().and_then(|l| l.peers()).unwrap_or_else(|e| {
+            tracing::warn!("linked servers: {e}");
+            vec![]
+        });
+        for p in &peers {
+            match pull(&state, p).await {
+                Ok(r) if r.errors.is_empty() => {
+                    if r.spaces + r.backups > 0 {
+                        tracing::info!(server = %p.name, spaces = r.spaces, backups = r.backups, "copied from a linked server");
+                    }
+                }
+                Ok(r) => {
+                    tracing::warn!(server = %p.name, errors = ?r.errors, "copying had errors; will retry");
+                }
+                Err(e) => tracing::warn!("copying from a linked server: {e}"),
+            }
+        }
+        tokio::time::sleep(interval).await;
+    }
 }
 
 /// Runs forever, pushing to every mirror each `interval`.

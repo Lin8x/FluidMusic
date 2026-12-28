@@ -53,6 +53,7 @@ fn base(method: &Method, uri: &Uri, digest: &str, params: &str) -> String {
 }
 
 /// Adds a signature to `headers`. `digest` is the body's [`digest`].
+#[allow(clippy::too_many_arguments)] // Each one is part of what is signed.
 pub fn sign(
     headers: &mut HeaderMap,
     method: &Method,
@@ -96,6 +97,7 @@ fn labelled<'a>(headers: &'a HeaderMap, name: &str, label: Label) -> Result<&'a 
 
 /// Checks the signature `label` on a request from `device`. Returns the
 /// `Content-Digest` value the body must match.
+#[allow(clippy::too_many_arguments)]
 pub fn verify(
     headers: &HeaderMap,
     method: &Method,

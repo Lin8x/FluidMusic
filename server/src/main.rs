@@ -24,6 +24,13 @@ struct Args {
     /// comma separated: addresses or networks like 172.20.0.0/16.
     #[arg(long, env = "FLUIDMUSIC_TRUSTED_PROXIES")]
     trusted_proxies: Option<String>,
+    /// Addresses devices reach this server at, for linking, comma separated,
+    /// for example http://192.168.1.20:8920,https://music-api.example.com.
+    #[arg(long, env = "FLUIDMUSIC_ADDRESSES")]
+    addresses: Option<String>,
+    /// Also serve the web app on the remote listener.
+    #[arg(long, env = "FLUIDMUSIC_REMOTE_WEB")]
+    remote_web: bool,
     /// Data folder (overrides the config).
     #[arg(long, env = "FLUIDMUSIC_DATA_DIR")]
     data_dir: Option<PathBuf>,
@@ -61,6 +68,8 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    #[command(flatten)]
+    Link(fluidmusic_server::link_cli::Command),
 }
 
 #[tokio::main]
@@ -89,6 +98,13 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
             .map(str::to_owned)
             .collect();
     }
+    if let Some(a) = args.addresses.filter(|a| !a.trim().is_empty()) {
+        config.addresses = a
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+    }
     if let Some(d) = args.data_dir {
         config.data_dir = d;
     }
@@ -110,6 +126,7 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
         };
     }
     config.metrics |= args.metrics;
+    config.remote_web |= args.remote_web;
     config.validate()?;
 
     if let Some(Command::Healthcheck) = args.command {
@@ -117,6 +134,10 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
     }
     if let Some(Command::Restore { file, dry_run }) = args.command {
         return fluidmusic_server::restore(&config.data_dir, &file, dry_run);
+    }
+
+    if let Some(Command::Link(c)) = args.command {
+        return fluidmusic_server::link_cli::run(config, c).await;
     }
 
     if let Some(Command::Backup { to }) = args.command {
@@ -149,9 +170,12 @@ async fn main() -> fluidmusic_server::anyhow_like::Result<()> {
         });
     }
 
+    let interval = std::time::Duration::from_secs(state.inner.config.mirror_interval_secs.max(30));
+    tokio::spawn(fluidmusic_server::mirror::run_linked(
+        state.clone(),
+        interval,
+    ));
     if !state.inner.config.mirrors.is_empty() {
-        let interval =
-            std::time::Duration::from_secs(state.inner.config.mirror_interval_secs.max(30));
         tokio::spawn(fluidmusic_server::mirror::run(state.clone(), interval));
     }
 

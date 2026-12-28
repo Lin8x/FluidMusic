@@ -98,7 +98,10 @@ impl LinkCode {
 
     /// What the server keeps instead of the code.
     pub fn hash(&self) -> String {
-        hex(&Sha256::digest(format!("fluidmusic link code v1|{}", self.0)))
+        hex(&Sha256::digest(format!(
+            "fluidmusic link code v1|{}",
+            self.0
+        )))
     }
 
     pub fn as_str(&self) -> &str {
@@ -295,9 +298,24 @@ mod tests {
         assert_eq!(code, match_code(&server, &d, &sn, &dn));
         // Every input matters. Six digits can collide, so look at a few.
         let differs = |f: &dyn Fn() -> String| (0..3).any(|_| f() != code);
-        assert!(differs(&|| match_code(&Identity::generate().unwrap().public(), &d, &sn, &dn)));
-        assert!(differs(&|| match_code(&server, &device().public(), &sn, &dn)));
-        assert!(differs(&|| match_code(&server, &d, &new_nonce().unwrap(), &dn)));
+        assert!(differs(&|| match_code(
+            &Identity::generate().unwrap().public(),
+            &d,
+            &sn,
+            &dn
+        )));
+        assert!(differs(&|| match_code(
+            &server,
+            &device().public(),
+            &sn,
+            &dn
+        )));
+        assert!(differs(&|| match_code(
+            &server,
+            &d,
+            &new_nonce().unwrap(),
+            &dn
+        )));
         assert_ne!(commitment(&d, &dn), commitment(&d, &sn));
         assert_ne!(commitment(&d, &dn), commitment(&device().public(), &dn));
     }
@@ -339,7 +357,10 @@ mod tests {
     #[test]
     fn invites_round_trip() {
         let i = Invite {
-            addresses: vec!["http://192.168.1.20:8920".into(), "https://music-api.example.com".into()],
+            addresses: vec![
+                "http://192.168.1.20:8920".into(),
+                "https://music-api.example.com".into(),
+            ],
             server: Identity::generate().unwrap().public().fingerprint(),
             code: LinkCode::generate().unwrap(),
         };

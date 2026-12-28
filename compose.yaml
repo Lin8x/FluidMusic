@@ -36,6 +36,11 @@ services:
       FLUIDMUSIC_REMOTE_BIND: 0.0.0.0:8921
       # Only these may set forwarding headers (used for rate limiting only).
       FLUIDMUSIC_TRUSTED_PROXIES: ${FLUIDMUSIC_TRUSTED_PROXIES:-172.30.92.0/24}
+      # Where devices reach this server, for linking: its home address, and its
+      # away-from-home address if it has one, comma separated.
+      FLUIDMUSIC_ADDRESSES: ${FLUIDMUSIC_ADDRESSES:-}
+      # true also serves the web app away from home.
+      FLUIDMUSIC_REMOTE_WEB: ${FLUIDMUSIC_REMOTE_WEB:-false}
     healthcheck:
       test: ["CMD", "fluidmusic-server", "healthcheck"]
       interval: 30s

@@ -33,7 +33,9 @@ the apps are offered it. See the example config.
 
 ## API
 
-Every route except `/api/health` needs `Authorization: Bearer <token>`.
+Every route except `/api/health` needs `Authorization: Bearer <token>`. On
+`remote_bind`, `/api/health` needs it too. Linked devices use the encrypted
+channel below instead of a token.
 Media URLs used directly by `<audio>` or `<img>` may pass `?token=` instead.
 
 | Method | Path | |
@@ -158,6 +160,30 @@ private networks are refused. Turn each off under `[lookups]`.
 | GET, PUT, DELETE | `/api/targets/{id}` | One destination |
 | POST | `/api/targets/{id}/run` | Copy now |
 | GET | `/api/targets/{id}/backups` | Copies at the destination |
+
+### Linking and the encrypted channel
+
+`GET /api/link/channel` is a WebSocket carrying TLS 1.3 between the device and
+the server ([../link](../link)), with HTTP/2 inside it. The calls above work in
+there with signed requests, as far as the device's permission allows. "Confirm"
+marks calls that also need the device's presence signature.
+
+| Method | Path | |
+|---|---|---|
+| POST | `/api/link/ask`, `/api/link/ask/{id}/reveal` | A new device asks to be linked, with a one-time code (inside the channel only) |
+| GET | `/api/link/ask/{id}` | Whether it's approved (waits up to 25 s) |
+| GET | `/api/link/me`, `/api/link/routes` | The calling device; the server's current addresses |
+| POST | `/api/link/code` | A new code, with the QR code's text (confirm) |
+| GET | `/api/link/requests` | Devices waiting, with their six digits |
+| POST | `/api/link/requests/{id}/approve`, `/deny` | Approve (confirm) or turn down |
+| GET, PUT, DELETE | `/api/link/devices`, `/{id}` | Linked devices; rename or remove one (confirm) |
+| GET, POST | `/api/link/removed`, `/api/link/devices/{id}/restore` | Removed in the last 7 days; take a removal back (confirm) |
+| PUT | `/api/link/root` | Remember the person's recovery key, once (confirm) |
+| GET | `/api/link/events` | What was linked, removed or done away from home |
+| GET | `/api/mirror/changes?since=`, `/api/mirror/sync/{id}`, `/api/mirror/backups/{ns}/{name}` | For a linked backup server |
+
+Managing links outside the channel needs an admin token and only works on the
+home listener.
 
 ### Operations
 

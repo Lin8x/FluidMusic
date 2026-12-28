@@ -47,10 +47,16 @@ pub fn router() -> Router<AppState> {
                 .delete(delete_backup)
                 .layer(DefaultBodyLimit::disable()),
         )
-        .route("/mirror/sync/{id}", put(mirror_space).layer(sync_limit))
+        .route(
+            "/mirror/sync/{id}",
+            get(mirror_get).put(mirror_space).layer(sync_limit),
+        )
+        .route("/mirror/changes", get(mirror_changes))
         .route(
             "/mirror/backups/{ns}/{name}",
-            put(mirror_backup).layer(DefaultBodyLimit::disable()),
+            put(mirror_backup)
+                .get(mirror_download)
+                .layer(DefaultBodyLimit::disable()),
         )
 }
 
@@ -73,7 +79,7 @@ impl From<SyncError> for ApiError {
 }
 
 /// Runs `f` with the sync store on a blocking thread.
-async fn with_sync<T, F>(s: &AppState, f: F) -> ApiResult<T>
+pub(crate) async fn with_sync<T, F>(s: &AppState, f: F) -> ApiResult<T>
 where
     F: FnOnce(&mut SyncStore) -> sync::Result<T> + Send + 'static,
     T: Send + 'static,
@@ -370,7 +376,11 @@ async fn take_answer(
 
 // ---------- backups ----------
 
-async fn write_stream<S>(path: &std::path::Path, mut stream: S, max: u64) -> ApiResult<u64>
+pub(crate) async fn write_stream<S>(
+    path: &std::path::Path,
+    mut stream: S,
+    max: u64,
+) -> ApiResult<u64>
 where
     S: Stream<Item = Result<Bytes, axum::Error>> + Unpin,
 {
@@ -430,6 +440,13 @@ async fn list_backups(
 
 async fn download_backup(
     _: Auth,
+    s: State<AppState>,
+    path: Path<(String, String)>,
+) -> ApiResult<Response> {
+    send_backup(s, path).await
+}
+
+async fn send_backup(
     State(s): State<AppState>,
     Path((ns, name)): Path<(String, String)>,
 ) -> ApiResult<Response> {
@@ -466,6 +483,56 @@ async fn delete_backup(
 }
 
 // ---------- mirroring (admin tokens of peer servers) ----------
+
+/// What changed since a time, for a linked backup server to fetch.
+#[derive(serde::Serialize, Deserialize)]
+pub struct Changes {
+    /// Ask with this next time.
+    pub until: i64,
+    pub spaces: Vec<String>,
+    /// (space, name)
+    pub backups: Vec<(String, String)>,
+}
+
+#[derive(Deserialize)]
+struct Since {
+    #[serde(default)]
+    since: i64,
+}
+
+async fn mirror_changes(
+    _: crate::link_api::Keeps,
+    State(s): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<Since>,
+) -> ApiResult<Json<Changes>> {
+    // Overlap a little, so nothing written meanwhile is missed.
+    let until = sync::now() - 60;
+    let (spaces, backups) = with_sync(&s, move |st| {
+        Ok((st.changed_spaces(q.since)?, st.backups_since(q.since)?))
+    })
+    .await?;
+    Ok(Json(Changes {
+        until,
+        spaces,
+        backups: backups.into_iter().map(|(ns, n, _)| (ns, n)).collect(),
+    }))
+}
+
+async fn mirror_get(
+    _: crate::link_api::Keeps,
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SpaceExport>> {
+    Ok(Json(with_sync(&s, move |st| st.export_space(&id)).await?))
+}
+
+async fn mirror_download(
+    _: crate::link_api::Keeps,
+    s: State<AppState>,
+    path: Path<(String, String)>,
+) -> ApiResult<Response> {
+    send_backup(s, path).await
+}
 
 async fn mirror_space(
     _: Admin,

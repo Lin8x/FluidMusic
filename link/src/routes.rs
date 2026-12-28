@@ -35,11 +35,7 @@ pub struct Route {
 /// Tries `routes` best first, each [`HEAD_START`] after the last (sooner when
 /// the one before fails), and returns the first that `dial` completes.
 /// `never_public` leaves out public addresses.
-pub async fn first<T, F, Fut>(
-    routes: &[Route],
-    never_public: bool,
-    dial: F,
-) -> Result<(Route, T)>
+pub async fn first<T, F, Fut>(routes: &[Route], never_public: bool, dial: F) -> Result<(Route, T)>
 where
     T: Send + 'static,
     F: Fn(Route) -> Fut,
@@ -121,7 +117,15 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn home_wins_when_it_works_even_if_slower() {
-        let (k, tried) = run(&[(Kind::Home, 200, GOOD), (Kind::Vpn, 1, GOOD), (Kind::Public, 1, GOOD)], false).await;
+        let (k, tried) = run(
+            &[
+                (Kind::Home, 200, GOOD),
+                (Kind::Vpn, 1, GOOD),
+                (Kind::Public, 1, GOOD),
+            ],
+            false,
+        )
+        .await;
         assert_eq!(k.unwrap(), Kind::Home);
         assert_eq!(tried, [Kind::Home], "nothing else was needed");
     }
@@ -129,14 +133,26 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn away_from_home_the_next_one_starts_without_waiting_for_a_timeout() {
         let start = tokio::time::Instant::now();
-        let (k, _) = run(&[(Kind::Home, 30_000, DEAD), (Kind::Public, 80, GOOD)], false).await;
+        let (k, _) = run(
+            &[(Kind::Home, 30_000, DEAD), (Kind::Public, 80, GOOD)],
+            false,
+        )
+        .await;
         assert_eq!(k.unwrap(), Kind::Public);
         assert!(start.elapsed() < Duration::from_millis(500));
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_vpn_at_one_end_only_doesnt_get_in_the_way() {
-        let (k, _) = run(&[(Kind::Home, 10, DEAD), (Kind::Vpn, 30_000, DEAD), (Kind::Public, 80, GOOD)], false).await;
+        let (k, _) = run(
+            &[
+                (Kind::Home, 10, DEAD),
+                (Kind::Vpn, 30_000, DEAD),
+                (Kind::Public, 80, GOOD),
+            ],
+            false,
+        )
+        .await;
         assert_eq!(k.unwrap(), Kind::Public);
     }
 
@@ -145,7 +161,10 @@ mod tests {
         let (k, _) = run(&[(Kind::Home, 1, FAKE), (Kind::Public, 80, GOOD)], false).await;
         assert_eq!(k.unwrap(), Kind::Public);
         let (k, _) = run(&[(Kind::Home, 1, FAKE), (Kind::Public, 80, DEAD)], false).await;
-        assert!(matches!(k, Err(Error::WrongServer)), "and the person is told");
+        assert!(
+            matches!(k, Err(Error::WrongServer)),
+            "and the person is told"
+        );
     }
 
     #[tokio::test(start_paused = true)]

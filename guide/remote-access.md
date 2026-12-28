@@ -9,10 +9,11 @@ that you connected, when, from where and how much. Switching to another one
 never means linking your devices again.
 
 > **What works today.** The server has a separate remote listener (port
-> 8921) and the Docker Compose profiles below. The in-app guide, device keys,
-> the end-to-end channel, per-device client certificates and gate credentials
-> are being built in phases; [security.md](security.md) lists what's done and
-> what isn't.
+> 8921), the Docker Compose profiles below, and linking between servers over an
+> encrypted channel. The apps don't use that channel yet: until they do, a
+> provider that ends HTTPS, like Cloudflare, can read what the apps send,
+> except sync data and backups. The in-app guide and gate credentials aren't
+> built yet either; [security.md](security.md) lists what is.
 
 ## Compare
 
@@ -37,11 +38,13 @@ as remote, whatever its headers say.
    *Check:* the tunnel shows as connected.
 2. **Add two public hostnames**, both with the service `http://fluidmusic:8921`:
    `music-api.example.com` for the apps and `music.example.com` for browsers.
-   *Check:* both open the server.
+   Browsers only get the web app away from home when you set
+   `FLUIDMUSIC_REMOTE_WEB=true` in `.env`; leave it off if you only use the apps.
+   *Check:* `https://music-api.example.com/healthz` says `ok`.
 3. **Let your apps in (optional gate).** Turn on client certificates for
    `music-api.example.com` (SSL/TLS, Client Certificates, Hosts) and add a WAF
    custom rule that blocks
-   `(http.host eq "music-api.example.com" and not cf.tls_client_auth.cert_verified)`.
+   `(http.host eq "music-api.example.com" and (not cf.tls_client_auth.cert_verified or cf.tls_client_auth.cert_revoked))`.
    The apps will get one certificate each from their own hardware key once
    device keys ship; until then, leave this step for later. If your plan
    doesn't offer client certificates, apps fall back to a per-device Access
@@ -52,6 +55,8 @@ as remote, whatever its headers say.
    Access MFA with security keys or biometrics. Never email one-time codes
    alone. Set the session to 30 days. *Check:* a private browser window is
    stopped.
+   Cloudflare's terms let it limit accounts that send a lot of audio or video
+   through its free plan. If streaming gets slow, use another way in for it.
 5. **Harden both hostnames:** minimum TLS 1.3, HSTS on, cache bypass, Bot Fight
    Mode off for `/api/` paths, and a rate limit on sign-in.
 
@@ -129,7 +134,8 @@ and no header can make a request count as local.
   or the gate's rule for apps changed.
 - **Streaming stutters away from home:** your home upload speed is the limit.
   Lower the streaming quality for away from home.
-- **Lost a device:** remove it from any other device or the web UI.
+- **Lost a device:** remove its token in the app's server settings. For a linked
+  device or server, run `fluidmusic-server revoke <name>`.
 - **Lost recovery words:** while a device still works, make new ones. Lost
   recovery words and all devices means lost data. Nobody can reset this.
 - **Switching to a different provider:** set up the new one, then remove the

@@ -61,6 +61,8 @@ pub struct Inner {
     pub plugins: crate::plugins::Plugins,
     /// yt-dlp downloads (see `downloader.rs`).
     pub downloader: crate::downloader::Downloader,
+    /// Linked devices and servers, opened when first needed.
+    pub links: Mutex<Option<Arc<crate::links::Links>>>,
 }
 
 impl Inner {
@@ -136,8 +138,20 @@ impl AppState {
                 targets,
                 plugins,
                 downloader,
+                links: Default::default(),
             }),
         }
+    }
+
+    /// Linked devices and servers.
+    pub fn links(&self) -> crate::links::Result<Arc<crate::links::Links>> {
+        let mut l = self.inner.links.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(l) = &*l {
+            return Ok(l.clone());
+        }
+        let opened = Arc::new(crate::links::Links::open(&self.inner.config.data_dir)?);
+        *l = Some(opened.clone());
+        Ok(opened)
     }
 
     /// Runs `f` with the library on a blocking thread.

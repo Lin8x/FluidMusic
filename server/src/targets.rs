@@ -385,7 +385,10 @@ pub fn parse_name(name: &str) -> Option<DateTime<Utc>> {
 
 /// The payload of one copy: the databases and the apps' stored backups,
 /// as `{"format": 1, "server_id": ..., "files": {path: base64}}`.
-pub fn collect(data_dir: &Path, server_id: &str) -> Res<(String, String)> {
+///
+/// `encrypted` copies also hold this server's secret link keys, so linked
+/// devices still know it after a restore.
+pub fn collect(data_dir: &Path, server_id: &str, encrypted: bool) -> Res<(String, String)> {
     let snap = tempfile::tempdir().map_err(err("Temporary folder"))?;
     let written = crate::backup_databases(data_dir, snap.path())
         .map_err(|e| format!("Copying the databases: {e}"))?;
@@ -419,7 +422,8 @@ pub fn collect(data_dir: &Path, server_id: &str) -> Res<(String, String)> {
             files.insert(rel, b64.encode(&bytes));
         }
     }
-    for extra in ["server-id", "libraries.json"] {
+    let keys = encrypted.then_some(crate::links::KEYS);
+    for extra in ["server-id", "libraries.json"].into_iter().chain(keys) {
         if let Ok(bytes) = std::fs::read(data_dir.join(extra)) {
             hash_input.push((extra.into(), bytes.clone()));
             files.insert(extra.into(), b64.encode(&bytes));
@@ -1032,9 +1036,11 @@ pub async fn run(s: &AppState, id: &str, force: bool) -> Res<Run> {
     let data_dir = s.inner.config.data_dir.clone();
     let server_id = s.inner.server_id();
     let result: Res<Run> = async {
-        let (payload, hash) = tokio::task::spawn_blocking(move || collect(&data_dir, &server_id))
-            .await
-            .map_err(err("Collecting"))??;
+        let encrypted = !t.password.is_empty();
+        let (payload, hash) =
+            tokio::task::spawn_blocking(move || collect(&data_dir, &server_id, encrypted))
+                .await
+                .map_err(err("Collecting"))??;
         if !force && hash == t.last_hash {
             return Ok(Run {
                 at: now.timestamp(),
