@@ -20,6 +20,8 @@ data class ExternalRequest(
     /** Artists you play most or follow, and artists that sound like them: your server ranks their songs a little higher and sends them nowhere. */
     val taste: List<String> = emptyList(),
     val alike: List<String> = emptyList(),
+    /** Look for playlists too (an older server finds none). */
+    val playlists: Boolean = false,
 )
 
 @Serializable
@@ -46,6 +48,22 @@ data class ExternalHit(
     val embed: String? = null,
     /** How good a result it is, in percent; under 60 is a loose match (none from an older server). */
     val score: Int? = null,
+)
+
+/** A playlist found on a service. */
+@Serializable
+data class ExternalPlaylist(
+    val service: String,
+    val id: String,
+    val title: String,
+    /** Who made it. */
+    val owner: String? = null,
+    /** How many songs, when the service says. */
+    val count: Int? = null,
+    val image: String? = null,
+    val url: String,
+    /** The service's player for the whole playlist. */
+    val embed: String? = null,
 )
 
 /** A song found online, as the song Song info shows. Only for showing: nothing plays it. */
@@ -152,6 +170,8 @@ data class ExternalSource(val service: String, val found: Int = 0, val error: St
 @Serializable
 data class ExternalResult(
     val results: List<ExternalHit> = emptyList(),
+    /** Only when asked for. */
+    val playlists: List<ExternalPlaylist> = emptyList(),
     val sources: List<ExternalSource> = emptyList(),
     val lookups: List<Lookup> = emptyList(),
     /** What YouTube thinks was meant, when the search looks misspelled. */

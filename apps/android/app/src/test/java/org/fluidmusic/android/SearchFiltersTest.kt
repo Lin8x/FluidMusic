@@ -62,8 +62,22 @@ class NetStateTest {
         assertEquals(listOf("by", "artist"), list.filtered(f.copy(within = Within.Artists)).map { it.ref })
         assertEquals(listOf("named", "artist", "album"), list.filtered(f.copy(within = Within.Titles)).map { it.ref })
         assertEquals(listOf("album"), list.filtered(f.copy(within = Within.Albums)).map { it.ref })
-        assertEquals(listOf(Within.Everything to 4, Within.Titles to 3, Within.Artists to 2, Within.Albums to 1), list.withinCounts(f))
+        assertEquals(listOf(Within.Everything to 4, Within.Titles to 3, Within.Artists to 2, Within.Albums to 1, Within.Playlists to 0), list.withinCounts(f))
         assertTrue(matchesWithin(null, "Daft Punk", null, Within.Artists, "punk daft"))
+    }
+
+    @Test
+    fun searchesInPlaylists() {
+        val list = listOf(
+            Hit("song", Kind.Song, "Your library", title = "Night"),
+            Hit("mine", Kind.Playlist, "Your library"),
+            Hit("yt", Kind.Playlist, "YouTube", artist = "Harbor Lights"),
+        )
+        // Keeps what the service found, whatever its name.
+        assertEquals(listOf("mine", "yt"), list.filtered(Filters(q = "night", within = Within.Playlists)).map { it.ref })
+        assertEquals(listOf(Kind.Song to 1, Kind.Playlist to 2), list.kindCounts(Filters()))
+        assertTrue(org.fluidmusic.android.data.nameMatches("Café Jazz", "cafe"))
+        assertTrue(!org.fluidmusic.android.data.nameMatches("Gym", "  "))
     }
 
     @Test

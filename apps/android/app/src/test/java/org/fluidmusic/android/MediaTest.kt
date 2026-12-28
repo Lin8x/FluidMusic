@@ -18,6 +18,7 @@ import org.fluidmusic.android.data.TransitionInput
 import org.fluidmusic.android.data.TransitionPlan
 import org.fluidmusic.android.data.activeLine
 import org.fluidmusic.android.data.applyImport
+import org.fluidmusic.android.data.PICK_FADE_IN_MAX
 import org.fluidmusic.android.data.crossfadeGain
 import org.fluidmusic.android.data.deckVolume
 import org.fluidmusic.android.data.fadeGains
@@ -284,6 +285,10 @@ class MediaTest {
         assertEquals(0.0, crossfadeGain(0.0, 200.0, 1.0, 6, true, true, true), 1e-6)
         assertEquals(kotlin.math.sin(PI / 4), crossfadeGain(3.0, 200.0, 1.0, 6, true, true, true), 1e-6)
         assertEquals(1.0, crossfadeGain(7.0, 200.0, 1.0, 6, true, true, true), 0.0)
+        // A song you pressed fades in faster.
+        assertEquals(0.0, crossfadeGain(0.0, 200.0, 1.0, 6, true, true, true, PICK_FADE_IN_MAX), 1e-6)
+        assertEquals(kotlin.math.sin(PI / 4), crossfadeGain(0.75, 200.0, 1.0, 6, true, true, true, PICK_FADE_IN_MAX), 1e-6)
+        assertEquals(1.0, crossfadeGain(2.0, 200.0, 1.0, 6, true, true, true, PICK_FADE_IN_MAX), 0.0)
     }
 
     @Test

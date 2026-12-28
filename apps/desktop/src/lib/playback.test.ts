@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deckVolume, fadeGains, fadeLength, gainFactor, nextSpeed, planTransition, type TransitionInput } from './playback';
+import { deckVolume, fadeGains, fadeLength, gainFactor, nextSpeed, pickFade, planTransition, type TransitionInput } from './playback';
 
 describe('ReplayGain', () => {
   it('turns hundredths of a dB into a volume factor, track gain first', () => {
@@ -66,6 +66,14 @@ describe('crossfade and gapless scheduling', () => {
     expect(fadeLength(12, 10)).toBe(5);
     expect(fadeLength(0, 300)).toBe(0);
     expect(planTransition(at({ crossfade: 12, duration: 10, position: 5 }))).toEqual({ action: 'fade', fade: 5 });
+  });
+
+  it('blends in a song you press over 3 s at most', () => {
+    expect(pickFade(0, 200)).toBe(0);
+    expect(pickFade(3, 200)).toBe(3);
+    expect(pickFade(12, 200)).toBe(3);
+    expect(pickFade(12, 4)).toBe(2);
+    expect(pickFade(12, 0)).toBe(3);
   });
 
   it('never crossfades podcasts, but can still go gapless', () => {

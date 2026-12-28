@@ -7,6 +7,11 @@ import org.fluidmusic.android.data.NamePart
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.ExternalHit
+import org.fluidmusic.android.data.ExternalPlaylist
+import org.fluidmusic.android.data.Playlist
+import org.fluidmusic.android.data.ServiceIds
+import org.fluidmusic.android.data.inSearch
+import org.fluidmusic.android.data.nameMatches
 import org.fluidmusic.android.data.artistKey
 import org.fluidmusic.android.data.isBy
 import org.fluidmusic.android.data.ExternalResult
@@ -423,7 +428,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         delay(700)
         extBusy = true
         try {
-            ext = app.api!!.externalSearch(app.searchTaste.with(req)).also { disc?.log(it.lookups) }
+            ext = app.api!!.externalSearch(app.searchTaste.with(req).copy(playlists = true)).also { disc?.log(it.lookups) }
         } catch (e: Exception) {
             ext = ExternalResult(sources = listOf(ExternalSource("all", 0, if (e is org.fluidmusic.android.data.ApiException && (e.status == 403 || e.status == 404)) "your server doesn't offer this search yet" else "couldn't be reached")))
         } finally {
@@ -455,11 +460,15 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull(), title = it.name)) }
         found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
         plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
+        if (q.isNotBlank()) app.viewData.playlists.filter { nameMatches(it.name, q) }.forEach { add(Hit(it, Kind.Playlist, "Your library", "In your library")) }
+        ext?.playlists.orEmpty().forEach { add(Hit(it, Kind.Playlist, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", artist = it.owner)) }
         ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist)) }
     }
     val shown = hits.filtered(f)
     val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
     val artists = shown.filter { it.kind == Kind.Artist }.map { it.ref as Artist }
+    val myLists = shown.mapNotNull { it.ref as? Playlist }
+    val extLists = shown.mapNotNull { it.ref as? ExternalPlaylist }
     val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
     // Best first, across every source; loose matches fold away (see MatchScore.kt).
     var loose by remember(q) { mutableStateOf(false) }
@@ -498,6 +507,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     var openSongs by remember(q) { mutableStateOf(false) }
     var openOther by remember(q) { mutableStateOf(false) }
     var openFree by remember(q) { mutableStateOf(false) }
+    var openLists by remember(q) { mutableStateOf(false) }
     val looseCount = (freeAll.size + plugAll.size + extAll.size) - listOf(freeAll, plugAll).sumOf { l -> l.count { score(it) >= CLOSE_MATCH } } -
         extAll.count { extScore(it) >= CLOSE_MATCH }
     // Your own copy comes before the ones online when it fits what you typed at least as well.
@@ -515,15 +525,17 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         }
     }
     val scope = rememberCoroutineScope()
+    val downloads = rememberDownloads()
     Page {
         item {
             T("Search", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
             val done = { app.rememberSearch(q) }
-            if (LocalTv.current) TvTextField(q, { q = it }, "Songs, artists, albums, radio", onDone = done) else Field(q, { q = it }, "Songs, artists, albums, radio", onDone = done)
+            val hint = "Songs, artists, albums, playlists"
+            if (LocalTv.current) TvTextField(q, { q = it }, hint, onDone = done) else Field(q, { q = it }, hint, onDone = done)
             RecentSearches(q) { q = it }
         }
-        if (q.isNotBlank() && hits.isNotEmpty()) item {
+        if (q.isNotBlank() && (hits.isNotEmpty() || within != Within.Everything)) item {
             Spacer(Modifier.height(10.dp))
             val act = f.active()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -544,7 +556,22 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
             if (panel) FilterPanel(hits, f, { setF(it) }) { panel = false }
         }
         if (q.isNotBlank() && r != null && shown.isEmpty()) {
-            item { Spacer(Modifier.height(16.dp)); Muted("Nothing matches. Check the spelling, try fewer words, or clear a filter.") }
+            item {
+                Spacer(Modifier.height(16.dp))
+                Muted(
+                    when {
+                        within != Within.Playlists -> "Nothing matches. Check the spelling, try fewer words, or clear a filter."
+                        extReq != null && (extBusy || ext == null) -> "Searching for playlists…"
+                        else -> "No playlists match. Try fewer words."
+                    },
+                )
+            }
+        }
+        if (q.isNotBlank() && within == Within.Playlists && !app.inDecoy && !app.settings.inSearch(ServiceIds.YOUTUBE)) item {
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Muted("Playlists on YouTube aren't searched, because YouTube is off.")
+                Btn("Open Sources") { Nav.go(Route.Settings("Services")) }
+            }
         }
         if (artistName != null && artistNew.isNotEmpty()) {
             item {
@@ -577,6 +604,17 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
             }
         }
         if (!libFirst) librarySongs()
+        if (myLists.isNotEmpty() || extLists.isNotEmpty()) {
+            item {
+                val from = extLists.map { EXTERNAL_NAMES[it.service] ?: it.service }.distinct().joinToString(" and ")
+                Section("Playlists", if (extLists.isEmpty()) "Yours" else if (myLists.isEmpty()) "From $from" else "Yours, and from $from") {}
+            }
+            items(myLists.size) { i -> MyPlaylistRow(myLists[i]) }
+            // Searching in playlists shows them all.
+            val list = if (openLists || within == Within.Playlists) extLists else extLists.take(4)
+            items(list.size) { i -> ExtPlaylistRow(list[i], downloads) }
+            if (extLists.size > 4 && within != Within.Playlists) item { SeeMore(openLists, extLists.size - 4) { openLists = !openLists } }
+        }
         if (albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(albums) } }
         if (artists.isNotEmpty()) item {
             Section("Artists") {
@@ -728,6 +766,62 @@ internal fun ExtRow(h: ExternalHit, detail: String? = null, start: Boolean = fal
             SaveMenuButton(h.service, h.url, h.title)
         }
         ExtDots(h, open)
+    }
+}
+
+/** One of your playlists in the results. */
+@Composable
+private fun MyPlaylistRow(p: Playlist) {
+    Row(Modifier.fillMaxWidth().tappable { Nav.go(Route.Playlist(p.id)) }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        MediaArt(null, p.name, 44.dp, 4.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(p.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
+            Muted("Your playlist", 12.sp, maxLines = 1)
+        }
+    }
+}
+
+/** A playlist found online: tap to open it, or save every song through your server. */
+@Composable
+private fun ExtPlaylistRow(p: ExternalPlaylist, d: Downloads) {
+    val app = LocalApp.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember(p.url) { mutableStateOf(false) }
+    val name = EXTERNAL_NAMES[p.service] ?: p.service
+    // YouTube's own player won't run inside the app: open YouTube's page, as on the desktop.
+    val open = {
+        if (p.service != ServiceIds.YOUTUBE && p.embed != null) {
+            Embed.play(ExternalHit(p.service, p.id, p.title, p.owner, image = p.image, url = p.url, embed = p.embed))
+        } else {
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.url))) }
+                .onFailure { app.showToast("No app here can open $name") }
+        }
+        Unit
+    }
+    Row(Modifier.fillMaxWidth().tappable { open() }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        MediaArt(p.image, p.title, 44.dp, 4.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(p.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
+            Muted(listOfNotNull("Playlist", p.owner, name, p.count?.let { "$it ${if (it == 1) "song" else "songs"}" }).joinToString(" · "), 12.sp, maxLines = 1)
+        }
+        // A library on this phone downloads one song at a time.
+        if (d.ready && d.admin && !d.local && p.service in DOWNLOADABLE) {
+            Btn(if (busy) "Reading…" else "Save", enabled = !busy) {
+                busy = true
+                scope.launch {
+                    try {
+                        d.startPlaylist(p.url, false)
+                    } catch (e: Exception) {
+                        app.showToast(e.message ?: "That playlist didn't start")
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        }
     }
 }
 

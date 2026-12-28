@@ -33,6 +33,20 @@ struct SiteJob: Codable, Identifiable, Equatable {
 
 struct SiteJobs: Codable { var jobs: [SiteJob] }
 
+/// A playlist download started on your server: each song is its own download.
+struct PlaylistStart: Codable, Equatable {
+    var title: String?
+    var count: Int
+    var already: Int
+
+    var toast: String {
+        let name = title.map { "“\($0)”" } ?? "the playlist"
+        let todo = count - already
+        if todo == 0 { return "You already have every song in \(name)" }
+        return "Downloading \(todo) song\(todo == 1 ? "" : "s") from \(name)" + (already > 0 ? " (\(already) you already have are skipped)" : "") + "…"
+    }
+}
+
 /// What Your Library shows above your songs: the download running now, the
 /// ones waiting in the order they'll run, then the ones that didn't work.
 /// Finished ones are songs in the list by then. The server lists the newest first.

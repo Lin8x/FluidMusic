@@ -63,6 +63,15 @@ export function fadeLength(crossfade: number, durationReal: number): number {
   return Math.min(crossfade, durationReal / 2);
 }
 
+/** Pressing a song blends it in over at most this many seconds, so it's heard soon. */
+export const PICK_FADE_MAX = 3;
+
+/** Fade length when you press a song, Next or Back: the setting, but never long. */
+export function pickFade(crossfade: number, durationReal: number): number {
+  // Songs found online may not say how long they are.
+  return Math.min(PICK_FADE_MAX, durationReal > 0 ? fadeLength(crossfade, durationReal) : Math.max(0, crossfade));
+}
+
 /** What the player should do about the next item at this moment. */
 export function planTransition(i: TransitionInput): TransitionPlan {
   if (!i.hasNext || !(i.duration > 0) || !Number.isFinite(i.duration)) return { action: 'none' };

@@ -229,7 +229,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             aria-expanded={recent.length > 0}
             aria-controls="recent-searches"
             aria-activedescendant={recent[picked] ? `recent-${picked}` : undefined}
-            placeholder="Songs, artists, albums"
+            placeholder="Songs, artists, albums, playlists"
             aria-label="Search"
           />
           {q && (

@@ -37,6 +37,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.fluidmusic.android.R
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.ListenTracker
+import org.fluidmusic.android.data.PICK_FADE_IN_MAX
+import org.fluidmusic.android.data.PICK_FADE_OUT
 import org.fluidmusic.android.data.addEntry
 import org.fluidmusic.android.data.entryFor
 import org.fluidmusic.android.data.setPlayed
@@ -45,6 +47,7 @@ import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.crossfadeGain
 import org.fluidmusic.android.data.deckVolume
 import org.fluidmusic.android.data.episodeKey
+import org.fluidmusic.android.data.fadeGains
 import org.fluidmusic.android.data.gainFactor
 import org.fluidmusic.android.data.goOnWith
 import org.fluidmusic.android.data.orderWith
@@ -90,6 +93,13 @@ object Playback {
     private var ticker: Job? = null
     /** This song began by running into it from the previous one with a crossfade. */
     private var fadeIn = false
+    /** This song was pressed (or Next or Back was): it fades in faster. */
+    private var picked = false
+    /** You pressed another song: this one fades out first, then [leavingTo] changes to it. */
+    private var leaving: Job? = null
+    private var leavingTo: (() -> Unit)? = null
+    /** Volume factor while [leaving] (1 = none). */
+    private var leaveGain = 1.0
     /** The podcast episode playing and where it got to, so its progress can be saved after it changes. */
     private var lastEpisode: Track? = null
     private var lastPos = 0L
@@ -155,7 +165,7 @@ object Playback {
                 if (st == Player.STATE_ENDED) {
                     current?.radio?.let { state.showToast(state.str(R.string.radio_stopped, current!!.displayTitle)) }
                     if (current?.podcast != null) saveEpisode(done = true, now = true)
-                    if (current != null && !isLive && player.repeatMode == Player.REPEAT_MODE_OFF) runOut(auto = true)
+                    if (current != null && !isLive && leavingTo == null && player.repeatMode == Player.REPEAT_MODE_OFF) runOut(auto = true)
                 }
             }
 
@@ -180,6 +190,7 @@ object Playback {
                 lastEpisode = cur?.takeIf { it.podcast != null }
                 lastPos = 0
                 lastLen = cur?.duration_ms ?: 0
+                picked = false
                 fadeIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && state.settings.crossfade > 0 &&
                     cur?.podcast == null && prevTrack?.podcast == null && cur?.radio == null
                 applyRate()
@@ -267,6 +278,12 @@ object Playback {
     fun playTracks(list: List<Track>, start: Int = 0, external: Boolean = false) {
         if (list.isEmpty()) return
         remote?.takeIf { !external && it.target != null }?.let { return it.load(list, start) }
+        settle()
+        // Another device's "Play on" seeks or pauses right after: no waiting.
+        if (external) load(list, start) else leave { load(list, start) }
+    }
+
+    private fun load(list: List<Track>, start: Int) {
         saveEpisode(done = false, now = true)
         remember(withCurrent = true)
         session++
@@ -286,7 +303,61 @@ object Playback {
         lastPos = at
         lastLen = first.duration_ms
         fadeIn = false
+        picked = false
         applyRate()
+        applyVolume()
+    }
+
+    // ---------- pressing another song while one plays ----------
+
+    /**
+     * Runs [move] (which changes the song) with the crossfade: the song playing
+     * fades out quickly, then the new one fades in. At once when crossfade is
+     * off or nothing is sounding.
+     */
+    private fun leave(move: () -> Unit) {
+        settle()
+        val t = current
+        val fades = state.settings.crossfade > 0 && t != null && t.podcast == null && t.radio == null &&
+            player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playerError == null
+        // Pressed again before the last one was heard: nothing to fade out.
+        if (!fades || !player.isPlaying || player.volume < 0.05f) return arrive(fades, move)
+        leavingTo = move
+        leaving = state.scope.launch {
+            val start = System.nanoTime()
+            val level = leaveGain
+            while (isActive) {
+                val p = (System.nanoTime() - start) / 1e9 / PICK_FADE_OUT
+                leaveGain = level * fadeGains(p).out
+                applyVolume()
+                if (p >= 1) break
+                delay(20)
+            }
+            settle()
+        }
+    }
+
+    /** Changes the song now if one is on its way out. */
+    private fun settle() {
+        val move = leavingTo ?: return
+        leavingTo = null
+        leaving?.cancel()
+        leaving = null
+        // Paused meanwhile (a headset, a call): the new song waits too.
+        val paused = !player.playWhenReady
+        arrive(!paused, move)
+        if (paused) player.pause()
+    }
+
+    private fun arrive(fades: Boolean, move: () -> Unit) {
+        // Silent until the new song's own fade is set, so there's no blip in between.
+        if (fades) leaveGain = 0.0
+        move()
+        if (fades && current?.podcast == null && current?.radio == null) {
+            fadeIn = true
+            picked = true
+        }
+        leaveGain = 1.0
         applyVolume()
     }
 
@@ -316,8 +387,8 @@ object Playback {
         val canFade = t?.podcast == null && t?.radio == null && queue.getOrNull(index + 1)?.podcast == null
         val hasNext = player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
         val dur = player.duration.takeIf { it > 0 } ?: t?.duration_ms ?: 0
-        val fade = crossfadeGain(player.currentPosition / 1000.0, dur / 1000.0, rate.toDouble(), s.crossfade, hasNext, canFade, fadeIn)
-        player.volume = deckVolume(1.0, gainFactor(t, s.normalize), fade).toFloat()
+        val fade = crossfadeGain(player.currentPosition / 1000.0, dur / 1000.0, rate.toDouble(), s.crossfade, hasNext, canFade, fadeIn, if (picked) PICK_FADE_IN_MAX else Double.MAX_VALUE)
+        player.volume = deckVolume(1.0, gainFactor(t, s.normalize), fade * leaveGain).toFloat()
     }
 
     private fun startTicker() {
@@ -362,6 +433,7 @@ object Playback {
 
     /** Skips back or forward by `deltaS` seconds (podcasts: −15 / +30). */
     fun skipBy(deltaS: Int) {
+        settle()
         if (isLive) return
         val d = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         player.seekTo((player.currentPosition + deltaS * 1000L).coerceIn(0, d))
@@ -377,6 +449,10 @@ object Playback {
 
     fun toggle() {
         remoteTarget()?.let { r -> return r.command(if (r.targetState?.playing == true) "pause" else "play") }
+        if (leavingTo != null) {
+            settle()
+            return player.pause()
+        }
         if (player.isPlaying) player.pause() else {
             // A live stream paused for a while is stale: rejoin it live.
             if (isLive) player.seekToDefaultPosition()
@@ -386,22 +462,31 @@ object Playback {
 
     fun next(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("next") }
+        settle()
         if (isLive || player.mediaItemCount == 0) return
         when {
-            player.hasNextMediaItem() -> goOn { player.seekToNextMediaItem() }
+            player.hasNextMediaItem() -> {
+                val was = current?.id
+                // If the song ended while it faded out, the next one already plays.
+                leave { if (current?.id == was) goOn { player.seekToNextMediaItem() } }
+            }
             // Repeating one song counts as having no next one: Next goes round.
-            player.repeatMode != Player.REPEAT_MODE_OFF -> startOver()
+            player.repeatMode != Player.REPEAT_MODE_OFF -> leave { startOver() }
             else -> runOut(auto = false)
         }
     }
 
     fun previous(external: Boolean = false) {
         if (!external) remoteTarget()?.let { return it.command("previous") }
+        settle()
         if (isLive || player.mediaItemCount == 0) return
         // Turned on in Settings: the first press starts the song over.
-        if (state.settings.backRestarts && player.currentPosition > 3000) return goOn { player.seekTo(0) }
+        if (state.settings.backRestarts && player.currentPosition > 3000) {
+            fadeIn = false
+            return goOn { player.seekTo(0) }
+        }
         val before = if (index == from && !looped) takeEarlier() else null
-        goOn {
+        val move: () -> Unit = {
             when {
                 before != null && insert(before, index, order().indexOf(index)) -> {
                     from = index - 1
@@ -413,6 +498,8 @@ object Playback {
                 else -> player.seekTo(0)
             }
         }
+        val changes = before != null || looped || player.hasPreviousMediaItem()
+        if (changes) leave { goOn(move) } else goOn(move)
     }
 
     /** Moves to another song, and plays on when the last one had ended. */
@@ -460,7 +547,7 @@ object Playback {
             },
         ) == true
         fun otherwise() {
-            if (!auto || s.nextLoop) startOver() else stopped = coming
+            if (!auto || s.nextLoop) leave { startOver() } else stopped = coming
         }
         if (!s.autoplay) return otherwise()
         picking = true
@@ -474,9 +561,9 @@ object Playback {
             if (at != session || current?.id != last.id || remoteTarget() != null) return@launch
             when {
                 // A download arrived meanwhile: that's next.
-                player.hasNextMediaItem() -> goOn { player.seekToNextMediaItem() }
+                player.hasNextMediaItem() -> leave { goOn { player.seekToNextMediaItem() } }
                 append(picks) -> {
-                    goOn { player.seekToNextMediaItem() }
+                    leave { goOn { player.seekToNextMediaItem() } }
                     state.showToast("Playing similar songs. Change this in Settings › Playback")
                 }
                 else -> otherwise()
@@ -609,9 +696,13 @@ object Playback {
                 put("position_ms", kotlinx.serialization.json.JsonPrimitive(ms))
             })
         }
+        settle()
+        fadeIn = false
         player.seekTo(ms)
     }
+
     fun toggleShuffle() {
+        settle()
         // A new order: Back still goes to what you heard.
         remember(withCurrent = false)
         from = index
@@ -630,21 +721,28 @@ object Playback {
     }
 
     fun playNext(t: Track) {
+        settle()
         if (queue.isEmpty()) return playTracks(listOf(t))
         if (!insertNext(t)) return
         state.showToast("${t.displayTitle} plays next")
     }
 
     fun addToQueue(t: Track) {
+        settle()
         if (queue.isEmpty()) return playTracks(listOf(t))
         if (!append(listOf(t))) return
         state.showToast("Added ${t.displayTitle} to the queue")
     }
 
     fun jumpTo(i: Int) {
-        player.seekTo(i, 0)
-        resume()
-        player.play()
+        // Instead of the song pressed just before: [i] is a place in the queue as it is now.
+        leaving?.cancel()
+        leavingTo = null
+        leave {
+            player.seekTo(i, 0)
+            resume()
+            player.play()
+        }
     }
 
     /**
@@ -676,6 +774,7 @@ object Playback {
     /** Takes deleted songs out of the queue; when one is playing, the next song that stays takes over. */
     fun drop(ids: Set<Long>) {
         if (!::player.isInitialized) return
+        settle()
         for (i in queue.indices.reversed()) {
             if (!queue[i].isLibrary || queue[i].id !in ids) continue
             // The song you picked is deleted: what plays after it takes its place for Back.
@@ -689,6 +788,7 @@ object Playback {
 
     /** In decoy mode, songs outside the decoy leave the queue (and stop if playing). */
     fun restrictTo(visible: (Track) -> Boolean) {
+        settle()
         if (queue.all(visible)) return
         val cur = current
         if (cur != null && !visible(cur)) {

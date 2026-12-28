@@ -129,7 +129,7 @@
     <string name="playback_gapless">Gapless playback</string>
     <string name="playback_gapless_sub">No silence between songs that run into each other.</string>
     <string name="playback_crossfade">Crossfade</string>
-    <string name="playback_crossfade_sub">Blend the end of one song into the next.</string>
+    <string name="playback_crossfade_sub">Blend one song into the next, also when you press a new one.</string>
     <string name="playback_crossfade_off">Off</string>
     <string name="playback_crossfade_secs">%1$d s</string>
     <string name="playback_normalize">Even out volume</string>

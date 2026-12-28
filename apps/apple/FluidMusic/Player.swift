@@ -13,7 +13,8 @@ import SwiftUI
 /// - Gapless: the next song is queued in the AVQueuePlayer ahead of time, so
 ///   it starts the moment this one ends.
 /// - Crossfade: the volume fades out over the last seconds of a song and the
-///   next one fades in (podcasts never fade).
+///   next one fades in (podcasts never fade). Pressing a song, Next or Back
+///   does the same, faster.
 /// - Even out volume: each song's ReplayGain, never above full volume.
 /// - Podcasts: their own speed, −15/+30 s, resume where you left off, and
 ///   progress saved (and synced) on pause, at the end and every 30 s.
@@ -67,6 +68,11 @@ final class Player {
     @ObservationIgnored private var fadeTask: Task<Void, Never>?
     /// When fading out: how long the next song fades in for.
     @ObservationIgnored private var fadeInLength: Double = 0
+    /// You pressed another song: this one fades out first, then `leavingTo` changes to it.
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+    @ObservationIgnored private var leavingTo: (() -> Void)?
+    /// Volume factor while `leaving` (1 = none).
+    @ObservationIgnored private var leaveGain: Double = 1
     @ObservationIgnored private var lastProgressKey = ""
     @ObservationIgnored private var lastProgressAt = Date.distantPast
     /// Decides when a play counts for listening history and Rewind (same rule as the other apps).
@@ -338,10 +344,12 @@ final class Player {
         fadeTask?.cancel()
         fade = 0
         applyVolume()
-        let start = Date()
+        var start = Date()
         fadeTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
+                // Still loading: the fade starts once it's heard.
+                if self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate { start = Date() }
                 let p = Date().timeIntervalSince(start) / max(0.05, len)
                 self.fade = fadeGains(p).incoming
                 self.applyVolume()
@@ -364,9 +372,56 @@ final class Player {
         applyVolume()
     }
 
+    // MARK: pressing another song while one plays
+
+    /// Runs `move` (which changes the song) with the crossfade: the song playing
+    /// fades out quickly, then the new one fades in. At once when crossfade is
+    /// off or nothing is sounding.
+    private func leave(_ move: @escaping () -> Void) {
+        settle()
+        let fades = (app?.settings.crossfade ?? 0) > 0 && loadedTrack != nil && loadedTrack?.podcast == nil
+            && loadedTrack?.radio == nil && player.currentItem != nil && player.rate > 0
+        // Pressed again before the last one was heard: nothing to fade out.
+        guard fades, player.timeControlStatus == .playing, player.volume > 0.05 else { return arrive(fades, move) }
+        leavingTo = move
+        let start = Date()
+        let level = leaveGain
+        leaving = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let p = Date().timeIntervalSince(start) / PICK_FADE_OUT
+                self.leaveGain = level * fadeGains(p).out
+                self.applyVolume()
+                if p >= 1 { return self.settle() }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+    }
+
+    /// Changes the song now if one is on its way out.
+    private func settle() {
+        guard let move = leavingTo else { return }
+        leavingTo = nil
+        leaving?.cancel()
+        leaving = nil
+        // Paused meanwhile (a call): the new song waits too.
+        let paused = player.currentItem != nil && player.rate == 0
+        arrive(!paused, move)
+        if paused { player.pause() }
+    }
+
+    private func arrive(_ fades: Bool, _ move: () -> Void) {
+        // Silent until the new song's own fade is set, so there's no blip in between.
+        if fades { leaveGain = 0 }
+        move()
+        if fades, let t = loadedTrack, t.podcast == nil, t.radio == nil { startFadeIn(PICK_FADE_IN) }
+        leaveGain = 1
+        applyVolume()
+    }
+
     /// Your volume (the system's) × ReplayGain × fade, never above 1.
     private func applyVolume() {
-        let v = Float(deckVolume(1, gainFactor(loadedTrack, on: app?.settings.normalize ?? false), fade))
+        let v = Float(deckVolume(1, gainFactor(loadedTrack, on: app?.settings.normalize ?? false), fade * leaveGain))
         if player.volume != v { player.volume = v }
     }
 
@@ -416,6 +471,12 @@ final class Player {
     func play(_ list: [Track], start: Int = 0, fromRemote: Bool = false) {
         guard !list.isEmpty else { return }
         if let r = routed(fromRemote) { return r.load(list, start: start) }
+        settle()
+        // Another device's "Play on" seeks or pauses right after: no waiting.
+        if fromRemote { begin(list, at: start) } else { leave { self.begin(list, at: start) } }
+    }
+
+    private func begin(_ list: [Track], at start: Int) {
         remember(withCurrent: true)
         session += 1
         looped = false
@@ -441,6 +502,8 @@ final class Player {
 
     func toggle(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": (r.targetState?.playing ?? false) ? "pause" : "play"]) }
+        // Pausing while a song fades out: the new one waits, paused.
+        settle()
         if player.rate > 0 {
             player.pause()
             if let t = loadedTrack, t.podcast != nil { saveProgress(t, done: false, now: true) }
@@ -463,7 +526,7 @@ final class Player {
             load()
         } else if repeatMode != 0 {
             startOver()
-        } else {
+        } else if leavingTo == nil {
             runOut(auto: auto)
         }
     }
@@ -532,7 +595,7 @@ final class Player {
     }
 
     private func withoutSimilar(auto: Bool, coming: Bool) {
-        if !auto || app?.settings.nextLoop != false { return startOver() }
+        if !auto || app?.settings.nextLoop != false { return leave { self.startOver() } }
         if coming { waiting = session }
         stopAtEnd()
     }
@@ -543,8 +606,10 @@ final class Player {
         let at = queue.count
         queue += songs
         order += songs.indices.map { at + $0 }
-        index = at
-        load()
+        leave {
+            self.index = at
+            self.load()
+        }
         app?.showToast("Playing similar songs. Change this in Settings › Playback")
     }
 
@@ -569,18 +634,28 @@ final class Player {
 
     func next(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "next"]) }
+        settle()
         if isLive { return }
-        advance(auto: false)
+        // With no next song, similar ones are picked first (see runOut).
+        guard repeatMode != 0 || order.last != index else { return advance(auto: false) }
+        let was = index
+        // If the song ended while it faded out, the next one already plays.
+        leave { if self.index == was { self.advance(auto: false) } }
     }
 
     func previous(fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "previous"]) }
+        settle()
         if isLive { return }
         // Turned on in Settings: the first press starts the song over.
         if app?.settings.backRestarts == true, position > 3 {
             seek(0)
             return
         }
+        leave { self.goBack() }
+    }
+
+    private func goBack() {
         guard let pos = order.firstIndex(of: index) else { return }
         if pos <= from, !looped, let before = takeEarlier() {
             // Right before the current song, so Next comes back to where you were.
@@ -598,6 +673,7 @@ final class Player {
 
     func seek(_ seconds: Double, fromRemote: Bool = false) {
         if let r = routed(fromRemote) { return r.send(["action": "seek", "position_ms": Int64(seconds * 1000)]) }
+        settle()
         if isLive { return }
         cancelFade()
         player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
@@ -620,6 +696,7 @@ final class Player {
     }
 
     func toggleShuffle() {
+        settle()
         // A new order: Back still goes to what you heard.
         remember(withCurrent: false)
         shuffle.toggle()
@@ -631,11 +708,13 @@ final class Player {
     }
 
     func cycleRepeat() {
+        settle()
         repeatMode = (repeatMode + 1) % 3
         dropNext()
     }
 
     func playNext(_ t: Track) {
+        settle()
         if queue.isEmpty { return play([t]) }
         insertNext(t)
         app?.showToast("\(t.displayTitle) plays next")
@@ -650,6 +729,7 @@ final class Player {
     }
 
     func addToQueue(_ t: Track) {
+        settle()
         if queue.isEmpty { return play([t]) }
         queue.append(t)
         order.append(queue.count - 1)
@@ -658,13 +738,19 @@ final class Player {
     }
 
     func jump(to i: Int) {
-        guard queue.indices.contains(i) else { return }
-        index = i
-        load()
+        // Instead of the song pressed just before: `i` is a place in the queue as it is now.
+        leaving?.cancel()
+        leavingTo = nil
+        leave {
+            guard self.queue.indices.contains(i) else { return }
+            self.index = i
+            self.load()
+        }
     }
 
     /// Takes deleted songs out of the queue; when one is playing, the next song that stays takes over.
     func drop(_ ids: Set<Int64>) {
+        settle()
         let stays = queue.indices.filter { !(queue[$0].isLibrary && ids.contains(queue[$0].id)) }
         guard stays.count < queue.count else { return }
         let place = Dictionary(uniqueKeysWithValues: stays.enumerated().map { ($0.element, $0.offset) })
@@ -685,6 +771,7 @@ final class Player {
 
     /// In decoy mode, songs outside the decoy leave the queue (and stop if playing).
     func restrict(to visible: (Track) -> Bool) {
+        settle()
         guard !queue.allSatisfy(visible) else { return }
         if let t = current, !visible(t) {
             cancelFade()

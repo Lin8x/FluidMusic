@@ -760,7 +760,7 @@ struct PlaybackSettings: View {
                 }
                 Toggle("Even out volume", isOn: Binding(get: { app.settings.normalize }, set: { v in app.updateSettings { $0.normalize = v } }))
             } header: { Text("Between songs") } footer: {
-                Text("Gapless leaves no silence between songs that run into each other. Crossfade blends the end of one song into the next. Even out volume uses ReplayGain tags so every song plays at the same loudness.")
+                Text("Gapless leaves no silence between songs that run into each other. Crossfade blends one song into the next, also when you press a new one. Even out volume uses ReplayGain tags so every song plays at the same loudness.")
             }
             Section {
                 Picker("Podcast speed", selection: Binding(get: { app.settings.podcastSpeed }, set: { v in app.updateSettings { $0.podcastSpeed = v } })) {

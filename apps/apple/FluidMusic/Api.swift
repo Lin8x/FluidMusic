@@ -426,6 +426,12 @@ extension Api {
         let (_, data, _) = try await request("POST", "/api/discover/save/\(q(id))", timeout: 600)
         return try JSONDecoder().decode(Saved.self, from: data).duplicate
     }
+    /// Every song of a playlist, each its own download; songs you have are skipped.
+    func startPlaylistDownload(_ url: String) async throws -> PlaylistStart {
+        // Reading a long playlist takes a while.
+        let (_, data, _) = try await request("POST", "/api/downloads/playlist", body: json(["url": url, "video": false]), headers: jsonHeader, timeout: 100)
+        return try JSONDecoder().decode(PlaylistStart.self, from: data)
+    }
     func removeSiteDownload(_ id: String) async throws { _ = try await request("DELETE", "/api/downloads/\(q(id))") }
 
     func plugins() async throws -> PluginList { try await get("/api/plugins") }
