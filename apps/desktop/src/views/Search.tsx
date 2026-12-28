@@ -27,7 +27,7 @@ import {
 import { api, go, settings } from "../lib/store";
 import { inDecoy, viewData, resolveKeys, type Playlist } from "../lib/profiles";
 import { logLookups } from "../lib/discovery";
-import { EXTERNAL_NAMES, externalRequest } from "../lib/services";
+import { EXTERNAL_NAMES, externalRequest, inSearch } from "../lib/services";
 import { playExternal } from "../components/EmbedPlayer";
 import { FoundList, useOwned } from "../components/Found";
 import { FollowButton } from "../components/Follow";
@@ -353,8 +353,13 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
       <div class="page">
         <h1>Search</h1>
         <p class="muted">
-          Find songs, albums and artists in your library, live radio and free
-          music, all at once. Press / to search from anywhere.
+          Find songs, albums, artists and playlists in your library and online,
+          live radio and free music, all at once. Press / to search from
+          anywhere.
+        </p>
+        <p class="muted">
+          For playlists on YouTube, type a name and choose Playlists under
+          “Search in”.
         </p>
         <div class="sec-h">
           <h2>Browse</h2>
@@ -415,6 +420,7 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
   const kinds = kindCounts(hits, fq);
   const chips = activeChips(f);
   const parts = withinCounts(hits, fq);
+  const allLists = open.lists || f.within === "Playlists";
   const of = (t: Ref["t"]) => shown.filter((h) => h.ref.t === t);
   const freeShown = of("track")
     .filter((h) => h.src !== "Your library")
@@ -655,8 +661,17 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
       )}
       {shown.length === 0 && (
         <p class="muted">
-          Nothing matches. Check the spelling, try fewer words, or clear a
-          filter.
+          {f.within === "Playlists"
+            ? "No playlists match. Try fewer words."
+            : "Nothing matches. Check the spelling, try fewer words, or clear a filter."}
+        </p>
+      )}
+      {f.within === "Playlists" && !inDecoy.value && !inSearch(settings.value, "youtube") && (
+        <p class="muted">
+          Playlists on YouTube aren't searched, because YouTube is off.{" "}
+          <button class="b lnk" onClick={() => go({ name: "settings", section: "services" })}>
+            Open Sources
+          </button>
         </p>
       )}
       {artistName && (artistNew.length > 0 || artistFree.length > 0) && (
@@ -704,18 +719,18 @@ export function Search({ q, within }: { q?: string; within?: Within }) {
                 ? "Yours, and from the services you search"
                 : myLists.length
                   ? "Yours"
-                  : "Play one here, or save it to your library"}
+                  : "Click one to open it, or save it to your library"}
             </span>
           </div>
           <div class="found-list">
             {myLists.map((p) => (
               <MyPlaylistRow p={p} />
             ))}
-            {(open.lists ? extLists : extLists.slice(0, 6)).map((p) => (
+            {(allLists ? extLists : extLists.slice(0, 6)).map((p) => (
               <PlaylistRow key={`${p.service}:${p.id}`} p={p} />
             ))}
           </div>
-          {extLists.length > 6 && (
+          {extLists.length > 6 && f.within !== "Playlists" && (
             <button class="b lnk see-more" onClick={() => opener("lists")(!open.lists)}>
               {open.lists ? "Show fewer" : `See ${extLists.length - 6} more playlists`}
             </button>
