@@ -44,6 +44,18 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(again, s)
     }
 
+    func testReadsPlaylists() throws {
+        let new = #"{"results":[],"playlists":[{"service":"youtube","id":"PL1","title":"Harbor mix","owner":"Juniper","count":25,"image":null,"url":"https://www.youtube.com/playlist?list=PL1","embed":null}],"sources":[],"lookups":[]}"#
+        let r = try JSONDecoder().decode(ExternalResult.self, from: Data(new.utf8))
+        XCTAssertEqual(r.playlists?.first?.line, "Playlist · Juniper · YouTube · 25 songs")
+        // An older server sends none.
+        let old = try JSONDecoder().decode(ExternalResult.self, from: Data(#"{"results":[],"sources":[],"lookups":[]}"#.utf8))
+        XCTAssertNil(old.playlists)
+        XCTAssertTrue(nameMatches("Café Jazz", "cafe"))
+        XCTAssertFalse(nameMatches("Gym", "  "))
+        XCTAssertEqual(PlaylistStart(title: "Harbor mix", count: 25, already: 5).toast, "Downloading 20 songs from “Harbor mix” (5 you already have are skipped)…")
+    }
+
     func testCopyQuery() {
         let h = ExternalHit(service: "youtube", id: "x", title: "Harbor Lights (2023 Remaster)", artist: "Mira Vale, Juniper", url: "https://example.org")
         XCTAssertEqual(h.copyQuery, "Mira Vale Harbor Lights")

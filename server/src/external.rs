@@ -349,8 +349,9 @@ fn yt_playlist(
     if !safe_id(id) {
         return None;
     }
-    // A mix ("RD…") is made up for each viewer and can't be saved.
-    if id.starts_with("RD") {
+    // A mix ("RD…") is made up for each viewer and can't be saved. YouTube
+    // Music's own playlists ("RDCLAK…") are the same for everyone.
+    if id.starts_with("RD") && !id.starts_with("RDCLAK") {
         return None;
     }
     Some(PlaylistHit {
@@ -1270,21 +1271,22 @@ pub async fn search(
         lookups.push(lookup("soundcloud.com", format!("search: {q}")));
     }
     let mut corrected = None;
+    let mut no_lists = false;
     let (yt, spr, scr) = tokio::join!(
         async {
             if req.youtube && !q.is_empty() {
                 let (songs, pl) = tokio::join!(youtube(http, ep, &q, catalog, limit), async {
                     if lists {
-                        youtube_lists(http, ep, &q, catalog, list_limit)
-                            .await
-                            .unwrap_or_default()
+                        youtube_lists(http, ep, &q, catalog, list_limit).await
                     } else {
-                        Vec::new()
+                        Ok(Vec::new())
                     }
                 });
                 Some(songs.map(|(s, c)| {
                     corrected = c;
-                    (s, pl)
+                    // Songs still show when only the playlists fail, but the app hears about it.
+                    no_lists = pl.is_err();
+                    (s, pl.unwrap_or_default())
                 }))
             } else {
                 None
@@ -1310,6 +1312,9 @@ pub async fn search(
     let (mut results, mut playlists, mut sources) = (Vec::new(), Vec::new(), Vec::new());
     if let Some(r) = yt {
         done("youtube", r, &mut results, &mut playlists, &mut sources);
+        if no_lists && let Some(s) = sources.last_mut() {
+            s.error = Some("playlists couldn't be searched".into());
+        }
     }
     if let Some(r) = spr {
         done("spotify", r, &mut results, &mut playlists, &mut sources);
@@ -2416,6 +2421,8 @@ mod tests {
                 {"lockupViewModel": {"contentId": "vid1", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"}},
                 {"lockupViewModel": {"contentId": "RDmix", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
                     "metadata": {"lockupMetadataViewModel": {"title": {"content": "Mix - Velvet Comet"}}}}},
+                {"lockupViewModel": {"contentId": "RDCLAK5uy_shape03", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                    "metadata": {"lockupMetadataViewModel": {"title": {"content": "Velvet Loft"}}}}},
                 {"playlistRenderer": {
                     "playlistId": "PLoldShape02",
                     "title": {"simpleText": "Best of Velvet Comet"},
@@ -2432,7 +2439,7 @@ mod tests {
     fn reads_youtube_playlists() {
         let c = Catalog::default();
         let p = youtube_playlists(&page(&yt_playlist_data()), &c, 10);
-        assert_eq!(p.len(), 2);
+        assert_eq!(p.len(), 3, "a mix made for you is left out");
         assert_eq!(p[0].id, "PLnewShape01");
         assert_eq!(p[0].title, "Velvet Comet Essentials");
         assert_eq!(p[0].owner.as_deref(), Some("Velvet Comet"));
@@ -2449,9 +2456,11 @@ mod tests {
             c.url(p[0].image.as_deref().unwrap()).as_deref(),
             Some("https://i.ytimg.com/vi/x1/hqdefault.jpg")
         );
-        assert_eq!(p[1].id, "PLoldShape02");
-        assert_eq!(p[1].owner.as_deref(), Some("Robot Fan"));
-        assert_eq!(p[1].count, Some(25));
+        // One of YouTube Music's own.
+        assert_eq!(p[1].id, "RDCLAK5uy_shape03");
+        assert_eq!(p[2].id, "PLoldShape02");
+        assert_eq!(p[2].owner.as_deref(), Some("Robot Fan"));
+        assert_eq!(p[2].count, Some(25));
         assert_eq!(
             youtube_playlists(&page(&yt_playlist_data()), &c, 1).len(),
             1
@@ -2551,11 +2560,15 @@ mod tests {
         let data = yt_data();
         let app = axum::Router::new()
             .route("/results", get(move |q: axum::extract::Query<HashMap<String, String>>| {
-                let d = if q.contains_key("sp") { yt_playlist_data() } else { data.clone() };
-                async move { axum::response::Html(page(&d)) }
+                let lists = q.contains_key("sp");
+                let d = if lists { yt_playlist_data() } else { data.clone() };
+                // Playlists fail for this one search.
+                let ok = !(lists && q["search_query"] == "Harbor Lights");
+                let status = if ok { axum::http::StatusCode::OK } else { axum::http::StatusCode::BAD_GATEWAY };
+                async move { (status, axum::response::Html(page(&d))) }
             }))
             .route("/youtubei/v1/search", post(|b: axum::Json<Value>| async move {
-                assert_eq!(b["query"], "harbor lights");
+                assert!(b["query"].as_str().unwrap().eq_ignore_ascii_case("harbor lights"));
                 assert_eq!(b["context"]["client"]["clientName"], "WEB_REMIX");
                 axum::Json(ytm_data())
             }))
@@ -2647,10 +2660,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 ("youtube", "PLnewShape01"),
+                ("youtube", "RDCLAK5uy_shape03"),
                 ("youtube", "PLoldShape02"),
                 ("spotify", "pl1"),
                 ("soundcloud", "7"),
             ]
+        );
+
+        // When only YouTube's playlists fail, its songs still show and the app is told.
+        let r = search(
+            &http,
+            &ep,
+            &c,
+            &Request {
+                q: "Harbor Lights".into(),
+                playlists: true,
+                ..req.clone()
+            },
+        )
+        .await;
+        assert_eq!(r.sources[0].found, 5);
+        assert_eq!(
+            r.sources[0].error.as_deref(),
+            Some("playlists couldn't be searched")
         );
 
         // A wrong secret says so instead of failing the whole search.

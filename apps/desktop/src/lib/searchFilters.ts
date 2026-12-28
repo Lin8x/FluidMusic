@@ -32,7 +32,7 @@ export interface Hit<T = unknown> {
 
 export type Facet = 'src' | 'keep' | 'artist' | 'album' | 'quality' | 'format' | 'decade' | 'genre' | 'license';
 /** Which part of a result the search words must be in. */
-export const WITHIN = ['Everything', 'Song names', 'Artists', 'Albums'] as const;
+export const WITHIN = ['Everything', 'Song names', 'Artists', 'Albums', 'Playlists'] as const;
 export type Within = (typeof WITHIN)[number];
 export const LENGTHS = ['Any length', 'Under 3 min', '3 to 6 min', 'Over 6 min'] as const;
 export type Length = (typeof LENGTHS)[number];
@@ -77,8 +77,10 @@ const value = (h: Hit, k: Facet): string | undefined => {
 export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Whether every word of `q` is in the part of the result `within` names. `typos` also takes misspelled words. */
-export function matchesWithin(h: Pick<Hit, 'title' | 'artist' | 'album'>, within: Within | undefined, q: string | undefined, typos = true): boolean {
+export function matchesWithin(h: Pick<Hit, 'title' | 'artist' | 'album'> & { kind?: Kind }, within: Within | undefined, q: string | undefined, typos = true): boolean {
   if (!within || within === 'Everything') return true;
+  // Playlists were already found by name, yours here and the others by their service.
+  if (within === 'Playlists') return h.kind === 'Playlist';
   const words = fold(q ?? '').split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const field = fold((within === 'Song names' ? h.title : within === 'Artists' ? h.artist : h.album) ?? '');

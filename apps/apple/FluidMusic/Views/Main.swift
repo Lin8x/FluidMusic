@@ -663,12 +663,46 @@ struct SearchView: View {
     @State private var res: SearchResults?
     @State private var ext: ExternalResult?
     @State private var plug: [Track] = []
+    /// Show only playlists. Stays as you set it while you type.
+    @State private var onlyLists = false
+    @State private var allLists = false
+
+    private var myLists: [Playlist] { app.viewData.playlists.filter { nameMatches($0.name, q) } }
+    private var foundLists: [ExternalPlaylist] { ext?.playlists ?? [] }
+
+    /// Your playlists with that name, then the ones on YouTube and other services.
+    @ViewBuilder private var playlists: some View {
+        let mine = myLists, found = foundLists
+        Text("Playlists").font(.title2.bold()).padding(.top, 6)
+        ForEach(mine) { p in
+            NavigationLink(value: Dest.playlist(p.id)) { Label(p.name, systemImage: "music.note.list") }
+        }
+        ForEach(onlyLists || allLists ? found : Array(found.prefix(4))) { p in ExternalPlaylistRow(list: p) }
+        if found.count > 4 && !onlyLists {
+            Button(allLists ? "Show fewer" : "See \(found.count - 4) more") { allLists.toggle() }.font(.footnote.bold())
+        }
+        if onlyLists && mine.isEmpty && found.isEmpty {
+            Text("No playlists found yet. Try fewer words.").foregroundStyle(pal.muted)
+        }
+        if onlyLists && !app.inDecoy && !app.settings.inSearch(ServiceIds.youtube) {
+            Text("Playlists on YouTube aren't searched, because YouTube is off in Settings › Services.").font(.footnote).foregroundStyle(pal.muted)
+        }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 RecentSearches(typed: q) { q = $0 }
-                if let r = res, !q.isEmpty {
+                if !q.isEmpty {
+                    Picker("Search in", selection: $onlyLists) {
+                        Text("Everything").tag(false)
+                        Text("Playlists").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                if onlyLists && !q.isEmpty {
+                    playlists
+                } else if let r = res, !q.isEmpty {
                     if r.tracks.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
                         Text("No songs, albums or artists match. Check the spelling or try fewer words.").foregroundStyle(pal.muted)
                     }
@@ -690,15 +724,16 @@ struct SearchView: View {
                         NavigationLink(value: Dest.artistNamed(typed)) { Label("Artist page for \(typed)", systemImage: "person") }
                     }
                 } else {
-                    Text("Find songs, albums and artists on your server.").foregroundStyle(pal.muted)
+                    Text("Find songs, albums, artists and playlists, on your server and online.").foregroundStyle(pal.muted)
                 }
-                if !plug.isEmpty && !q.isEmpty {
+                if !onlyLists && !q.isEmpty && !(myLists.isEmpty && foundLists.isEmpty) { playlists }
+                if !onlyLists && !plug.isEmpty && !q.isEmpty {
                     Text("From your plugins").font(.title2.bold()).padding(.top, 6)
                     Text("Free songs your plugins found, through your server").font(.footnote).foregroundStyle(pal.muted)
                     ForEach(plug.indices, id: \.self) { i in PluginSongRow(list: plug, i: i) }
                 }
                 if let x = ext, !q.isEmpty {
-                    if !x.results.isEmpty {
+                    if !onlyLists && !x.results.isEmpty {
                         Text("On other services").font(.title2.bold()).padding(.top, 6)
                         ForEach(x.results) { h in ExternalSongRow(hit: h) }
                     }
@@ -709,12 +744,15 @@ struct SearchView: View {
             }
             .padding()
         }
+        .onChange(of: q) { allLists = false }
         .task(id: app.canManage) { await app.checkDownloader() }
         .task(id: "ext-\(q)-\(app.inDecoy)") {
             guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             if Task.isCancelled { return }
-            if let r = try? await api.externalSearch(SearchTaste.shared.with(req, app: app)) {
+            var ask = SearchTaste.shared.with(req, app: app)
+            ask.playlists = true
+            if let r = try? await api.externalSearch(ask) {
                 ext = r
                 app.logLookups(r.lookups)
             }
@@ -734,7 +772,7 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Search")
-        .searchable(text: Binding(get: { app.searchText }, set: { app.searchText = $0 }), prompt: "Songs, artists, albums")
+        .searchable(text: Binding(get: { app.searchText }, set: { app.searchText = $0 }), prompt: "Songs, artists, albums, playlists")
         // Keep it in your recent searches once you stop typing, press Search or leave.
         .task(id: "recent-\(q)") {
             try? await Task.sleep(nanoseconds: searchSettleNs)

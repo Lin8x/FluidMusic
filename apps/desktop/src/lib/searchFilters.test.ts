@@ -43,7 +43,7 @@ describe('search filters', () => {
     expect(applyFilters(songs, { q, within: 'Artists' }).map((h) => h.ref)).toEqual(['by', 'artist']);
     expect(applyFilters(songs, { q, within: 'Song names' }).map((h) => h.ref)).toEqual(['named', 'artist', 'album']);
     expect(applyFilters(songs, { q, within: 'Albums' }).map((h) => h.ref)).toEqual(['album']);
-    expect(withinCounts(songs, { q })).toEqual([['Everything', 4], ['Song names', 3], ['Artists', 2], ['Albums', 1]]);
+    expect(withinCounts(songs, { q })).toEqual([['Everything', 4], ['Song names', 3], ['Artists', 2], ['Albums', 1], ['Playlists', 0]]);
     expect(matchesWithin({ artist: 'Daft Punk' }, 'Artists', 'punk daft')).toBe(true);
     expect(matchesWithin({ artist: 'Daft Punk' }, 'Artists', '')).toBe(true);
   });
@@ -79,5 +79,8 @@ describe('search filters', () => {
       ['Playlist', 2],
     ]);
     expect(applyFilters(hits, { kind: 'Playlist' }).map((h) => h.ref)).toEqual(['p', 'q']);
+    // "Search in: Playlists" keeps what the service found, whatever its name.
+    expect(applyFilters(hits, { q: 'night', within: 'Playlists' }).map((h) => h.ref)).toEqual(['p', 'q']);
+    expect(withinCounts(hits, { q: 'night' }).at(-1)).toEqual(['Playlists', 2]);
   });
 });
