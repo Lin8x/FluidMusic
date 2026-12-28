@@ -328,6 +328,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: Strin
         }
         Muted(formatTime(t.duration_ms / 1000))
         LikeButton(t)
+        SaveIcon(t)
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color()) }
             SongMenu(menu, t, { menu = false }, onRemove)

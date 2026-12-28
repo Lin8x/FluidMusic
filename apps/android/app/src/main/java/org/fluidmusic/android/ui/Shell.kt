@@ -161,6 +161,7 @@ fun MiniPlayer(compact: Boolean = false) {
                 }
             }
             LikeButton(t)
+            SaveIcon(t)
             // On phones these live in Now playing, leaving room for the title.
             if (!compact) {
                 IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = if (r.target != null) P.pal.accentInk.color() else P.pal.ink2.color()) }

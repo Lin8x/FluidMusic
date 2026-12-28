@@ -335,6 +335,7 @@ private struct OnlineSections: View {
     var body: some View {
         Section {
             InfoRows(list: SongInfoRows.online(track, about))
+            SaveButton(track: track)
             if let page, let u = URL(string: page) { Link("Open on \(track.external?.source ?? site)", destination: u) }
             if loading { ProgressView("Getting more details from \(site)…") }
         } footer: {

@@ -241,6 +241,7 @@ struct SongMenu: View {
 
     var body: some View {
         Menu {
+            SaveMenuItems(track: t)
             Button("Play next") { player.playNext(t) }
             Button("Add to queue") { player.addToQueue(t) }
             Button("Mix from this song") {
@@ -308,6 +309,7 @@ struct TrackRow: View {
             Spacer()
             Text(formatTime(t.duration_ms / 1000)).font(.footnote).foregroundStyle(pal.muted).monospacedDigit()
             LikeButton(track: t)
+            SaveIcon(track: t)
             SongMenu(t: t, onRemove: onRemove)
         }
         .contentShape(Rectangle())

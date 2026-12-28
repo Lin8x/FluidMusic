@@ -1211,7 +1211,9 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Controls(big = true) }
                     Spacer(Modifier.height(12.dp))
+                    val saving = rememberSaving(t)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        saving?.let { s -> NpChip(s.state.label, s.state.done, s.save.takeIf { !s.state.busyOrDone } ?: {}) }
                         OutputChip { playOn = true }
                         if (t.isLibrary) NpChip(stringResource(R.string.lyrics_title), store.open) {
                             store.open = !store.open
@@ -1232,6 +1234,8 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                             when {
                                 t.radio != null -> stringResource(R.string.radio_live_radio)
                                 t.podcast != null -> stringResource(R.string.podcasts_podcast) + " · " + speedLabel(app.settings.podcastSpeed)
+                                // "Not saved" goes once it is.
+                                t.external?.id?.startsWith("yt-") == true && saving?.state?.done == true -> t.external.source
                                 t.external != null -> "${t.external.source} · ${t.external.license}"
                                 else -> formatFormat(t) + (t.sample_rate?.let { " · ${it / 1000.0} kHz" } ?: "")
                             },
