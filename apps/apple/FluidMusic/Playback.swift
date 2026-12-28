@@ -5,6 +5,10 @@ import Foundation
 // (apps/desktop/src/lib/playback.ts and lrc.ts); tested in LogicTests.
 
 let CROSSFADES = [0, 3, 6, 12]
+/// When you press a song, the old one fades out this fast, so the new one still starts soon.
+let PICK_FADE_OUT = 0.4
+/// ... and the new one fades in over this long.
+let PICK_FADE_IN = 1.5
 let PODCAST_SPEEDS: [Double] = [1, 1.25, 1.5, 2]
 
 /// Volume factor for "Even out volume": the track's ReplayGain (hundredths of
