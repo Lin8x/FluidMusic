@@ -2,6 +2,7 @@ import { TrackArtists } from './ArtistLink';
 import { Icon, type IconName } from './Icon';
 import { TrackCover } from './Cover';
 import { LikeButton } from './Lists';
+import { SaveNowPlaying } from './SaveSong';
 import { fmtFormat, fmtTime, trackTitle } from '../lib/format';
 import {
   buffering,
@@ -139,6 +140,7 @@ export function PlayerBar() {
                 </span>
               </div>
               <LikeButton t={t} size={18} />
+              <SaveNowPlaying t={t} />
             </>
           ) : (
             <div class="np-empty">Pick something to play</div>

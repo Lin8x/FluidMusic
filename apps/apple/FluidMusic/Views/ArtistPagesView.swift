@@ -177,6 +177,7 @@ struct PluginSongRow: View {
                 ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: rest, color: pal.muted).font(.caption).lineLimit(1)
             }
             Spacer()
+            SaveIcon(track: t)
             SongMenu(t: t)
         }
         .tapRow { player.play(list, start: i) }

@@ -88,9 +88,7 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                 }
             }
             else -> {
-                if (t.external != null && d != null && d.canSave) {
-                    DropdownMenuItem({ Text(if (t.external.id in d.saved) "Saved to your library" else "Download to your library") }, { close(); d.save(t) })
-                }
+                SaveMenuItems(t, close)
                 DropdownMenuItem({ Text("Play next") }, { close(); Playback.playNext(t) })
                 DropdownMenuItem({ Text("Add to queue") }, { close(); Playback.addToQueue(t) })
                 if (app.active?.preview != true && t.external == null) {

@@ -2,6 +2,8 @@ import { TrackArtists } from './ArtistLink';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './Icon';
 import { TrackCover } from './Cover';
+import { SavePill } from './SaveSong';
+import { onlineFrom } from '../lib/saveSong';
 import { LiveBar, PodcastButtons, Slider } from './PlayerBar';
 import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
 import {
@@ -508,6 +510,11 @@ export function NowPlaying() {
               </button>
               <PodcastButtons which="after" />
             </div>
+            {tr.external && (
+              <div class="np-save">
+                <SavePill t={tr} />
+              </div>
+            )}
             <div class="np-tech">
               {tr.radio
                 ? [tr.radio.codec, tr.radio.bitrate ? t('radio.kbps', { n: tr.radio.bitrate }) : null, tr.genre].filter(Boolean).join(' · ')
@@ -515,7 +522,7 @@ export function NowPlaying() {
                   ? [publishedMs(tr.podcast.published) ? new Date(publishedMs(tr.podcast.published)!).toLocaleDateString() : null, tr.album].filter(Boolean).join(' · ')
                   : (
                     <>
-                      {tr.external ? `${tr.external.source} · ${tr.external.license}` : fmtFormat(tr)}
+                      {tr.external ? onlineFrom(tr) : fmtFormat(tr)}
                       {tr.sample_rate ? ` · ${(tr.sample_rate / 1000).toLocaleString()} kHz` : ''}
                       {tr.year ? ` · ${tr.year}` : ''}
                       {tr.genre ? ` · ${tr.genre}` : ''}

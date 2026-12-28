@@ -420,6 +420,12 @@ extension Api {
     func startSiteDownload(_ url: String, video: Bool) async throws {
         _ = try await request("POST", "/api/downloads", body: json(["url": url, "video": video]), headers: ["Content-Type": "application/json"])
     }
+    /// Downloads a song found on a free music site into your music folder. True when you already had it.
+    func saveFound(_ id: String) async throws -> Bool {
+        struct Saved: Codable { var duplicate: Bool }
+        let (_, data, _) = try await request("POST", "/api/discover/save/\(q(id))", timeout: 600)
+        return try JSONDecoder().decode(Saved.self, from: data).duplicate
+    }
     /// Every song of a playlist, each its own download; songs you have are skipped.
     func startPlaylistDownload(_ url: String) async throws -> PlaylistStart {
         // Reading a long playlist takes a while.

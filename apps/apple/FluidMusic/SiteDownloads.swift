@@ -16,6 +16,8 @@ struct SiteJob: Codable, Identifiable, Equatable {
     var progress: Double
     var title: String?
     var error: String?
+    /// You already had the song, so it wasn't downloaded again. Older servers don't say.
+    var duplicate: Bool?
 
     var name: String { title ?? url }
     var live: Bool { state == "queued" || state == "running" }

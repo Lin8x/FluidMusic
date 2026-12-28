@@ -194,27 +194,3 @@ export function SaveIcon({ service, url, title }: { service: string; url: string
     </button>
   );
 }
-
-/** Download song and Download video, for a song from YouTube in a song's menu. Shown turned off, with a pointer to Settings, while the downloader is off. */
-export function YoutubeSaveItems({ page, act }: { page: string; act: (f: () => void) => () => void }) {
-  const off = saveOffReason('youtube');
-  const can = canSave('youtube');
-  if (!off && !can) return null;
-  const save = (video: boolean) => act(() => void startSiteDownload(api.value!, page, video));
-  return (
-    <>
-      <div class="menu-sep" role="separator" />
-      <button role="menuitem" class="b hv menu-i" disabled={!!off} title={off ?? undefined} onClick={save(false)}>
-        Download song
-      </button>
-      <button role="menuitem" class="b hv menu-i" disabled={!!off} title={off ?? undefined} onClick={save(true)}>
-        Download video
-      </button>
-      {off && (
-        <button role="menuitem" class="b hv menu-i menu-hint" onClick={act(() => go({ name: 'settings', section: 'services' }))}>
-          Turn on the YouTube downloader in Settings
-        </button>
-      )}
-    </>
-  );
-}
