@@ -298,6 +298,54 @@ struct EmbedSheet: View {
 }
 
 /// One result from another service in Search.
+/// A playlist found online: tap to open it, or save every song through your server.
+struct ExternalPlaylistRow: View {
+    @Environment(AppModel.self) private var app
+    let list: ExternalPlaylist
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button {
+                if let u = URL(string: list.url) { UIApplication.shared.open(u) }
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Color.gray.opacity(0.25)
+                        if let img = list.image, let u = app.api?.mediaImageURL(img) {
+                            AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
+                        } else {
+                            Image(systemName: "music.note.list").foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(width: 48, height: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(list.title).lineLimit(1)
+                        Text(list.line).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens it on \(externalNames[list.service] ?? list.service)")
+            if app.canManage && app.ytReady == true && (list.service == ServiceIds.youtube || list.service == ServiceIds.soundcloud) {
+                Button(busy ? "Reading…" : "Save", action: save).buttonStyle(.bordered).disabled(busy)
+            }
+        }
+    }
+
+    private func save() {
+        guard let api = app.api else { return }
+        busy = true
+        Task {
+            do { app.showToast(try await api.startPlaylistDownload(list.url).toast) } catch { app.showToast(error.localizedDescription) }
+            busy = false
+        }
+    }
+}
+
 struct ExternalRow: View {
     @Environment(AppModel.self) private var app
     let hit: ExternalHit

@@ -5,7 +5,7 @@ package org.fluidmusic.android.data
 // counts), so the panel stays short however many sources there are. The same
 // rules as the desktop app's lib/searchFilters.ts.
 
-enum class Kind(val plural: String) { Song("Songs"), Album("Albums"), Artist("Artists"), Station("Stations") }
+enum class Kind(val plural: String) { Song("Songs"), Album("Albums"), Artist("Artists"), Playlist("Playlists"), Station("Stations") }
 
 enum class Facet(val title: String, val order: List<String> = emptyList()) {
     Src("Where it comes from", listOf("Your library", "Radio")),
@@ -22,7 +22,7 @@ enum class Facet(val title: String, val order: List<String> = emptyList()) {
 val LENGTHS = listOf("Any length", "Under 3 min", "3 to 6 min", "Over 6 min")
 
 /** Which part of a result the search words must be in. */
-enum class Within(val label: String) { Everything("Everything"), Titles("Song names"), Artists("Artists"), Albums("Albums") }
+enum class Within(val label: String) { Everything("Everything"), Titles("Song names"), Artists("Artists"), Albums("Albums"), Playlists("Playlists") }
 
 data class Hit<T>(
     val ref: T,
@@ -78,8 +78,10 @@ fun foldText(s: String): String =
     java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
 
 /** Whether every word of [q] is in the part of the result [within] names. [typos] also takes misspelled words. */
-fun matchesWithin(title: String?, artist: String?, album: String?, within: Within, q: String, typos: Boolean = true): Boolean {
+fun matchesWithin(title: String?, artist: String?, album: String?, within: Within, q: String, typos: Boolean = true, kind: Kind? = null): Boolean {
     if (within == Within.Everything) return true
+    // Playlists were already found by name, yours here and the others by their service.
+    if (within == Within.Playlists) return kind == Kind.Playlist
     val words = foldText(q).split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return true
     val field = foldText(
@@ -100,7 +102,7 @@ fun Hit<*>.passes(f: Filters, skip: Any? = null): Boolean {
         if (sel.isNotEmpty() && value(k) !in sel) return false
     }
     if (skip != "length" && !fitsLength(dur, f.length)) return false
-    if (skip != "within" && !matchesWithin(title, artist, album, f.within, f.q)) return false
+    if (skip != "within" && !matchesWithin(title, artist, album, f.within, f.q, kind = kind)) return false
     if (skip != "kind" && f.kind != null && kind != f.kind) return false
     return true
 }
@@ -110,7 +112,7 @@ fun <T> List<Hit<T>>.filtered(f: Filters) = filter { it.passes(f) }
 /** How many results each "Search in" choice leaves, with the other filters as they are. */
 fun List<Hit<*>>.withinCounts(f: Filters): List<Pair<Within, Int>> {
     val base = filter { it.passes(f, "within") }
-    return Within.entries.map { w -> w to base.count { matchesWithin(it.title, it.artist, it.album, w, f.q) } }
+    return Within.entries.map { w -> w to base.count { matchesWithin(it.title, it.artist, it.album, w, f.q, kind = it.kind) } }
 }
 
 fun List<Hit<*>>.kindCounts(f: Filters): List<Pair<Kind, Int>> {
@@ -140,6 +142,13 @@ fun Filters.active(): List<Pair<String, (Filters) -> Filters>> {
     for (k in Facet.entries) for (v in pick[k].orEmpty()) out += v to { f: Filters -> f.toggle(k, v) }
     if (length != LENGTHS[0]) out += length to { f: Filters -> f.copy(length = LENGTHS[0]) }
     return out
+}
+
+/** Whether every typed word is in a name (any case, accents ignored). */
+fun nameMatches(name: String, q: String): Boolean {
+    val words = foldText(q).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val n = foldText(name)
+    return words.isNotEmpty() && words.all { it in n }
 }
 
 fun qualityOf(codec: String?): String? = when {

@@ -159,6 +159,8 @@ struct ExternalRequest: Codable, Equatable {
     /// Artists you play most, and artists that sound like them: your server ranks their songs a little higher and sends them nowhere.
     var taste: [String]?
     var alike: [String]?
+    /// Look for playlists too (an older server finds none).
+    var playlists: Bool?
 }
 
 struct SimilarRequest: Codable, Equatable {
@@ -254,8 +256,37 @@ struct ExternalSource: Codable, Equatable {
     var error: String?
 }
 
+/// A playlist found on a service.
+struct ExternalPlaylist: Codable, Identifiable, Equatable {
+    var service: String
+    var id: String
+    var title: String
+    /// Who made it.
+    var owner: String?
+    /// How many songs, when the service says.
+    var count: Int?
+    var image: String?
+    var url: String
+    /// The service's player for the whole playlist.
+    var embed: String?
+
+    var line: String {
+        ["Playlist", owner, externalNames[service] ?? service, count.map { $0 == 1 ? "1 song" : "\($0) songs" }].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// Whether every typed word is in a name (any case, accents ignored).
+func nameMatches(_ name: String, _ q: String) -> Bool {
+    func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+    let words = fold(q).split(whereSeparator: \.isWhitespace)
+    let n = fold(name)
+    return !words.isEmpty && words.allSatisfy { n.contains($0) }
+}
+
 struct ExternalResult: Codable {
     var results: [ExternalHit] = []
+    /// Only when asked for; an older server sends none.
+    var playlists: [ExternalPlaylist]?
     var sources: [ExternalSource] = []
     var lookups: [Lookup] = []
 }
