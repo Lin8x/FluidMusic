@@ -1,0 +1,21 @@
+name: Scratch - iPhone tap areas
+on:
+  push:
+    branches: [scratch/ios-tap-areas]
+permissions:
+  contents: read
+jobs:
+  taps:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: which xcodegen || brew install xcodegen
+      - run: xcodegen generate
+      - run: |
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          print(next(x["udid"] for rt,v in sorted(d.items(),reverse=True) if "iOS" in rt for x in v if x["name"].startswith("iPhone")))')
+          set -o pipefail
+          xcodebuild -project Taps.xcodeproj -scheme Taps -destination "id=$id" CODE_SIGNING_ALLOWED=NO test | tee log | grep -E "RESULT|error:|TEST (SUCC|FAIL)"

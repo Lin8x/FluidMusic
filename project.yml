@@ -1,0 +1,8 @@
+name: Taps
+options: { bundleIdPrefix: t.taps, deploymentTarget: { iOS: "17.0" } }
+settings: { base: { GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: "5.10" } }
+targets:
+  Taps: { type: application, platform: iOS, sources: [App] }
+  TapsUITests: { type: bundle.ui-testing, platform: iOS, sources: [UITests], dependencies: [{ target: Taps }] }
+schemes:
+  Taps: { build: { targets: { Taps: all } }, test: { targets: [TapsUITests] } }
