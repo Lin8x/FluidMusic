@@ -58,7 +58,8 @@ beforeEach(() => {
   tracks.value = [track(11, 1), track(21, 2)];
 });
 
-describe('profiles', () => {
+// Checking a PIN is slow on purpose, and a busy machine can take over a second for each try.
+describe('profiles', { timeout: 30_000 }, () => {
   it('creates an open profile and keeps its settings encrypted', () => {
     P.createProfile({ name: 'Guest', color: '#3A3A44', photo: null, lock: null });
     expect(P.activeProfile.value?.name).toBe('Guest');

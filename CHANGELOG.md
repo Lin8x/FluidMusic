@@ -1,6 +1,15 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.32.0] - 2026-12-28
+
+### Added
+- Save a song you're playing or looking at when it isn't in your library: from the player, Now playing, Song info, song lists or the song's menu, with its progress on the button. On the desktop app, web, Android, iPhone and iPad (#104)
+- Search playlists on YouTube, Spotify and SoundCloud on Android, iPhone and iPad too, and choose Playlists under "Search in" on every app to see only playlists. Update your server too (#105)
+- With Crossfade on, pressing a song, Next or Back blends into the new song instead of cutting to it (#102)
+
+### Fixed
+- On Android, pressing a song's title no longer opens the artist (#103)
 ## [0.31.0] - 2026-12-26
 
 ### Added
