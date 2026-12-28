@@ -389,6 +389,7 @@ struct MiniPlayer: View {
                     }
                     .tapRow { showNow = true }
                     LikeButton(track: t)
+                    SaveIcon(track: t).font(.title3)
                     let isPlaying = remote.target != nil ? (remote.targetState?.playing ?? false) : player.playing
                     Button { player.toggle() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2) }
                         .accessibilityLabel(isPlaying ? "Pause" : "Play")
@@ -965,8 +966,11 @@ struct NowPlayingView: View {
             }
             controls(t)
                 .frame(maxWidth: .infinity)
+            if t.external != nil { SaveButton(track: t).buttonStyle(.bordered).buttonBorderShape(.capsule).frame(maxWidth: .infinity) }
             HStack {
-                Text(trackFormat(t)).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                // "Not saved" goes once it is.
+                let kept = t.external?.id.hasPrefix("yt-") == true && app.saves.state(app, t)?.done == true
+                Text(kept ? t.external?.source ?? "" : trackFormat(t)).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
                 Spacer()
                 LikeButton(track: t)
                 if t.isLibrary {

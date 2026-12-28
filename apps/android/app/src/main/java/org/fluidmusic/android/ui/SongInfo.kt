@@ -35,6 +35,7 @@ import org.fluidmusic.android.data.formatFormat
 import org.fluidmusic.android.data.formatTime
 import org.fluidmusic.android.data.hasAbout
 import org.fluidmusic.android.data.infoTrack
+import org.fluidmusic.android.data.saveWay
 import org.fluidmusic.android.data.sourceName
 import org.fluidmusic.android.playback.Playback
 
@@ -152,8 +153,9 @@ private fun OnlineDetails(t: Track) {
             T("Description", 14.sp, FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
             SelectionContainer { T(it, 14.sp) }
         }
+        SaveButton(t, Modifier.padding(top = 16.dp))
         if (page != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (saveWay(t) != null) 10.dp else 16.dp))
             Btn("Open on ${t.external.source}") {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
             }

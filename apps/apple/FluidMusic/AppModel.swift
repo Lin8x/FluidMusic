@@ -182,6 +182,8 @@ final class AppModel {
         }
     }
 
+    /// Songs online being saved into your library.
+    @ObservationIgnored let saves = SongSaves()
     @ObservationIgnored lazy var downloads = Downloads(root: dir.appendingPathComponent("downloads", isDirectory: true))
 
     /// The server downloads belong to (the main one, even while a backup answers).

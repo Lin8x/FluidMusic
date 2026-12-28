@@ -1373,11 +1373,6 @@ span.cover {
   color: var(--muted);
 }
 
-.menu-i.menu-hint {
-  font-size: 12px;
-  color: var(--accent-ink);
-}
-
 .menu-i {
   display: flex;
   align-items: center;
@@ -2948,6 +2943,35 @@ kbd {
 
 .np .like {
   flex: none;
+}
+
+/* Save, for a song that isn't in your library yet */
+
+.like.save-ic.busy {
+  opacity: 1;
+  color: var(--accent-ink);
+}
+
+.save-pill.on {
+  color: var(--ink2);
+  opacity: 0.9;
+}
+
+.np-save {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.np-save .save-pill {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.info-head-t .save-pill {
+  margin-top: 8px;
 }
 
 .side-h {
