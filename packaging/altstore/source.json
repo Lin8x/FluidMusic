@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.34.0",
+          "buildVersion": "34000",
+          "date": "2026-12-29",
+          "localizedDescription": "### Added\n- Download a whole playlist from YouTube or SoundCloud with one button, in Search or on the playlist's page. The songs become a playlist in your library with the same name and order, filling in as they arrive, up to 500 songs. On the desktop app, web, Android, iPhone and iPad. Update your server too (#112)\n- Instrumentals are labelled in song lists, and you can show only instrumentals or leave them out. On the desktop app, web, Android, iPhone and iPad (#111)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.34.0/FluidMusic-iOS.ipa",
+          "size": 23171182,
+          "minOSVersion": "17.0",
+          "sha256": "97732cebfe15bb2c9858d4fe38f9b6090d13cd0e7d6c77d5f6b49e4659327c58"
+        },
+        {
           "version": "0.31.0",
           "buildVersion": "31000",
           "date": "2026-12-27",
@@ -213,16 +223,6 @@
           "size": 10995921,
           "minOSVersion": "17.0",
           "sha256": "4d1ce04af88b375355baced40fca819b189a24300471de70c611cd7856d304cf"
-        },
-        {
-          "version": "0.12.0",
-          "buildVersion": "12000",
-          "date": "2026-12-12",
-          "localizedDescription": "### Added\n- **visuals:** Follow the music for real, with a Reacts to music setting (Steady, A little, A lot, Max)\n\n### Documentation\n- **mockup:** Round 6 draft; undo \"every song is an album\"\n- **mockup:** Choose 0, 1, 5 songs or the full library to try Home with\n- **mockup:** Library size switch in the prototype's top bar, not inside the app\n- **mockup:** Switches for library, services and history; Home only shows what you really have\n- **mockup:** Network and radio edge cases (offline, server down, radio down, radio off)\n- **mockup:** Spotify-style placement, Your Library in the sidebar, chips and tiles on top\n- **mockup:** Add music from everywhere, with choices greyed out when a service isn't available\n- **mockup:** Add music opens a full-screen page with every option, greyed out with the reason when unavailable\n- **mockup:** Tell a main server outage apart from all servers down, and show each server's status\n- **mockup:** Phone Home header gets the greeting back, with Add music and the avatar on the right\n- **mockup:** Songs on Home, new releases from your artists, music from your top artists, weekday drops, and hearts on phone song rows\n- **mockup:** Server status that scales, Liked songs and mixes from 1 song, and a way to say what a file is\n- **mockup:** Search every service and source plugin from Add music, with a Plugins switch to try examples and broken plugins\n- **mockup:** Add music is built around services: one search bar, your device, and every service to use or connect",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.12.0/FluidMusic-iOS.ipa",
-          "size": 10993929,
-          "minOSVersion": "17.0",
-          "sha256": "61b2ce8600dfe96f299f13632e0c939b35025a65992ce1cff32c1ad9a522e6ea"
         }
       ]
     }
