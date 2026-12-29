@@ -15,6 +15,7 @@ import { Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
+import { InstrumentalTag } from './Instrumental';
 import { openHitInfo } from '../lib/info';
 import { t as tr } from '../lib/i18n';
 import { SaveButtons, canSave } from './PasteLink';
@@ -38,6 +39,7 @@ export function FoundRow({ h, mine, extra, play }: { h: ExternalHit; mine: Track
         <span class="tt">
           <span class="tn" title={h.title}>{h.title}</span>
           <span class="ta">
+            <InstrumentalTag song={h} />
             <ArtistNames name={h.artist} rest={[name, h.duration_ms ? fmtTime(h.duration_ms / 1000) : null, extra]} />
           </span>
         </span>

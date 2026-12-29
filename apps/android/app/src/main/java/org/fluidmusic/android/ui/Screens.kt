@@ -1,5 +1,8 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.Vocals
+import org.fluidmusic.android.data.isInstrumental
+import org.fluidmusic.android.data.pickVocals
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import org.fluidmusic.android.data.ArtistTarget
@@ -357,16 +360,22 @@ fun ArtistScreen(id: Long) {
 @Composable
 fun Songs() {
     val app = LocalApp.current
-    val list = app.visibleTracks
+    val all = app.visibleTracks
+    var vocals by rememberSaveable { mutableStateOf<Vocals?>(null) }
+    val any = remember(all) { all.any { it.isInstrumental } }
+    // Play and Shuffle play what's shown.
+    val list = remember(all, vocals) { all.pickVocals(vocals) }
     Page {
         item {
             T("All songs", 28.sp, FontWeight.ExtraBold)
-            Muted("${list.size} songs")
+            Muted(if (vocals == null) "${list.size} songs" else "${list.size} of ${all.size} songs")
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Btn("Play", primary = true) { Playback.playTracks(list) }
                 Btn("Shuffle") { Playback.shufflePlay(list) }
             }
+            if (any || vocals != null) Spacer(Modifier.height(12.dp))
+            VocalsChips(any, vocals) { vocals = it }
             LibDownloads()
             Spacer(Modifier.height(12.dp))
         }
@@ -488,15 +497,15 @@ fun Search(page: SearchPage) {
         else first + app.visibleTracks.filter { t -> first.none { it.id == t.id } && matchesWithin(t.title, t.artist ?: t.album_artist, t.album, within, q.trim(), typos = false) }
     }
     val hits = buildList<Hit<Any>> {
-        libTracks.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre, title = it.title, artist = it.artist ?: it.album_artist, album = it.album, format = formatOf(it.codec))) }
+        libTracks.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre, title = it.title, artist = it.artist ?: it.album_artist, album = it.album, format = formatOf(it.codec), instrumental = it.isInstrumental)) }
         r?.albums?.forEach { add(Hit(it, Kind.Album, "Your library", "In your library", year = it.year, title = it.title, artist = it.album_artist, album = it.title)) }
         r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library", title = it.name, artist = it.name)) }
         stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull(), title = it.name)) }
-        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
-        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
+        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album, instrumental = it.isInstrumental)) }
+        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album, instrumental = it.isInstrumental)) }
         if (q.isNotBlank()) app.viewData.playlists.filter { nameMatches(it.name, q) }.forEach { add(Hit(it, Kind.Playlist, "Your library", "In your library")) }
         ext?.playlists.orEmpty().forEach { add(Hit(it, Kind.Playlist, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", artist = it.owner)) }
-        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist)) }
+        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist, instrumental = it.isInstrumental)) }
     }
     val shown = hits.filtered(f)
     val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
@@ -789,7 +798,7 @@ internal fun ExtRow(h: ExternalHit, detail: String? = null, start: Boolean = fal
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(h.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) from else " · $from")
+            SongLine(h.isInstrumental) { ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) from else " · $from") }
         }
         h.duration_ms?.let { Muted(formatTime(it / 1000)) }
         val mine = LocalApp.current.owned.copyOf(h)
@@ -879,7 +888,7 @@ internal fun FoundRow(list: List<Track>, i: Int) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            ArtistLine(t.nameParts(LocalApp.current.knownArtists), " · ${e.source} · ${e.license}")
+            SongLine(t.isInstrumental) { ArtistLine(t.nameParts(LocalApp.current.knownArtists), " · ${e.source} · ${e.license}") }
         }
         if (t.duration_ms > 0) Muted(formatTime(t.duration_ms / 1000))
         if (d != null && d.canSave) {

@@ -8,6 +8,7 @@ package org.fluidmusic.android.data
 enum class Kind(val plural: String) { Song("Songs"), Album("Albums"), Artist("Artists"), Playlist("Playlists"), Station("Stations") }
 
 enum class Facet(val title: String, val order: List<String> = emptyList()) {
+    Instrumentals("Instrumentals", Vocals.entries.map { it.label }),
     Src("Where it comes from", listOf("Your library", "Radio")),
     Keep("Can I keep it", listOf("In your library", "Free download", "Stream only")),
     Artist("Artist"),
@@ -40,6 +41,8 @@ data class Hit<T>(
     val album: String? = null,
     /** File type, such as FLAC or MP3 (songs in your library). */
     val format: String? = null,
+    /** Whether a song is an instrumental (see Instrumental.kt). */
+    val instrumental: Boolean = false,
 )
 
 data class Filters(
@@ -54,6 +57,7 @@ data class Filters(
 fun decadeOf(y: Int?) = y?.takeIf { it > 0 }?.let { "${it / 10 * 10}s" }
 
 private fun Hit<*>.value(f: Facet): String? = when (f) {
+    Facet.Instrumentals -> if (kind == Kind.Song) (if (instrumental) Vocals.Only else Vocals.None).label else null
     Facet.Src -> src
     Facet.Keep -> keep
     // An album or artist result doesn't narrow by artist unless it has one.
@@ -99,6 +103,8 @@ fun Hit<*>.passes(f: Filters, skip: Any? = null): Boolean {
     for (k in Facet.entries) {
         if (k == skip) continue
         val sel = f.pick[k].orEmpty()
+        // Leaving instrumentals out keeps the albums, artists and playlists.
+        if (k == Facet.Instrumentals && kind != Kind.Song && Vocals.Only.label !in sel) continue
         if (sel.isNotEmpty() && value(k) !in sel) return false
     }
     if (skip != "length" && !fitsLength(dur, f.length)) return false
@@ -127,6 +133,8 @@ fun List<Hit<*>>.options(f: Filters, k: Facet): List<Option> {
     for (h in this) if (h.passes(f, k)) h.value(k)?.let { counts[it] = (counts[it] ?: 0) + 1 }
     val sel = f.pick[k].orEmpty()
     for (v in sel) counts.putIfAbsent(v, 0)
+    // Without an instrumental in the results there is nothing to tell apart.
+    if (k == Facet.Instrumentals && sel.isEmpty() && Vocals.Only.label !in counts) return emptyList()
     fun rank(v: String) = k.order.indexOf(v).let { if (it < 0) 99 else it }
     return counts.entries.sortedWith(compareBy<Map.Entry<String, Int>>({ rank(it.key) }, { it.key })).map { Option(it.key, it.value, it.key in sel) }
 }

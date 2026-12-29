@@ -302,7 +302,9 @@ struct TrackRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
-                ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: " · \(detail ?? trackFormat(t))", color: pal.muted).font(.footnote).lineLimit(1)
+                SongLine(instrumental: t.instrumental) {
+                    ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: " · \(detail ?? trackFormat(t))", color: pal.muted).font(.footnote).lineLimit(1)
+                }
                 // Being kept on this device, or waiting its turn.
                 if let part = app.downloads.part(t) { ProgressLine(part: part, label: "Downloading \(t.displayTitle)") }
             }

@@ -275,6 +275,8 @@ struct LibraryView: View {
     @AppStorage("libView") private var viewRaw = LibView.list.rawValue
     @State private var query = ""
     @State private var allItems = false
+    @State private var vocals = Vocals.all
+    @State private var anyInstrumental = false
     /// Playlists, albums and artists shown before "Show all", so the songs are never far down.
     private let firstItems = 6
 
@@ -316,7 +318,7 @@ struct LibraryView: View {
                     .pickerStyle(.segmented)
                     .frame(width: 150)
                 }
-                let list = filter == .all || filter == .songs ? sortSongs(songs, sort, plays: { app.plays($0) }, query: query) : []
+                let list = filter == .all || filter == .songs ? sortSongs(vocals == .all ? songs : songs.filter { vocals.fits($0.instrumental) }, sort, plays: { app.plays($0) }, query: query) : []
                 if filter != .songs {
                     // Songs have their own list below, so they aren't in this one too.
                     let found = sortItems(filterItems(items, filter, query: query), sort).filter { $0.kind != .song }
@@ -356,9 +358,10 @@ struct LibraryView: View {
                             .font(.subheadline.weight(.semibold))
                     }
                 }
-                if filter == .songs && list.isEmpty { Text("No songs match.").foregroundStyle(pal.muted) }
+                if filter == .all && (!list.isEmpty || vocals != .all) { Text("Songs").font(.title2.bold()).padding(.top, 8) }
+                if filter == .all || filter == .songs { VocalsChips(any: anyInstrumental, value: $vocals) }
+                if (filter == .songs || (filter == .all && vocals != .all)) && list.isEmpty { Text("No songs match.").foregroundStyle(pal.muted) }
                 if !list.isEmpty {
-                    if filter == .all { Text("Songs").font(.title2.bold()).padding(.top, 8) }
                     LazyVStack { ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) } }
                 }
                 if app.canManage {
@@ -368,6 +371,7 @@ struct LibraryView: View {
             }
             .padding()
         }
+        .task(id: songs.count) { anyInstrumental = songs.contains { $0.instrumental } }
         .searchable(text: $query, prompt: "Search Your Library")
         .navigationTitle("Your Library")
     }

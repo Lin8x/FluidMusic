@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.isInstrumental
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -201,7 +202,7 @@ fun SongInfo(id: Long, found: Track? = null, image: String? = null) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     T("Song info", 24.sp, FontWeight.ExtraBold)
-                    ArtistLine(t.nameParts(app.knownArtists), before = "${t.displayTitle} · ")
+                    SongLine(t.isInstrumental) { ArtistLine(t.nameParts(app.knownArtists), before = "${t.displayTitle} · ") }
                 }
                 LikeButton(t)
             }

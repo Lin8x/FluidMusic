@@ -1,14 +1,16 @@
 // Your Library: what's still downloading, your playlists, albums and artists,
 // then every song you have, with filter chips, a search box, a sort
 // and three ways to show it.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { ItemCard, ItemRow, libItems } from '../components/LibItems';
 import { LibDownloads } from '../components/LibDownloads';
 import { MusicSources } from '../components/MusicSources';
 import { SameArtistPrompt } from '../components/ArtistEdit';
+import { VocalsChips } from '../components/Instrumental';
 import { plural } from '../lib/format';
+import { isInstrumentalTrack, pickVocals, type Vocals } from '../lib/instrumental';
 import { visibleTracks } from '../lib/library';
 import { history } from '../lib/listening';
 import { active, createPlaylist, inDecoy } from '../lib/profiles';
@@ -47,6 +49,8 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
   const [prefs, setPrefsState] = useState<Prefs>(() => loadJson<Prefs>('fm.libraryView', { sort: 'recents', view: 'list' }));
   const [sortOpen, setSortOpen] = useState(false);
   const [allItems, setAllItems] = useState(false);
+  const [vocals, setVocals] = useState<Vocals>(null);
+  const anyInstrumental = useMemo(() => visibleTracks.value.some(isInstrumentalTrack), [visibleTracks.value]);
   const setPrefs = (p: Partial<Prefs>) => {
     const next = { ...prefs, ...p };
     setPrefsState(next);
@@ -78,7 +82,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
   // Songs have their own list below, so they aren't in this one too.
   const items = f === 'songs' ? [] : sortItems(filterItems(all, f, q), prefs.sort).filter((x) => x.kind !== 'song' && !(pinRow && x.kind === 'liked'));
   const shown = f === 'all' && !allItems ? items.slice(0, FIRST_ITEMS) : items;
-  const shownSongs = withSongs ? sortSongs(songs, prefs.sort, history.value, q) : [];
+  const shownSongs = withSongs ? sortSongs(pickVocals(songs, vocals), prefs.sort, history.value, q) : [];
   const count = items.length + shownSongs.length;
 
   return (
@@ -174,7 +178,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
           )}
         </div>
       </div>
-      {count === 0 && <p class="empty-s">{q ? `Nothing in Your Library matches “${q.trim()}”.` : 'Nothing here yet.'}</p>}
+      {count === 0 && !(withSongs && vocals) && <p class="empty-s">{q ? `Nothing in Your Library matches “${q.trim()}”.` : 'Nothing here yet.'}</p>}
       {shown.length === 0 ? null : prefs.view === 'grid' ? (
         <div class="grid lib-grid">
           {shown.map((x) => (
@@ -193,7 +197,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
           {allItems ? 'Show fewer' : `Show all ${items.length} playlists, albums and artists`}
         </button>
       ) : null}
-      {shownSongs.length > 0 && (
+      {(shownSongs.length > 0 || (withSongs && vocals)) && (
         <section class="lib-songs">
           {f === 'all' && (
             <div class="sec-h">
@@ -201,6 +205,7 @@ export function YourLibrary({ filter: initial }: { filter?: LibFilter }) {
               <span class="sec-s">{plural(shownSongs.length, 'song')}</span>
             </div>
           )}
+          <VocalsChips any={anyInstrumental} value={vocals} onChange={setVocals} />
           <TrackList list={shownSongs} showAlbum />
         </section>
       )}

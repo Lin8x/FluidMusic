@@ -656,20 +656,27 @@ struct SongsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
 
+    @State private var vocals = Vocals.all
+    @State private var anyInstrumental = false
+
     var body: some View {
-        let list = app.visibleTracks
+        let all = app.visibleTracks
+        // Play and Shuffle play what's shown.
+        let list = vocals == .all ? all : all.filter { vocals.fits($0.instrumental) }
         List {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     FMButton(title: "Play", primary: true) { player.play(list) }
                     FMButton(title: "Shuffle") { player.shufflePlay(list) }
                 }
+                VocalsChips(any: anyInstrumental, value: $vocals)
                 LibraryDownloads()
             }
             ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) }
         }
         .listStyle(.plain)
         .navigationTitle("Songs")
+        .task(id: all.count) { anyInstrumental = all.contains { $0.instrumental } }
     }
 }
 
@@ -686,7 +693,11 @@ struct SearchView: View {
     private var kept: SearchKept { app.search }
     private var res: SearchResults? { kept.res }
     private var ext: ExternalResult? { kept.ext }
-    private var plug: [Track] { kept.plug }
+    private var plug: [Track] { kept.plug.filter { kept.vocals.fits($0.instrumental) } }
+    /// Whether anything found is an instrumental, so there's something to filter.
+    private var anyInstrumental: Bool {
+        (kept.res?.tracks.contains { $0.instrumental } ?? false) || kept.plug.contains { $0.instrumental } || (kept.ext?.results.contains { $0.instrumental } ?? false)
+    }
     private var onlyLists: Bool { kept.onlyLists }
     private var allLists: Bool { kept.allLists }
 
@@ -722,16 +733,18 @@ struct SearchView: View {
                         Text("Playlists").tag(true)
                     }
                     .pickerStyle(.segmented)
+                    if !onlyLists { VocalsChips(any: anyInstrumental, value: Binding(get: { kept.vocals }, set: { kept.vocals = $0 })) }
                 }
                 if onlyLists && !q.isEmpty {
                     playlists
                 } else if let r = res, !q.isEmpty {
-                    if r.tracks.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
+                    let songs = r.tracks.filter { kept.vocals.fits($0.instrumental) }
+                    if songs.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
                         Text("No songs, albums or artists match. Check the spelling or try fewer words.").foregroundStyle(pal.muted)
                     }
-                    if !r.tracks.isEmpty {
+                    if !songs.isEmpty {
                         Text("Songs").font(.title2.bold())
-                        ForEach(Array(r.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: r.tracks, i: i) }
+                        ForEach(Array(songs.prefix(10).indices), id: \.self) { i in TrackRow(list: songs, i: i) }
                     }
                     if !r.albums.isEmpty {
                         Text("Albums").font(.title2.bold())
@@ -756,9 +769,10 @@ struct SearchView: View {
                     ForEach(plug.indices, id: \.self) { i in PluginSongRow(list: plug, i: i) }
                 }
                 if let x = ext, !q.isEmpty {
-                    if !onlyLists && !x.results.isEmpty {
+                    let hits = x.results.filter { kept.vocals.fits($0.instrumental) }
+                    if !onlyLists && !hits.isEmpty {
                         Text("On other services").font(.title2.bold()).padding(.top, 6)
-                        ForEach(x.results) { h in ExternalSongRow(hit: h) }
+                        ForEach(hits) { h in ExternalSongRow(hit: h) }
                     }
                     ForEach(x.sources.filter { $0.error != nil }, id: \.service) { s in
                         Text("\(externalNames[s.service] ?? s.service): \(s.error ?? "")").font(.footnote).foregroundStyle(pal.muted)
