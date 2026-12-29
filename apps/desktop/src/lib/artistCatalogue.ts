@@ -7,6 +7,7 @@ import type { CatalogueSong, ExternalHit, Track } from './api';
 import { eachOnce } from './artistSongs';
 import { matchHit, plainTitle } from './following';
 import { songKey, songOf } from './owned';
+import { fitsVocals, isInstrumental, isInstrumentalTrack, type Vocals } from './instrumental';
 import { fold } from './searchFilters';
 
 /** One song on the list, and every way there is to play it. */
@@ -45,9 +46,11 @@ export interface SongFilter {
   show: SongShow;
   /** Leave out remixes, live recordings and the like. */
   originals: boolean;
+  /** Only instrumentals, none of them, or (null) both. */
+  vocals: Vocals;
 }
 
-export const ALL_SONGS: SongFilter = { words: '', sort: 'Newest', show: 'All', originals: false };
+export const ALL_SONGS: SongFilter = { words: '', sort: 'Newest', show: 'All', originals: false, vocals: null };
 
 /** Names many different songs of one artist have: only the same length makes them the same song. */
 const COMMON = new Set(['intro', 'outro', 'interlude', 'skit', 'prelude', 'untitled', 'bonus track']);
@@ -166,6 +169,11 @@ export function artistSongs(
   return [...by.values()];
 }
 
+/** Whether it's an instrumental, by its name on the list or your copy's details. */
+export function instrumentalSong(x: ArtistSong): boolean {
+  return isInstrumental({ title: x.title, artist: x.artist, album: x.release }) || (!!x.mine && isInstrumentalTrack(x.mine));
+}
+
 /** The songs that pass the filter, in the order picked. Ones without a date (or plays) go last. */
 export function pickSongs(list: ArtistSong[], f: SongFilter): ArtistSong[] {
   const words = fold(f.words).split(/\s+/).filter(Boolean);
@@ -173,6 +181,7 @@ export function pickSongs(list: ArtistSong[], f: SongFilter): ArtistSong[] {
     if (f.show === 'In my library' && !x.mine) return false;
     if (f.show === "Songs I don't have" && x.mine) return false;
     if (f.originals && isVersion(x.title)) return false;
+    if (f.vocals && !fitsVocals(instrumentalSong(x), f.vocals)) return false;
     if (!words.length) return true;
     const hay = fold(`${x.title} ${x.artist ?? ''} ${x.release ?? ''} ${x.date.slice(0, 4)}`);
     return words.every((w) => hay.includes(w));

@@ -174,7 +174,9 @@ struct PluginSongRow: View {
             TrackCoverView(t: t, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: rest, color: pal.muted).font(.caption).lineLimit(1)
+                SongLine(instrumental: t.instrumental) {
+                    ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: rest, color: pal.muted).font(.caption).lineLimit(1)
+                }
             }
             Spacer()
             SaveIcon(track: t)

@@ -1,10 +1,11 @@
 // One search across your library, radio and free music, with filters for every
 // factor the results have: kind, what the words match (song name, artist or
-// album), where it comes from, whether you can keep it, artist, album,
+// album), whether it's an instrumental, where it comes from, whether you can keep it, artist, album,
 // quality, file type, length, year, genre and license. Filters only offer values that are
 // in the results (with counts), so the panel stays short however many sources
 // there are. Kept free of the UI so it can be tested.
 
+import { VOCALS } from './instrumental';
 import { hasWords } from './matchScore';
 
 export type Kind = 'Song' | 'Album' | 'Artist' | 'Playlist' | 'Station';
@@ -28,9 +29,11 @@ export interface Hit<T = unknown> {
   album?: string;
   /** File type, such as FLAC or MP3 (songs in your library). */
   format?: string;
+  /** Whether a song is an instrumental (see instrumental.ts). */
+  instrumental?: boolean;
 }
 
-export type Facet = 'src' | 'keep' | 'artist' | 'album' | 'quality' | 'format' | 'decade' | 'genre' | 'license';
+export type Facet = 'vocals' | 'src' | 'keep' | 'artist' | 'album' | 'quality' | 'format' | 'decade' | 'genre' | 'license';
 /** Which part of a result the search words must be in. */
 export const WITHIN = ['Everything', 'Song names', 'Artists', 'Albums', 'Playlists'] as const;
 export type Within = (typeof WITHIN)[number];
@@ -47,6 +50,7 @@ export interface Filters {
 }
 
 export const FACETS: { k: Facet; title: string; order?: string[] }[] = [
+  { k: 'vocals', title: 'Instrumentals', order: [...VOCALS] },
   { k: 'src', title: 'Where it comes from', order: ['Your library', 'Radio'] },
   { k: 'keep', title: 'Can I keep it', order: ['In your library', 'Free download', 'Stream only'] },
   { k: 'artist', title: 'Artist' },
@@ -61,6 +65,8 @@ export const FACETS: { k: Facet; title: string; order?: string[] }[] = [
 export const decade = (y?: number) => (y ? `${Math.floor(y / 10) * 10}s` : undefined);
 const value = (h: Hit, k: Facet): string | undefined => {
   switch (k) {
+    case 'vocals':
+      return h.kind === 'Song' ? VOCALS[h.instrumental ? 0 : 1] : undefined;
     case 'decade':
       return decade(h.year);
     case 'artist':
@@ -98,6 +104,8 @@ export function passes(h: Hit, f: Filters, skip?: Facet | 'kind' | 'length' | 'w
   for (const { k } of FACETS) {
     if (k === skip) continue;
     const sel = f.pick?.[k] ?? [];
+    // Leaving instrumentals out keeps the albums, artists and playlists.
+    if (k === 'vocals' && h.kind !== 'Song' && !sel.includes(VOCALS[0])) continue;
     if (sel.length && !sel.includes(value(h, k) ?? '')) return false;
   }
   if (skip !== 'length' && !fitsLength(h.dur, f.length)) return false;
@@ -127,6 +135,8 @@ export function facetOptions(hits: Hit[], f: Filters, k: Facet): { v: string; n:
   const order = FACETS.find((x) => x.k === k)?.order ?? [];
   const sel = f.pick?.[k] ?? [];
   for (const v of sel) if (!counts.has(v)) counts.set(v, 0);
+  // Without an instrumental in the results there is nothing to tell apart.
+  if (k === 'vocals' && !sel.length && !counts.has(VOCALS[0])) return [];
   return [...counts.entries()]
     .sort((a, b) => ((order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99)) || a[0].localeCompare(b[0]))
     .map(([v, n]) => ({ v, n, on: sel.includes(v) }));

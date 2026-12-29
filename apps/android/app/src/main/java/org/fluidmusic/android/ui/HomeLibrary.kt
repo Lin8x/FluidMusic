@@ -4,6 +4,9 @@ package org.fluidmusic.android.ui
 // what you play, sideways shelves of cards, and a library list with filter
 // chips and a sort. Home grows with the library (none, one, a few, many songs).
 
+import org.fluidmusic.android.data.Vocals
+import org.fluidmusic.android.data.isInstrumental
+import org.fluidmusic.android.data.pickVocals
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import org.fluidmusic.android.data.ServerStatus
@@ -405,8 +408,10 @@ fun Library() {
     var grid by rememberSaveable { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var allItems by rememberSaveable { mutableStateOf(false) }
+    var vocals by rememberSaveable { mutableStateOf<Vocals?>(null) }
     val items = rememberItems(app)
     val songs = app.visibleTracks
+    val anyInstrumental = remember(songs) { songs.any { it.isInstrumental } }
     val chips = availableFilters(items, songs.size)
     val f = if (filter != LibFilter.All && filter !in chips) LibFilter.All else filter
     // Liked songs, All songs and Hidden sit in their own row while nothing is filtered.
@@ -415,7 +420,7 @@ fun Library() {
     // Songs have their own list below, so they aren't in this one too.
     val lists = if (f == LibFilter.Songs) emptyList() else sortItems(filterItems(items, f), sort).filter { it.kind != ItemKind.Song && !(pinRow && it.kind == ItemKind.Liked) }
     val shown = if (f == LibFilter.All && !allItems) lists.take(FIRST_ITEMS) else lists
-    val shownSongs = remember(songs, sort, withSongs, app.viewData) { if (withSongs) sortSongs(songs, sort, { plays(app, it) }) else emptyList() }
+    val shownSongs = remember(songs, sort, withSongs, vocals, app.viewData) { if (withSongs) sortSongs(songs.pickVocals(vocals), sort, { plays(app, it) }) else emptyList() }
     val hiddenFiles = rememberHiddenFiles(app, RestoreAsk.changes)
     val hidden = notSongs(app).size + (hiddenFiles?.size ?: 0) + rememberBlockedSongs(app, RestoreAsk.changes).size + rememberDeletedSongs(app).size
     Page {
@@ -478,12 +483,16 @@ fun Library() {
                 Muted(if (allItems) "Show fewer" else "Show all ${lists.size} playlists, albums and artists", 13.sp)
             }
         }
-        if (f == LibFilter.All && shownSongs.isNotEmpty()) item {
+        if (f == LibFilter.All && (shownSongs.isNotEmpty() || vocals != null)) item {
             Column(Modifier.padding(top = 20.dp, bottom = 8.dp)) {
                 T("Songs", 20.sp, FontWeight.Bold)
                 Muted("${shownSongs.size} ${if (shownSongs.size == 1) "song" else "songs"}", 12.sp)
             }
         }
+        if (withSongs && (anyInstrumental || vocals != null)) item {
+            Box(Modifier.padding(bottom = 8.dp)) { VocalsChips(anyInstrumental, vocals) { vocals = it } }
+        }
+        if (withSongs && vocals != null && shownSongs.isEmpty()) item { Muted("No songs match.") }
         itemsIndexed(shownSongs, key = { _, t -> "track:${t.id}" }) { i, _ -> TrackRow(shownSongs, i) }
         if (songs.isNotEmpty() && songs.size < 12 && !app.inDecoy) item { Section("Add more music") { MusicSources("compact") } }
     }

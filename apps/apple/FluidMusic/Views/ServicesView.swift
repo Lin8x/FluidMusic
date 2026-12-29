@@ -375,8 +375,10 @@ struct ExternalRow: View {
                 Text(hit.title).lineLimit(1)
                 let len = hit.duration_ms.map { ms in String(format: "%d:%02d", Int(ms / 60000), Int(ms / 1000 % 60)) }
                 let rest = [detail, externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · ")
-                ArtistLine(parts: nameParts(hit.artist, known: app.knownArtists), rest: (hit.artist ?? "").isEmpty ? rest : " · \(rest)", color: .secondary)
-                    .font(.footnote).lineLimit(1)
+                SongLine(instrumental: hit.instrumental) {
+                    ArtistLine(parts: nameParts(hit.artist, known: app.knownArtists), rest: (hit.artist ?? "").isEmpty ? rest : " · \(rest)", color: .secondary)
+                        .font(.footnote).lineLimit(1)
+                }
             }
             Spacer()
         }

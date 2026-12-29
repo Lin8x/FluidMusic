@@ -31,6 +31,19 @@ describe('search filters', () => {
     expect(activeChips(chips[0].clear(f)).map((c) => c.label)).toEqual(['Over 6 min']);
   });
 
+  it('filters for or against instrumentals, and only offers it when there are some', () => {
+    const songs: Hit<string>[] = [
+      { ref: 'sung', kind: 'Song', src: 'Your library' },
+      { ref: 'inst', kind: 'Song', src: 'YouTube', instrumental: true },
+      { ref: 'album', kind: 'Album', src: 'Your library' },
+    ];
+    expect(facetOptions(songs, {}, 'vocals').map((o) => `${o.v} ${o.n}`)).toEqual(['Only instrumentals 1', 'No instrumentals 1']);
+    expect(applyFilters(songs, toggle({}, 'vocals', 'Only instrumentals')).map((h) => h.ref)).toEqual(['inst']);
+    // Albums and artists stay when instrumentals are left out.
+    expect(applyFilters(songs, toggle({}, 'vocals', 'No instrumentals')).map((h) => h.ref)).toEqual(['sung', 'album']);
+    expect(facetOptions(hits, {}, 'vocals')).toEqual([]);
+  });
+
   it('searches in song names, artists or albums only', () => {
     const songs: Hit<string>[] = [
       { ref: 'by', kind: 'Song', src: 'Your library', title: 'Rain', artist: 'Björk', album: 'Post' },

@@ -68,6 +68,8 @@ data class SongFilter(
     val show: SongShow = SongShow.All,
     /** Leave out remixes, live recordings and the like. */
     val originals: Boolean = false,
+    /** Only instrumentals, none of them, or (null) both. */
+    val vocals: Vocals? = null,
 )
 
 /** Names many different songs of one artist have: only the same length makes them the same song. */
@@ -142,6 +144,10 @@ fun artistSongs(catalogue: List<CatalogueSong>, owned: List<Track>, hits: List<E
 /** This as the question [matchHit] answers. */
 fun CatalogueSong.asNew() = NewSong(artist = artist, title = title, release = release, kind = kind, date = date, duration_ms = duration_ms, image = image, url = url)
 
+/** By its name on the list, or your copy's details. */
+val ArtistSong.isInstrumental: Boolean
+    get() = isInstrumental(title, artist, release) || mine?.isInstrumental == true
+
 /** The songs that pass the filter, in the order picked. Ones without a date (or plays) go last. */
 fun List<ArtistSong>.pick(f: SongFilter): List<ArtistSong> {
     val words = foldText(f.words).split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -150,6 +156,7 @@ fun List<ArtistSong>.pick(f: SongFilter): List<ArtistSong> {
             f.show == SongShow.Mine && x.mine == null -> false
             f.show == SongShow.New && x.mine != null -> false
             f.originals && isVersion(x.title) -> false
+            f.vocals != null && !f.vocals.fits(x.isInstrumental) -> false
             words.isEmpty() -> true
             else -> foldText("${x.title} ${x.artist ?: ""} ${x.release ?: ""} ${x.date.take(4)}").let { hay -> words.all { it in hay } }
         }

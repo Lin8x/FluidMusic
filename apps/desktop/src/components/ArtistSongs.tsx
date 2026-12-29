@@ -4,7 +4,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ApiError, type Api, type CatalogueSong, type ExternalHit, type Track } from '../lib/api';
-import { ALL_SONGS, SHOWS, SORTS, artistSongs, cameOut, pickSongs, type ArtistSong, type SongFilter } from '../lib/artistCatalogue';
+import { ALL_SONGS, SHOWS, SORTS, artistSongs, cameOut, instrumentalSong, pickSongs, type ArtistSong, type SongFilter } from '../lib/artistCatalogue';
 import { nameParts, openArtist } from '../lib/artistPages';
 import { logLookups } from '../lib/discovery';
 import { matchHit, plainTitle } from '../lib/following';
@@ -24,6 +24,7 @@ import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
 import { FoundMore, useOwned } from './Found';
 import { Icon } from './Icon';
+import { InstrumentalTag, VocalsChips } from './Instrumental';
 import { SongMore } from './Lists';
 import { SaveSong, canSave } from './PasteLink';
 
@@ -115,6 +116,7 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
     () => artistSongs(services ? cat.songs : [], owned, ext ?? [], free ?? [], mineOf),
     [cat.songs, services, owned, ext === null, ext?.length, free],
   );
+  const anyInstrumental = useMemo(() => list.some(instrumentalSong), [list]);
   const shown = useMemo(() => pickSongs(list, f), [list, f]);
   if (inDecoy.value || !internet.value || (!freeOn && !req)) return null;
   const change = (x: Partial<SongFilter>) => {
@@ -123,7 +125,7 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
   };
   const reading = services && !cat.failed && cat.next !== null;
   const loading = free === null || ext === null || reading;
-  const filtered = !!f.words.trim() || f.show !== 'All' || f.originals;
+  const filtered = !!f.words.trim() || f.show !== 'All' || f.originals || !!f.vocals;
   const count = filtered ? `${shown.length.toLocaleString()} of ${plural(list.length, 'song')}` : plural(list.length, 'song');
   return (
     <section class="all-songs">
@@ -163,6 +165,7 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
               Hide remixes and live
             </button>
           </div>
+          <VocalsChips any={anyInstrumental} value={f.vocals} onChange={(v) => change({ vocals: v })} />
         </div>
       )}
       {notes.map((n) => (
@@ -247,7 +250,10 @@ function SongRow({ x, n }: { x: ArtistSong; n: number }) {
           <span class="tn" title={x.title}>
             {x.title}
           </span>
-          <span class="ta">{busy ? 'Finding it…' : <ArtistNames name={x.artist} rest={[from]} />}</span>
+          <span class="ta">
+            {instrumentalSong(x) && <InstrumentalTag song={{ title: x.title, artist: x.artist, album: x.release }} />}
+            {busy ? 'Finding it…' : <ArtistNames name={x.artist} rest={[from]} />}
+          </span>
         </span>
       </span>
       <span class="c-album" role="cell" title={x.release ?? undefined}>

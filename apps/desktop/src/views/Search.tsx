@@ -1,6 +1,7 @@
 // Search: one box for your library, radio and free music. Each result says
 // what it is and where it's from; kind chips and a Filters panel narrow it by
 // every factor the results have (see lib/searchFilters.ts).
+import { isInstrumental, isInstrumentalTrack } from "../lib/instrumental";
 import { artistsOf } from "../lib/credits";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { signal, type Signal } from "@preact/signals";
@@ -163,6 +164,7 @@ function hitsOf(
       artist: t.artist ?? t.album_artist ?? undefined,
       album: t.album ?? undefined,
       format: formatOf(t.codec),
+      instrumental: isInstrumentalTrack(t),
     });
   for (const a of lib?.albums ?? [])
     out.push({
@@ -205,6 +207,7 @@ function hitsOf(
       title: t.title ?? undefined,
       artist: t.artist ?? undefined,
       album: t.album ?? undefined,
+      instrumental: isInstrumentalTrack(t),
     });
   for (const h of ext)
     out.push({
@@ -215,6 +218,7 @@ function hitsOf(
       dur: h.duration_ms != null ? Math.round(h.duration_ms / 1000) : undefined,
       title: h.title,
       artist: h.artist ?? undefined,
+      instrumental: isInstrumental(h),
     });
   return out;
 }

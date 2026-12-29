@@ -158,7 +158,7 @@ struct ArtistSongsView: View {
                 : "No songs by \(name) found online."
         }
         let f = model.filter
-        let filtered = !f.words.trimmingCharacters(in: .whitespaces).isEmpty || f.show != .all || f.originals
+        let filtered = !f.words.trimmingCharacters(in: .whitespaces).isEmpty || f.show != .all || f.originals || f.vocals != .all
         let count = filtered ? "\(shown) of \(total) songs" : "\(total) \(total == 1 ? "song" : "songs")"
         return model.looking ? "\(count) so far. Looking for more…" : count
     }
@@ -184,8 +184,14 @@ struct ArtistSongsView: View {
                         ForEach(SongShow.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     Toggle("Hide remixes and live", isOn: $model.filter.originals)
+                    Picker("Instrumentals", selection: $model.filter.vocals) {
+                        Text("With and without vocals").tag(Vocals.all)
+                        Text(Vocals.only.rawValue).tag(Vocals.only)
+                        Text(Vocals.without.rawValue).tag(Vocals.without)
+                    }
                 } label: {
-                    pill(model.filter.show.rawValue, icon: "line.3.horizontal.decrease", on: model.filter.show != .all || model.filter.originals)
+                    pill(model.filter.vocals == .all ? model.filter.show.rawValue : model.filter.vocals.rawValue, icon: "line.3.horizontal.decrease",
+                         on: model.filter.show != .all || model.filter.originals || model.filter.vocals != .all)
                 }
                 .accessibilityLabel("Filter songs: \(model.filter.show.rawValue)")
             }
@@ -233,8 +239,10 @@ private struct ArtistSongRow: View {
                 if busy {
                     Text("Finding it…").font(.footnote).foregroundStyle(.secondary)
                 } else {
-                    ArtistLine(parts: nameParts(x.artist, known: app.knownArtists), rest: date.map { " · \($0)" } ?? "", color: .secondary)
-                        .font(.footnote).lineLimit(1)
+                    SongLine(instrumental: x.instrumental) {
+                        ArtistLine(parts: nameParts(x.artist, known: app.knownArtists), rest: date.map { " · \($0)" } ?? "", color: .secondary)
+                            .font(.footnote).lineLimit(1)
+                    }
                 }
             }
             Spacer()

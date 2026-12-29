@@ -290,6 +290,8 @@ export const en = {
   'info.details': 'Details',
   'info.file': 'File',
   'info.history': 'History',
+  'instrumental.tag': 'Instrumental',
+  'instrumental.filter': 'Instrumentals',
   'info.f.title': 'Title',
   'info.f.artist': 'Artist',
   'info.f.album': 'Album',

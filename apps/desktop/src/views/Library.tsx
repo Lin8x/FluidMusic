@@ -21,6 +21,8 @@ import { ArtistCover } from '../components/Cover';
 import { artistsOf } from '../lib/credits';
 import { FollowButton } from '../components/Follow';
 import { TrackArtists } from '../components/ArtistLink';
+import { VocalsChips } from '../components/Instrumental';
+import { isInstrumentalTrack, pickVocals, type Vocals } from '../lib/instrumental';
 import { ArtistSongs } from '../components/ArtistSongs';
 import { ArtistOnline } from '../components/ArtistOnline';
 import { libraryArtist } from '../lib/artistPages';
@@ -367,8 +369,12 @@ export function linkName(url: string): string {
 }
 
 export function Songs() {
+  const [vocals, setVocals] = useState<Vocals>(null);
+  const all = visibleTracks.value;
+  const any = useMemo(() => all.some(isInstrumentalTrack), [all]);
+  // Play and Shuffle play what's shown.
+  const list = useMemo(() => pickVocals(all, vocals), [all, vocals]);
   if (!libraryLoaded.value) return <Loading />;
-  const list = visibleTracks.value;
   return (
     <div class="page">
       <div class="page-h">
@@ -382,7 +388,8 @@ export function Songs() {
           </button>
         </div>
       </div>
-      <p class="muted">{plural(list.length, 'song')}</p>
+      <p class="muted">{vocals ? `${list.length.toLocaleString()} of ${plural(all.length, 'song')}` : plural(list.length, 'song')}</p>
+      <VocalsChips any={any} value={vocals} onChange={setVocals} />
       <LibDownloads />
       <TrackList list={list} showAlbum />
     </div>

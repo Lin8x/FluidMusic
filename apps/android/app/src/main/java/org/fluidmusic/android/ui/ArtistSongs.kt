@@ -5,6 +5,7 @@ package org.fluidmusic.android.ui
 // any song. One you don't have is looked up on your services when you tap it.
 // The same as the desktop app's ArtistSongs.tsx.
 
+import org.fluidmusic.android.data.isInstrumental
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +79,8 @@ class ArtistSongsState {
     internal var rows by mutableStateOf(ROWS)
     internal var list by mutableStateOf<List<ArtistSong>>(emptyList())
     internal var shown by mutableStateOf<List<ArtistSong>>(emptyList())
+    /** Whether there are instrumentals to filter. */
+    internal var anyInstrumental by mutableStateOf(false)
     internal var notes by mutableStateOf<List<String>>(emptyList())
     internal var loading by mutableStateOf(true)
     internal var failed by mutableStateOf(false)
@@ -135,6 +138,7 @@ fun rememberArtistSongs(name: String, owned: List<Track>): ArtistSongsState {
     }
     LaunchedEffect(s.list, s.filter) {
         val (list, f) = s.list to s.filter
+        s.anyInstrumental = withContext(Dispatchers.Default) { list.any { it.isInstrumental } }
         s.shown = withContext(Dispatchers.Default) { list.pick(f) }
     }
     return s
@@ -145,7 +149,7 @@ fun LazyListScope.allSongs(name: String, s: ArtistSongsState) {
     item(key = "all-songs-head") {
         val f = s.filter
         val total = s.list.size
-        val filtered = f.words.isNotBlank() || f.show != SongShow.All || f.originals
+        val filtered = f.words.isNotBlank() || f.show != SongShow.All || f.originals || f.vocals != null
         val count = when {
             total == 0 -> ""
             filtered -> "${s.shown.size} of $total songs"
@@ -172,6 +176,7 @@ fun LazyListScope.allSongs(name: String, s: ArtistSongsState) {
                         SongShow.entries.forEach { x -> FilterChipB(x.label, f.show == x) { s.change(f.copy(show = x)) } }
                         FilterChipB("Hide remixes and live", f.originals) { s.change(f.copy(originals = !f.originals)) }
                     }
+                    VocalsChips(s.anyInstrumental, f.vocals) { s.change(f.copy(vocals = it)) }
                 }
                 s.notes.forEach { Muted(it, 13.sp) }
                 if (s.failed) {
@@ -258,7 +263,7 @@ private fun CatalogueRow(x: ArtistSong, date: String?, play: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(x.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            if (busy) Muted("Finding it…") else ArtistLine(nameParts(x.artist, app.knownArtists), date?.let { " · $it" } ?: "")
+            if (busy) Muted("Finding it…") else SongLine(x.isInstrumental) { ArtistLine(nameParts(x.artist, app.knownArtists), date?.let { " · $it" } ?: "") }
         }
         x.duration_ms?.let { Muted(formatTime(it / 1000)) }
         Box {

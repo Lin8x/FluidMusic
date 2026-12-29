@@ -1,5 +1,6 @@
 import { openArtist, trackTargets } from '../lib/artistPages';
 import { TrackArtists } from './ArtistLink';
+import { InstrumentalTag } from './Instrumental';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
@@ -285,6 +286,7 @@ export function TrackList({
               <span class="tt">
                 <span class="tn" title={trackTitle(t)}>{trackTitle(t)}</span>
                 <span class="ta">
+                  <InstrumentalTag t={t} />
                   <TrackArtists t={t} />
                 </span>
                 <KeepBar t={t} />

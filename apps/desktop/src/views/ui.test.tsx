@@ -4,7 +4,8 @@ import { act } from 'preact/test-utils';
 import { Connect } from './Connect';
 import { Cover } from '../components/Cover';
 import { TrackList } from '../components/Lists';
-import { conn } from '../lib/store';
+import { conn, libraryLoaded, tracks } from '../lib/store';
+import { Songs } from './Library';
 import type { Track } from '../lib/api';
 
 function mount(node: preact.ComponentChild): HTMLElement {
@@ -228,5 +229,24 @@ describe('Settings › Sources', () => {
     // YouTube, Spotify and SoundCloud are opt-in: offered with Add, in their group.
     expect(root.querySelector('[aria-label="Search and play online"]')!.textContent).toContain('YouTube');
     pluginList.value = null;
+  });
+});
+
+describe('Instrumentals', () => {
+  it('labels them, and All songs shows only them or leaves them out', () => {
+    tracks.value = [track(1, 'Low Tide'), track(2, 'Low Tide (Instrumental)')];
+    libraryLoaded.value = true;
+    const root = mount(<Songs />);
+    const names = () => Array.from(root.querySelectorAll('.tr.row .tn')).map((x) => x.textContent);
+    const press = (label: string) => act(() => Array.from(root.querySelectorAll<HTMLButtonElement>('.vocals-chips button')).find((b) => b.textContent === label)!.click());
+    expect(root.querySelectorAll('.inst-tag').length).toBe(1);
+    press('No instrumentals');
+    expect(names()).toEqual(['Low Tide']);
+    press('Only instrumentals');
+    expect(names()).toEqual(['Low Tide (Instrumental)']);
+    press('Only instrumentals');
+    expect(names().length).toBe(2);
+    act(() => void (tracks.value = [track(1, 'Low Tide')]));
+    expect(root.querySelector('.vocals-chips')).toBeNull();
   });
 });

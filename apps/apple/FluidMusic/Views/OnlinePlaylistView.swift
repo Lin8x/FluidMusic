@@ -12,6 +12,8 @@ final class SearchKept {
     /// Show only playlists. Stays as you set it while you type.
     var onlyLists = false
     var allLists = false
+    /// Only instrumentals, none of them, or both. Stays as you set it while you type.
+    var vocals = Vocals.all
     /// The searches `ext` and `plug` answer.
     @ObservationIgnored var extFor: String?
     @ObservationIgnored var plugFor: String?
@@ -24,6 +26,7 @@ final class SearchKept {
         plug = []
         onlyLists = false
         allLists = false
+        vocals = .all
         extFor = nil
         plugFor = nil
         opened = [:]
