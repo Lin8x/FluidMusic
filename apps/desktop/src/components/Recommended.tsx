@@ -4,7 +4,7 @@
 import { ArtistNames } from './ArtistLink';
 import { useEffect } from 'preact/hooks';
 import { loadRecs, recItems, recWhy, recsAllowed, recsBusy } from '../lib/recommend';
-import { api } from '../lib/store';
+import { api, synced } from '../lib/store';
 import { Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FoundMore } from './Found';
@@ -12,7 +12,7 @@ import { Shelf } from './LibItems';
 
 export function RecommendedFromYouTube() {
   const allowed = recsAllowed.value;
-  useEffect(() => void loadRecs(), [allowed]);
+  useEffect(() => void loadRecs(), [allowed, synced.value]);
   const list = recItems.value;
   if (!allowed || !list.length) return null;
   return (

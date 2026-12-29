@@ -74,6 +74,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import org.fluidmusic.android.data.Net
+import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.retryWait
 
 private data class Tab(val label: String, val icon: ImageVector, val route: Route)
 
@@ -290,6 +296,18 @@ fun Shell(sync: Sync, backups: Backups) {
         while (true) {
             runCatching { app.following.check() }
             kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
+    // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
+    val screen = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(app.status == ServerStatus.Offline, Net.internet, app.conn) {
+        if (app.status != ServerStatus.Offline) return@LaunchedEffect
+        screen.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var tries = 0
+            while (true) {
+                kotlinx.coroutines.delay(retryWait(tries++))
+                app.refreshLibrary(quiet = true).join()
+            }
         }
     }
     Column(Modifier.fillMaxSize().background(P.pal.bg.color())) {

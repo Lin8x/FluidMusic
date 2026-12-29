@@ -75,6 +75,7 @@ class FluidApp : Application() {
         Playback.nextSong = NextSong(state, discovery, phoneDownloads)
         Playback.remote = remote
         remote.start()
+        state.openKept()
         when {
             state.conn?.local == true -> state.resumeLocal()
             state.conn != null -> state.refreshLibrary()

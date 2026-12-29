@@ -205,9 +205,9 @@ fun RadioShelf() {
     val scope = rememberCoroutineScope()
     if (!r.homeAllowed) return
     var popular by remember { mutableStateOf<List<Station>>(emptyList()) }
-    LaunchedEffect(r.homeAllowed) { popular = runCatching { r.search(null, null).take(12) }.getOrDefault(emptyList()) }
+    LaunchedEffect(r.homeAllowed, LocalApp.current.synced) { popular = runCatching { r.search(null, null).take(12) }.getOrDefault(emptyList()) }
     val favs = r.favourites
-    LaunchedEffect(favs.size) { r.loadImages(favs.take(16)) }
+    LaunchedEffect(favs.size, LocalApp.current.synced) { r.loadImages(favs.take(16)) }
     val favSet = favs.map { it.uuid }.toSet()
     val cards = favs.map { it to r.images[it.uuid] } + popular.filter { it.uuid !in favSet }.map { toSaved(it, 0) to it.image }
     if (cards.isEmpty()) return
@@ -232,7 +232,7 @@ fun RadioScreen() {
     var failed by remember { mutableStateOf(false) }
     val searching = q.isNotBlank()
     val favOnly = genre == "fav" && !searching
-    LaunchedEffect(q, genre, r.allowed, retry) {
+    LaunchedEffect(q, genre, r.allowed, retry, LocalApp.current.synced) {
         if (favOnly) return@LaunchedEffect
         failed = false
         if (searching) delay(400)

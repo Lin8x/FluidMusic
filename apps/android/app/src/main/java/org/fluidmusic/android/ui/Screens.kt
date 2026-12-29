@@ -155,15 +155,18 @@ fun AlbumGrid(list: List<org.fluidmusic.android.data.Album>) {
     }
 }
 
+/** Shown under a page's title while there is no library to show yet. The rest of the app stays usable. */
 @Composable
 fun Status() {
     val app = LocalApp.current
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (app.status) {
             ServerStatus.Checking -> Muted("Loading your library…")
             ServerStatus.Denied -> {
                 T("Sign in to your server again", 20.sp, FontWeight.Bold)
-                Muted("The server no longer accepts this device's token. It may have been revoked.")
+                Muted(DENIED_TEXT)
+                Spacer(Modifier.height(12.dp))
+                Btn("Server settings", primary = true) { Nav.go(Route.Settings("Server")) }
             }
             else -> {
                 val noNet = !org.fluidmusic.android.data.Net.internet
@@ -175,6 +178,8 @@ fun Status() {
         }
     }
 }
+
+const val DENIED_TEXT = "The server no longer accepts this device's token. It may have been revoked."
 
 @Composable
 fun Albums() {
@@ -254,12 +259,16 @@ fun AlbumScreen(id: Long) {
     val app = LocalApp.current
     var d by remember(id) { mutableStateOf<AlbumDetail?>(null) }
     var err by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, app.inDecoy) {
+    // What's already here shows at once, and stays when the server can't be reached.
+    val here = remember(id, app.visibleAlbums, app.allVisibleTracks) { app.albumHere(id) }
+    LaunchedEffect(id, app.inDecoy, app.api, app.synced) {
+        d = null
         err = !app.albumVisible(id)
         if (!err) d = runCatching { app.api!!.album(id) }.onFailure { err = true }.getOrNull()
     }
-    if (err) return Muted("Album not found", 18.sp, Modifier.padding(32.dp))
-    val a = d ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
+    val a = (d ?: here)?.takeIf { app.albumVisible(id) }
+    if (a == null && err) return Muted("Album not found", 18.sp, Modifier.padding(32.dp))
+    if (a == null) return Muted("Loading…", modifier = Modifier.padding(32.dp))
     Page {
         item {
             Hero(
@@ -302,13 +311,15 @@ fun ArtistScreen(id: Long) {
     var d by remember(id) { mutableStateOf<ArtistDetail?>(null) }
     var allSongs by remember(id) { mutableStateOf(false) }
     var merging by remember(id) { mutableStateOf(false) }
+    // What's already here shows at once, and stays when the server can't be reached.
+    val here = remember(id, app.artists, app.visibleAlbums, app.allVisibleTracks) { app.artistHere(id) }
     // Again when the library changes (songs credited or saved from Add songs).
-    LaunchedEffect(id, app.inDecoy, app.tracks.size, app.visibleTracks) {
+    LaunchedEffect(id, app.inDecoy, app.tracks.size, app.visibleTracks, app.api) {
         d = runCatching { app.api!!.artist(id) }.getOrNull()?.let { r ->
             r.copy(tracks = r.tracks.filter { app.albumVisible(it.album_id) }, albums = r.albums.filter { app.albumVisible(it.id) })
         }
     }
-    val a = d ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
+    val a = d ?: here ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
     if (a.tracks.isEmpty() && a.albums.isEmpty()) return Muted("Artist not found", 18.sp, Modifier.padding(32.dp))
     val songs = rememberArtistSongs(a.artist.name, a.tracks)
     Page {

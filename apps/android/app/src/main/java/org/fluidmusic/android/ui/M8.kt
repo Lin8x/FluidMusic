@@ -76,7 +76,7 @@ fun remote(): Remote = (LocalContext.current.applicationContext as FluidApp).rem
 fun DiscoverySections() {
     val app = LocalApp.current
     val d = discovery()
-    LaunchedEffect(d.homeAllowed, app.libraryLoaded) { d.load() }
+    LaunchedEffect(d.homeAllowed, app.synced) { d.load() }
     val mixes = remember(app.visibleTracks, d.suggestions, d.homeAllowed) { d.mixes() }
     if (mixes.isNotEmpty()) {
         Section("Made for you", if (d.homeAllowed) "With a few songs you don't have yet" else null) {

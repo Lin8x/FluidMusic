@@ -471,6 +471,14 @@ final class Player {
     func play(_ list: [Track], start: Int = 0, fromRemote: Bool = false) {
         guard !list.isEmpty else { return }
         if let r = routed(fromRemote) { return r.load(list, start: start) }
+        // The app opens before this device's own library has started: play as soon as it has.
+        if let starting = app?.localStart {
+            Task {
+                await starting.value
+                play(list, start: start, fromRemote: fromRemote)
+            }
+            return
+        }
         settle()
         // Another device's "Play on" seeks or pauses right after: no waiting.
         if fromRemote { begin(list, at: start) } else { leave { self.begin(list, at: start) } }
