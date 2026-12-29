@@ -37,15 +37,20 @@ export const isYoutubeTrack = (t: Track | null | undefined) => !!t?.external?.id
 
 const HOSTS = ['https://open.spotify.com/embed/', 'https://w.soundcloud.com/player/'];
 
+/** Says so when a list can't start because YouTube needs the downloader and it's off. */
+export function needsDownloader(list: Track[]): boolean {
+  const tool = dlTool.value;
+  if (!tool || tool.ready || !list.some(isYoutubeTrack)) return false;
+  showToast('To listen to YouTube here, turn on the YouTube downloader in Settings › Services.');
+  return true;
+}
+
 /** Plays a result: YouTube in FluidMusic's player, the others in their own player, or opens its page. */
 export function playExternal(h: ExternalHit): void {
   if (h.service === 'youtube') {
-    const tool = dlTool.value;
-    if (tool && !tool.ready) {
-      showToast('To listen to YouTube here, turn on the YouTube downloader in Settings › Services.');
-      return;
-    }
-    playTracks([youtubeTrack(h)]);
+    const list = [youtubeTrack(h)];
+    if (needsDownloader(list)) return;
+    playTracks(list);
     showToast('Getting it from YouTube. This takes a few seconds.');
     return;
   }

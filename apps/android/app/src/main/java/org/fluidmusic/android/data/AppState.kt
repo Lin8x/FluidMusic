@@ -251,7 +251,13 @@ class AppState(private val ctx: Context) {
 
     private fun parseData(s: String): ProfileData = runCatching { json.decodeFromString(ProfileData.serializer(), s) }.getOrDefault(ProfileData())
 
+    /** Called when what's open changes to another profile, or into or out of decoy mode: nothing searched for carries over. */
+    val onOtherProfile = mutableListOf<() -> Unit>()
+    private var openedLast: Pair<String, String>? = null
+
     private fun activate(id: String, session: Session, mode: String) {
+        if (openedLast != null && openedLast != id to mode) onOtherProfile.forEach { it() }
+        openedLast = id to mode
         data = parseData(vRead(recordOf(id), session))
         previewData = null
         active = Active(id, session, mode)
@@ -444,6 +450,7 @@ class AppState(private val ctx: Context) {
         val a = normal()
         val d = readDecoyData() ?: return
         saveNow()
+        onOtherProfile.forEach { it() }
         previewData = d
         active = a.copy(preview = true)
     }
@@ -451,6 +458,7 @@ class AppState(private val ctx: Context) {
     fun exitPreview() {
         val a = active ?: return
         if (!a.preview) return
+        onOtherProfile.forEach { it() }
         previewData = null
         active = a.copy(preview = false)
     }

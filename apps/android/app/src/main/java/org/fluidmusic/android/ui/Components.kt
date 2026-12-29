@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -216,6 +217,8 @@ fun Field(
     center: Boolean = false,
     big: Boolean = false,
     onDone: (() -> Unit)? = null,
+    /** What the × that empties the field is called; none without it. */
+    clear: String? = null,
 ) {
     val pal = P.pal
     BasicTextField(
@@ -237,9 +240,14 @@ fun Field(
         modifier = modifier.fillMaxWidth().height(if (big) 54.dp else 46.dp).clip(RoundedCornerShape(12.dp)).background(pal.ctl.color())
             .border(1.dp, pal.line2.color(), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth(), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
-                if (value.isEmpty()) Muted(placeholder, if (big) 17.sp else 15.sp)
-                inner()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
+                    if (value.isEmpty()) Muted(placeholder, if (big) 17.sp else 15.sp)
+                    inner()
+                }
+                if (clear != null && value.isNotEmpty()) Box(Modifier.size(32.dp).tappable { onChange("") }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, clear, Modifier.size(18.dp), tint = pal.muted.color())
+                }
             }
         },
     )

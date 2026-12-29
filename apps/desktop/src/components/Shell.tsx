@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { RecentSearches } from './RecentSearches';
 import { SETTLE_MS, recentFor, rememberSearch, searches } from '../lib/searchHistory';
+import { lastSearch, openSearch } from '../lib/searchKeep';
 import { Icon, Logo, type IconName } from './Icon';
 import { activeProfile, createPlaylist, viewData, active, inDecoy } from '../lib/profiles';
 import { t } from '../lib/i18n';
@@ -40,8 +41,15 @@ function isCurrent(to: Route): boolean {
   const r = route.value.name;
   // Albums, artists and songs are all reached from Your Library.
   if (to.name === 'library') return ['library', 'albums', 'album', 'artists', 'artist', 'artistNamed', 'songs', 'hidden'].includes(r);
+  if (to.name === 'search') return r === 'search' || r === 'onlinePlaylist';
   if (to.name === 'podcasts') return r === 'podcasts' || r === 'podcast';
   return r === to.name;
+}
+
+/** Opens a place from the menu. Search comes back as you left it, and starts over when it's already open. */
+function openPlace(to: Route): void {
+  if (to.name === 'search' && route.value.name !== 'search') openSearch();
+  else go(to);
 }
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -65,7 +73,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               class={`b hv nav${cur ? ' cur' : ''}`}
               aria-current={cur ? 'page' : undefined}
               onClick={() => {
-                go(n.to);
+                openPlace(n.to);
                 onClose();
               }}
             >
@@ -138,7 +146,10 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const r = route.value;
-  const [q, setQ] = useState(r.name === 'search' ? (r.q ?? '') : '');
+  // On other pages the box keeps the search you were doing.
+  const kept = r.name === 'search' ? (r.q ?? '') : (lastSearch.value?.q ?? '');
+  const [q, setQ] = useState(kept);
+  const wasSearch = useRef(r.name === 'search');
   const input = useRef<HTMLInputElement>(null);
   // Recent searches under the box: open while you type, closed once a search settles.
   const [recentOpen, setRecentOpen] = useState(false);
@@ -155,12 +166,11 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
     return () => clearTimeout(timer);
   }, [q, r.name]);
   useEffect(() => {
-    if (r.name !== 'search') {
-      if (q) settle(q);
-      setQ('');
-    }
-    else if (r.q !== undefined && r.q !== q) setQ(r.q);
-  }, [r]);
+    // Leaving the page counts as done typing.
+    if (r.name !== 'search' && wasSearch.current && q) settle(q);
+    wasSearch.current = r.name === 'search';
+    if (kept !== q) setQ(kept);
+  }, [r, kept]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === '/' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
@@ -218,8 +228,12 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             ref={input}
             value={q}
             onInput={(e) => onInput((e.target as HTMLInputElement).value)}
-            onFocus={() => {
-              if (r.name !== 'search') go({ name: 'search', q });
+            onFocus={(e) => {
+              if (r.name !== 'search') {
+                openSearch();
+                // Typing starts a new search; the old one is there until you do.
+                e.currentTarget.select();
+              }
               setRecentOpen(true);
             }}
             onClick={() => setRecentOpen(true)}
@@ -287,7 +301,7 @@ export function TabBar() {
       {items.map((n) => {
         const cur = isCurrent(n.to);
         return (
-          <button class={`b tab${cur ? ' cur' : ''}`} aria-current={cur ? 'page' : undefined} onClick={() => go(n.to)}>
+          <button class={`b tab${cur ? ' cur' : ''}`} aria-current={cur ? 'page' : undefined} onClick={() => openPlace(n.to)}>
             <span class="tab-ic">
               <Icon name={n.icon} size={22} stroke={cur ? 2.4 : 1.9} />
             </span>

@@ -97,7 +97,7 @@ private fun isTab(r: Route, t: Tab) = when (t.route) {
     Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist || r is Route.ArtistNamed || r is Route.ArtistAdd ||
         r == Route.Songs || r == Route.Hidden || r == Route.Liked || r is Route.Playlist
     Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
-    is Route.Search -> r is Route.Search
+    is Route.Search -> r is Route.Search || r is Route.OnlinePlaylist
     is Route.Settings -> r is Route.Settings
     else -> r == t.route
 }
@@ -107,7 +107,7 @@ private fun Body(sync: Sync, backups: Backups) {
     when (val r = Nav.current) {
         Route.Home -> Home()
         Route.Library -> Library()
-        is Route.Search -> Search(r.q, r.within)
+        is Route.Search -> androidx.compose.runtime.key(r) { Search(r.page) }
         Route.Albums -> Albums()
         is Route.Album -> AlbumScreen(r.id)
         Route.Artists -> Artists()
@@ -121,6 +121,7 @@ private fun Body(sync: Sync, backups: Backups) {
         is Route.Lyrics -> LyricsScreen(r.id, r.edit)
         Route.Liked -> Liked()
         is Route.Playlist -> PlaylistScreen(r.id)
+        is Route.OnlinePlaylist -> OnlinePlaylistScreen(r.list)
         Route.Queue -> QueueScreen()
         Route.Radio -> RadioScreen()
         Route.Podcasts -> PodcastsScreen()

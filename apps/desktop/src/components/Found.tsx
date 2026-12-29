@@ -26,11 +26,12 @@ export function useOwned() {
   return (h: { url?: string | null; title: string | null; artist?: string | null; duration_ms?: number | null }) => ownedCopy(idx, h);
 }
 
-export function FoundRow({ h, mine, extra }: { h: ExternalHit; mine: Track | null; extra?: string }) {
+/** `play`: what pressing it does, when it isn't playing just this song. */
+export function FoundRow({ h, mine, extra, play }: { h: ExternalHit; mine: Track | null; extra?: string; play?: () => void }) {
   const name = EXTERNAL_NAMES[h.service] ?? h.service;
   return (
     <div class={`found-row${mine ? ' have' : ''}`}>
-      <button class="b hv found-main" onClick={() => (mine ? playTracks([mine]) : playExternal(h))} aria-label={mine ? `Play your copy of ${h.title}` : `Play ${h.title} from ${name}`}>
+      <button class="b hv found-main" onClick={play ?? (() => (mine ? playTracks([mine]) : playExternal(h)))} aria-label={mine ? `Play your copy of ${h.title}` : `Play ${h.title} from ${name}`}>
         <span class="st-art">
           <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} radius={8} />
         </span>
