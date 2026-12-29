@@ -59,6 +59,8 @@ enum Dest: Hashable {
     case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden,
          /// An artist who may not be in your library, by name.
          artistNamed(String),
+         /// A playlist found online: its songs.
+         onlinePlaylist(ExternalPlaylist),
          /// Song info for a song that isn't in your library, with its picture's id when it isn't the song's own.
          foundInfo(Track, image: String? = nil)
 }
@@ -144,6 +146,9 @@ struct MainView: View {
         .onChange(of: app.inDecoy) { _, on in
             if on && (section == .radio || section == .podcasts) { section = .home }
             if on && (tab == .radio || tab == .podcasts) { tab = .home }
+            // What was searched for doesn't carry over.
+            paths[.search] = nil
+            if section == .search { path = NavigationPath() }
         }
     }
 
@@ -354,6 +359,7 @@ struct DestView: View {
         case let .foundInfo(t, image): SongInfoView(id: t.id, found: t, image: image)
         case .hidden: HiddenView()
         case let .artistNamed(name): NamedArtistView(name: name)
+        case let .onlinePlaylist(p): OnlinePlaylistView(list: p)
         }
     }
 }
@@ -661,12 +667,13 @@ struct SearchView: View {
         get { app.searchText }
         nonmutating set { app.searchText = newValue }
     }
-    @State private var res: SearchResults?
-    @State private var ext: ExternalResult?
-    @State private var plug: [Track] = []
-    /// Show only playlists. Stays as you set it while you type.
-    @State private var onlyLists = false
-    @State private var allLists = false
+    /// What was found, kept the same way.
+    private var kept: SearchKept { app.search }
+    private var res: SearchResults? { kept.res }
+    private var ext: ExternalResult? { kept.ext }
+    private var plug: [Track] { kept.plug }
+    private var onlyLists: Bool { kept.onlyLists }
+    private var allLists: Bool { kept.allLists }
 
     private var myLists: [Playlist] { app.viewData.playlists.filter { nameMatches($0.name, q) } }
     private var foundLists: [ExternalPlaylist] { ext?.playlists ?? [] }
@@ -680,7 +687,7 @@ struct SearchView: View {
         }
         ForEach(onlyLists || allLists ? found : Array(found.prefix(4))) { p in ExternalPlaylistRow(list: p) }
         if found.count > 4 && !onlyLists {
-            Button(allLists ? "Show fewer" : "See \(found.count - 4) more") { allLists.toggle() }.font(.footnote.bold())
+            Button(allLists ? "Show fewer" : "See \(found.count - 4) more") { kept.allLists.toggle() }.font(.footnote.bold())
         }
         if onlyLists && mine.isEmpty && found.isEmpty {
             Text("No playlists found yet. Try fewer words.").foregroundStyle(pal.muted)
@@ -695,7 +702,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 14) {
                 RecentSearches(typed: q) { q = $0 }
                 if !q.isEmpty {
-                    Picker("Search in", selection: $onlyLists) {
+                    Picker("Search in", selection: Binding(get: { kept.onlyLists }, set: { kept.onlyLists = $0 })) {
                         Text("Everything").tag(false)
                         Text("Playlists").tag(true)
                     }
@@ -745,16 +752,20 @@ struct SearchView: View {
             }
             .padding()
         }
-        .onChange(of: q) { allLists = false }
+        .onChange(of: q) { kept.allLists = false }
         .task(id: app.canManage) { await app.checkDownloader() }
         .task(id: "ext-\(q)-\(app.inDecoy)") {
-            guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
+            guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { kept.ext = nil; kept.extFor = nil; return }
+            // Back at this search: it has its answers.
+            let key = "\(api.conn.url) \(req.youtube) \(req.spotify != nil) \(req.soundcloud != nil) \(req.q)"
+            if kept.extFor == key { return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             if Task.isCancelled { return }
             var ask = SearchTaste.shared.with(req, app: app)
             ask.playlists = true
             if let r = try? await api.externalSearch(ask) {
-                ext = r
+                kept.ext = r
+                kept.extFor = key
                 app.logLookups(r.lookups)
             }
             if !Task.isCancelled { await SearchTaste.shared.refresh(app: app) }
@@ -762,14 +773,18 @@ struct SearchView: View {
         .task(id: "plug-\(q)-\(app.inDecoy)") {
             // Free music sources from Settings › Plugins (an older server has none).
             let text = q.trimmingCharacters(in: .whitespaces)
-            guard !app.inDecoy, text.count >= 2, let api = app.api else { plug = []; return }
+            guard !app.inDecoy, text.count >= 2, let api = app.api else { kept.plug = []; kept.plugFor = nil; return }
+            let key = "\(api.conn.url) \(text)"
+            if kept.plugFor == key { return }
             try? await Task.sleep(nanoseconds: 600_000_000)
             if Task.isCancelled { return }
             if let r = try? await api.pluginSearch(text) {
-                plug = r.suggestions.map(\.track)
+                kept.plug = r.suggestions.map(\.track)
+                kept.plugFor = key
                 app.logLookups(r.lookups)
-            } else {
-                plug = []
+            } else if !Task.isCancelled {
+                kept.plug = []
+                kept.plugFor = nil
             }
         }
         .navigationTitle("Search")
@@ -783,10 +798,12 @@ struct SearchView: View {
         .onDisappear { app.rememberSearch(q) }
         .task(id: "\(q)-\(app.inDecoy)") {
             let text = q.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else { res = nil; return }
+            guard !text.isEmpty else { kept.res = nil; return }
             try? await Task.sleep(nanoseconds: 200_000_000)
             if Task.isCancelled { return }
-            res = (try? await app.api?.search(text)).map(app.filter)
+            let r = (try? await app.api?.search(text)).map(app.filter)
+            // Left before it answered: what's there stays.
+            if !Task.isCancelled { kept.res = r }
         }
     }
 }

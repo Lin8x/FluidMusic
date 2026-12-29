@@ -257,7 +257,7 @@ struct ExternalSource: Codable, Equatable {
 }
 
 /// A playlist found on a service.
-struct ExternalPlaylist: Codable, Identifiable, Equatable {
+struct ExternalPlaylist: Codable, Identifiable, Hashable {
     var service: String
     var id: String
     var title: String
@@ -273,6 +273,33 @@ struct ExternalPlaylist: Codable, Identifiable, Equatable {
     var line: String {
         ["Playlist", owner, externalNames[service] ?? service, count.map { $0 == 1 ? "1 song" : "\($0) songs" }].compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+/// Which playlist's songs to read; Spotify and SoundCloud need your key.
+struct PlaylistRequest: Codable, Equatable {
+    var service: String
+    var id: String
+    var key: ExternalKey?
+}
+
+/// What's in a playlist found online.
+struct OnlinePlaylist: Codable {
+    var title: String?
+    var owner: String?
+    /// How many songs the service says it has.
+    var count: Int?
+    var songs: [ExternalHit]
+    /// It has more songs than were read.
+    var more: Bool?
+    var lookups: [Lookup]?
+}
+
+/// Why a playlist's songs didn't come, in words.
+func whyNoSongs(_ e: Error) -> String {
+    if let a = e as? ApiError, a.status == 404 || a.status == 405 {
+        return "Your server needs an update before it can show the songs in a playlist."
+    }
+    return e.localizedDescription
 }
 
 /// Whether every typed word is in a name (any case, accents ignored).
@@ -294,6 +321,12 @@ struct ExternalResult: Codable {
 let externalNames = [ServiceIds.youtube: "YouTube", ServiceIds.spotify: "Spotify", ServiceIds.soundcloud: "SoundCloud"]
 
 extension Settings {
+    func playlistRequest(_ p: ExternalPlaylist) -> PlaylistRequest {
+        let x = prefs(p.service)
+        let id = x.clientId.trimmingCharacters(in: .whitespaces), secret = x.clientSecret.trimmingCharacters(in: .whitespaces)
+        return PlaylistRequest(service: p.service, id: p.id, key: id.isEmpty || secret.isEmpty ? nil : ExternalKey(client_id: id, client_secret: secret))
+    }
+
     /// What to ask for with these settings, or nil when none of the three is usable.
     func externalRequest(_ q: String) -> ExternalRequest? {
         func key(_ id: String) -> ExternalKey? {

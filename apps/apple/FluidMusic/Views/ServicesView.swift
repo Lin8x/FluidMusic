@@ -302,13 +302,10 @@ struct EmbedSheet: View {
 struct ExternalPlaylistRow: View {
     @Environment(AppModel.self) private var app
     let list: ExternalPlaylist
-    @State private var busy = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Button {
-                if let u = URL(string: list.url) { UIApplication.shared.open(u) }
-            } label: {
+            NavigationLink(value: Dest.onlinePlaylist(list)) {
                 HStack(spacing: 12) {
                     ZStack {
                         Color.gray.opacity(0.25)
@@ -329,10 +326,22 @@ struct ExternalPlaylistRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens it on \(externalNames[list.service] ?? list.service)")
-            if app.canManage && app.ytReady == true && (list.service == ServiceIds.youtube || list.service == ServiceIds.soundcloud) {
-                Button(busy ? "Reading…" : "Save", action: save).buttonStyle(.bordered).disabled(busy)
-            }
+            .accessibilityHint("Shows its songs")
+            SavePlaylistButton(list: list, label: "Save")
+        }
+    }
+}
+
+/// Downloads every song of a playlist, where your server can.
+struct SavePlaylistButton: View {
+    @Environment(AppModel.self) private var app
+    let list: ExternalPlaylist
+    let label: String
+    @State private var busy = false
+
+    var body: some View {
+        if app.canManage && app.ytReady == true && (list.service == ServiceIds.youtube || list.service == ServiceIds.soundcloud) {
+            Button(busy ? "Reading…" : label, action: save).buttonStyle(.bordered).disabled(busy)
         }
     }
 
