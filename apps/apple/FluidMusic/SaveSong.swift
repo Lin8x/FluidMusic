@@ -91,7 +91,7 @@ func siteSaveState(_ url: String, jobs: [SiteJob], have: Bool, ready: Bool?) -> 
 @MainActor
 @Observable
 final class SongSaves {
-    private var jobs: [SiteJob] = []
+    private(set) var jobs: [SiteJob] = []
     /// Songs from free music sites being saved now, and the ones saved since the app opened, by their id.
     private var saving: Set<String> = []
     private var saved: Set<String> = []
@@ -161,6 +161,9 @@ final class SongSaves {
             }
         }
     }
+
+    /// Follows the server's downloads, unless that's already happening.
+    func watch(_ app: AppModel) { Task { await follow(app) } }
 
     /// Watches the server's downloads until the last one has finished.
     private func follow(_ app: AppModel) async {

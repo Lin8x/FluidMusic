@@ -361,6 +361,8 @@ struct Playlist: Codable, Equatable, Identifiable {
     var id: String
     var name: String
     var tracks: [String] = []
+    /// The online playlist it was downloaded from (see PlaylistDownload.swift).
+    var online: OnlineList?
 }
 
 struct Clock: Codable, Equatable {

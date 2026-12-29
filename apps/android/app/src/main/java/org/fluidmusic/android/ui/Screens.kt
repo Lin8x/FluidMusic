@@ -826,7 +826,7 @@ private fun MyPlaylistRow(p: Playlist) {
     }
 }
 
-/** A playlist found online: tap to see its songs, or save every one through your server. */
+/** A playlist found online: tap to see its songs, or download every one. */
 @Composable
 private fun ExtPlaylistRow(p: ExternalPlaylist, d: Downloads) {
     val name = EXTERNAL_NAMES[p.service] ?: p.service
@@ -837,7 +837,7 @@ private fun ExtPlaylistRow(p: ExternalPlaylist, d: Downloads) {
             T(p.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
             Muted(listOfNotNull("Playlist", p.owner, name, p.count?.let(::songCount)).joinToString(" · "), 12.sp, maxLines = 1)
         }
-        SavePlaylistButton(p, d, "Save")
+        DownloadPlaylistButton(p, d, "Download")
     }
 }
 
@@ -941,7 +941,8 @@ fun PlaylistScreen(id: String) {
                 if (app.active?.preview != true) Btn("Delete…", danger = true) { DeletePlaylistAsk.open = p }
             }
             Spacer(Modifier.height(16.dp))
-            if (list.isEmpty()) Muted("Add songs from any list with the ⋮ button.")
+            StillComing(p)
+            if (list.isEmpty() && p.online == null) Muted("Add songs from any list with the ⋮ button.")
         }
         itemsIndexed(list) { i, _ -> TrackRow(list, i, onRemove = if (app.active?.preview == true) null else ({ app.removeFromPlaylist(id, i) })) }
     }

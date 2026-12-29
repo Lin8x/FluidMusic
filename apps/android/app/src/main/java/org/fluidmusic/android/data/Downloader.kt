@@ -132,7 +132,14 @@ data class Found(
 
 /** A playlist download started on your server: each song is its own download. */
 @Serializable
-data class PlaylistStart(val title: String? = null, val count: Int = 0, val already: Int = 0, val jobs: List<PhoneJob> = emptyList())
+data class PlaylistStart(
+    val title: String? = null,
+    val count: Int = 0,
+    val already: Int = 0,
+    /** How many songs the playlist has, when that's known (servers from 0.34). */
+    val total: Int? = null,
+    val jobs: List<PhoneJob> = emptyList(),
+)
 
 /** One download, on this phone or on your server (same shape). */
 @Serializable
@@ -276,8 +283,8 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
     }
 
     /** Downloads `url` here, then adds it to the library on this phone. */
-    fun start(url: String, video: Boolean): PhoneJob {
-        val job = PhoneJob(id = java.util.UUID.randomUUID().toString().take(12), url = url.trim(), video = video)
+    fun start(url: String, video: Boolean, title: String? = null): PhoneJob {
+        val job = PhoneJob(id = java.util.UUID.randomUUID().toString().take(12), url = url.trim(), video = video, title = title)
         jobs.add(0, job)
         // Forget old ones, but never one that's still to come.
         while (jobs.size > 30) jobs.removeAt(jobs.indexOfLast { it.state == "done" || it.state == "failed" }.takeIf { it >= 0 } ?: break)

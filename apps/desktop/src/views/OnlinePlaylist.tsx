@@ -7,29 +7,47 @@ import { Cover } from '../components/Cover';
 import { needsDownloader, playExternal, youtubeTrack } from '../components/EmbedPlayer';
 import { FoundRow, useOwned } from '../components/Found';
 import { Icon } from '../components/Icon';
-import { isAdmin } from '../components/PasteLink';
 import { ApiError, type Api, type ExternalPlaylist, type OnlinePlaylist } from '../lib/api';
 import { logLookups } from '../lib/discovery';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
 import { EXTERNAL_NAMES, playlistRequest } from '../lib/services';
-import { DOWNLOADABLE, dlTool, loadSiteDownloads, startPlaylistDownload } from '../lib/siteDownloads';
-import { api, settings, showToast } from '../lib/store';
+import { downloadPlaylist, downloadedList, listProgress } from '../lib/playlistDownload';
+import { canManage } from '../lib/saveSong';
+import { DOWNLOADABLE, dlTool, loadSiteDownloads } from '../lib/siteDownloads';
+import { api, go, settings, showToast } from '../lib/store';
 
-/** "Save playlist": downloads every song, where the server can. */
-export function SavePlaylist({ p, cls = 'lnk' }: { p: ExternalPlaylist; cls?: string }) {
+/**
+ * "Download playlist": saves every song and makes it a playlist of yours, then
+ * says how it's going. With the downloader off, it opens where to turn it on.
+ */
+export function DownloadPlaylist({ p, cls = 'lnk' }: { p: ExternalPlaylist; cls?: string }) {
   const [busy, setBusy] = useState(false);
-  if (!dlTool.value?.ready || !DOWNLOADABLE.has(p.service) || !isAdmin() || !api.value) return null;
+  const a = api.value;
+  const tool = dlTool.value;
+  if (!a || !tool?.supported || !DOWNLOADABLE.has(p.service) || !canManage()) return null;
+  const mine = downloadedList(p.url);
+  const at = mine && listProgress(mine);
+  if (at && (at.live || at.have === at.total))
+    return (
+      <button class={`b ${cls}`} title="Open it in your library" onClick={() => go({ name: 'playlist', id: mine.id })}>
+        {at.live ? `Downloading ${at.have} of ${at.total}` : 'In your library'}
+      </button>
+    );
+  const start = async () => {
+    if (!tool.ready) {
+      showToast('Turn on the YouTube downloader here first, then press Download playlist again.');
+      return go({ name: 'settings', section: 'services' });
+    }
+    setBusy(true);
+    // The songs' names find the ones you already have from somewhere else.
+    if (!opened.value[keyOf(p)]?.got) await read(a, p);
+    await downloadPlaylist(a, { url: p.url, title: p.title }, opened.value[keyOf(p)]?.got?.songs);
+    setBusy(false);
+  };
   return (
-    <button
-      class={`b ${cls}`}
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        void startPlaylistDownload(api.value!, p.url, false).finally(() => setBusy(false));
-      }}
-    >
-      {busy ? 'Reading the playlist…' : 'Save playlist'}
+    <button class={`b ${cls}`} disabled={busy} onClick={() => void start()}>
+      {cls === 'btn' && <Icon name="download" size={15} />} {busy ? 'Reading the playlist…' : 'Download playlist'}
     </button>
   );
 }
@@ -116,7 +134,7 @@ export function OnlinePlaylistPage({ p }: { p: ExternalPlaylist }) {
                 <Icon name="play" size={15} fill /> Play in {name}'s player
               </button>
             )}
-            <SavePlaylist p={p} cls="btn" />
+            <DownloadPlaylist p={p} cls="btn" />
             <button class="b btn" onClick={() => window.open(p.url, '_blank', 'noopener')}>
               Open on {name}
             </button>

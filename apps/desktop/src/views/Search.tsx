@@ -39,7 +39,7 @@ import { openArtist } from "../lib/artistPages";
 import { artistKey } from "../lib/owned";
 import { searchTaste } from "../lib/recommend";
 import { DOWNLOADABLE } from "../lib/siteDownloads";
-import { SavePlaylist } from "./OnlinePlaylist";
+import { DownloadPlaylist } from "./OnlinePlaylist";
 import { visibleArtists } from "../lib/library";
 import { loadSiteDownloads } from "../lib/siteDownloads";
 import { plural } from "../lib/format";
@@ -774,7 +774,7 @@ export function Search({ r }: { r: SearchRoute }) {
                 ? "Yours, and from the services you search"
                 : myLists.length
                   ? "Yours"
-                  : "Click one to see its songs, or save it to your library"}
+                  : "Click one to see its songs, or download it into your library"}
             </span>
           </div>
           <div class="found-list">
@@ -941,7 +941,7 @@ function PlaylistRow({ p }: { p: ExternalPlaylist }) {
         </span>
       </button>
       <span class="found-acts">
-        <SavePlaylist p={p} />
+        <DownloadPlaylist p={p} />
       </span>
     </div>
   );

@@ -21,7 +21,7 @@
 //! Not on Android or iOS: the Android app runs yt-dlp itself (see the app's
 //! Downloader.kt), and iOS can't run it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -778,7 +778,38 @@ async fn start(
     Json(req): Json<Start>,
 ) -> ApiResult<Json<Job>> {
     can_start(&s, &req.url)?;
-    Ok(Json(queue(&s, req.url.trim(), req.video, None).await?))
+    let have = Have::read(&s, req.video).await?;
+    Ok(Json(queue(&s, &have, req.url.trim(), req.video, None)))
+}
+
+/// What's in the library and what was deleted from it, read once however many
+/// songs are about to download.
+#[derive(Default)]
+struct Have {
+    /// Title and path of each song, by the page it came from.
+    songs: HashMap<String, (Option<String>, String)>,
+    blocked: Vec<fluidmusic_core::db::BlockedSong>,
+}
+
+impl Have {
+    /// Nothing for a video: a saved song doesn't stand in for it.
+    async fn read(s: &AppState, video: bool) -> ApiResult<Self> {
+        if video {
+            return Ok(Self::default());
+        }
+        let library = s.with_library(|l| l.tracks(u32::MAX, 0)).await?;
+        let mut songs = HashMap::new();
+        for t in library {
+            if let Some(k) = t.track.source.as_deref().and_then(crate::owned::source_key) {
+                songs.entry(k).or_insert_with(|| {
+                    let path = t.track.path.to_string_lossy().into_owned();
+                    (t.track.title, path)
+                });
+            }
+        }
+        let blocked = s.with_library(|l| l.blocked()).await?;
+        Ok(Self { songs, blocked })
+    }
 }
 
 /// Downloads can start: yt-dlp is on, the link is a web link, and there's a
@@ -803,7 +834,7 @@ fn can_start(s: &AppState, url: &str) -> ApiResult<()> {
 
 /// Adds one download to the list and starts it when its turn comes. A song
 /// already downloaded from the same page is marked done straight away.
-async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> ApiResult<Job> {
+fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String>) -> Job {
     let d = &s.inner.downloader;
     let mut job = Job {
         id: crate::sync::random_hex()[..12].to_owned(),
@@ -817,23 +848,22 @@ async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> A
         duplicate: false,
     };
     if !video {
-        let library = s.with_library(|l| l.tracks(u32::MAX, 0)).await?;
-        if let Some(t) = crate::owned::find(&library, Some(&job.url), "", "", 0) {
+        let key = crate::owned::source_key(&job.url);
+        if let Some((title, path)) = key.and_then(|k| have.songs.get(&k)) {
             job.state = "done";
             job.progress = 100.0;
             job.duplicate = true;
-            job.title = t.track.title.clone();
-            job.path = Some(t.track.path.to_string_lossy().into_owned());
+            job.title = title.clone();
+            job.path = Some(path.clone());
             d.remember(job.clone());
-            return Ok(job);
+            return job;
         }
-        let blocked = s.with_library(|l| l.blocked()).await?;
-        if let Some(b) = crate::delete::find_blocked(&blocked, Some(&job.url), "", "", 0) {
+        if let Some(b) = crate::delete::find_blocked(&have.blocked, Some(&job.url), "", "", 0) {
             job.state = "failed";
             job.error = Some(crate::delete::refusal(b));
             job.title = b.title.clone().or(job.title);
             d.remember(job.clone());
-            return Ok(job);
+            return job;
         }
     }
     d.remember(job.clone());
@@ -867,11 +897,12 @@ async fn queue(s: &AppState, url: &str, video: bool, title: Option<String>) -> A
             }
         });
     });
-    Ok(job)
+    job
 }
 
-/// The most songs one playlist download adds.
-const PLAYLIST_MAX: usize = 300;
+/// The most songs one playlist download adds: as many as a playlist's page
+/// lists (see `external::PLAYLIST_SONGS`).
+const PLAYLIST_MAX: usize = crate::external::PLAYLIST_SONGS;
 
 /// Every song of a playlist (a YouTube playlist, a SoundCloud set, a
 /// Bandcamp album…): each becomes its own download, and songs you already
@@ -929,15 +960,18 @@ async fn start_playlist(
             "that playlist has no songs FluidMusic can download",
         ));
     }
-    let mut jobs = Vec::new();
-    for (url, title) in list {
-        jobs.push(queue(&s, &url, req.video, title).await?);
-    }
+    let library = Have::read(&s, req.video).await?;
+    let jobs: Vec<Job> = list
+        .into_iter()
+        .map(|(url, title)| queue(&s, &library, &url, req.video, title))
+        .collect();
     let have = jobs.iter().filter(|j| j.duplicate).count();
     Ok(Json(serde_json::json!({
         "title": info.get("title").and_then(Value::as_str),
         "count": jobs.len(),
         "already": have,
+        // How long the playlist is, which can be more than was added.
+        "total": info.get("playlist_count").and_then(Value::as_u64),
         "jobs": jobs,
     })))
 }

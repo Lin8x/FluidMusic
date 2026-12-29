@@ -33,6 +33,21 @@ final class SearchKept {
     }
 }
 
+extension AppModel {
+    func openedKey(_ list: ExternalPlaylist) -> String { "\(api?.conn.url ?? "") \(list.service):\(list.id)" }
+
+    /// The songs of an online playlist, asked for once.
+    func readPlaylist(_ list: ExternalPlaylist) async throws -> OnlinePlaylist {
+        let key = openedKey(list)
+        if let got = search.opened[key] { return got }
+        guard let api else { throw URLError(.notConnectedToInternet) }
+        let r = try await api.externalPlaylist(settings.playlistRequest(list))
+        search.opened[key] = r
+        logLookups(r.lookups ?? [])
+        return r
+    }
+}
+
 /// A playlist found online (YouTube, Spotify, SoundCloud), opened to see its
 /// songs. YouTube's play one after the other in FluidMusic's own player.
 struct OnlinePlaylistView: View {
@@ -47,7 +62,7 @@ struct OnlinePlaylistView: View {
 
     private var name: String { externalNames[list.service] ?? list.service }
     private var youtube: Bool { list.service == ServiceIds.youtube }
-    private var key: String { "\(app.api?.conn.url ?? "") \(list.service):\(list.id)" }
+    private var key: String { app.openedKey(list) }
     private var got: OnlinePlaylist? { app.search.opened[key] }
     private var songs: [ExternalHit] { got?.songs ?? [] }
 
@@ -74,7 +89,7 @@ struct OnlinePlaylistView: View {
                         } else if list.embed != nil {
                             FMButton(title: "Play in \(name)'s player", primary: true) { playing = whole }
                         }
-                        SavePlaylistButton(list: list, label: "Save playlist")
+                        DownloadPlaylistButton(list: list, label: "Download playlist")
                         FMButton(title: "Open on \(name)") {
                             if let u = URL(string: list.url) { UIApplication.shared.open(u) }
                         }
@@ -135,13 +150,12 @@ struct OnlinePlaylistView: View {
     }
 
     private func load() async {
-        guard got == nil, let api = app.api else { return }
-        let key = self.key
+        if app.ytReady == nil { await app.checkDownloader() }
+        if app.canManage, app.downloadedList(list.url) != nil { app.saves.watch(app) }
+        guard got == nil, app.api != nil else { return }
         error = nil
         do {
-            let r = try await api.externalPlaylist(app.settings.playlistRequest(list))
-            app.search.opened[key] = r
-            app.logLookups(r.lookups ?? [])
+            _ = try await app.readPlaylist(list)
         } catch {
             // Left the page: it's asked again on the way back.
             if !Task.isCancelled { self.error = whyNoSongs(error) }

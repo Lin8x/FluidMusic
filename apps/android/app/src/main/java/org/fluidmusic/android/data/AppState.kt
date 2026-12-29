@@ -209,6 +209,7 @@ class AppState(private val ctx: Context) {
         artists = k.artists
         tracks = k.tracks
         libraryLoaded = true
+        fillPlaylists()
     }
 
     private suspend fun reachable(c: ServerConn) = runCatching { Api(c).me() }.isSuccess
@@ -306,6 +307,7 @@ class AppState(private val ctx: Context) {
         unlocking = null
         writeFile("last-profile", id)
         onActivated.forEach { it() }
+        fillPlaylists()
     }
 
     /** Called when a profile opens (sync and backups listen). */
@@ -528,6 +530,37 @@ class AppState(private val ctx: Context) {
         val id = SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) }
         update { it.copy(playlists = it.playlists + Playlist(id, name.trim().ifEmpty { "New playlist" }, add.map(::trackKey))) }
         return id
+    }
+
+    /** Your playlist made from this online one, if you downloaded it here. */
+    fun downloadedList(url: String): Playlist? {
+        val k = listKey(url) ?: return null
+        return viewData.playlists.firstOrNull { p -> p.online?.let { it.server == serverKey && listKey(it.url) == k } == true }
+    }
+
+    /** Makes the online playlist one of yours, or adds its new songs to it. The songs join as they arrive. */
+    fun keepOnlineList(url: String, title: String, songs: List<OnlineSong>) {
+        val mine = downloadedList(url)
+        if (mine?.online == null) {
+            val id = SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) }
+            val name = title.trim().take(80).ifEmpty { "New playlist" }
+            update { it.copy(playlists = it.playlists + Playlist(id, name, online = OnlineList(url.trim(), serverKey, songs))) }
+        } else {
+            val online = mine.online.copy(songs = moreSongs(mine.online.songs, songs))
+            update { d -> d.copy(playlists = d.playlists.map { if (it.id == mine.id) it.copy(online = online) else it }) }
+        }
+        fillPlaylists()
+    }
+
+    /** Puts every song that has arrived into the playlists waiting for it. */
+    private fun fillPlaylists() {
+        if (active == null || active?.preview == true || inDecoy || !libraryLoaded) return
+        fun waits(p: Playlist) = p.online?.let { o -> o.server == serverKey && o.songs.any { it.key == null } } == true
+        if (data.playlists.none(::waits)) return
+        val next = data.playlists.map { p ->
+            if (!waits(p)) p else fillPlaylist(p) { s -> owned.copyOf(s.url, s.title, s.artist, s.ms)?.let(::trackKey) }
+        }
+        if (next != data.playlists) update { it.copy(playlists = next) }
     }
 
     fun addToPlaylist(id: String, add: List<Track>) = update { d ->
