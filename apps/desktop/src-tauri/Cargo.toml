@@ -24,7 +24,7 @@ keyring = "4"
 getrandom = "0.4.3"
 base64 = "0.23.1"
 dirs = "7.0.0"
-mdns-sd = "0.22.1"
+mdns-sd = "0.23.1"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "pollster"] }
 fluidmusic-vault = { path = "../../../vault" }
 fluidmusic-server = { path = "../../../server" }
