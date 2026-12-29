@@ -1,6 +1,11 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.34.0] - 2026-12-29
+
+### Added
+- Download a whole playlist from YouTube or SoundCloud with one button, in Search or on the playlist's page. The songs become a playlist in your library with the same name and order, filling in as they arrive, up to 500 songs. On the desktop app, web, Android, iPhone and iPad. Update your server too (#112)
+- Instrumentals are labelled in song lists, and you can show only instrumentals or leave them out. On the desktop app, web, Android, iPhone and iPad (#111)
 ## [0.33.0] - 2026-12-29
 
 ### Added
