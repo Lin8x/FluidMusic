@@ -876,7 +876,8 @@ struct PlaylistView: View {
                         DownloadButton(list: list)
                         if app.active?.preview != true { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
-                    if list.isEmpty { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
+                    if p.online != nil { StillComing(list: p) }
+                    if list.isEmpty && p.online == nil { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
                     LazyVStack {
                         ForEach(list.indices, id: \.self) { i in
                             TrackRow(list: list, i: i, onRemove: app.active?.preview == true ? nil : { app.removeFromPlaylist(id, at: i) })

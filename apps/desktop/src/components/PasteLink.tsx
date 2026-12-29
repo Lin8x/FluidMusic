@@ -2,6 +2,7 @@
 // and the other sites yt-dlp knows, into your library. Shown in Add music.
 // When downloads are off it says so, with a way to turn them on.
 import { useEffect, useState } from 'preact/hooks';
+import { downloadPlaylist } from '../lib/playlistDownload';
 import { DOWNLOADABLE, dlJobs, dlTool, jobFor, jobLine, loadSiteDownloads, looksLikeLink, looksLikePlaylist, startPlaylistDownload, startSiteDownload } from '../lib/siteDownloads';
 import { api, conn, go, me, overlay } from '../lib/store';
 import { Icon } from './Icon';
@@ -48,8 +49,9 @@ export function PasteLink() {
           e.preventDefault();
           if (!ok || !api.value || busy) return;
           setBusy(true);
-          const go = list && whole ? startPlaylistDownload : startSiteDownload;
-          void go(api.value, url, video).then((started) => {
+          const a = api.value;
+          const go = !(list && whole) ? startSiteDownload(a, url, video) : video ? startPlaylistDownload(a, url, true) : downloadPlaylist(a, { url });
+          void go.then((started) => {
             setBusy(false);
             if (started) setUrl('');
           });

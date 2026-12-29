@@ -19,11 +19,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.ApiException
+import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.EXTERNAL_NAMES
 import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.ExternalPlaylist
 import org.fluidmusic.android.data.OnlinePlaylist
+import org.fluidmusic.android.data.Playlist
 import org.fluidmusic.android.data.ServiceIds
+import org.fluidmusic.android.data.listProgress
 import org.fluidmusic.android.data.playlistRequest
 import org.fluidmusic.android.playback.Playback
 
@@ -41,19 +44,86 @@ fun whyNoSongs(e: Exception): String =
 /** Playlists read since the app opened, by library and playlist, so coming back to one doesn't ask again. */
 private val opened = mutableStateMapOf<String, OnlinePlaylist>()
 
-/** Downloads every song of the playlist, where your server can. */
+private fun openedKey(app: AppState, p: ExternalPlaylist) = "${app.api?.conn?.url}|${p.service}:${p.id}"
+
+private suspend fun readList(app: AppState, p: ExternalPlaylist): OnlinePlaylist {
+    val key = openedKey(app, p)
+    return opened[key] ?: app.api!!.externalPlaylist(app.settings.playlistRequest(p)).also {
+        Playback.discovery?.log(it.lookups)
+        opened[key] = it
+    }
+}
+
+/**
+ * Downloads every song and makes it a playlist of yours, then says how it's
+ * going. With the downloader off, it opens where to turn it on.
+ */
 @Composable
-internal fun SavePlaylistButton(p: ExternalPlaylist, d: Downloads, label: String) {
+internal fun DownloadPlaylistButton(p: ExternalPlaylist, d: Downloads, label: String) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var busy by remember(p.url) { mutableStateOf(false) }
-    // A library on this phone downloads one song at a time.
-    if (!d.ready || !d.admin || d.local || p.service !in DOWNLOADABLE) return
+    if (!d.supported || !d.admin || app.inDecoy || p.service !in DOWNLOADABLE) return
+    val mine = app.downloadedList(p.url)
+    val at = mine?.let { listProgress(it, app.serverKey, d.jobs) }
+    if (at != null && (at.live || at.have == at.total)) {
+        Btn(if (at.live) "${at.have} of ${at.total}…" else "In your library") { Nav.go(Route.Playlist(mine.id)) }
+        return
+    }
     Btn(if (busy) "Reading…" else label, enabled = !busy) {
+        if (!d.ready) {
+            app.showToast("Turn on the YouTube downloader here first, then press Download again.")
+            Nav.go(Route.Settings("Services"))
+            return@Btn
+        }
         busy = true
         scope.launch {
             try {
-                d.startPlaylist(p.url, false)
+                // The songs' names find the ones you already have from somewhere else.
+                val got = try {
+                    readList(app, p)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Your server can still read the playlist itself; this phone can't.
+                    if (d.local) throw e else null
+                }
+                d.startPlaylist(p.url, false, p.title, got?.songs.orEmpty(), got?.let { if (it.more == true) it.count ?: (it.songs.size + 1) else null })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                app.showToast(e.message ?: "That playlist didn't start")
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+/** On a playlist downloaded from online, the songs that aren't here yet. */
+@Composable
+internal fun StillComing(p: Playlist) {
+    val app = LocalApp.current
+    val online = p.online ?: return
+    if (app.active?.preview == true || app.inDecoy) return
+    val d = rememberDownloads()
+    val scope = rememberCoroutineScope()
+    var busy by remember(p.id) { mutableStateOf(false) }
+    val at = listProgress(p, app.serverKey, d.jobs) ?: return
+    val left = at.total - at.have
+    if (left == 0) return
+    Muted(if (at.live) "Downloading: ${at.have} of ${at.total} songs are here." else "${songCount(left)} didn't download.")
+    Spacer(Modifier.height(8.dp))
+    if (!at.live && d.ready && d.admin) Btn(if (busy) "Reading…" else "Try again", enabled = !busy) {
+        busy = true
+        scope.launch {
+            try {
+                val rest = online.songs.filter { it.key == null }
+                // A library on this phone downloads the songs one by one.
+                if (d.local) rest.forEach { d.phone.start(it.url, false, it.title) }
+                else d.startPlaylist(online.url, false)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 app.showToast(e.message ?: "That playlist didn't start")
             } finally {
@@ -69,7 +139,7 @@ fun OnlinePlaylistScreen(p: ExternalPlaylist) {
     val ctx = LocalContext.current
     val downloads = rememberDownloads()
     val name = EXTERNAL_NAMES[p.service] ?: p.service
-    val key = "${app.api?.conn?.url}|${p.service}:${p.id}"
+    val key = openedKey(app, p)
     val got = opened[key]
     var error by remember(key) { mutableStateOf<String?>(null) }
     var tries by remember(key) { mutableIntStateOf(0) }
@@ -77,7 +147,7 @@ fun OnlinePlaylistScreen(p: ExternalPlaylist) {
         if (opened[key] != null) return@LaunchedEffect
         error = null
         try {
-            opened[key] = app.api!!.externalPlaylist(app.settings.playlistRequest(p)).also { Playback.discovery?.log(it.lookups) }
+            readList(app, p)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -107,7 +177,7 @@ fun OnlinePlaylistScreen(p: ExternalPlaylist) {
                             Embed.play(ExternalHit(p.service, p.id, p.title, p.owner, image = p.image, url = p.url, embed = p.embed))
                         }
                     }
-                    SavePlaylistButton(p, downloads, "Save playlist")
+                    DownloadPlaylistButton(p, downloads, "Download playlist")
                     Btn("Open on $name") {
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.url))) }
                             .onFailure { app.showToast("No app here can open $name") }

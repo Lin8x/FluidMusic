@@ -116,6 +116,17 @@ export interface WatchStream {
   duration_ms: number | null;
 }
 
+/** A playlist download that started: each song is its own download. */
+export interface PlaylistStart {
+  title: string | null;
+  count: number;
+  already: number;
+  /** How many songs the playlist has, when that's known (servers from 0.34). */
+  total?: number | null;
+  /** In the playlist's order. */
+  jobs: DownloadJob[];
+}
+
 /** yt-dlp on the server (Settings › Sources › Download tools). */
 export interface DownloadTool {
   /** yt-dlp runs on the server's computer. */
@@ -1186,7 +1197,7 @@ export class Api {
   removeSiteDownload = (id: string) => this.req<{ removed: boolean }>("DELETE", `/api/downloads/${encodeURIComponent(id)}`);
   /** Every song of a playlist, each its own download; songs you have are skipped. */
   startPlaylistDownload = (url: string, video: boolean) =>
-    this.req<{ title: string | null; count: number; already: number; jobs: DownloadJob[] }>(
+    this.req<PlaylistStart>(
       "POST",
       "/api/downloads/playlist",
       { url, video },

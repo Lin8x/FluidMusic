@@ -177,6 +177,7 @@ final class AppModel {
         artists = k.artists
         tracks = k.tracks
         libraryLoaded = true
+        fillPlaylists()
     }
 
     private func forgetKept() { try? FileManager.default.removeItem(at: keptURL) }
@@ -380,6 +381,7 @@ final class AppModel {
         unlocking = nil
         writeFile("last-profile", id)
         onActivated.forEach { $0() }
+        fillPlaylists()
     }
 
     @ObservationIgnored private var openedLast: [String]?
