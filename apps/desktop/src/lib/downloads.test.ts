@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, type Track } from './api';
-import { download, downloaded, downloading, isDownloaded, keepLibrary, keptLibrary, removeAllDownloads, removeDownloads, songKey, songProgress } from './downloads';
+import { download, downloaded, downloading, isDownloaded, removeAllDownloads, removeDownloads, songKey, songProgress } from './downloads';
 
 class FakeCache {
   m = new Map<string, Response>();
@@ -83,14 +83,5 @@ describe('downloads', () => {
     expect(isDownloaded(a, song(1))).toBe(false);
     expect(downloaded.value.size).toBe(1);
     expect(await store.get('fm-downloads')!.match(songKey(a, 1))).toBeUndefined();
-  });
-
-  it('keeps the library list only once something is downloaded', async () => {
-    const snap = { albums: [], artists: [], tracks: [song(1)] };
-    await keepLibrary(a, snap);
-    expect(await keptLibrary(a)).toBeNull();
-    await download(a, [song(1)]);
-    await keepLibrary(a, snap);
-    expect((await keptLibrary(a))?.tracks[0].id).toBe(1);
   });
 });

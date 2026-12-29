@@ -278,6 +278,14 @@ object Playback {
     fun playTracks(list: List<Track>, start: Int = 0, external: Boolean = false) {
         if (list.isEmpty()) return
         remote?.takeIf { !external && it.target != null }?.let { return it.load(list, start) }
+        // The app opens before this device's own library has started: play as soon as it has.
+        state.localStart?.takeIf { it.isActive }?.let { starting ->
+            state.scope.launch {
+                starting.join()
+                playTracks(list, start, external)
+            }
+            return
+        }
         settle()
         // Another device's "Play on" seeks or pauses right after: no waiting.
         if (external) load(list, start) else leave { load(list, start) }

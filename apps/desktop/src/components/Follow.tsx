@@ -7,7 +7,7 @@ import { openArtist } from '../lib/artistPages';
 import { playTracks } from '../lib/player';
 import { inDecoy } from '../lib/profiles';
 import { EXTERNAL_NAMES } from '../lib/services';
-import { go, showToast } from '../lib/store';
+import { go, showToast, synced } from '../lib/store';
 import { ArtistLink, TrackArtists } from './ArtistLink';
 import { Cover, TrackCover, pictures } from './Cover';
 import { playExternal } from './EmbedPlayer';
@@ -42,7 +42,7 @@ const manage = () => go({ name: 'settings', section: 'following' });
 /** Home shelf: what artists you like released lately and you don't have yet, as cards like every other shelf. */
 export function NewFromFollowed() {
   // Also when an artist is added, and once the library is there to tell who you like.
-  useEffect(() => void checkFollowed(), [followed.value.length, visibleArtists.value.length, canLook.value]);
+  useEffect(() => void checkFollowed(), [followed.value.length, visibleArtists.value.length, canLook.value, synced.value]);
   if (inDecoy.value || !followed.value.length) return null;
   const items = feedItems.value;
   if (!items.length) return null;

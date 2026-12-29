@@ -80,7 +80,7 @@ struct DiscoverySections: View {
                 }
             }
         }
-        .task(id: "\(discovery.allowed)-\(app.libraryLoaded)") { await discovery.load() }
+        .task(id: "\(discovery.allowed)-\(app.synced)") { await discovery.load() }
     }
 }
 

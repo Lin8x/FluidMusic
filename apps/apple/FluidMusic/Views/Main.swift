@@ -89,6 +89,7 @@ struct MainView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
     @State private var section: AppSection? = .home
     @State private var path = NavigationPath()
     /// The phone layout's tabs, each with its own stack.
@@ -143,6 +144,17 @@ struct MainView: View {
         .ignoresSafeArea(.keyboard)
         .background(pal.bg)
         .foregroundStyle(pal.ink)
+        // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
+        .task(id: "\(app.status == .offline)-\(Net.shared.internet)-\(phase == .active)") {
+            guard app.status == .offline, phase == .active else { return }
+            var tries = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(retryWait(tries) * 1_000_000_000))
+                if Task.isCancelled { return }
+                tries += 1
+                await app.refreshLibrary(quiet: true).value
+            }
+        }
         .onChange(of: app.inDecoy) { _, on in
             if on && (section == .radio || section == .podcasts) { section = .home }
             if on && (tab == .radio || tab == .podcasts) { tab = .home }
@@ -524,9 +536,8 @@ struct AlbumView: View {
 
     var body: some View {
         ScrollView {
-            if missing {
-                Text("Album not found").font(.title2).padding(32)
-            } else if let d = detail {
+            // What's already here shows at once, and stays when the server can't be reached.
+            if let d = app.albumVisible(id) ? detail ?? app.albumHere(id) : nil {
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Album", title: d.album.title, sub: nil, by: d.album.album_artist == nil ? [] : d.album.nameParts(known: app.knownArtists),
                          meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
@@ -535,11 +546,14 @@ struct AlbumView: View {
                     LazyVStack { ForEach(d.tracks.indices, id: \.self) { i in TrackRow(list: d.tracks, i: i, numbered: true) } }
                 }
                 .padding()
+            } else if missing {
+                Text("Album not found").font(.title2).padding(32)
             } else {
                 ProgressView().padding(40)
             }
         }
-        .task(id: "\(id)-\(app.inDecoy)") {
+        .task(id: "\(id)-\(app.inDecoy)-\(app.synced)") {
+            missing = false
             guard app.albumVisible(id) else { missing = true; return }
             do { detail = try await app.api?.album(id) } catch { missing = true }
         }
@@ -581,7 +595,8 @@ struct ArtistView: View {
 
     var body: some View {
         ScrollView {
-            if let d = detail, !(d.tracks.isEmpty && d.albums.isEmpty) {
+            // What's already here shows at once, and stays when the server can't be reached.
+            if let d = detail ?? app.artistHere(id), !(d.tracks.isEmpty && d.albums.isEmpty) {
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Artist", title: d.artist.name, sub: nil, meta: "\(d.albums.count) albums · \(d.tracks.count) songs",
                          cover: AnyView(CoverView(trackId: d.albums.first?.cover_track_id ?? d.tracks.first?.id, seed: d.artist.name, round: true)),
@@ -609,14 +624,14 @@ struct ArtistView: View {
             }
         }
         .environment(\.onArtist, .artist(id))
-        .sheet(isPresented: $merging) { MergeArtistsView(name: detail?.artist.name ?? "", id: id) }
+        .sheet(isPresented: $merging) { MergeArtistsView(name: (detail ?? app.artistHere(id))?.artist.name ?? "", id: id) }
         .sheet(item: $deleting, onDismiss: { if leaving { dismiss() } else { Task { await load() } } }) { ask in
             DeleteSongSheet(ask: ask) {
                 // Nothing left to show, unless songs by others keep the artist here.
                 if case .artist(let d) = ask, d.songsByOthers == 0 { leaving = true }
             }
         }
-        .task(id: "\(id)-\(app.inDecoy)") { await load() }
+        .task(id: "\(id)-\(app.inDecoy)-\(app.synced)") { await load() }
     }
 
     private func load() async {

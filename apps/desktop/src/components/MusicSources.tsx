@@ -8,7 +8,7 @@ import { errText } from './InfoPanel';
 import { FolderPicker } from '../views/ServerAdmin';
 import { canUseThisComputer, pickFolder } from '../lib/local';
 import { addFolder, allowed, canPickFolders, index, removeSource, scan, sources } from '../lib/browserlib/storage';
-import { api, conn, go, health, me, refreshLibrary, showToast } from '../lib/store';
+import { api, conn, go, health, me, refreshLibrary, showToast, synced } from '../lib/store';
 import { blockedHint, guessOs, rowsFromFolders, sourcesSummary, type SourceRow } from '../lib/sources';
 import { plural } from '../lib/format';
 import { SONG_TYPES, addedSummary, isSongName } from '../lib/libraryFile';
@@ -99,7 +99,7 @@ export function useMusicSources() {
       alive.current = false;
       clearTimeout(poll.current);
     };
-  }, [conn.value?.url, me.value?.role]);
+  }, [conn.value?.url, me.value?.role, synced.value]);
 
   const addPath = async (path: string) => {
     setPicking(false);

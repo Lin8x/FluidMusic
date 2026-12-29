@@ -29,6 +29,7 @@ import { infoTrack } from './lib/info';
 import './lib/listening';
 import './lib/videos';
 import { startFollowChecks } from './lib/following';
+import { startReconnecting } from './lib/net';
 import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
 import { back, conn, forward, overlay, prefersLight, refreshLibrary, route, scrollOf, settings } from './lib/store';
@@ -99,6 +100,7 @@ export function App() {
     initMediaSession();
     if (conn.value) void refreshLibrary();
     startFollowChecks();
+    const stopReconnecting = startReconnecting();
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
@@ -116,7 +118,10 @@ export function App() {
       else if (e.altKey && e.key === 'ArrowRight') forward();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      stopReconnecting();
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   // Scroll when you go to another page, and only then: a library

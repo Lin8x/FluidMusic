@@ -21,7 +21,7 @@ import {
   PODCAST_GENRES,
   unfollow,
 } from '../lib/podcasts';
-import { api, go } from '../lib/store';
+import { api, go, synced } from '../lib/store';
 
 /** Feed descriptions are often HTML: show them as plain text. */
 function plain(html: string | null | undefined): string {
@@ -140,7 +140,7 @@ function Browse() {
     return () => {
       live = false;
     };
-  }, [genre]);
+  }, [genre, synced.value]);
   const name = PODCAST_GENRES.find(([g]) => g === genre)?.[1];
   return (
     <section>
@@ -177,7 +177,7 @@ export function PodcastsPage() {
     void (async () => {
       for (const s of subs.slice(0, 12)) await loadFeed(s.feed);
     })();
-  }, [allowed, subs.length]);
+  }, [allowed, subs.length, synced.value]);
 
   if (!allowed) return <Unavailable />;
 

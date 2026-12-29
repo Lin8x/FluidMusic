@@ -14,6 +14,15 @@ struct NetBanner: View {
 
     var body: some View {
         let st = netStateOf(internet: Net.shared.internet, serverOffline: app.status == .offline)
+        if app.status == .denied && app.libraryLoaded {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "key.slash").foregroundStyle(.orange)
+                Text("Sign in to your server again, in Settings › Server. The server no longer accepts this device's token.").font(.footnote)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
+        }
         if st != .ok {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "wifi.slash").foregroundStyle(.orange)
@@ -156,8 +165,9 @@ struct HomeView: View {
         ScrollView {
             if !app.libraryLoaded {
                 VStack(alignment: .leading, spacing: 12) {
+                    Text(greetingText(app)).font(.largeTitle.bold())
                     NetBanner()
-                    StatusView()
+                    StatusView().frame(maxWidth: .infinity)
                 }
                 .padding()
             } else {

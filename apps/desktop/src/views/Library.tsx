@@ -7,7 +7,8 @@ import type { AlbumDetail, ArtistDetail } from '../lib/api';
 import { fmtFormat, fmtLength, plural } from '../lib/format';
 import { jumpTo, nowPlaying, playTracks, queue, removeFromQueue, shufflePlay } from '../lib/player';
 import { upNext } from '../lib/queue';
-import { api, go, libraryLoaded, serverStatus } from '../lib/store';
+import { api, artists, go, libraryLoaded, serverStatus, synced, tracks } from '../lib/store';
+import { albumIn, artistIn } from '../lib/keptLibrary';
 import { albumVisible, filterAlbums, filterTracks, visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
 import { inDecoy } from '../lib/profiles';
 import { TrackCover } from '../components/Cover';
@@ -122,7 +123,10 @@ export function Albums() {
 }
 
 export function AlbumPage({ id }: { id: number }) {
-  const [d, setD] = useState<AlbumDetail | null>(null);
+  const [got, setD] = useState<AlbumDetail | null>(null);
+  // What's already here shows at once, and stays when the server can't be reached.
+  const here = useMemo(() => albumIn(id, visibleAlbums.value, filterTracks(tracks.value)), [id, visibleAlbums.value, tracks.value]);
+  const d = got ?? here;
   const [err, setErr] = useState(false);
   useEffect(() => {
     setD(null);
@@ -132,8 +136,8 @@ export function AlbumPage({ id }: { id: number }) {
       return;
     }
     api.value?.album(id).then(setD, () => setErr(true));
-  }, [id, inDecoy.value]);
-  if (err) return <div class="page center-msg"><h1>Album not found</h1><p class="muted">It may have been removed from the server.</p></div>;
+  }, [id, inDecoy.value, api.value, synced.value]);
+  if (err && !d) return <div class="page center-msg"><h1>Album not found</h1><p class="muted">It may have been removed from the server.</p></div>;
   if (!d) return <Loading />;
   const a = d.album;
   const first = d.tracks[0];
@@ -188,7 +192,13 @@ export function Artists() {
 }
 
 export function ArtistPage({ id }: { id: number }) {
-  const [d, setD] = useState<ArtistDetail | null>(null);
+  const [got, setD] = useState<ArtistDetail | null>(null);
+  // What's already here shows at once, and stays when the server can't be reached.
+  const here = useMemo(
+    () => artistIn(id, artists.value, visibleAlbums.value, filterTracks(tracks.value)),
+    [id, artists.value, visibleAlbums.value, tracks.value],
+  );
+  const d = got ?? here;
   const [err, setErr] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<'' | 'details' | 'merge'>('');
@@ -207,8 +217,8 @@ export function ArtistPage({ id }: { id: number }) {
       },
       () => setErr(true),
     );
-  }, [id, inDecoy.value, reload]);
-  if (err) return <div class="page center-msg"><h1>Artist not found</h1></div>;
+  }, [id, inDecoy.value, reload, api.value, synced.value]);
+  if (err && !d) return <div class="page center-msg"><h1>Artist not found</h1></div>;
   if (!d) return <Loading />;
   const manage = canManage();
   const moved = (to: number) => {

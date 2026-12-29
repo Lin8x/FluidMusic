@@ -282,7 +282,6 @@ private fun Hello(app: AppState) {
 @Composable
 fun Home() {
     val app = LocalApp.current
-    if (!app.libraryLoaded) return Status()
     val songs = app.visibleTracks
     val size = libSize(songs.size)
     val items = rememberItems(app)
@@ -292,6 +291,15 @@ fun Home() {
         Page {
             item {
                 Hello(app)
+                // Without a library the message below says it.
+                if (!app.libraryLoaded) return@item Status()
+                if (app.status == ServerStatus.Denied) Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).background(Color(0x33FF9F0A), RoundedCornerShape(14.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Muted("Sign in to your server again. $DENIED_TEXT", 13.sp, Modifier.weight(1f))
+                    Box(Modifier.tappable { Nav.go(Route.Settings("Server")) }.padding(8.dp)) { T("Settings", 13.sp, FontWeight.SemiBold) }
+                }
                 val st = netStateOf(Net.internet, app.status == ServerStatus.Offline)
                 if (st != NetState.Ok) Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp).background(Color(0x33FF9F0A), RoundedCornerShape(14.dp)).padding(12.dp),
@@ -301,6 +309,7 @@ fun Home() {
                     Box(Modifier.tappable { app.refreshLibrary() }.padding(8.dp)) { T("Try again", 13.sp, FontWeight.SemiBold) }
                 }
             }
+            if (!app.libraryLoaded) return@Page
             when (size) {
                 LibSize.Empty -> item {
                     Spacer(Modifier.height(20.dp))
@@ -390,7 +399,7 @@ private const val FIRST_ITEMS = 6
 @Composable
 fun Library() {
     val app = LocalApp.current
-    if (!app.libraryLoaded) return Status()
+    if (!app.libraryLoaded) return Page { item { T("Your Library", 28.sp, FontWeight.ExtraBold); Status() } }
     var filter by rememberSaveable { mutableStateOf(LibFilter.All) }
     var sort by rememberSaveable { mutableStateOf(LibSort.Played) }
     var grid by rememberSaveable { mutableStateOf(false) }
