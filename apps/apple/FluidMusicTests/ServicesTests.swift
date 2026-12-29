@@ -56,6 +56,28 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(PlaylistStart(title: "Harbor mix", count: 25, already: 5).toast, "Downloading 20 songs from “Harbor mix” (5 you already have are skipped)…")
     }
 
+    func testOnlinePlaylistSongs() throws {
+        let p = ExternalPlaylist(service: "youtube", id: "PL1", title: "Harbor mix", url: "https://www.youtube.com/playlist?list=PL1")
+        XCTAssertNil(Settings().playlistRequest(p).key)
+        let got = try JSONDecoder().decode(OnlinePlaylist.self, from: Data(#"{"title":null,"count":2,"more":true,"songs":[{"service":"youtube","id":"a","title":"Low Tide","url":"u","score":0}],"lookups":[]}"#.utf8))
+        XCTAssertEqual(got.songs.map(\.title), ["Low Tide"])
+        XCTAssertEqual(got.more, true)
+        XCTAssertTrue(whyNoSongs(ApiError(status: 404, message: "x")).contains("needs an update"))
+        XCTAssertEqual(whyNoSongs(ApiError(status: 502, message: "YouTube didn't answer")), "YouTube didn't answer")
+    }
+
+    @MainActor
+    func testForgetsASearch() {
+        let k = SearchKept()
+        k.onlyLists = true
+        k.extFor = "x"
+        k.opened["a"] = OnlinePlaylist(songs: [])
+        k.clear()
+        XCTAssertFalse(k.onlyLists)
+        XCTAssertNil(k.extFor)
+        XCTAssertTrue(k.opened.isEmpty)
+    }
+
     func testCopyQuery() {
         let h = ExternalHit(service: "youtube", id: "x", title: "Harbor Lights (2023 Remaster)", artist: "Mira Vale, Juniper", url: "https://example.org")
         XCTAssertEqual(h.copyQuery, "Mira Vale Harbor Lights")

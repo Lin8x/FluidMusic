@@ -13,6 +13,8 @@ enum ServerStatus { case none, checking, ok, offline, denied }
 final class AppModel {
     /// What is typed in Search. Lives here so it survives the layout changing with the window.
     var searchText = ""
+    /// What the search found and how its page was left, for coming back to it.
+    @ObservationIgnored let search = SearchKept()
     /// Where a tap somewhere in the app wants to go, like an artist's name in Now playing.
     var goTo: GoTo?
     /// The server's YouTube downloader is on (nil until known, or when you can't manage it).
@@ -371,10 +373,20 @@ final class AppModel {
         guard let r = recordOf(id) else { return }
         data = (try? readData(profile: r, session: session)).flatMap { JSON.decode(ProfileData.self, $0) } ?? ProfileData()
         previewData = nil
+        // Nothing searched for carries over to another profile or decoy mode.
+        if let last = openedLast, last != [id, mode] { forgetSearch() }
+        openedLast = [id, mode]
         active = Active(id: id, session: session, mode: mode)
         unlocking = nil
         writeFile("last-profile", id)
         onActivated.forEach { $0() }
+    }
+
+    @ObservationIgnored private var openedLast: [String]?
+
+    private func forgetSearch() {
+        searchText = ""
+        search.clear()
     }
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -581,12 +593,14 @@ final class AppModel {
         guard let a = active, a.mode == "normal", let d = readDecoyData() else { return }
         saveNow()
         previewData = d
+        forgetSearch()
         active?.preview = true
     }
 
     func exitPreview() {
         guard active?.preview == true else { return }
         previewData = nil
+        forgetSearch()
         active?.preview = false
     }
 

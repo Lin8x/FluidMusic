@@ -126,6 +126,18 @@ export interface ExternalKey {
   client_id: string;
   client_secret: string;
 }
+/** Which playlist's songs to read; Spotify and SoundCloud need your key. */
+export interface PlaylistRequest {
+  service: string;
+  id: string;
+  key?: ExternalKey | null;
+}
+
+export function playlistRequest(s: Settings, p: { service: string; id: string }): PlaylistRequest {
+  const x = prefs(s, p.service);
+  return { service: p.service, id: p.id, key: hasKey(x) ? { client_id: x.clientId.trim(), client_secret: x.clientSecret.trim() } : null };
+}
+
 export interface ExternalRequest {
   q: string;
   youtube: boolean;

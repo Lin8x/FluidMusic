@@ -288,6 +288,8 @@ export type Route =
   | { name: 'queue' }
   | { name: 'liked' }
   | { name: 'playlist'; id: string }
+  /** A playlist found online: its songs. */
+  | { name: 'onlinePlaylist'; list: import('./api').ExternalPlaylist }
   | { name: 'radio' }
   | { name: 'podcasts' }
   | { name: 'podcast'; feed: string }
@@ -296,13 +298,31 @@ export type Route =
 
 const nav = signal<{ stack: Route[]; at: number }>({ stack: [{ name: 'home' }], at: 0 });
 export const route = computed(() => nav.value.stack[nav.value.at]);
+/** Every page in the history. */
+export const pages = (): Route[] => nav.peek().stack;
 export const canBack = computed(() => nav.value.at > 0);
 export const canForward = computed(() => nav.value.at < nav.value.stack.length - 1);
 
-export function go(r: Route): void {
+/**
+ * How far down each visited page was scrolled, for going back to it. Pages are
+ * told apart by their place in the history, not by their name, so opening the
+ * same page anew starts at the top.
+ */
+const scrolls = new WeakMap<Route, number>();
+const contentBox = () => (typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.content'));
+const leave = () => {
+  const box = contentBox();
+  if (box) scrolls.set(route.value, box.scrollTop);
+};
+/** Where a page was scrolled to when it was left: 0 for one that wasn't open before. */
+export const scrollOf = (r: Route): number => scrolls.get(r) ?? 0;
+
+/** Opens a page. With `again`, `r` is a page from the history, opened as it was left. */
+export function go(r: Route, again = false): void {
   const { stack, at } = nav.value;
   if (JSON.stringify(stack[at]) === JSON.stringify(r)) return;
-  nav.value = { stack: [...stack.slice(0, at + 1), r].slice(-50), at: Math.min(at + 1, 49) };
+  leave();
+  nav.value = { stack: [...stack.slice(0, at + 1), again ? r : { ...r }].slice(-50), at: Math.min(at + 1, 49) };
 }
 
 /** Replaces the current route without adding history (e.g. typing in search). */
@@ -314,11 +334,21 @@ export function replace(r: Route): void {
 }
 
 export function back(): void {
-  if (canBack.value) nav.value = { ...nav.value, at: nav.value.at - 1 };
+  if (!canBack.value) return;
+  leave();
+  nav.value = { ...nav.value, at: nav.value.at - 1 };
 }
 
 export function forward(): void {
-  if (canForward.value) nav.value = { ...nav.value, at: nav.value.at + 1 };
+  if (!canForward.value) return;
+  leave();
+  nav.value = { ...nav.value, at: nav.value.at + 1 };
+}
+
+/** Forgets the pages visited, and leaves the one open if it shows what was searched for. */
+export function forgetHistory(): void {
+  const r = route.value;
+  nav.value = { stack: [r.name === 'search' || r.name === 'onlinePlaylist' ? { name: 'home' } : r], at: 0 };
 }
 
 // ---------- overlays and toasts ----------

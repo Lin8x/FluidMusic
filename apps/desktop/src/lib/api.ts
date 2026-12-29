@@ -81,6 +81,17 @@ export interface ArtistProfile {
 }
 
 /** A playlist found on YouTube, Spotify or SoundCloud. */
+/** What's in a playlist found online. */
+export interface OnlinePlaylist {
+  title: string | null;
+  owner: string | null;
+  /** How many songs the service says it has. */
+  count: number | null;
+  songs: ExternalHit[];
+  /** It has more songs than were read. */
+  more: boolean;
+  lookups: Lookup[];
+}
 export interface ExternalPlaylist {
   service: string;
   id: string;
@@ -1131,6 +1142,10 @@ export class Api {
       /** What YouTube thinks was meant, when the search looks misspelled. */
       corrected?: string | null;
     }>("POST", "/api/external/search", r);
+
+  /** The songs of a playlist found online (404 or 405 from an older server). */
+  externalPlaylist = (r: import("./services").PlaylistRequest) =>
+    this.req<OnlinePlaylist>("POST", "/api/external/playlist", r);
 
   /** Artists that sound like yours (Deezer, through your server), leaving out `skip`. */
   externalSimilar = (artists: string[], skip: string[] = []) =>

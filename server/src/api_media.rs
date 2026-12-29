@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
         .route("/podcasts/stream/{id}", get(podcast_stream))
         .route("/media/image/{id}", get(image))
         .route("/external/search", axum::routing::post(external_search))
+        .route("/external/playlist", axum::routing::post(external_playlist))
         .route("/external/similar", axum::routing::post(external_similar))
         .route("/external/releases", axum::routing::post(external_releases))
         .route("/external/artist", axum::routing::post(external_artist))
@@ -286,6 +287,34 @@ async fn external_search(
         &req,
     )
     .await;
+    log(&r.lookups);
+    Ok(Json(r))
+}
+
+/// The songs in a playlist that a search found. Nothing is downloaded.
+async fn external_playlist(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(req): Json<crate::external::PlaylistRequest>,
+) -> ApiResult<Json<crate::external::Playlist>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    let r = crate::external::playlist(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &s.inner.media_catalog,
+        &req,
+    )
+    .await
+    .map_err(|e| {
+        let name = match req.service.as_str() {
+            "spotify" => "Spotify",
+            "soundcloud" => "SoundCloud",
+            _ => "YouTube",
+        };
+        ApiError::new(StatusCode::BAD_GATEWAY, format!("{name} {e}"))
+    })?;
     log(&r.lookups);
     Ok(Json(r))
 }
