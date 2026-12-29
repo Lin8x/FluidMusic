@@ -1,6 +1,16 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.33.0] - 2026-12-29
+
+### Added
+- Open a playlist you found on YouTube, Spotify or SoundCloud to see its songs. YouTube's play from the one you press, on through the list, and you can save any of them or the whole playlist. On the desktop app, web, Android, iPhone and iPad. Update your server too (#108)
+
+### Changed
+- The app opens at once with your library as you last saw it, and refreshes it in the background, so your profile, settings and other pages work while it loads or when you're offline (#109)
+
+### Fixed
+- Going back to a search, or returning to Search from another page, shows it as you left it instead of starting over (#108)
 ## [0.32.0] - 2026-12-28
 
 ### Added
