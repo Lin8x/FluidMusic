@@ -357,6 +357,27 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         return json.decodeFromString(Api(conn, slow).call("POST", "/api/downloads/playlist", body.toString().toRequestBody(JSON)).second.decodeToString())
     }
 
+    // ---------- playlists turned into albums (see PlaylistAlbum.kt) ----------
+
+    suspend fun playlistToAlbum(body: PlaylistToAlbum): PlaylistAlbumAnswer = json.decodeFromString(
+        Api(conn, slow).call("POST", "/api/playlist-albums", json.encodeToString(PlaylistToAlbum.serializer(), body).toRequestBody(JSON)).second.decodeToString(),
+    )
+
+    suspend fun undoPlaylistAlbum(id: String) { Api(conn, slow).call("POST", "/api/playlist-albums/${enc(id)}/undo") }
+
+    /** The album made from this online playlist, if there is one. */
+    suspend fun playlistAlbum(url: String): PlaylistAlbum? = get<PlaylistAlbumAnswer>("/api/playlist-albums?url=${enc(url)}").album
+
+    /** Tells the library which songs the online playlist has now, so they join the album made from it. Null when there's none. */
+    suspend fun addToPlaylistAlbum(url: String, pages: List<String>): PlaylistAlbum? {
+        val body = buildJsonObject {
+            put("url", url)
+            put("pages", JsonArray(pages.map { JsonPrimitive(it) }))
+        }
+        val r = Api(conn, slow).call("POST", "/api/playlist-albums/add", body.toString().toRequestBody(JSON)).second.decodeToString()
+        return json.decodeFromString<PlaylistAlbumAnswer>(r).album
+    }
+
     // ---------- plugins (see Plugins.kt) ----------
 
     suspend fun plugins(): PluginList = get("/api/plugins")

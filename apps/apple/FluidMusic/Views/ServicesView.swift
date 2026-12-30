@@ -338,7 +338,10 @@ struct DownloadPlaylistButton: View {
     @Environment(AppModel.self) private var app
     let list: ExternalPlaylist
     let label: String
+    /// On the playlist's own page, the album you made from it is there too.
+    var page = false
     @State private var busy = false
+    @State private var album: PlaylistAlbum?
 
     var body: some View {
         if app.canManage && app.ytReady != nil && (list.service == ServiceIds.youtube || list.service == ServiceIds.soundcloud) {
@@ -348,7 +351,13 @@ struct DownloadPlaylistButton: View {
                 NavigationLink(value: Dest.playlist(mine.id)) { Text(at.live ? "\(at.have) of \(at.total)…" : "In your library") }
                     .buttonStyle(.bordered)
             } else {
-                Button(busy ? "Reading…" : label, action: start).buttonStyle(.bordered).disabled(busy)
+                let mine = album?.album_id
+                HStack(spacing: 10) {
+                    if let mine { NavigationLink(value: Dest.album(mine)) { Text("Open your album") }.buttonStyle(.bordered) }
+                    Button(busy ? "Reading…" : mine != nil ? "Add new songs" : label, action: start).buttonStyle(.bordered).disabled(busy)
+                }
+                // An older server has none.
+                .task(id: list.url) { album = page ? (try? await app.api?.playlistAlbum(list.url)) ?? nil : nil }
             }
         }
     }

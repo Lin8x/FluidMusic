@@ -161,7 +161,10 @@ extension AppModel {
         guard let api else { return }
         do {
             let r = try await api.startPlaylistDownload(url)
-            if let jobs = r.jobs { keepOnlineList(url, title: title ?? r.title ?? "", songs: songsToGet(jobs.map(\.url), hits: hits)) }
+            if r.album != nil {
+                // One you turned into an album gets its new songs there.
+                refreshLibrary(quiet: true)
+            } else if let jobs = r.jobs { keepOnlineList(url, title: title ?? r.title ?? "", songs: songsToGet(jobs.map(\.url), hits: hits)) }
             showToast(r.toast)
             saves.watch(self)
         } catch {

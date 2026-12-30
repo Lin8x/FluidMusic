@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.FluidApp
+import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.DownloadTool
 import org.fluidmusic.android.data.ExternalHit
@@ -138,7 +139,7 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
 
     /**
      * Every song of a playlist, each its own download; songs you have are
-     * skipped. The songs become a playlist of yours. [hits] are its songs,
+     * skipped. The songs become a playlist of yours, or join the album you made of it. [hits] are its songs,
      * when they're known; a library on this phone needs them.
      */
     suspend fun startPlaylist(url: String, video: Boolean, title: String? = null, hits: List<ExternalHit> = emptyList(), total: Int? = null) {
@@ -146,16 +147,24 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
             if (hits.isEmpty()) return app.showToast("To download a playlist on this phone, find it in Search and press Download playlist there.")
             val new = hits.distinctBy { it.url }.filter { app.owned.copyOf(it) == null }
             val busy = phone.jobs.filter { it.state == "queued" || it.state == "running" }.map { it.url }.toSet()
-            new.filter { it.url !in busy }.forEach { phone.start(it.url, false, it.title) }
+            // One you turned into an album gets its new songs there. Known before the first one arrives.
             val all = hits.distinctBy { it.url }
-            app.keepOnlineList(url, title ?: "", songsToGet(all.map { it.url }, hits))
+            val album = try {
+                app.api?.addToPlaylistAlbum(url, all.map { it.url })
+            } catch (e: ApiException) {
+                null
+            }
+            new.filter { it.url !in busy }.forEach { phone.start(it.url, false, it.title) }
+            if (album == null) app.keepOnlineList(url, title ?: "", songsToGet(all.map { it.url }, hits)) else app.refreshLibrary(quiet = true)
             return app.showToast(startedLine(title, all.size, all.size - new.size, total))
         }
         val r = app.api!!.startPlaylistDownload(url.trim(), video)
         val ids = r.jobs.map { it.id }.toSet()
         ServerDownloads.jobs.removeAll { it.id in ids }
         ServerDownloads.jobs.addAll(0, r.jobs)
-        if (!video) app.keepOnlineList(url, title ?: r.title ?: "", songsToGet(r.jobs.map { it.url }, hits))
+        // One you turned into an album gets its new songs there.
+        if (r.album != null) app.refreshLibrary(quiet = true)
+        else if (!video) app.keepOnlineList(url, title ?: r.title ?: "", songsToGet(r.jobs.map { it.url }, hits))
         app.showToast(startedLine(r.title ?: title, r.count, r.already, r.total))
     }
 }

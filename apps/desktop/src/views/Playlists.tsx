@@ -6,10 +6,11 @@ import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
 import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active, type Playlist } from '../lib/profiles';
 import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
+import { albumAsk } from '../lib/playlistAlbum';
 import { canManage } from '../lib/saveSong';
 import { dlTool, loadSiteDownloads } from '../lib/siteDownloads';
 import { visibleTracks } from '../lib/library';
-import { api, go, libraryLoaded, showToast } from '../lib/store';
+import { api, conn, go, libraryLoaded, showToast } from '../lib/store';
 
 export function LikedPage() {
   const list = resolveKeys(viewData.value.likes, visibleTracks.value);
@@ -124,6 +125,12 @@ export function PlaylistPage({ id }: { id: string }) {
                 <button class="b btn" onClick={() => setRenaming(true)}>
                   Rename
                 </button>
+                {/* The library in this browser only reads its files. */}
+                {canManage() && !conn.value?.browser && (
+                  <button class="b btn" disabled={!list.length} onClick={() => (albumAsk.value = p)}>
+                    Convert to album
+                  </button>
+                )}
                 <button
                   class="b btn danger"
                   onClick={() => {
