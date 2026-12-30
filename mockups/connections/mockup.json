@@ -1,0 +1,25 @@
+{
+  "name": "connections",
+  "title": "FluidMusic connections",
+  "artifact": "https://claude.ai/artifact/BAwjr5A1AGo2rEfGWM8bgS",
+  "status": "approved",
+  "real_source_files": [
+    "server/src/link_cli.rs",
+    "server/src/link_api.rs"
+  ],
+  "files": [
+    "index.html",
+    "styles.css",
+    "guide.js",
+    "app.js"
+  ],
+  "notes": [
+    "Replaces remote-access: one instruction and one main button per screen, plain words, Cloudflare easy setup with a one-time setup token, linking with a matching 6-digit code on two screens, one Test connection list on every app, and the command line.",
+    "The rail lists seven tasks to try without help, and collects the screens where the tester pressed \"I'm not sure here\" or paused for 25 seconds or more.",
+    "Everything shown is made up. The provider pages are drawings.",
+    "Dan approved it on 2026-12-30 (\"looks good lets include it\")."
+  ],
+  "approved_on": "2026-12-30",
+  "approved_app_version": "0.34.0",
+  "artifact_version": "1798419748-b8ae"
+}

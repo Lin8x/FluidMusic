@@ -8,6 +8,13 @@ name = "FluidMusic"
 # Use 0.0.0.0:8920 to serve your local network directly.
 bind = "127.0.0.1:8920"
 
+# Where devices reach this server, for linking. Home addresses are found by
+# themselves, except in Docker.
+# addresses = ["http://192.168.1.20:8920", "https://music-api.example.com"]
+
+# Also serve the web app on remote_bind. Off, strangers can't see what this is.
+# remote_web = false
+
 # Databases and the first admin token live here.
 data_dir = "fluidmusic-data"
 

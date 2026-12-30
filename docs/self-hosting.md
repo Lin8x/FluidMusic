@@ -41,11 +41,16 @@ tokens for your other devices there or with `POST /api/tokens`.
 Settings come from command-line options, a TOML file (`--config`, see
 [server/fluidmusic.example.toml](../server/fluidmusic.example.toml)) or
 environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
-`FLUIDMUSIC_WEB_DIR`, `FLUIDMUSIC_CONFIG`.
+`FLUIDMUSIC_WEB_DIR`, `FLUIDMUSIC_CONFIG`, `FLUIDMUSIC_REMOTE_BIND`,
+`FLUIDMUSIC_TRUSTED_PROXIES`, `FLUIDMUSIC_ADDRESSES`, `FLUIDMUSIC_REMOTE_WEB`.
 
 | Setting | Default | |
 |---|---|---|
 | `bind` | `127.0.0.1:8920` | Use `0.0.0.0:8920` for your local network |
+| `remote_bind` | | A second listener for your tunnel or proxy, like `0.0.0.0:8921`; everything on it is treated as remote ([remote-access.md](remote-access.md)) |
+| `trusted_proxies` | | Addresses or networks whose forwarding headers are read, for rate limiting only |
+| `addresses` | found by itself, except in Docker | Where devices reach this server, like `http://192.168.1.20:8920` and `https://music-api.example.com`. Shown when linking, and passed on to linked devices when it changes |
+| `remote_web` | `false` | Also serve the web app on `remote_bind`. Off, strangers can't see which app this is |
 | `data_dir` | `fluidmusic-data` | Databases, tokens, backups |
 | `libraries` | | Music folders to scan |
 | `web_dir` | | The built web app to serve at `/` |
@@ -53,7 +58,6 @@ environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
 | `[tor]` | | `onion_address`, `socks_proxy` |
 | `[[mirror]]` | | Other servers to copy sync data and backups to |
 | `[discovery]` | on | `enabled = false` turns off Openverse suggestions |
-
 | `watch` | `true` | Rescan when files change in a music folder |
 | `announce` | `true` | Announce the server on the local network (mDNS) so apps find it; only when `bind` isn't 127.0.0.1 |
 | `metrics` | `false` | Prometheus metrics at `/metrics` |
@@ -61,6 +65,12 @@ environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
 | `[updates]` | `mode = "notify"` | `off`, `notify`, or `auto` (update the container from the app) |
 
 Health checks: `GET /healthz` (up) and `GET /readyz` (databases answer).
+
+## Away from home
+
+See [remote-access.md](remote-access.md) for Cloudflare Tunnel, a self-hosted
+tunnel, your own domain, other tunnels or a VPN, and [security.md](security.md)
+for what each one can see.
 
 ## Music folders
 
@@ -79,6 +89,29 @@ the server (in Docker, mount it without `:ro`).
 Admins add destinations from the apps (Settings › Server › Backup copies):
 a folder or USB drive on the server, S3-compatible storage, WebDAV or SFTP.
 See [backups.md](backups.md#copies-of-the-server-to-other-places).
+
+## A second server as a backup
+
+A second FluidMusic server can keep a copy of the first one's backups and sync
+data. It connects to the main server by itself, over an encrypted channel, and
+can't do anything else there.
+
+1. On the main server, run `fluidmusic-server link-code`. It shows a code and
+   waits. (In Docker: `docker compose exec -it fluidmusic fluidmusic-server
+   link-code`, with `FLUIDMUSIC_ADDRESSES` set to the server's home address.)
+2. On the backup server, run `fluidmusic-server link 192.168.1.20` with the
+   main server's address, and type the code.
+3. Check that both show the same six digits, and type `y` on the main server.
+
+It then copies every few minutes. `fluidmusic-server test` on the backup server
+checks the connection, `status` shows the last copy, and on the main server
+`devices` lists what's linked and `revoke <name>` cuts it off. Linking happens
+at home or over your VPN; after that it also works through the main server's
+away-from-home address, if it's in `addresses`. Use the same `--data-dir` as
+the running server for these commands.
+
+`[[mirror]]` in the config keeps working, but needs an admin token of the other
+server.
 
 ## HTTPS
 
@@ -135,7 +168,10 @@ fluidmusic-server --data-dir /var/lib/fluidmusic backup /mnt/backups/fluidmusic
 ```
 
 Writes consistent copies of the databases while the server runs. Back up the
-`backups/` folder, `server-id` and your music as ordinary files.
+`backups/` folder, `server-id`, `link-keys.json` and your music as ordinary
+files. `link-keys.json` holds this server's secret keys: keep that copy private.
+Without it, linked devices have to be linked again after a restore. Backup
+copies made from the apps include it only when they have a password.
 
 ## API
 

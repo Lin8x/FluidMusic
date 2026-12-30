@@ -4,6 +4,8 @@
 # the Android SDK is installed.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+step "Guide"
+scripts/guide.sh --check
 step "Rust"
 cargo test -q
 step "Front end"

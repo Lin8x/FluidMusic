@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidMusic connections</title>
+<meta name="claude:search" content="Clickable mockup of a music app's setup for connecting away from home and linking devices. Pick a task, then click through it on a made-up server page, phone, computer, TV or command line, and mark any screen that made you hesitate. Dark app screens with an indigo accent; a usability test and prototype in one.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="top">
+  <strong>FluidMusic</strong>
+  <nav id="devs" aria-label="Choose a screen"></nav>
+  <button type="button" id="stuck" data-a="stuck">I’m not sure here</button>
+</header>
+<main>
+  <div id="hint"></div>
+  <aside id="rail" aria-label="Tasks to try"></aside>
+  <section id="stage" aria-label="The app"></section>
+</main>
+<div id="say" role="status" aria-live="polite"></div>
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,8 +1,10 @@
 # Encryption
 
-FluidMusic uses audited, widely used RustCrypto libraries for all of its
-cryptography, in one shared Rust crate (`vault/`) that every app uses: as
-WebAssembly on the web and desktop, and through UniFFI on Android and iOS.
+FluidMusic uses maintained, widely used Rust libraries for all of its
+cryptography. Stored data is handled by one shared crate (`vault/`) that every
+app uses: as WebAssembly on the web and desktop, and through UniFFI on Android
+and iOS. Connections between linked devices and servers are handled by another
+(`link/`), described in [security.md](security.md).
 FluidMusic's own design has **not** been reviewed by a third party.
 
 | What | How |
@@ -29,7 +31,6 @@ Compared with the project's security standard, these are still open:
   256 MiB tuned to about a second per device. Raising it needs a versioned
   migration so existing profiles keep opening.
 - No passphrase strength meter yet.
-- No hybrid Ed25519 + ML-DSA signatures (there's nothing signed yet).
 - The server speaks plain HTTP; TLS 1.3 comes from your reverse proxy
   ([self-hosting.md](self-hosting.md#https)).
 - The app database and caches on each device aren't encrypted as a whole;

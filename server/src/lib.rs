@@ -19,6 +19,9 @@ pub mod external;
 pub mod host;
 pub mod libfile;
 pub mod library;
+pub mod link_api;
+pub mod link_cli;
+pub mod links;
 pub mod listen;
 pub mod lyrics;
 pub mod lyrics_align;
@@ -38,6 +41,7 @@ pub mod sync;
 pub mod targets;
 pub mod tls;
 pub mod trash;
+pub mod trust;
 pub mod update;
 pub mod watch;
 
@@ -52,6 +56,10 @@ pub use state::AppState;
 
 /// Builds the HTTP app: `/api/...` plus the web app (if `web_dir` is set).
 pub fn app(state: AppState) -> Router {
+    build(state, true)
+}
+
+fn build(state: AppState, web: bool) -> Router {
     let mut router = Router::new()
         .nest(
             "/api",
@@ -69,10 +77,13 @@ pub fn app(state: AppState) -> Router {
                 .merge(downloader::router())
                 .merge(playlist_albums::router())
                 .merge(watch::router())
-                .merge(ops::api_router()),
+                .merge(link_api::router())
+                .merge(ops::api_router())
+                // API answers are never cached by a proxy or the browser.
+                .layer(axum::middleware::map_response(no_store)),
         )
         .merge(ops::root_router(&state));
-    if let Some(dir) = state.inner.config.web_dir.clone() {
+    if let Some(dir) = state.inner.config.web_dir.clone().filter(|_| web) {
         // Single-page app: unknown paths get index.html.
         let index = ServeFile::new(dir.join("index.html"));
         router = router.fallback_service(ServeDir::new(&dir).fallback(index));
@@ -87,6 +98,35 @@ pub fn app(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
             tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
         }))
+}
+
+async fn no_store(mut res: axum::response::Response) -> axum::response::Response {
+    res.headers_mut()
+        .entry(axum::http::header::CACHE_CONTROL)
+        .or_insert(axum::http::HeaderValue::from_static("no-store"));
+    res
+}
+
+/// The app for one listener. On the remote listener every request is marked
+/// remote, whatever its headers say, and `/metrics` isn't served.
+pub fn app_for(state: AppState, listener: trust::Listener) -> Router {
+    let web = !listener.is_remote() || state.inner.config.remote_web;
+    let mut r = build(state, web);
+    if listener.is_remote() {
+        r = r.layer(axum::middleware::from_fn(remote_only_public));
+    }
+    r.layer(axum::Extension(listener))
+}
+
+async fn remote_only_public(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if req.uri().path() == "/metrics" {
+        return axum::http::StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(req).await
 }
 
 /// Opens the databases in `data_dir` and makes sure an admin token exists.
@@ -157,7 +197,12 @@ pub fn backup_databases(
     std::fs::create_dir_all(to)?;
     let stamp = sync::now();
     let mut out = Vec::new();
-    for name in ["library.sqlite", "server.sqlite", "sync.sqlite"] {
+    for name in [
+        "library.sqlite",
+        "server.sqlite",
+        "sync.sqlite",
+        "links.sqlite",
+    ] {
         let src = data_dir.join(name);
         if !src.exists() {
             continue;
@@ -229,7 +274,12 @@ pub fn restore(data_dir: &Path, file: &Path, dry_run: bool) -> anyhow_like::Resu
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&target, bytes)?;
+        if rel == links::KEYS {
+            // Secret keys: readable by their owner only.
+            write_secret_file(&target, &String::from_utf8(bytes)?)?;
+        } else {
+            std::fs::write(&target, bytes)?;
+        }
     }
     println!(
         "{}",

@@ -46,6 +46,20 @@ impl From<rusqlite::Error> for ApiError {
     }
 }
 
+impl From<crate::links::LinkError> for ApiError {
+    fn from(e: crate::links::LinkError) -> Self {
+        use crate::links::LinkError as L;
+        let status = match &e {
+            L::NoDevice | L::Gone => StatusCode::NOT_FOUND,
+            L::BadCode | L::Invalid(_) | L::TooMuch => StatusCode::BAD_REQUEST,
+            L::NeedsRoot => StatusCode::FORBIDDEN,
+            L::RootSet => StatusCode::CONFLICT,
+            _ => return Self::internal(e),
+        };
+        Self::new(status, e.to_string())
+    }
+}
+
 impl From<tokio::task::JoinError> for ApiError {
     fn from(e: tokio::task::JoinError) -> Self {
         Self::internal(e)
