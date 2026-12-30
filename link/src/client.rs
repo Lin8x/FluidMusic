@@ -19,6 +19,7 @@ use tokio_tungstenite::{Connector, connect_async_tls_with_config};
 
 use crate::approve::{Approval, LinkCode, Permission, commitment, match_code, new_nonce};
 use crate::channel::{self, Expect};
+use crate::gate::{Gate, Pass, PassAsk, PassGiven, new_key};
 use crate::keys::{DeviceKeys, Public};
 use crate::request::{self, Label};
 use crate::routes::{self, Route};
@@ -61,26 +62,52 @@ fn channel_url(url: &str) -> Result<String> {
     Ok(ws + crate::carry::PATH)
 }
 
-fn outer_tls() -> Result<Connector> {
-    let roots = rustls::RootCertStore {
+/// A certificate tests trust as well.
+#[cfg(feature = "testing")]
+pub static TEST_ROOT: std::sync::OnceLock<rustls::pki_types::CertificateDer<'static>> =
+    std::sync::OnceLock::new();
+
+/// The provider's TLS around the channel, showing the gate's pass if there's
+/// one for this address.
+fn outer_tls(pass: Option<&Pass>) -> Result<Connector> {
+    #[cfg_attr(not(feature = "testing"), expect(unused_mut))]
+    let mut roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
+    #[cfg(feature = "testing")]
+    if let Some(c) = TEST_ROOT.get() {
+        roots.add(c.clone())?;
+    }
     let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
         rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    .with_root_certificates(roots);
+    let tls = match pass {
+        Some(p) => {
+            let (certs, key) = p.tls()?;
+            tls.with_client_auth_cert(certs, key)?
+        }
+        None => tls.with_no_client_auth(),
+    };
     Ok(Connector::Rustls(Arc::new(tls)))
 }
 
-async fn dial(url: &str) -> Result<tokio::io::DuplexStream> {
+async fn dial(url: &str, keys: Option<&DeviceKeys>) -> Result<tokio::io::DuplexStream> {
     let url = channel_url(url)?;
-    let connect = connect_async_tls_with_config(url, None, true, Some(outer_tls()?));
+    let uri: Uri = url.parse().map_err(|_| Error::Format)?;
+    let pass = keys
+        .zip(uri.host())
+        .and_then(|(k, host)| k.pass.for_host(host));
+    let connect = connect_async_tls_with_config(url, None, true, Some(outer_tls(pass.as_ref())?));
     let (ws, _) = tokio::time::timeout(DIAL, connect)
         .await
         .map_err(|_| Error::Timeout)?
-        .map_err(|_| Error::Unreachable)?;
+        .map_err(|e| match e {
+            // The server itself never answers this here; a gate does.
+            tokio_tungstenite::tungstenite::Error::Http(r) if r.status() == 403 => Error::Gate,
+            _ => Error::Unreachable,
+        })?;
     let (to, from) = ws.split();
     let from = from
         .take_while(|m| std::future::ready(matches!(m, Ok(m) if !m.is_close())))
@@ -111,7 +138,7 @@ impl Client {
         let (route, (tls, server)) = routes::first(routes, never_public, move |r| {
             let (expect, keys) = (expect.clone(), k.clone());
             async move {
-                let io = dial(&r.url).await?;
+                let io = dial(&r.url, keys.as_deref()).await?;
                 channel::connect(io, &expect, keys.as_deref()).await
             }
         })
@@ -231,6 +258,39 @@ impl Client {
 
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         self.json(Method::GET, path, None::<&()>, false).await
+    }
+
+    /// Gets this device's pass for the server's gate, or a new one when it
+    /// runs out soon. True when what's in the device's [`PassSlot`] changed,
+    /// so it has to be saved.
+    ///
+    /// [`PassSlot`]: crate::gate::PassSlot
+    pub async fn renew_pass(&self) -> Result<bool> {
+        const PATH: &str = "/api/link/gate";
+        let Some(keys) = &self.keys else {
+            return Ok(false);
+        };
+        let have = keys.pass.get();
+        let gate: Option<Gate> = self.get(PATH).await?;
+        let Some(gate) = gate else {
+            keys.pass.set(None);
+            return Ok(have.is_some());
+        };
+        if have.is_some_and(|p| p.good_for(&gate)) {
+            return Ok(false);
+        }
+        let (key, csr) = new_key()?;
+        let p: PassGiven = self
+            .json(Method::POST, PATH, Some(&PassAsk { csr }), false)
+            .await?;
+        keys.pass.set(Some(Pass {
+            host: p.host,
+            id: p.id,
+            expires: p.expires,
+            certificate: p.certificate,
+            key: key.to_string(),
+        }));
+        Ok(true)
     }
 }
 

@@ -559,7 +559,7 @@ pub fn tag_of(url: &str) -> Option<String> {
 }
 
 /// For GitHub only: release files redirect to GitHub's download hosts.
-fn client(socks: Option<std::net::SocketAddr>, follow: bool) -> reqwest::Client {
+pub(crate) fn client(socks: Option<std::net::SocketAddr>, follow: bool) -> reqwest::Client {
     crate::tls::build(|| {
         let mut b = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(20))

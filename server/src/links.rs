@@ -16,6 +16,7 @@ use fluidmusic_link::approve::{
 };
 use fluidmusic_link::channel::Host;
 use fluidmusic_link::client::{Ask, Asked, Linked, Standing};
+use fluidmusic_link::gate::{Pass, PassSlot};
 use fluidmusic_link::keys::{
     DeviceKeys, DevicePublic, Identity, Public, SoftwareSigner, Successor,
 };
@@ -104,6 +105,13 @@ const SCHEMA: &str = "
         who  TEXT NOT NULL,
         what TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS passes (
+        cert    TEXT PRIMARY KEY,
+        device  TEXT NOT NULL,
+        host    TEXT NOT NULL,
+        expires INTEGER NOT NULL,
+        old     INTEGER NOT NULL DEFAULT 0 -- when it was replaced
+    );
     PRAGMA user_version = 1;
 ";
 
@@ -125,12 +133,18 @@ struct Secrets {
     /// link has its own.
     #[serde(default)]
     peers: BTreeMap<String, PeerSecret>,
+    /// Encrypts the provider keys in `away.json`, so a copy of that file alone
+    /// gives nothing away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    store: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct PeerSecret {
     identity: String,
     request: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pass: Option<Pass>,
 }
 
 /// A linked device, as the apps list it.
@@ -269,6 +283,7 @@ impl Links {
                 identity: Identity::generate()?.to_secret().to_string(),
                 chain: vec![],
                 peers: BTreeMap::new(),
+                store: None,
             };
             match write_private(&keys_file, &json(&s), true) {
                 // The command line and the server may both get here first.
@@ -708,6 +723,83 @@ impl Links {
         }
     }
 
+    // ---------- passes for the gate in front of this server ----------
+
+    /// The provider's id of the pass `device` uses for `host`.
+    pub fn pass(&self, device: &str, host: &str) -> Result<Option<String>> {
+        Ok(self
+            .db()
+            .query_row(
+                "SELECT cert FROM passes WHERE device = ?1 AND host = ?2 AND NOT old",
+                [device, host],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Writes down a new pass. The device's older ones are due to be revoked.
+    /// `test` is the server's own, for trying the gate.
+    pub fn add_pass(&self, device: &str, host: &str, cert: &str, expires: i64) -> Result<()> {
+        let mut db = self.db();
+        let t = db.transaction()?;
+        t.execute(
+            "UPDATE passes SET old = ?2 WHERE device = ?1 AND old = 0",
+            params![device, now()],
+        )?;
+        t.execute(
+            "INSERT OR REPLACE INTO passes(cert, device, host, expires) VALUES (?1, ?2, ?3, ?4)",
+            params![cert, device, host, expires],
+        )?;
+        Ok(t.commit()?)
+    }
+
+    /// Passes to revoke: those of removed devices, and replaced ones after a
+    /// day, in case the device never got its new one.
+    pub fn passes_to_revoke(&self, host: &str) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare(
+            "SELECT cert FROM passes WHERE host = ?1 AND CASE device
+             WHEN 'test' THEN old OR expires < ?2
+             ELSE (old AND old < ?2 - 86400) OR device NOT IN
+                 (SELECT id FROM devices WHERE removed_at IS NULL)
+             END",
+        )?;
+        let rows = q.query_map(params![host, now()], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn passes(&self, host: &str) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT cert FROM passes WHERE host = ?1")?;
+        let rows = q.query_map([host], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn forget_pass(&self, cert: &str) -> Result<()> {
+        self.db()
+            .execute("DELETE FROM passes WHERE cert = ?1", [cert])?;
+        Ok(())
+    }
+
+    // ---------- secrets kept for this server ----------
+
+    /// The key that encrypts provider keys, made the first time.
+    pub fn store_key(&self) -> Result<[u8; 32]> {
+        let read = |s: &Secrets| -> Option<[u8; 32]> {
+            hex::decode(s.store.as_deref()?).ok()?.try_into().ok()
+        };
+        let mut s = read_secrets(&self.keys_file)?;
+        if let Some(k) = read(&s) {
+            return Ok(k);
+        }
+        let mut k = [0u8; 32];
+        getrandom::fill(&mut k).map_err(|_| fluidmusic_link::Error::Random)?;
+        s.store = Some(hex::encode(k));
+        write_private(&self.keys_file, &json(&s), false)
+            .map_err(|e| LinkError::File(self.keys_file.clone(), e))?;
+        Ok(k)
+    }
+
     // ---------- open connections ----------
 
     /// A token that's cancelled when `id` is removed.
@@ -765,11 +857,13 @@ impl Links {
         let secret = PeerSecret {
             identity: identity.to_secret().to_string(),
             request: request.to_secret().to_string(),
+            pass: None,
         };
         let keys = DeviceKeys {
             identity,
             request: Arc::new(request),
             presence: None,
+            pass: Default::default(),
         };
         Ok((Arc::new(keys), PeerKeys(secret)))
     }
@@ -822,7 +916,19 @@ impl Links {
             identity: Identity::from_secret(&p.identity)?,
             request: Arc::new(SoftwareSigner::from_secret(&p.request)?),
             presence: None,
+            pass: PassSlot::new(p.pass.clone()),
         }))
+    }
+
+    /// Keeps this server's pass for another server's gate.
+    pub fn save_peer_pass(&self, server: &str, pass: Option<Pass>) -> Result<()> {
+        let mut s = read_secrets(&self.keys_file)?;
+        if let Some(p) = s.peers.get_mut(server) {
+            p.pass = pass;
+            write_private(&self.keys_file, &json(&s), false)
+                .map_err(|e| LinkError::File(self.keys_file.clone(), e))?;
+        }
+        Ok(())
     }
 
     /// Writes down how a visit to another server went.
@@ -945,6 +1051,14 @@ pub fn routes(config: &Config) -> Vec<Route> {
             url: a.trim_end_matches('/').to_owned(),
         })
         .collect();
+    for url in crate::away::addresses(&config.data_dir) {
+        if !out.iter().any(|r| r.url == url) {
+            out.push(Route {
+                kind: kind_of(&url),
+                url,
+            });
+        }
+    }
     let (ip, port) = (config.bind.ip(), config.bind.port());
     let mut add = |kind, ip: std::net::IpAddr| {
         let url = format!("http://{}", std::net::SocketAddr::new(ip, port));

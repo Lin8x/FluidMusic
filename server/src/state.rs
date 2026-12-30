@@ -63,6 +63,8 @@ pub struct Inner {
     pub downloader: crate::downloader::Downloader,
     /// Linked devices and servers, opened when first needed.
     pub links: Mutex<Option<Arc<crate::links::Links>>>,
+    /// The ways in from outside (see `away.rs`).
+    pub away: crate::away::Away,
 }
 
 impl Inner {
@@ -139,6 +141,7 @@ impl AppState {
                 plugins,
                 downloader,
                 links: Default::default(),
+                away: Default::default(),
             }),
         }
     }

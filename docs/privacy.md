@@ -25,6 +25,7 @@ unless you turn it on.
 | The artist and title of a song on that page | YouTube, SoundCloud and Spotify, the ones you turned on, through your server | When you play, save or open the info of a song there that you don't have; never in decoy mode; turn it off with `[lookups] external = false` |
 | The name of the last song's artist, and of artists that sound like them | YouTube and Deezer, through your server | When the songs run out, to download a new one to play next, only with YouTube search and the YouTube downloader on; never in decoy mode; turn it off with Download a new song in Settings › Playback |
 | A request for the speech model | huggingface.co, from your server | Once, the first time you use Listen to the song with whisper.cpp; the song itself never leaves your server |
+| The tunnel, address and passes it makes for you | Cloudflare, from your server | Only if you set up Cloudflare under "Connect away from home". Everything linked devices send through it is encrypted for your server. If the server has no `cloudflared`, it downloads it from GitHub and checks daily for a newer one |
 
 Every discovery lookup is listed in Settings › Privacy. Turn discovery off
 there, or on the server with `[discovery] enabled = false`. With

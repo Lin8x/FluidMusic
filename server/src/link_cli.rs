@@ -38,6 +38,11 @@ pub enum Command {
     Status,
     /// Test the connection to every server this one is linked to.
     Test,
+    /// Connect away from home: show, set up, test or turn off the ways in.
+    Away {
+        #[command(subcommand)]
+        what: Option<crate::away_cli::Command>,
+    },
     /// List linked devices.
     Devices,
     /// Cut off a linked device, or unlink a server.
@@ -57,13 +62,14 @@ pub async fn run(config: Config, c: Command) -> Res<()> {
         Command::Link { address } => link(&config, &links, &address).await,
         Command::Status => status(&config, &links),
         Command::Test => test(&config, &links).await,
+        Command::Away { what } => crate::away_cli::run(&config, &links, what).await,
         Command::Devices => devices(&links),
         Command::Revoke { name, undo } => revoke(&links, &name, undo),
     }
 }
 
 /// Asks and reads one line. `None` when there's nobody to answer.
-fn prompt(text: &str) -> Option<String> {
+pub(crate) fn prompt(text: &str) -> Option<String> {
     print!("{text}");
     let _ = std::io::stdout().flush();
     let mut line = String::new();
@@ -73,7 +79,7 @@ fn prompt(text: &str) -> Option<String> {
     }
 }
 
-fn yes(text: &str) -> bool {
+pub(crate) fn yes(text: &str) -> bool {
     prompt(text).is_some_and(|a| matches!(a.to_lowercase().as_str(), "y" | "yes"))
 }
 
@@ -263,7 +269,11 @@ fn status(config: &Config, links: &Links) -> Res<()> {
     let r = routes(config);
     for k in [Kind::Home, Kind::Vpn, Kind::Public] {
         let of: Vec<_> = r.iter().filter(|r| r.kind == k).map(|r| &*r.url).collect();
-        let none = if of.is_empty() { "not set up" } else { "" };
+        let none = match k {
+            _ if !of.is_empty() => "",
+            Kind::Public => "not set up. Run: fluidmusic-server away",
+            _ => "not set up",
+        };
         row(
             match k {
                 Kind::Home => "Home network",
@@ -287,7 +297,7 @@ fn status(config: &Config, links: &Links) -> Res<()> {
 }
 
 /// One row of the connection test.
-fn check(ok: Option<bool>, what: &str, note: &str) {
+pub(crate) fn check(ok: Option<bool>, what: &str, note: &str) {
     let mark = match ok {
         Some(true) => '✓',
         Some(false) => '✗',

@@ -55,6 +55,7 @@ environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
 | `libraries` | | Music folders to scan |
 | `web_dir` | | The built web app to serve at `/` |
 | `ffmpeg` | from `PATH` | Transcoding; optional |
+| `[away]` | | `cloudflared`: your own cloudflared program, for "Connect away from home". Unset, the one in `PATH`, or else the official release is downloaded when it's first needed |
 | `[tor]` | | `onion_address`, `socks_proxy` |
 | `[[mirror]]` | | Other servers to copy sync data and backups to |
 | `[discovery]` | on | `enabled = false` turns off Openverse suggestions |
@@ -67,6 +68,10 @@ environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
 Health checks: `GET /healthz` (up) and `GET /readyz` (databases answer).
 
 ## Away from home
+
+In the app, open Settings › Server › Connect away from home, or run
+`fluidmusic-server away` (in Docker: `docker exec -it fluidmusic
+fluidmusic-server away`).
 
 See [remote-access.md](remote-access.md) for Cloudflare Tunnel, a self-hosted
 tunnel, your own domain, other tunnels or a VPN, and [security.md](security.md)

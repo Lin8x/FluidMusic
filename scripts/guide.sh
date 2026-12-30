@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
-# The in-app "Reach from anywhere" guide has one source, guide/remote-access.md,
-# published as docs/remote-access.md so the two never drift apart.
+# "Connect away from home" has one source: guide/away.json holds the steps that
+# the apps and the command line show, and guide/remote-access.md the rest of the
+# written guide around them. Together they make docs/remote-access.md.
 #   scripts/guide.sh          writes docs/remote-access.md
 #   scripts/guide.sh --check  fails if docs/remote-access.md is out of date
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-src=guide/remote-access.md; out=docs/remote-access.md
-render() {
-  echo "<!-- Generated from $src by scripts/guide.sh. Edit that file, not this one. -->"
-  echo
-  # guide/ and docs/ sit at the same depth, so relative links work in both.
-  cat "$src"
-}
+out=docs/remote-access.md
+render() { node scripts/guide.mjs; }
 if [[ "${1:-}" == "--check" ]]; then
   diff -u "$out" <(render) >/dev/null || die "$out is out of date: run scripts/guide.sh"
-  echo "$out matches $src"
+  echo "$out matches guide/"
 else
-  render > "$out"; echo "wrote $out"
+  text=$(render); echo "$text" > "$out"; echo "wrote $out"
 fi

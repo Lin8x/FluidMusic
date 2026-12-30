@@ -56,6 +56,10 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 notify = "9.0.0"
 
 [dev-dependencies]
+fluidmusic-link = { path = "../link", features = ["testing"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem", "x509-parser"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 wat = "1"
 tempfile = "3.27.0"
 tower = "0.5.3"

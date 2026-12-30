@@ -24,6 +24,10 @@ tables below mark what's done.
 | Permissions | Full app, Listen only, Sync only or Store backups. Servers and scripts can never have the full app. Deleting, approving, tokens, updates and other risky calls also need a second signature from a key made for confirming it's you |
 | Removing a device | Its key stops working at once and open connections are cut. It can be undone for 7 days |
 | Separate listeners | `bind` for the home network, `remote_bind` (8921) for the tunnel or proxy. Everything on the remote listener is treated as remote, whatever its headers say, and `/metrics` isn't served there. Without a token or a linked device's key it says nothing about what the app is: no version, no name, no web page (unless `remote_web` is on) |
+| Addresses away from home | One is passed on to devices only after this server proved, with its key, that it answers there |
+| Cloudflare easy setup | The setup token is hidden while typing, kept in memory for an hour at most, and never logged or written down. It shows what it will add first, only adds its own things, and takes them back if a step fails. The tunnel's key and the small key for passes are encrypted in `away.json`, with a key kept in `link-keys.json`, which only the server's user can read; that protects a copy of the one file, not someone who has both. The server warns when a token can do more than it needs to |
+| Gate | With the easy setup, Cloudflare blocks everyone without a client certificate for that address. Each device makes its own key for it, the server gets the certificate, and removing the device revokes it. A pass alone opens nothing: the device's own key is checked inside the channel |
+| The tunnel program | Your own `cloudflared` if there is one, or Cloudflare's official release from GitHub, used only if it matches the SHA-256 GitHub publishes. It runs as the server's user and gets the tunnel's key in its environment, not on its command line |
 | Forwarding headers | `Forwarded`, `X-Forwarded-For`, `CF-Connecting-IP` and `X-Real-IP` are read only from `trusted_proxies`, and only to find the client's address for rate limiting. Headers from anyone else are ignored. Nothing a tunnel, proxy or neighbouring container sends can make a request count as "this computer" |
 | Rate limiting | Wrong tokens are limited per client address by the server itself, whether or not a provider also limits them |
 | Caching | Every `/api/` answer carries `Cache-Control: no-store` |
@@ -40,8 +44,9 @@ tables below mark what's done.
 | Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | The server accepts P-256 keys from a security chip; no app makes them yet. Servers use a key file only their own user can read, shown as "Software key" |
 | Changing the server's key, and new sync keys after removing a device | Devices accept a properly signed new server key, but there's no command to make one yet. Removing a linked device doesn't yet change the sync keys it had |
 | Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
-| Per-device gate credentials (Cloudflare client certificates or service tokens, Pangolin, forward-auth) | Not started |
-| In-app "Connect away from home" guide and the Cloudflare easy setup | Mockup approved; not built. The steps are in [remote-access.md](remote-access.md). Linked devices and Test connection are in the apps |
+| "Connect away from home" on a TV | A TV uses what is set up, but the setup itself is on the desktop app, the web page, Android phones and tablets, iPhone and iPad, and `fluidmusic-server away` |
+| A gate with other providers (Access service tokens, Pangolin rules, forward-auth) | Not started. Without a gate, the server itself turns away every device you didn't link |
+| Trying the Cloudflare easy setup on a real account | Not done yet. It was built from Cloudflare's documentation and its own client library, and tested against a stand-in for its API and its edge |
 | TLS 1.3 in the server itself | The server speaks plain HTTP; TLS 1.3 comes from your proxy or tunnel |
 | Self-update through a socket proxy that allows only pull and restart | Not started. Until then, don't mount the Docker socket; update with `docker compose pull && docker compose up -d` |
 

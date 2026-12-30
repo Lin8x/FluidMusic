@@ -14,6 +14,7 @@
 //! - [`carry`]: turning messages (a WebSocket) into the byte stream the channel
 //!   runs in.
 //! - `client`: the connecting side, for apps, servers and the command line.
+//! - [`gate`]: a pass for providers that turn strangers away at the door.
 //! - [`request`]: signed requests (RFC 9421), refused when old, changed or
 //!   replayed.
 //! - [`routes`]: trying the home network, a VPN and a public address almost
@@ -29,6 +30,7 @@ pub mod carry;
 pub mod channel;
 #[cfg(feature = "client")]
 pub mod client;
+pub mod gate;
 pub mod keys;
 pub mod request;
 pub mod routes;
@@ -52,6 +54,8 @@ pub enum Error {
     Format,
     #[error("the system random source failed")]
     Random,
+    #[error("the gate in front of the server stopped this device")]
+    Gate,
     #[error("no way to reach the server")]
     Unreachable,
     #[error("the other side took too long")]

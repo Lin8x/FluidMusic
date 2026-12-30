@@ -24,6 +24,7 @@ use bytes::Bytes;
 use fluidmusic_link::approve::{Approval, CODE_SECS, Invite, Permission};
 use fluidmusic_link::channel::{self, SESSION};
 use fluidmusic_link::client::{Ask, Asked, Reveal, Standing};
+use fluidmusic_link::gate::{Gate, PassAsk, PassGiven};
 use fluidmusic_link::keys::Public;
 use fluidmusic_link::request::{Label, digest_value, verify};
 use fluidmusic_link::routes::{Kind, Route};
@@ -53,6 +54,7 @@ pub fn router() -> Router<AppState> {
         .route("/link/channel", get(channel_socket))
         .route("/link/me", get(me))
         .route("/link/routes", get(my_routes))
+        .route("/link/gate", get(gate).post(new_pass))
         .route("/link/code", post(new_code))
         .route("/link/requests", get(requests))
         .route("/link/requests/{id}/approve", post(approve))
@@ -252,9 +254,12 @@ fn allowed(p: Permission, method: &Method, path: &str) -> bool {
     if ["health", "me", "link/me", "link/routes"].contains(&path) {
         return method == Method::GET;
     }
+    if path == "link/gate" {
+        return [Method::GET, Method::POST].contains(method);
+    }
     match p {
         Permission::Full => path != "link/channel" && !under("mirror"),
-        Permission::Listen => !["link", "sync", "pair", "backups", "mirror"]
+        Permission::Listen => !["link", "sync", "pair", "backups", "mirror", "away"]
             .iter()
             .any(|r| under(r)),
         Permission::Sync => {
@@ -281,6 +286,8 @@ fn risky(method: &Method, path: &str) -> bool {
     match first {
         // Admin: access, where the music is, code that runs on the server.
         "tokens" | "libraries" | "targets" | "plugins" | "server" => true,
+        // The way in from outside. Checking and testing change nothing.
+        "away" => matches!(path, "away/cloudflare/start" | "away/ways"),
         "tracks" => path == "tracks/delete",
         "deleted" => path == "deleted/remove",
         "downloads" => path == "downloads/tool",
@@ -398,13 +405,13 @@ async fn blocking<T: Send + 'static>(
 
 /// The server's own screen (an admin at home), or a linked device with the
 /// full app.
-enum Keeper {
+pub(crate) enum Keeper {
     Here,
     Device(Peer),
 }
 
 impl Keeper {
-    fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         match self {
             Keeper::Here => "this server",
             Keeper::Device(p) => &p.name,
@@ -544,6 +551,35 @@ async fn my_routes(_: Auth, State(s): State<AppState>) -> Json<Vec<Route>> {
     Json(routes(&s.inner.config))
 }
 
+/// The gate in front of the away-from-home address, if there is one, and the
+/// pass this device has for it.
+async fn gate(
+    p: Option<Extension<Peer>>,
+    State(s): State<AppState>,
+) -> ApiResult<Json<Option<Gate>>> {
+    let Some(Extension(p)) = p else {
+        return Err(ApiError::not_found("linked device"));
+    };
+    let Some(host) = crate::away::gate_host(&s.inner.config.data_dir) else {
+        return Ok(Json(None));
+    };
+    let (l, h) = (s.links()?, host.clone());
+    let id = blocking(move || l.pass(&p.id, &h)).await?;
+    Ok(Json(Some(Gate { host, id })))
+}
+
+/// Gets the certificate for a key the device made.
+async fn new_pass(
+    p: Option<Extension<Peer>>,
+    State(s): State<AppState>,
+    Json(b): Json<PassAsk>,
+) -> ApiResult<Json<PassGiven>> {
+    let Some(Extension(p)) = p else {
+        return Err(ApiError::not_found("linked device"));
+    };
+    Ok(Json(crate::away::new_pass(&s, &p.id, &b.csr).await?))
+}
+
 async fn new_code(_: Keeper, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
     let l = s.links()?;
     let server = l.server();
@@ -644,6 +680,8 @@ async fn remove(
 ) -> ApiResult<StatusCode> {
     let l = s.links()?;
     blocking(move || l.remove(&id, k.name())).await?;
+    // Its pass for the gate goes too.
+    crate::away::nudge(&s);
     Ok(StatusCode::NO_CONTENT)
 }
 

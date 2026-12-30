@@ -52,6 +52,7 @@ pub struct Config {
     pub discovery: DiscoveryConfig,
     pub updates: UpdatesConfig,
     pub lookups: LookupsConfig,
+    pub away: AwayConfig,
     /// Rescan when files change in a music folder.
     pub watch: bool,
     /// Announce the server on the local network (mDNS) when it listens beyond
@@ -106,6 +107,30 @@ impl Default for LookupsConfig {
             discogs_token: None,
             acoustid_key: None,
             external: true,
+        }
+    }
+}
+
+/// "Connect away from home" (see `away.rs`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AwayConfig {
+    /// Cloudflare's API.
+    pub cloudflare: String,
+    /// Your own cloudflared program. Unset: the one on this computer, or else
+    /// the official release is downloaded when it's first needed.
+    pub cloudflared: Option<PathBuf>,
+    /// What answers instead of the internet, in tests.
+    #[serde(skip)]
+    pub stand_in: Option<String>,
+}
+
+impl Default for AwayConfig {
+    fn default() -> Self {
+        Self {
+            cloudflare: crate::cloudflare::API.into(),
+            cloudflared: None,
+            stand_in: None,
         }
     }
 }
@@ -206,6 +231,7 @@ impl Default for Config {
             discovery: DiscoveryConfig::default(),
             updates: UpdatesConfig::default(),
             lookups: LookupsConfig::default(),
+            away: AwayConfig::default(),
             watch: true,
             announce: true,
             metrics: false,
