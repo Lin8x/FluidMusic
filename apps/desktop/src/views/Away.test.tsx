@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import guide from '../../../../guide/away.json';
+import guideText from '../../../../guide/away.json?raw';
 import type { AwayState, Guide } from '../lib/away';
 import { api, conn } from '../lib/store';
 import { AwayFromHome, ConnectAway } from './Away';
@@ -35,7 +35,7 @@ const rows = ['A stranger is blocked', 'A linked device gets through'].map((what
 const server = (st: AwayState) => {
   const a = api.value!;
   a.away = vi.fn().mockResolvedValue(st);
-  a.awayGuide = vi.fn().mockResolvedValue(guide as unknown as Guide);
+  a.awayGuide = vi.fn().mockResolvedValue(JSON.parse(guideText) as Guide);
   a.awayForget = vi.fn().mockResolvedValue(undefined);
   a.awayReady = vi.fn().mockResolvedValue({ target: 'x' });
   return a;
