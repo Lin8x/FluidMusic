@@ -291,6 +291,7 @@ fun Shell(sync: Sync, backups: Backups) {
     HideHost()
     RestoreHost()
     DeletePlaylistHost()
+    PlaylistToAlbumHost()
     EmbedHost()
     RewindHost()
     // New from artists you like: looks when it's due, then every half hour while the app is open.

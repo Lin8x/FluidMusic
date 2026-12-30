@@ -7,7 +7,7 @@ import { Cover } from '../components/Cover';
 import { needsDownloader, playExternal, youtubeTrack } from '../components/EmbedPlayer';
 import { FoundRow, useOwned } from '../components/Found';
 import { Icon } from '../components/Icon';
-import { ApiError, type Api, type ExternalPlaylist, type OnlinePlaylist } from '../lib/api';
+import { ApiError, type Api, type ExternalPlaylist, type OnlinePlaylist, type PlaylistAlbum } from '../lib/api';
 import { logLookups } from '../lib/discovery';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
@@ -23,8 +23,23 @@ import { api, go, settings, showToast } from '../lib/store';
  */
 export function DownloadPlaylist({ p, cls = 'lnk' }: { p: ExternalPlaylist; cls?: string }) {
   const [busy, setBusy] = useState(false);
+  const [album, setAlbum] = useState<PlaylistAlbum | null>(null);
   const a = api.value;
   const tool = dlTool.value;
+  // On the playlist's own page: the album you made from it, if you did.
+  const ask = cls === 'btn' && !!a && !!tool?.supported && DOWNLOADABLE.has(p.service) && canManage();
+  useEffect(() => {
+    let gone = false;
+    setAlbum(null);
+    if (ask)
+      a.playlistAlbum(p.url).then(
+        (r) => !gone && setAlbum(r?.album ?? null),
+        () => {}, // An older server has none.
+      );
+    return () => {
+      gone = true;
+    };
+  }, [a, p.url, ask]);
   if (!a || !tool?.supported || !DOWNLOADABLE.has(p.service) || !canManage()) return null;
   const mine = downloadedList(p.url);
   const at = mine && listProgress(mine);
@@ -45,10 +60,18 @@ export function DownloadPlaylist({ p, cls = 'lnk' }: { p: ExternalPlaylist; cls?
     await downloadPlaylist(a, { url: p.url, title: p.title }, opened.value[keyOf(p)]?.got?.songs);
     setBusy(false);
   };
+  const inAlbum = album?.album_id != null;
   return (
-    <button class={`b ${cls}`} disabled={busy} onClick={() => void start()}>
-      {cls === 'btn' && <Icon name="download" size={15} />} {busy ? 'Reading the playlist…' : 'Download playlist'}
-    </button>
+    <>
+      {inAlbum && (
+        <button class={`b ${cls}`} title={`Open ${album.title}`} onClick={() => go({ name: 'album', id: album.album_id! })}>
+          Open your album
+        </button>
+      )}
+      <button class={`b ${cls}`} disabled={busy} onClick={() => void start()}>
+        {cls === 'btn' && <Icon name="download" size={15} />} {busy ? 'Reading the playlist…' : inAlbum ? 'Add new songs' : 'Download playlist'}
+      </button>
+    </>
   );
 }
 

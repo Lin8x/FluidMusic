@@ -702,19 +702,25 @@ final class AppModel {
 
     /// Deletes a playlist. The message right after can put it back in its place.
     func deletePlaylist(_ id: String) {
-        guard let at = viewData.playlists.firstIndex(where: { $0.id == id }) else { return }
+        guard let name = viewData.playlists.first(where: { $0.id == id })?.name else { return }
+        showToast("Deleted \(name)", undo: takeOutPlaylist(id))
+    }
+
+    /// Takes a playlist out, and returns what puts it back in its place.
+    func takeOutPlaylist(_ id: String) -> () -> Void {
+        guard let at = viewData.playlists.firstIndex(where: { $0.id == id }) else { return {} }
         let old = viewData.playlists[at]
-        showToast("Deleted \(old.name)") {
+        update { d in
+            var c = d
+            c.playlists.removeAll { $0.id == id }
+            return c
+        }
+        return {
             self.update { d in
                 var c = d
                 if !c.playlists.contains(where: { $0.id == id }) { c.playlists.insert(old, at: min(at, c.playlists.count)) }
                 return c
             }
-        }
-        update { d in
-            var c = d
-            c.playlists.removeAll { $0.id == id }
-            return c
         }
     }
 

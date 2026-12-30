@@ -32,6 +32,7 @@ pub mod mirror;
 pub mod ops;
 pub mod owned;
 pub mod players;
+pub mod playlist_albums;
 pub mod plugins;
 pub mod ratelimit;
 pub mod source;
@@ -75,6 +76,7 @@ fn build(state: AppState, web: bool) -> Router {
                 .merge(api_targets::router())
                 .merge(plugins::router())
                 .merge(downloader::router())
+                .merge(playlist_albums::router())
                 .merge(watch::router())
                 .merge(link_api::router())
                 .merge(ops::api_router())

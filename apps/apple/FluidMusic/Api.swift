@@ -475,6 +475,18 @@ extension Api {
         let (_, data, _) = try await request("POST", "/api/downloads/playlist", body: json(["url": url, "video": false]), headers: jsonHeader, timeout: 100)
         return try JSONDecoder().decode(PlaylistStart.self, from: data)
     }
+    /// Turns a playlist into an album (PlaylistAlbum.swift). Writing many files takes a while.
+    func playlistToAlbum(_ body: PlaylistToAlbum) async throws -> PlaylistAlbumMade {
+        let (_, data, _) = try await request("POST", "/api/playlist-albums", body: try JSONEncoder().encode(body), headers: jsonHeader, timeout: 600)
+        return try JSONDecoder().decode(PlaylistAlbumMade.self, from: data)
+    }
+    func undoPlaylistAlbum(_ id: String) async throws { _ = try await request("POST", "/api/playlist-albums/\(q(id))/undo", timeout: 600) }
+    /// The album made from this online playlist, if there is one.
+    func playlistAlbum(_ url: String) async throws -> PlaylistAlbum? {
+        struct Answer: Codable { var album: PlaylistAlbum? }
+        let r: Answer = try await get("/api/playlist-albums?url=\(q(url))")
+        return r.album
+    }
     func removeSiteDownload(_ id: String) async throws { _ = try await request("DELETE", "/api/downloads/\(q(id))") }
 
     func plugins() async throws -> PluginList { try await get("/api/plugins") }

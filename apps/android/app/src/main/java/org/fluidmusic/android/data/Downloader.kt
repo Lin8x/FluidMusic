@@ -139,6 +139,8 @@ data class PlaylistStart(
     /** How many songs the playlist has, when that's known (servers from 0.34). */
     val total: Int? = null,
     val jobs: List<PhoneJob> = emptyList(),
+    /** The album its songs go on, when you turned this playlist into one. */
+    val album: PlaylistAlbum? = null,
 )
 
 /** One download, on this phone or on your server (same shape). */

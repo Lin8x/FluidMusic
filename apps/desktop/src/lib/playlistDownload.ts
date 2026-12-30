@@ -10,7 +10,7 @@ import { visibleTracks } from './library';
 import { ownedCopy, ownedIndex, sourceKey } from './owned';
 import { active, inDecoy, newId, serverKey, trackKey, updateData, viewData, type OnlineSong, type Playlist } from './profiles';
 import { dlJobs, startPlaylistDownload } from './siteDownloads';
-import { go } from './store';
+import { go, refreshLibrary } from './store';
 
 /** The same playlist however its address is written: a YouTube playlist's id, or the address without query. */
 export function listKey(url: string): string | null {
@@ -106,11 +106,21 @@ effect(() => {
   untracked(fillPlaylists);
 });
 
-/** Downloads every song of a playlist, and makes it a playlist of yours. False when it didn't start. */
+/**
+ * Downloads every song of a playlist, and makes it a playlist of yours. One you
+ * turned into an album gets its new songs there instead. False when it didn't start.
+ */
 export async function downloadPlaylist(a: Api, list: { url: string; title?: string }, hits: ExternalHit[] = []): Promise<boolean> {
   let id: string | null = null;
+  let album: number | null = null;
   return startPlaylistDownload(a, list.url, false, {
     started: (r) => {
+      if (r.album) {
+        album = r.album.album_id;
+        // Songs you already had may have joined it.
+        void refreshLibrary(true);
+        return;
+      }
       const songs = songsToGet(r.jobs, hits);
       const mine = downloadedList(list.url);
       id = mine?.id ?? newId();
@@ -125,6 +135,11 @@ export async function downloadPlaylist(a: Api, list: { url: string; title?: stri
       }));
       fillPlaylists();
     },
-    open: { label: 'Open playlist', run: () => id && go({ name: 'playlist', id }) },
+    open: (r) =>
+      r.album
+        ? album != null
+          ? { label: 'Open album', run: () => go({ name: 'album', id: album! }) }
+          : undefined
+        : { label: 'Open playlist', run: () => id && go({ name: 'playlist', id }) },
   });
 }

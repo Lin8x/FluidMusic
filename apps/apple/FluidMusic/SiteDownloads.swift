@@ -42,6 +42,8 @@ struct PlaylistStart: Codable, Equatable {
     var total: Int?
     /// In the playlist's order.
     var jobs: [SiteJob]?
+    /// The album its songs go on, when you turned this playlist into one.
+    var album: PlaylistAlbum?
 
     var toast: String {
         let name = title.map { "“\($0)”" } ?? "the playlist"
