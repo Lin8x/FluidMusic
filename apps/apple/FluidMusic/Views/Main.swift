@@ -145,6 +145,9 @@ struct MainView: View {
         .background(pal.bg)
         .foregroundStyle(pal.ink)
         // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
+        .task(id: "link-\(Net.shared.internet)-\(phase == .active)") {
+            if phase == .active { await app.wakeLink() }
+        }
         .task(id: "\(app.status == .offline)-\(Net.shared.internet)-\(phase == .active)") {
             guard app.status == .offline, phase == .active else { return }
             var tries = 0

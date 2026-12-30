@@ -21,16 +21,18 @@ import { playsOf } from '../lib/discovery';
 import { playTracks, shufflePlay } from '../lib/player';
 import { feeds, loadFeed, podcastsAllowed, subscriptions } from '../lib/podcasts';
 import { favourites, loadStationImages, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
-import { inDecoy } from '../lib/profiles';
+import { activeProfile, inDecoy } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
-import { go, libraryLoaded, me, overlay, refreshLibrary, serverStatus, synced } from '../lib/store';
+import { conn, go, libraryLoaded, me, overlay, refreshLibrary, serverStatus, synced } from '../lib/store';
 import { NET_TEXT, netState } from '../lib/net';
 import { EmptyDecoy, Loading, Offline } from './Library';
 
 type Chip = 'all' | 'music' | 'podcasts' | 'radio';
 
 function Hello() {
-  const name = me.value?.name && me.value.name !== 'admin' ? `, ${me.value.name}` : '';
+  // A linked computer signs in as itself ("Linux computer"), so the person's own name is greeted.
+  const who = conn.value?.linked ? activeProfile.value?.name : me.value?.name;
+  const name = who && who !== 'admin' ? `, ${who}` : '';
   return (
     <h1 class="hello">
       {greeting(new Date().getHours())}

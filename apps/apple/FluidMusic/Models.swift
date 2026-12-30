@@ -282,6 +282,12 @@ struct ServerConn: Codable, Equatable {
     var name: String?
     /// This device's own library, started inside the app (its address changes each run).
     var local: Bool? = nil
+    /// Linked with this device's own key: `url` is on this device and leads to the server through the encrypted channel.
+    var linked: Bool? = nil
+    /// What downloads and the kept library are filed under, when `url` changes each run.
+    var key: String? = nil
+
+    var filed: String { key ?? url }
 }
 
 // MARK: - Profile data (the same JSON as the desktop and Android apps)

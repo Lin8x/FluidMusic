@@ -319,6 +319,8 @@ fun Connect() {
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val tv = LocalTv.current
+    var linking by remember { mutableStateOf(false) }
+    if (linking) return LinkThisDevice { linking = false }
     SetupBackdrop {
         T("Welcome", 28.sp, FontWeight.ExtraBold, align = TextAlign.Center)
         // Next: what Android will ask, and which folders FluidMusic reads (see MusicSources.kt).
@@ -326,6 +328,8 @@ fun Connect() {
         Btn(app.str(org.fluidmusic.android.R.string.use_this_device), primary = true, enabled = !busy) { FolderStep.set(ctx, true) }
         Muted(app.str(org.fluidmusic.android.R.string.use_this_device_sub), 13.sp, align = TextAlign.Center)
         T(app.str(org.fluidmusic.android.R.string.or_connect), 18.sp, FontWeight.Bold, align = TextAlign.Center)
+        Btn(stringResource(R.string.link_toServer), enabled = !busy) { linking = true }
+        Muted(stringResource(R.string.link_orToken), 13.sp, align = TextAlign.Center)
         Muted("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.", 14.sp, align = TextAlign.Center)
         LanChoices(url) { url = it; err = "" }
         if (tv) TvTextField(url, { url = it }, "Server address, e.g. fluid.home.lan:8920") else Field(url, { url = it }, "fluid.home.lan:8920")
@@ -395,7 +399,7 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
 
 /** FluidMusic servers announcing themselves on this network, as one-tap choices for the address. */
 @Composable
-private fun LanChoices(current: String, pick: (String) -> Unit) {
+internal fun LanChoices(current: String, pick: (String) -> Unit) {
     val ctx = LocalContext.current
     val finder = remember { LanFinder(ctx.applicationContext) }
     DisposableEffect(Unit) {

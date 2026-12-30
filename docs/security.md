@@ -35,13 +35,13 @@ tables below mark what's done.
 
 | Planned | Status |
 |---|---|
-| The apps using the channel | The server, its command line and server-to-server copying use it now. The phone, computer and web apps still connect with a token, so for them the provider can read traffic as described below |
+| The apps using the channel | The server, its command line, server-to-server copying and linked computer, Android, iPhone and iPad apps use it. The web page and apps that haven't been linked still connect with a token, so for them the provider can read traffic as described below. The apps' keys are files only the app or its user can read, not in a security chip. "Confirm it's you" asks for a fingerprint or face if the profile uses one, or its PIN or password (just a yes, without any) |
 | Personal root key (SLH-DSA + Ed25519) and recovery words | Built and tested in `link/`, and the server checks it; no app makes one yet |
 | Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | The server accepts P-256 keys from a security chip; no app makes them yet. Servers use a key file only their own user can read, shown as "Software key" |
 | Changing the server's key, and new sync keys after removing a device | Devices accept a properly signed new server key, but there's no command to make one yet. Removing a linked device doesn't yet change the sync keys it had |
 | Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
 | Per-device gate credentials (Cloudflare client certificates or service tokens, Pangolin, forward-auth) | Not started |
-| In-app "Reach from anywhere" guide, Test connection and Linked devices screens | Mockup approved; not built |
+| In-app "Connect away from home" guide and the Cloudflare easy setup | Mockup approved; not built. The steps are in [remote-access.md](remote-access.md). Linked devices and Test connection are in the apps |
 | TLS 1.3 in the server itself | The server speaks plain HTTP; TLS 1.3 comes from your proxy or tunnel |
 | Self-update through a socket proxy that allows only pull and restart | Not started. Until then, don't mount the Docker socket; update with `docker compose pull && docker compose up -d` |
 
@@ -51,9 +51,10 @@ tables below mark what's done.
   isn't reachable from outside. Through a tunnel or proxy, every API call
   needs a token, and wrong tokens are rate limited per client.
 - **A tunnel or proxy provider:** it terminates the outer TLS. Between linked
-  servers it sees only ciphertext and can't pretend to be either one. The
-  apps don't use the channel yet, so it **can read their traffic**, except
-  sync data and backups, which are end-to-end encrypted. Until they do, prefer a self-hosted tunnel or your own proxy if this matters to
+  servers, and between a linked app and its server, it sees only
+  ciphertext and can't pretend to be either one. The web page and apps
+  that haven't been linked don't use the channel, so it **can read their traffic**, except
+  sync data and backups, which are end-to-end encrypted. For those, prefer a self-hosted tunnel or your own proxy if this matters to
   you.
 - **Another container or device on your network:** it can reach the LAN
   listener and needs a token like anyone else. It never counts as local.

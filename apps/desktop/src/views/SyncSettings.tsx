@@ -603,7 +603,7 @@ export function BackupServers() {
           {health.value?.name ?? conn.value?.url}
           <span class="tag">Main</span>
         </span>
-        <span class="muted dev-s">{conn.value?.url}</span>
+        {!conn.value?.linked && <span class="muted dev-s">{conn.value?.url}</span>}
       </div>
       {backupServers.value.map((s: ServerConn) => (
         <div class="dev-row">

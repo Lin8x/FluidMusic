@@ -37,6 +37,16 @@ struct Api {
     let conn: ServerConn
 
     private func request(_ method: String, _ path: String, body: Data? = nil, headers: [String: String] = [:], timeout: TimeInterval = 30) async throws -> (Int, Data, HTTPURLResponse) {
+        do {
+            return try await once(method, path, body: body, headers: headers, timeout: timeout)
+        } catch let e as ApiError where e.status == 428 && conn.linked == true {
+            // A risky call on a linked server: ask the person, then send it again.
+            guard await ConfirmYou.ask() else { throw e }
+            return try await once(method, path, body: body, headers: headers.merging(["X-Confirmed": "1"]) { $1 }, timeout: timeout)
+        }
+    }
+
+    private func once(_ method: String, _ path: String, body: Data?, headers: [String: String], timeout: TimeInterval) async throws -> (Int, Data, HTTPURLResponse) {
         guard let url = URL(string: conn.url + path) else { throw ApiError(status: 0, message: "Bad address") }
         var r = URLRequest(url: url, timeoutInterval: timeout)
         r.httpMethod = method
@@ -139,6 +149,34 @@ struct Api {
         let (_, d, _) = try await request("GET", "/api/players/\(id)/commands?after=\(after)&wait=\(wait)")
         return ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]]) ?? []
     }
+
+    // MARK: linked devices
+
+    func newLinkCode() async throws -> LinkCode {
+        let (_, d, _) = try await request("POST", "/api/link/code")
+        return try JSONDecoder().decode(LinkCode.self, from: d)
+    }
+    func linkRequests() async throws -> [LinkRequest] { try await get("/api/link/requests") }
+    func approveLink(_ id: String, permission: String) async throws {
+        _ = try await request("POST", "/api/link/requests/\(q(id))/approve", body: json(["permission": permission]), headers: jsonHeader)
+    }
+    func denyLink(_ id: String) async throws { _ = try await request("POST", "/api/link/requests/\(q(id))/deny") }
+    func linkedDevices() async throws -> [LinkedDevice] { try await get("/api/link/devices") }
+    func renameLinked(_ id: String, name: String) async throws {
+        _ = try await request("PUT", "/api/link/devices/\(q(id))", body: json(["name": name]), headers: jsonHeader)
+    }
+    func removeLinked(_ id: String) async throws { _ = try await request("DELETE", "/api/link/devices/\(q(id))") }
+    /// Takes back a removal from the last 7 days.
+    func restoreLinked(_ id: String) async throws { _ = try await request("POST", "/api/link/devices/\(q(id))/restore") }
+
+    // About this device's own link (answered on this device).
+    func connection() async throws -> LinkConnection { try await get("/gateway/state") }
+    func testConnection() async throws -> [LinkTest] { try await get("/gateway/test") }
+    func setNeverPublic(_ on: Bool) async throws {
+        _ = try await request("PUT", "/gateway/never-public", body: json(["on": on]), headers: jsonHeader)
+    }
+    /// The network changed: look for the best way to the server again.
+    func recheckRoutes() async throws { _ = try await request("POST", "/gateway/recheck") }
 
     // MARK: sync
 

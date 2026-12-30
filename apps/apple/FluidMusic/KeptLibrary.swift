@@ -15,7 +15,7 @@ struct KeptLibrary: Codable, Sendable {
     static let thisDevice = "this-device"
 
     /// What a server's kept library is filed under.
-    static func key(_ c: ServerConn) -> String { c.local == true ? thisDevice : c.url }
+    static func key(_ c: ServerConn) -> String { c.local == true ? thisDevice : c.filed }
 
     /// The library kept for `server`, or nil when there is none or it can't be read.
     static func read(_ url: URL, server: String) -> KeptLibrary? {

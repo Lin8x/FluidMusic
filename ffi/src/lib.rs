@@ -5,10 +5,12 @@
 //! Profiles cross the boundary as JSON strings that the app stores; sessions
 //! are objects whose keys stay in Rust memory.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
+use fluidmusic_server::embedded::Embedded;
+use fluidmusic_server::gateway;
 use fluidmusic_vault::backup::{self, BackupError};
 use fluidmusic_vault::crypto::CryptoError;
 use fluidmusic_vault::lock::{self, LockError, LockKind, Secret};
@@ -470,6 +472,100 @@ pub fn start_local_library(data_dir: String, first_folder: Option<String>) -> R<
         token: e.token,
     })
     .map_err(|detail| VaultError::Other { detail })
+}
+
+// ---------- linking to a server ----------
+
+/// A link that was asked for: `digits` must be the same on the other screen.
+#[derive(uniffi::Record)]
+pub struct LinkAsked {
+    pub digits: String,
+    pub id: String,
+}
+
+static LINK_PENDING: Mutex<Option<gateway::Pending>> = Mutex::new(None);
+static LINK_OPEN: Mutex<Option<Embedded>> = Mutex::new(None);
+
+fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn other(detail: impl ToString) -> VaultError {
+    VaultError::Other {
+        detail: detail.to_string(),
+    }
+}
+
+/// Runs the linking calls. It stays, because the asked-for link keeps its
+/// connection open between `link_begin` and `link_finish`.
+fn link_runtime() -> R<&'static tokio::runtime::Runtime> {
+    static RT: OnceLock<std::io::Result<tokio::runtime::Runtime>> = OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+    })
+    .as_ref()
+    .map_err(other)
+}
+
+/// Asks the server at `address` to link this device, with a code from it.
+/// `kind` is "phone", "tablet" or "tv". Blocks for the network.
+#[uniffi::export]
+pub fn link_begin(address: String, code: String, name: String, kind: String) -> R<LinkAsked> {
+    let p = link_runtime()?
+        .block_on(gateway::begin(&address, &code, &name, &kind))
+        .map_err(other)?;
+    let asked = LinkAsked {
+        digits: p.digits().to_owned(),
+        id: p.id().to_owned(),
+    };
+    *held(&LINK_PENDING) = Some(p);
+    Ok(asked)
+}
+
+/// Blocks until the link is approved on the other screen, keeps it in
+/// `data_dir`, and returns the server's name.
+#[uniffi::export]
+pub fn link_finish(data_dir: String) -> R<String> {
+    let p = held(&LINK_PENDING)
+        .take()
+        .ok_or_else(|| other("Start again with a new code."))?;
+    let name = link_runtime()?
+        .block_on(gateway::finish(data_dir.as_ref(), p))
+        .map_err(other)?;
+    *held(&LINK_OPEN) = None;
+    Ok(name)
+}
+
+/// Where the app reaches its linked server: an address on this device that
+/// leads there through the encrypted channel. Starts it on first use, or
+/// `again` (iOS can close it while the app sleeps).
+#[uniffi::export]
+pub fn link_open(data_dir: String, again: bool) -> R<LocalLibrary> {
+    let mut open = held(&LINK_OPEN);
+    if again {
+        *open = None;
+    }
+    let e = match &*open {
+        Some(e) => e.clone(),
+        None => {
+            let e = gateway::start(data_dir.into()).map_err(other)?;
+            open.insert(e).clone()
+        }
+    };
+    Ok(LocalLibrary {
+        url: e.url,
+        token: e.token,
+    })
+}
+
+/// Forgets the link on this device.
+#[uniffi::export]
+pub fn link_forget(data_dir: String) {
+    gateway::forget(data_dir.as_ref());
+    *held(&LINK_OPEN) = None;
 }
 
 // ---------- updates ----------

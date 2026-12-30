@@ -285,6 +285,8 @@ fun Shell(sync: Sync, backups: Backups) {
     val tv = LocalTv.current
     BackHandler(enabled = Nav.stack.size > 1) { Nav.back() }
     UpdateDialog()
+    ConfirmYouHost()
+    LinkWatch()
     DeleteHost()
     HideHost()
     RestoreHost()

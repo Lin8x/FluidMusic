@@ -6,6 +6,9 @@ import { Logo } from '../components/Icon';
 import { Api, normaliseUrl } from '../lib/api';
 import { conn, refreshLibrary } from '../lib/store';
 import { NearbyServers } from '../components/NearbyServers';
+import { LinkThisComputer } from './LinkedDevices';
+import { t } from '../lib/i18n';
+import { canLink } from '../lib/linking';
 import { setFolderSetup } from '../lib/sources';
 
 /** Shown until this device is connected to a FluidMusic server. */
@@ -15,6 +18,7 @@ export function Connect() {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [linking, setLinking] = useState(false);
   const [found, setFound] = useState<string | null>(null);
 
   // When the web app is served by the server itself, check it's there.
@@ -65,14 +69,14 @@ export function Connect() {
     setErr('');
     const u = normaliseUrl(url);
     if (!u) return setErr('Enter your server’s address, for example fluid.home.lan:8920.');
-    const t = token.trim();
-    if (!/^fm_[0-9a-f]{64}$/.test(t)) return setErr('That doesn’t look like a FluidMusic token. It starts with fm_.');
+    const tok = token.trim();
+    if (!/^fm_[0-9a-f]{64}$/.test(tok)) return setErr('That doesn’t look like a FluidMusic token. It starts with fm_.');
     setBusy(true);
     try {
-      const api = new Api({ url: u, token: t });
+      const api = new Api({ url: u, token: tok });
       const h = await api.health();
       await api.me();
-      conn.value = { url: u, token: t, name: h.name };
+      conn.value = { url: u, token: tok, name: h.name };
       void refreshLibrary();
     } catch (ex) {
       const status = (ex as { status?: number }).status;
@@ -86,6 +90,12 @@ export function Connect() {
     }
   };
 
+  if (linking)
+    return (
+      <div class="setup scr">
+        <LinkThisComputer onBack={() => setLinking(false)} />
+      </div>
+    );
   return (
     <div class="setup scr">
       <form class="setup-card" onSubmit={submit}>
@@ -131,6 +141,14 @@ export function Connect() {
           </>
         )}
         <h1>{canUseThisComputer || canPickFolders || canImport ? 'Or connect to your server' : 'Connect to your server'}</h1>
+        {canLink && (
+          <>
+            <button type="button" class="b btn wide" disabled={busy} onClick={() => setLinking(true)}>
+              {t('link.toServer')}
+            </button>
+            <p class="muted">{t('link.orToken')}</p>
+          </>
+        )}
         <p class="muted">
           FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.
           {found ? ` Found ${found} at this address.` : ''}

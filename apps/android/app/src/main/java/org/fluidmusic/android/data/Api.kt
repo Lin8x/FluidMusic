@@ -241,6 +241,19 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         path: String,
         body: RequestBody? = null,
         headers: Map<String, String> = emptyMap(),
+    ): Pair<Int, ByteArray> = try {
+        once(method, path, body, headers)
+    } catch (e: ApiException) {
+        // A risky call on a linked server: ask the person, then send it again.
+        if (e.status != 428 || !conn.linked || !ConfirmYou.ask()) throw e
+        once(method, path, body, headers + ("X-Confirmed" to "1"))
+    }
+
+    private suspend fun once(
+        method: String,
+        path: String,
+        body: RequestBody?,
+        headers: Map<String, String>,
     ): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(conn.url + path).header("Authorization", "Bearer ${conn.token}")
         headers.forEach { (k, v) -> b.header(k, v) }
@@ -665,6 +678,39 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun import(name: String, text: String): ImportResult {
         val body = buildJsonObject { put("name", name); put("text", text) }
         return json.decodeFromString(Api(conn, slow).call("POST", "/api/import", body.toString().toRequestBody(JSON)).second.decodeToString())
+    }
+
+    // ---------- linked devices ----------
+
+    suspend fun newLinkCode(): LinkCode = json.decodeFromString(call("POST", "/api/link/code").second.decodeToString())
+    suspend fun linkRequests(): List<LinkRequest> = get("/api/link/requests")
+    suspend fun approveLink(id: String, permission: String) {
+        call("POST", "/api/link/requests/${enc(id)}/approve", buildJsonObject { put("permission", permission) }.toString().toRequestBody(JSON))
+    }
+    suspend fun denyLink(id: String) {
+        call("POST", "/api/link/requests/${enc(id)}/deny")
+    }
+    suspend fun linkedDevices(): List<LinkedDevice> = get("/api/link/devices")
+    suspend fun renameLinked(id: String, name: String) {
+        call("PUT", "/api/link/devices/${enc(id)}", buildJsonObject { put("name", name) }.toString().toRequestBody(JSON))
+    }
+    suspend fun removeLinked(id: String) {
+        call("DELETE", "/api/link/devices/${enc(id)}")
+    }
+    /** Takes back a removal from the last 7 days. */
+    suspend fun restoreLinked(id: String) {
+        call("POST", "/api/link/devices/${enc(id)}/restore")
+    }
+
+    // About this device's own link (answered on this device).
+    suspend fun connection(): LinkConnection = get("/gateway/state")
+    suspend fun testConnection(): List<LinkTest> = get("/gateway/test")
+    suspend fun setNeverPublic(on: Boolean) {
+        call("PUT", "/gateway/never-public", buildJsonObject { put("on", on) }.toString().toRequestBody(JSON))
+    }
+    /** The network changed: look for the best way to the server again. */
+    suspend fun recheckRoutes() {
+        call("POST", "/gateway/recheck")
     }
 
     // ---------- sync ----------

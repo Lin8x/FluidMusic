@@ -14,6 +14,7 @@ use fluidmusic_link::routes::{Kind, Route};
 use fluidmusic_link::{Error, now};
 
 use crate::config::Config;
+use crate::gateway::{check_routes, route_label};
 use crate::links::{By, Links, Peer, Waiting, kind_of, routes};
 
 type Res<T> = crate::anyhow_like::Result<T>;
@@ -74,14 +75,6 @@ fn prompt(text: &str) -> Option<String> {
 
 fn yes(text: &str) -> bool {
     prompt(text).is_some_and(|a| matches!(a.to_lowercase().as_str(), "y" | "yes"))
-}
-
-fn route_label(k: Kind) -> &'static str {
-    match k {
-        Kind::Home => "Home network",
-        Kind::Vpn => "VPN",
-        Kind::Public => "Away-from-home address",
-    }
 }
 
 fn ago(at: Option<i64>) -> String {
@@ -310,9 +303,9 @@ async fn test(config: &Config, links: &Links) -> Res<()> {
         for k in [Kind::Home, Kind::Vpn, Kind::Public] {
             let set = any(k).then_some(true);
             let note = if set.is_some() {
-                "set up"
+                "Set up"
             } else {
-                "not set up. That's fine."
+                "Not set up. That’s fine."
             };
             check(set, route_label(k), note);
         }
@@ -336,77 +329,23 @@ async fn test(config: &Config, links: &Links) -> Res<()> {
 
 async fn test_peer(links: &Links, p: &Peer) -> Res<bool> {
     let keys = links.peer_keys(&p.server)?;
-    let mut reached = false;
-    let (mut wrong, mut refused) = (false, false);
-    for k in [Kind::Home, Kind::Vpn, Kind::Public] {
-        let of: Vec<Route> = p.routes.iter().filter(|r| r.kind == k).cloned().collect();
-        if of.is_empty() {
-            check(None, route_label(k), "not set up. That's fine.");
-            continue;
-        }
-        let expect = Expect::Pinned(p.server.clone());
-        match Client::open(&of, false, expect, Some(keys.clone())).await {
-            Ok(_) => {
-                reached = true;
-                check(Some(true), route_label(k), "answers");
-            }
-            Err(Error::WrongServer) => {
-                wrong = true;
-                check(Some(false), route_label(k), "another server answers there");
-            }
-            Err(Error::Refused) => {
-                refused = true;
-                check(Some(true), route_label(k), "answers");
-            }
-            // One route is enough; the others may only work elsewhere.
-            Err(_) => check(None, route_label(k), "doesn't answer from here"),
-        }
+    let t = check_routes(&p.routes, false, &p.server, &keys).await;
+    for r in &t.rows {
+        check(r.ok, &r.what, &r.note);
     }
-    let known = reached || refused;
-    if known {
-        check(Some(true), "This is your server", "its key matches");
-    } else if wrong {
-        check(
-            Some(false),
-            "This is your server",
-            "no: its key is different. Don't use this address.",
-        );
-    } else {
-        check(
-            Some(false),
-            "This is your server",
-            "can't tell: nothing answers. Check that it's on.",
-        );
-    }
-    if refused {
-        check(
-            Some(false),
-            "This device is approved",
-            "no: it was removed there. Link again.",
-        );
-    }
-    if !reached {
+    if t.through.is_none() {
         return Ok(false);
     }
-    check(Some(true), "This device is approved", "");
-    check(Some(true), "Encryption", "");
     match &p.problem {
         None if p.last_ok.is_some() => {
             check(
                 Some(true),
                 "Sync",
-                &format!("last copied {}", ago(p.last_ok)),
+                &format!("Last copied {}", ago(p.last_ok)),
             );
         }
-        None => check(None, "Sync", "hasn't copied yet. Is this server running?"),
+        None => check(None, "Sync", "Hasn't copied yet. Is this server running?"),
         Some(e) => check(Some(false), "Sync", e),
-    }
-    if let Ok(c) = crate::mirror::reach(links, p).await {
-        check(
-            Some(true),
-            &format!("Connected through: {}", route_label(c.route.kind)),
-            "",
-        );
     }
     Ok(p.problem.is_none())
 }

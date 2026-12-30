@@ -40,7 +40,8 @@ struct FluidMusicApp: App {
         u.registerBackgroundTask()
         _updates = State(initialValue: u)
         a.openKept()
-        if a.conn?.local == true { a.resumeLocal() } else if a.conn != nil { a.refreshLibrary() }
+        ConfirmYou.app = a
+        if a.conn?.local == true || a.conn?.linked == true { a.resumeLocal() } else if a.conn != nil { a.refreshLibrary() }
     }
 
     var body: some Scene {

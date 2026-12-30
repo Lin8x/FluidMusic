@@ -3,6 +3,7 @@
 // token. IndexedDB, unlike Cache Storage, also works on plain http, which is
 // how many home servers are reached.
 import { artistsOf } from './credits';
+import { connKey } from './api';
 import type { Album, AlbumDetail, Artist, ArtistDetail, Health, Me, ServerConn, Track } from './api';
 
 export interface KeptLibrary {
@@ -17,7 +18,7 @@ const DB = 'fm-library';
 const KEY = 'library';
 
 /** What a server's library is filed under: this device's own has a new address each run. */
-export const keptKey = (c: ServerConn): string => (c.local ? 'this-device' : c.url);
+export const keptKey = (c: ServerConn): string => (c.local ? 'this-device' : connKey(c));
 
 /** Music in this browser is already here, so it isn't kept twice. */
 const keeps = (c: ServerConn) => !c.browser && typeof indexedDB !== 'undefined';

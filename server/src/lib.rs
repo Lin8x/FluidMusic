@@ -16,6 +16,7 @@ pub mod downloader;
 pub mod embedded;
 pub mod error;
 pub mod external;
+pub mod gateway;
 pub mod host;
 pub mod libfile;
 pub mod library;

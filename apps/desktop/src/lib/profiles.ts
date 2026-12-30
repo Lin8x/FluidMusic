@@ -322,6 +322,21 @@ export function unlock(id: string, secret: string): V.VaultError | null {
   return null;
 }
 
+/**
+ * Checks the open profile's PIN or password again, without changing anything.
+ * null when it's right; otherwise the seconds to wait before the next try.
+ */
+export function confirmSecret(secret: string): number | null {
+  const a = active.value;
+  if (!a) return 0;
+  const r = V.unlockProfile(recordOf(a.id), secret, deviceSecret.value);
+  putRecord(r.profile);
+  if (r.session != null) V.closeSession(r.session);
+  // The decoy PIN opens the decoy, and never confirms anything.
+  if (r.error || r.session == null || r.mode !== 'normal') return r.error?.wait_secs ?? 0;
+  return null;
+}
+
 /** Locks FluidMusic: forgets the session. Playback keeps going. */
 export function lockNow(): void {
   const a = active.value;
