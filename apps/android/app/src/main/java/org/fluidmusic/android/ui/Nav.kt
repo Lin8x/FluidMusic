@@ -7,7 +7,10 @@ import androidx.compose.runtime.setValue
 sealed interface Route {
     data object Home : Route
     data object Library : Route
-    data class Search(val q: String = "", val within: org.fluidmusic.android.data.Within = org.fluidmusic.android.data.Within.Everything) : Route
+    /** Each search keeps its own [page], so going back to it finds it as it was left. */
+    class Search(q: String = "", within: org.fluidmusic.android.data.Within = org.fluidmusic.android.data.Within.Everything) : Route {
+        val page = SearchPage(q, within)
+    }
     data object Albums : Route
     data class Album(val id: Long) : Route
     data object Artists : Route
@@ -24,6 +27,8 @@ sealed interface Route {
     data class Lyrics(val id: Long, val edit: Boolean = false) : Route
     data object Liked : Route
     data class Playlist(val id: String) : Route
+    /** A playlist found online: its songs. */
+    data class OnlinePlaylist(val list: org.fluidmusic.android.data.ExternalPlaylist) : Route
     data object Queue : Route
     data object Radio : Route
     data object Podcasts : Route
@@ -39,18 +44,30 @@ object Nav {
         private set
     val current get() = stack.last()
 
+    /** The last search open: the Search tab returns to it. */
+    private var search = Route.Search()
+
     fun go(r: Route) {
         if (current != r) stack = (stack + r).takeLast(50)
+        if (r is Route.Search) search = r
     }
 
-    /** Switches tabs: replaces the stack. */
+    /** Switches tabs: replaces the stack. Search comes back as you left it. */
     fun tab(r: Route) {
-        stack = listOf(r)
+        stack = listOf(if (r is Route.Search) search else r)
+    }
+
+    /** Another profile: forgets the searches and the pages visited. */
+    fun forget() {
+        search = Route.Search()
+        val r = current
+        stack = listOf(if (r is Route.Search || r is Route.OnlinePlaylist) Route.Home else r)
     }
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
         stack = stack.dropLast(1)
+        (current as? Route.Search)?.let { search = it }
         return true
     }
 }

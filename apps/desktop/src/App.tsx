@@ -18,6 +18,7 @@ import { FolderSetup } from './views/FolderSetup';
 import { folderSetupPending } from './lib/sources';
 import { ProfileGate } from './views/Profiles';
 import { LikedPage, PlaylistPage } from './views/Playlists';
+import { OnlinePlaylistPage } from './views/OnlinePlaylist';
 import { RadioPage } from './views/Radio';
 import { PodcastPage, PodcastsPage } from './views/Podcasts';
 import { VideosPage } from './views/Videos';
@@ -28,9 +29,10 @@ import { infoTrack } from './lib/info';
 import './lib/listening';
 import './lib/videos';
 import { startFollowChecks } from './lib/following';
+import { startReconnecting } from './lib/net';
 import { exitPreview, inDecoy, active } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
-import { back, conn, forward, overlay, prefersLight, refreshLibrary, route, settings } from './lib/store';
+import { back, conn, forward, overlay, prefersLight, refreshLibrary, route, scrollOf, settings } from './lib/store';
 import { isLight, themeVars } from './lib/theme';
 
 function applyTheme(): void {
@@ -54,7 +56,7 @@ function View() {
     case 'library':
       return <YourLibrary key={r.filter ?? 'all'} filter={r.filter} />;
     case 'search':
-      return <Search q={r.q} within={r.within} />;
+      return <Search r={r} />;
     case 'albums':
       return <Albums />;
     case 'album':
@@ -75,6 +77,8 @@ function View() {
       return <LikedPage />;
     case 'playlist':
       return <PlaylistPage id={r.id} />;
+    case 'onlinePlaylist':
+      return <OnlinePlaylistPage key={`${r.list.service}:${r.list.id}`} p={r.list} />;
     case 'settings':
       return <SettingsPage section={r.section} />;
     case 'radio':
@@ -96,6 +100,7 @@ export function App() {
     initMediaSession();
     if (conn.value) void refreshLibrary();
     startFollowChecks();
+    const stopReconnecting = startReconnecting();
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
@@ -113,17 +118,21 @@ export function App() {
       else if (e.altKey && e.key === 'ArrowRight') forward();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      stopReconnecting();
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
-  // Scroll to top when you go to another page, and only then: a library
+  // Scroll when you go to another page, and only then: a library
   // refresh (after a download, say) keeps you where you were.
   const lastPage = useRef('');
   useEffect(() => {
     const k = JSON.stringify(route.value);
     if (k === lastPage.current) return;
     lastPage.current = k;
-    document.querySelector('.content')?.scrollTo({ top: 0 });
+    // Going back to a page puts it where you left it.
+    document.querySelector('.content')?.scrollTo({ top: scrollOf(route.value) });
   }, [route.value]);
 
   return (

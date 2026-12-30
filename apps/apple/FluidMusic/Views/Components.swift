@@ -241,6 +241,7 @@ struct SongMenu: View {
 
     var body: some View {
         Menu {
+            SaveMenuItems(track: t)
             Button("Play next") { player.playNext(t) }
             Button("Add to queue") { player.addToQueue(t) }
             Button("Mix from this song") {
@@ -301,13 +302,16 @@ struct TrackRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
-                ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: " · \(detail ?? trackFormat(t))", color: pal.muted).font(.footnote).lineLimit(1)
+                SongLine(instrumental: t.instrumental) {
+                    ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: " · \(detail ?? trackFormat(t))", color: pal.muted).font(.footnote).lineLimit(1)
+                }
                 // Being kept on this device, or waiting its turn.
                 if let part = app.downloads.part(t) { ProgressLine(part: part, label: "Downloading \(t.displayTitle)") }
             }
             Spacer()
             Text(formatTime(t.duration_ms / 1000)).font(.footnote).foregroundStyle(pal.muted).monospacedDigit()
             LikeButton(track: t)
+            SaveIcon(track: t)
             SongMenu(t: t, onRemove: onRemove)
         }
         .contentShape(Rectangle())

@@ -47,7 +47,10 @@ import kotlinx.coroutines.launch
 import org.fluidmusic.android.FluidApp
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.DownloadTool
+import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.PhoneDownloader
+import org.fluidmusic.android.data.songsToGet
+import org.fluidmusic.android.data.startedLine
 import org.fluidmusic.android.data.PhoneJob
 import org.fluidmusic.android.data.YtDlp
 import org.fluidmusic.android.data.pendingJobs
@@ -133,19 +136,27 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
         remove(j)
     }
 
-    /** Every song of a playlist, each its own download on your server; songs you have are skipped. */
-    suspend fun startPlaylist(url: String, video: Boolean) {
-        if (local) return app.showToast("Playlists download through a FluidMusic server. On this phone, paste one song at a time.")
+    /**
+     * Every song of a playlist, each its own download; songs you have are
+     * skipped. The songs become a playlist of yours. [hits] are its songs,
+     * when they're known; a library on this phone needs them.
+     */
+    suspend fun startPlaylist(url: String, video: Boolean, title: String? = null, hits: List<ExternalHit> = emptyList(), total: Int? = null) {
+        if (local) {
+            if (hits.isEmpty()) return app.showToast("To download a playlist on this phone, find it in Search and press Download playlist there.")
+            val new = hits.distinctBy { it.url }.filter { app.owned.copyOf(it) == null }
+            val busy = phone.jobs.filter { it.state == "queued" || it.state == "running" }.map { it.url }.toSet()
+            new.filter { it.url !in busy }.forEach { phone.start(it.url, false, it.title) }
+            val all = hits.distinctBy { it.url }
+            app.keepOnlineList(url, title ?: "", songsToGet(all.map { it.url }, hits))
+            return app.showToast(startedLine(title, all.size, all.size - new.size, total))
+        }
         val r = app.api!!.startPlaylistDownload(url.trim(), video)
         val ids = r.jobs.map { it.id }.toSet()
         ServerDownloads.jobs.removeAll { it.id in ids }
         ServerDownloads.jobs.addAll(0, r.jobs)
-        val name = r.title?.let { "“$it”" } ?: "the playlist"
-        val todo = r.count - r.already
-        app.showToast(
-            if (todo == 0) "You already have every song in $name"
-            else "Downloading $todo song${if (todo == 1) "" else "s"} from $name" + (if (r.already > 0) " (${r.already} you already have are skipped)" else "") + "…",
-        )
+        if (!video) app.keepOnlineList(url, title ?: r.title ?: "", songsToGet(r.jobs.map { it.url }, hits))
+        app.showToast(startedLine(r.title ?: title, r.count, r.already, r.total))
     }
 }
 

@@ -285,6 +285,11 @@ extension Api {
         let (_, data, _) = try await request("POST", "/api/external/about", body: try JSONEncoder().encode(["url": url]), headers: jsonHeader, timeout: 100)
         return try JSONDecoder().decode(AboutResult.self, from: data)
     }
+    /// The songs of a playlist found online (404 or 405 from an older server). A long one takes a while.
+    func externalPlaylist(_ r: PlaylistRequest) async throws -> OnlinePlaylist {
+        let (_, data, _) = try await request("POST", "/api/external/playlist", body: try JSONEncoder().encode(r), headers: jsonHeader, timeout: 100)
+        return try JSONDecoder().decode(OnlinePlaylist.self, from: data)
+    }
     func externalSearch(_ r: ExternalRequest) async throws -> ExternalResult { try await send("POST", "/api/external/search", r) }
 
     /// Finds a YouTube video's stream on your server, without saving anything (newer servers, downloads on).
@@ -419,6 +424,12 @@ extension Api {
     }
     func startSiteDownload(_ url: String, video: Bool) async throws {
         _ = try await request("POST", "/api/downloads", body: json(["url": url, "video": video]), headers: ["Content-Type": "application/json"])
+    }
+    /// Downloads a song found on a free music site into your music folder. True when you already had it.
+    func saveFound(_ id: String) async throws -> Bool {
+        struct Saved: Codable { var duplicate: Bool }
+        let (_, data, _) = try await request("POST", "/api/discover/save/\(q(id))", timeout: 600)
+        return try JSONDecoder().decode(Saved.self, from: data).duplicate
     }
     /// Every song of a playlist, each its own download; songs you have are skipped.
     func startPlaylistDownload(_ url: String) async throws -> PlaylistStart {

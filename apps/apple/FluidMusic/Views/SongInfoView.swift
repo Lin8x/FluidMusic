@@ -253,7 +253,7 @@ struct SongInfoView: View {
                         if let image { CoverView(trackId: nil, seed: t.displayTitle, size: 64, picture: image) } else { TrackCoverView(t: t, size: 64) }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t.displayTitle).font(.headline)
-                            ArtistLine(parts: t.nameParts(known: app.knownArtists), color: .secondary)
+                            SongLine(instrumental: t.instrumental) { ArtistLine(parts: t.nameParts(known: app.knownArtists), color: .secondary) }
                         }
                     }
                     // A song online has no file here yet, only details.
@@ -335,6 +335,7 @@ private struct OnlineSections: View {
     var body: some View {
         Section {
             InfoRows(list: SongInfoRows.online(track, about))
+            SaveButton(track: track)
             if let page, let u = URL(string: page) { Link("Open on \(track.external?.source ?? site)", destination: u) }
             if loading { ProgressView("Getting more details from \(site)…") }
         } footer: {

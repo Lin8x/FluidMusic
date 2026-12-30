@@ -174,9 +174,12 @@ struct PluginSongRow: View {
             TrackCoverView(t: t, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: rest, color: pal.muted).font(.caption).lineLimit(1)
+                SongLine(instrumental: t.instrumental) {
+                    ArtistLine(parts: t.nameParts(known: app.knownArtists), rest: rest, color: pal.muted).font(.caption).lineLimit(1)
+                }
             }
             Spacer()
+            SaveIcon(track: t)
             SongMenu(t: t)
         }
         .tapRow { player.play(list, start: i) }
@@ -192,6 +195,8 @@ struct ExternalSongRow: View {
     var detail: String? = nil
     /// True to play right away, once.
     var start: Binding<Bool> = .constant(false)
+    /// Plays a YouTube song with the rest of its list, instead of alone.
+    var playFrom: (() -> Void)? = nil
     @State private var playing: ExternalHit?
 
     /// The server's YouTube downloader is off (it's unknown when you can't manage the server).
@@ -240,7 +245,7 @@ struct ExternalSongRow: View {
             if off {
                 app.showToast("To listen to YouTube here, turn on the YouTube downloader on your server (Settings › Services on your computer).")
             } else {
-                player.play([hit.youtubeTrack])
+                if let playFrom { playFrom() } else { player.play([hit.youtubeTrack]) }
                 app.showToast("Getting it from YouTube. This takes a few seconds.")
             }
         } else if hit.embed != nil {

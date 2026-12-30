@@ -66,6 +66,29 @@ data class ExternalPlaylist(
     val embed: String? = null,
 )
 
+/** Which playlist's songs to read; Spotify and SoundCloud need your key. */
+@Serializable
+data class PlaylistRequest(val service: String, val id: String, val key: ExternalKey? = null)
+
+fun Settings.playlistRequest(p: ExternalPlaylist): PlaylistRequest {
+    val x = prefs(p.service)
+    val key = ExternalKey(x.clientId.trim(), x.clientSecret.trim()).takeIf { it.client_id.isNotEmpty() && it.client_secret.isNotEmpty() }
+    return PlaylistRequest(p.service, p.id, key)
+}
+
+/** What's in a playlist found online. */
+@Serializable
+data class OnlinePlaylist(
+    val title: String? = null,
+    val owner: String? = null,
+    /** How many songs the service says it has. */
+    val count: Int? = null,
+    val songs: List<ExternalHit> = emptyList(),
+    /** It has more songs than were read. */
+    val more: Boolean = false,
+    val lookups: List<Lookup> = emptyList(),
+)
+
 /** A song found online, as the song Song info shows. Only for showing: nothing plays it. */
 fun ExternalHit.infoTrack(): Track = Suggestion(
     id = "info-$service-$id", title = title, artist = artist ?: "", source = EXTERNAL_NAMES[service] ?: service,

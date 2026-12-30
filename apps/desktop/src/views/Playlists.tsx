@@ -1,12 +1,15 @@
 import { DownloadButton } from '../components/DownloadButton';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
-import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active } from '../lib/profiles';
+import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active, type Playlist } from '../lib/profiles';
+import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
+import { canManage } from '../lib/saveSong';
+import { dlTool, loadSiteDownloads } from '../lib/siteDownloads';
 import { visibleTracks } from '../lib/library';
-import { go, libraryLoaded, showToast } from '../lib/store';
+import { api, go, libraryLoaded, showToast } from '../lib/store';
 
 export function LikedPage() {
   const list = resolveKeys(viewData.value.likes, visibleTracks.value);
@@ -37,6 +40,35 @@ export function LikedPage() {
         <TrackList list={list} showAlbum />
       )}
     </div>
+  );
+}
+
+/** On a playlist downloaded from online, the songs that aren't here yet. */
+function StillComing({ p }: { p: Playlist }) {
+  const [busy, setBusy] = useState(false);
+  const a = api.value;
+  useEffect(() => {
+    if (p.online && canManage()) void loadSiteDownloads(a);
+  }, [a, p.id]);
+  const at = listProgress(p);
+  if (!at || at.have === at.total) return null;
+  const left = at.total - at.have;
+  return (
+    <p class="muted" aria-live="polite">
+      {at.live ? `Downloading: ${at.have} of ${at.total} songs are here.` : `${plural(left, 'song')} didn’t download.`}{' '}
+      {!at.live && a && canManage() && dlTool.value?.ready && (
+        <button
+          class="b lnk"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void downloadPlaylist(a, { url: p.online!.url }).finally(() => setBusy(false));
+          }}
+        >
+          {busy ? 'Reading the playlist…' : 'Try again'}
+        </button>
+      )}
+    </p>
   );
 }
 
@@ -108,7 +140,8 @@ export function PlaylistPage({ id }: { id: string }) {
           </div>
         </div>
       </div>
-      {!list.length ? (
+      {!readOnly && <StillComing p={p} />}
+      {!list.length && !p.online ? (
         <p class="muted">Add songs from any list with the ••• button, then Add to playlist.</p>
       ) : (
         <TrackList list={list} showAlbum onRemove={readOnly ? undefined : (i) => removeFromPlaylist(id, i)} />

@@ -2,6 +2,7 @@
 // and the other sites yt-dlp knows, into your library. Shown in Add music.
 // When downloads are off it says so, with a way to turn them on.
 import { useEffect, useState } from 'preact/hooks';
+import { downloadPlaylist } from '../lib/playlistDownload';
 import { DOWNLOADABLE, dlJobs, dlTool, jobFor, jobLine, loadSiteDownloads, looksLikeLink, looksLikePlaylist, startPlaylistDownload, startSiteDownload } from '../lib/siteDownloads';
 import { api, conn, go, me, overlay } from '../lib/store';
 import { Icon } from './Icon';
@@ -48,8 +49,9 @@ export function PasteLink() {
           e.preventDefault();
           if (!ok || !api.value || busy) return;
           setBusy(true);
-          const go = list && whole ? startPlaylistDownload : startSiteDownload;
-          void go(api.value, url, video).then((started) => {
+          const a = api.value;
+          const go = !(list && whole) ? startSiteDownload(a, url, video) : video ? startPlaylistDownload(a, url, true) : downloadPlaylist(a, { url });
+          void go.then((started) => {
             setBusy(false);
             if (started) setUrl('');
           });
@@ -192,29 +194,5 @@ export function SaveIcon({ service, url, title }: { service: string; url: string
     >
       <Icon name={done ? 'check' : 'download'} size={15} />
     </button>
-  );
-}
-
-/** Download song and Download video, for a song from YouTube in a song's menu. Shown turned off, with a pointer to Settings, while the downloader is off. */
-export function YoutubeSaveItems({ page, act }: { page: string; act: (f: () => void) => () => void }) {
-  const off = saveOffReason('youtube');
-  const can = canSave('youtube');
-  if (!off && !can) return null;
-  const save = (video: boolean) => act(() => void startSiteDownload(api.value!, page, video));
-  return (
-    <>
-      <div class="menu-sep" role="separator" />
-      <button role="menuitem" class="b hv menu-i" disabled={!!off} title={off ?? undefined} onClick={save(false)}>
-        Download song
-      </button>
-      <button role="menuitem" class="b hv menu-i" disabled={!!off} title={off ?? undefined} onClick={save(true)}>
-        Download video
-      </button>
-      {off && (
-        <button role="menuitem" class="b hv menu-i menu-hint" onClick={act(() => go({ name: 'settings', section: 'services' }))}>
-          Turn on the YouTube downloader in Settings
-        </button>
-      )}
-    </>
   );
 }

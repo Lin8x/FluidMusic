@@ -16,6 +16,8 @@ struct SiteJob: Codable, Identifiable, Equatable {
     var progress: Double
     var title: String?
     var error: String?
+    /// You already had the song, so it wasn't downloaded again. Older servers don't say.
+    var duplicate: Bool?
 
     var name: String { title ?? url }
     var live: Bool { state == "queued" || state == "running" }
@@ -36,12 +38,17 @@ struct PlaylistStart: Codable, Equatable {
     var title: String?
     var count: Int
     var already: Int
+    /// How many songs the playlist has, when that's known (servers from 0.34).
+    var total: Int?
+    /// In the playlist's order.
+    var jobs: [SiteJob]?
 
     var toast: String {
         let name = title.map { "“\($0)”" } ?? "the playlist"
+        let all = (total ?? 0) <= count
         let todo = count - already
-        if todo == 0 { return "You already have every song in \(name)" }
-        return "Downloading \(todo) song\(todo == 1 ? "" : "s") from \(name)" + (already > 0 ? " (\(already) you already have are skipped)" : "") + "…"
+        if todo == 0 { return "You already have \(all ? "every song" : "the first \(count) songs") in \(name)" }
+        return "Downloading \(todo) song\(todo == 1 ? "" : "s") from \(name)" + (all ? "" : ", from its first \(count)") + (already > 0 ? " (\(already) you already have are skipped)" : "") + "…"
     }
 }
 

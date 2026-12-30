@@ -57,4 +57,10 @@ describe('all songs by an artist', () => {
     const l = artistSongs([song('Rain', '2020-01-01'), song('Rain (Live)', '2021-01-01')], [], [], [], none);
     expect(pick(l, { originals: true })).toEqual(['Rain']);
   });
+
+  it('shows only instrumentals, or none', () => {
+    const l = artistSongs([song('Rain', '2020-01-01'), song('Rain (Instrumental)', '2021-01-01'), song('Wind', '2019-01-01', { release: 'Pier (Instrumentals)' })], [], [], [], none);
+    expect(pick(l, { vocals: 'Only instrumentals' })).toEqual(['Rain (Instrumental)', 'Wind']);
+    expect(pick(l, { vocals: 'No instrumentals' })).toEqual(['Rain']);
+  });
 });

@@ -5,7 +5,7 @@
 //   YouTube or SoundCloud that you don't have yet, to play or save.
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ApiError, suggestionTrack, type ExternalHit, type Track } from '../lib/api';
+import { suggestionTrack, type ExternalHit, type Track } from '../lib/api';
 import { alreadyHave, creditable, isBy } from '../lib/artistSongs';
 import { discoveryAllowed, logLookups } from '../lib/discovery';
 import { visibleTracks } from '../lib/library';
@@ -13,8 +13,9 @@ import { internet } from '../lib/net';
 import { playTracks } from '../lib/player';
 import { inDecoy } from '../lib/profiles';
 import { EXTERNAL_NAMES, externalRequest } from '../lib/services';
+import { canManage, freeSaves, saveSong } from '../lib/saveSong';
 import { dlTool } from '../lib/siteDownloads';
-import { api, conn, go, me, refreshLibrary, settings, showToast } from '../lib/store';
+import { api, go, refreshLibrary, settings, showToast } from '../lib/store';
 import { fmtTime, plural, trackTitle } from '../lib/format';
 import { TrackCover, Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
@@ -25,7 +26,7 @@ import { SongMore } from './Lists';
 import { errText } from './InfoPanel';
 
 /** Whoever manages the library: the only one who can change songs or add files. */
-export const canManage = () => !inDecoy.value && (!!conn.value?.local || me.value?.role === 'admin');
+export { canManage };
 
 export function ArtistAdd({ name, owned, onClose, onChanged }: { name: string; owned: Track[]; onClose: () => void; onChanged: () => void }) {
   const [tab, setTab] = useState<'library' | 'online'>('library');
@@ -218,8 +219,6 @@ export function useArtistOnline(name: string, owned: Track[]) {
 }
 
 function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; onChanged: () => void }) {
-  const [saving, setSaving] = useState<Set<string>>(new Set());
-  const [saved, setSaved] = useState<Set<string>>(new Set());
   const { free, ext, notes, freeOn, req, a } = useArtistOnline(name, owned);
 
   if (!a) return <p class="muted">Connect to your library first.</p>;
@@ -239,30 +238,7 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
 
   const manage = canManage();
   const saveFree = async (t: Track) => {
-    const id = t.external!.id;
-    setSaving((s) => new Set(s).add(id));
-    try {
-      const r = await a.saveFound(id);
-      setSaved((s) => new Set(s).add(id));
-      showToast(r.duplicate ? `“${trackTitle(t)}” is already in your library` : `Saved “${trackTitle(t)}” to your music folder`);
-      await refreshLibrary();
-      onChanged();
-    } catch (e) {
-      const st = e instanceof ApiError ? e.status : 0;
-      showToast(
-        st === 404
-          ? 'That search has expired. Close this and try again.'
-          : st === 409
-            ? 'Add a music folder first, in Settings › Library.'
-            : `Couldn't download “${trackTitle(t)}”: ${errText(e)}`,
-      );
-    } finally {
-      setSaving((s) => {
-        const n = new Set(s);
-        n.delete(id);
-        return n;
-      });
-    }
+    if (await saveSong(t)) onChanged();
   };
   const loading = free === null || ext === null;
   const none = !loading && !free!.length && !ext!.length;
@@ -291,8 +267,8 @@ function FindOnline({ name, owned, onChanged }: { name: string; owned: Track[]; 
                   </span>
                 </button>
                 {manage && (
-                  <button class="b lnk" disabled={saving.has(id) || saved.has(id)} onClick={() => void saveFree(t)}>
-                    {saved.has(id) ? 'Saved' : saving.has(id) ? 'Saving…' : 'Save song'}
+                  <button class="b lnk" disabled={freeSaves.value.has(id)} onClick={() => void saveFree(t)}>
+                    {freeSaves.value.get(id) === 'saved' ? 'Saved' : freeSaves.value.has(id) ? 'Saving…' : 'Save song'}
                   </button>
                 )}
                 <SongMore t={t} cls="" />

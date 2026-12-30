@@ -1,5 +1,8 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.Vocals
+import org.fluidmusic.android.data.isInstrumental
+import org.fluidmusic.android.data.pickVocals
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import org.fluidmusic.android.data.ArtistTarget
@@ -114,6 +117,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import org.fluidmusic.android.data.AlbumDetail
 import org.fluidmusic.android.data.ArtistDetail
 import org.fluidmusic.android.data.SearchResults
@@ -136,10 +140,11 @@ import org.fluidmusic.android.playback.Playback
 import java.util.Calendar
 
 @Composable
-fun Page(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val tv = LocalTv.current
     LazyColumn(
         Modifier.fillMaxSize(),
+        state,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (tv) 48.dp else 16.dp, vertical = if (tv) 32.dp else 16.dp),
         content = content,
     )
@@ -155,15 +160,18 @@ fun AlbumGrid(list: List<org.fluidmusic.android.data.Album>) {
     }
 }
 
+/** Shown under a page's title while there is no library to show yet. The rest of the app stays usable. */
 @Composable
 fun Status() {
     val app = LocalApp.current
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (app.status) {
             ServerStatus.Checking -> Muted("Loading your library…")
             ServerStatus.Denied -> {
                 T("Sign in to your server again", 20.sp, FontWeight.Bold)
-                Muted("The server no longer accepts this device's token. It may have been revoked.")
+                Muted(DENIED_TEXT)
+                Spacer(Modifier.height(12.dp))
+                Btn("Server settings", primary = true) { Nav.go(Route.Settings("Server")) }
             }
             else -> {
                 val noNet = !org.fluidmusic.android.data.Net.internet
@@ -175,6 +183,8 @@ fun Status() {
         }
     }
 }
+
+const val DENIED_TEXT = "The server no longer accepts this device's token. It may have been revoked."
 
 @Composable
 fun Albums() {
@@ -254,12 +264,16 @@ fun AlbumScreen(id: Long) {
     val app = LocalApp.current
     var d by remember(id) { mutableStateOf<AlbumDetail?>(null) }
     var err by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, app.inDecoy) {
+    // What's already here shows at once, and stays when the server can't be reached.
+    val here = remember(id, app.visibleAlbums, app.allVisibleTracks) { app.albumHere(id) }
+    LaunchedEffect(id, app.inDecoy, app.api, app.synced) {
+        d = null
         err = !app.albumVisible(id)
         if (!err) d = runCatching { app.api!!.album(id) }.onFailure { err = true }.getOrNull()
     }
-    if (err) return Muted("Album not found", 18.sp, Modifier.padding(32.dp))
-    val a = d ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
+    val a = (d ?: here)?.takeIf { app.albumVisible(id) }
+    if (a == null && err) return Muted("Album not found", 18.sp, Modifier.padding(32.dp))
+    if (a == null) return Muted("Loading…", modifier = Modifier.padding(32.dp))
     Page {
         item {
             Hero(
@@ -302,13 +316,15 @@ fun ArtistScreen(id: Long) {
     var d by remember(id) { mutableStateOf<ArtistDetail?>(null) }
     var allSongs by remember(id) { mutableStateOf(false) }
     var merging by remember(id) { mutableStateOf(false) }
+    // What's already here shows at once, and stays when the server can't be reached.
+    val here = remember(id, app.artists, app.visibleAlbums, app.allVisibleTracks) { app.artistHere(id) }
     // Again when the library changes (songs credited or saved from Add songs).
-    LaunchedEffect(id, app.inDecoy, app.tracks.size, app.visibleTracks) {
+    LaunchedEffect(id, app.inDecoy, app.tracks.size, app.visibleTracks, app.api) {
         d = runCatching { app.api!!.artist(id) }.getOrNull()?.let { r ->
             r.copy(tracks = r.tracks.filter { app.albumVisible(it.album_id) }, albums = r.albums.filter { app.albumVisible(it.id) })
         }
     }
-    val a = d ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
+    val a = d ?: here ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
     if (a.tracks.isEmpty() && a.albums.isEmpty()) return Muted("Artist not found", 18.sp, Modifier.padding(32.dp))
     val songs = rememberArtistSongs(a.artist.name, a.tracks)
     Page {
@@ -344,16 +360,22 @@ fun ArtistScreen(id: Long) {
 @Composable
 fun Songs() {
     val app = LocalApp.current
-    val list = app.visibleTracks
+    val all = app.visibleTracks
+    var vocals by rememberSaveable { mutableStateOf<Vocals?>(null) }
+    val any = remember(all) { all.any { it.isInstrumental } }
+    // Play and Shuffle play what's shown.
+    val list = remember(all, vocals) { all.pickVocals(vocals) }
     Page {
         item {
             T("All songs", 28.sp, FontWeight.ExtraBold)
-            Muted("${list.size} songs")
+            Muted(if (vocals == null) "${list.size} songs" else "${list.size} of ${all.size} songs")
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Btn("Play", primary = true) { Playback.playTracks(list) }
                 Btn("Shuffle") { Playback.shufflePlay(list) }
             }
+            if (any || vocals != null) Spacer(Modifier.height(12.dp))
+            VocalsChips(any, vocals) { vocals = it }
             LibDownloads()
             Spacer(Modifier.height(12.dp))
         }
@@ -362,15 +384,14 @@ fun Songs() {
 }
 
 @Composable
-fun Search(initial: String, initialWithin: Within = Within.Everything) {
+fun Search(page: SearchPage) {
     val app = LocalApp.current
     val disc = Playback.discovery
-    var q by remember { mutableStateOf(initial) }
-    var res by remember { mutableStateOf<SearchResults?>(null) }
-    // Songs found on free music sites: null until searched.
-    var found by remember { mutableStateOf<List<Track>?>(null) }
-    var finding by remember { mutableStateOf(false) }
-    var findError by remember { mutableStateOf<String?>(null) }
+    val q = page.q
+    var res by page::res
+    var found by page::found
+    var finding by page::finding
+    var findError by page::findError
     LaunchedEffect(q, app.inDecoy) {
         if (q.isBlank()) {
             res = null
@@ -380,6 +401,9 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         res = runCatching { app.filter(app.api!!.search(q.trim())) }.getOrDefault(SearchResults())
     }
     LaunchedEffect(q, app.inDecoy, disc?.searchAllowed) {
+        val key = listOf(q, app.inDecoy, disc?.searchAllowed, app.api?.conn?.url)
+        if (page.foundFor == key) return@LaunchedEffect
+        page.foundFor = null
         found = null
         findError = null
         if (q.trim().length < 2 || disc == null || !disc.searchAllowed) return@LaunchedEffect
@@ -387,6 +411,9 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         finding = true
         try {
             found = disc.searchFree(q)?.map { it.toTrack() }
+            page.foundFor = key
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             findError = if (e is org.fluidmusic.android.data.ApiException && e.status == 501) "Searching free music sites is turned off on your server."
             else "Couldn't reach the free music sites. Check your connection and try again."
@@ -402,33 +429,49 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     DisposableEffect(Unit) { onDispose { app.rememberSearch(q) } }
     // Live radio too, when the server offers it.
     val radio = radio()
-    var stations by remember { mutableStateOf<List<Station>>(emptyList()) }
+    var stations by page::stations
     LaunchedEffect(q, radio.searchAllowed) {
+        val key = listOf(q, radio.searchAllowed, app.api?.conn?.url)
+        if (page.stationsFor == key) return@LaunchedEffect
+        page.stationsFor = null
         stations = emptyList()
         if (q.trim().length < 2 || !radio.searchAllowed) return@LaunchedEffect
         delay(500)
         stations = runCatching { radio.search(q.trim(), null).take(12) }.getOrDefault(emptyList())
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        page.stationsFor = key
     }
     // Free music sources from Settings › Sources (an older server has none).
-    var plug by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var plug by page::plug
     LaunchedEffect(q, app.inDecoy) {
+        val key = listOf(q, app.inDecoy, app.api?.conn?.url)
+        if (page.plugFor == key) return@LaunchedEffect
+        page.plugFor = null
         plug = emptyList()
         if (q.trim().length < 2 || app.inDecoy || app.api == null) return@LaunchedEffect
         delay(800)
         plug = runCatching { app.api!!.pluginSearch(q.trim()).also { disc?.log(it.lookups) }.suggestions.map { it.toTrack() } }.getOrDefault(emptyList())
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        page.plugFor = key
     }
     val plugSet = plug.toSet()
     // YouTube, Spotify and SoundCloud, when they're on in Settings › Sources.
-    var ext by remember { mutableStateOf<ExternalResult?>(null) }
-    var extBusy by remember { mutableStateOf(false) }
+    var ext by page::ext
+    var extBusy by page::extBusy
     val extReq = app.settings.externalRequest(q).takeIf { !app.inDecoy && app.api != null }
     LaunchedEffect(extReq) {
+        val key = listOf(extReq, app.api?.conn?.url)
+        if (page.extFor == key) return@LaunchedEffect
+        page.extFor = null
         ext = null
         val req = extReq ?: return@LaunchedEffect
         delay(700)
         extBusy = true
         try {
             ext = app.api!!.externalSearch(app.searchTaste.with(req).copy(playlists = true)).also { disc?.log(it.lookups) }
+            page.extFor = key
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             ext = ExternalResult(sources = listOf(ExternalSource("all", 0, if (e is org.fluidmusic.android.data.ApiException && (e.status == 403 || e.status == 404)) "your server doesn't offer this search yet" else "couldn't be reached")))
         } finally {
@@ -437,14 +480,14 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         app.searchTaste.refresh { disc?.log(it) }
     }
     // "Search in" stays as you set it while you type; the other filters start over.
-    var within by remember(initialWithin) { mutableStateOf(initialWithin) }
-    var f0 by remember(q) { mutableStateOf(Filters()) }
+    var within by page::within
+    var f0 by page::filters
     val f = f0.copy(within = within, q = q.trim())
     fun setF(n: Filters) {
         within = n.within
         f0 = n
     }
-    var allSongs by remember(q) { mutableStateOf(false) }
+    var allSongs by page::allSongs
     var panel by remember { mutableStateOf(false) }
     val r = res
     // Searching in one part (artists, say) looks through your whole library,
@@ -454,15 +497,15 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
         else first + app.visibleTracks.filter { t -> first.none { it.id == t.id } && matchesWithin(t.title, t.artist ?: t.album_artist, t.album, within, q.trim(), typos = false) }
     }
     val hits = buildList<Hit<Any>> {
-        libTracks.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre, title = it.title, artist = it.artist ?: it.album_artist, album = it.album, format = formatOf(it.codec))) }
+        libTracks.forEach { add(Hit(it, Kind.Song, "Your library", "In your library", qualityOf(it.codec), it.duration_ms / 1000, it.year, it.genre, title = it.title, artist = it.artist ?: it.album_artist, album = it.album, format = formatOf(it.codec), instrumental = it.isInstrumental)) }
         r?.albums?.forEach { add(Hit(it, Kind.Album, "Your library", "In your library", year = it.year, title = it.title, artist = it.album_artist, album = it.title)) }
         r?.artists?.forEach { add(Hit(it, Kind.Artist, "Your library", title = it.name, artist = it.name)) }
         stations.forEach { add(Hit(it, Kind.Station, "Radio", "Stream only", genre = it.tags.firstOrNull(), title = it.name)) }
-        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
-        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album)) }
+        found.orEmpty().forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Free music", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album, instrumental = it.isInstrumental)) }
+        plug.forEach { add(Hit(it, Kind.Song, it.external?.source ?: "Plugins", "Free download", "Standard", it.duration_ms / 1000, genre = it.genre, license = it.external?.license, title = it.title, artist = it.artist, album = it.album, instrumental = it.isInstrumental)) }
         if (q.isNotBlank()) app.viewData.playlists.filter { nameMatches(it.name, q) }.forEach { add(Hit(it, Kind.Playlist, "Your library", "In your library")) }
         ext?.playlists.orEmpty().forEach { add(Hit(it, Kind.Playlist, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", artist = it.owner)) }
-        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist)) }
+        ext?.results.orEmpty().forEach { add(Hit(it, Kind.Song, EXTERNAL_NAMES[it.service] ?: it.service, "Stream only", dur = it.duration_ms?.div(1000), title = it.title, artist = it.artist, instrumental = it.isInstrumental)) }
     }
     val shown = hits.filtered(f)
     val albums = shown.filter { it.kind == Kind.Album }.map { it.ref as Album }
@@ -471,7 +514,7 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     val extLists = shown.mapNotNull { it.ref as? ExternalPlaylist }
     val sts = shown.filter { it.kind == Kind.Station }.map { it.ref as Station }
     // Best first, across every source; loose matches fold away (see MatchScore.kt).
-    var loose by remember(q) { mutableStateOf(false) }
+    var loose by page::loose
     val meant = ext?.corrected
     fun fits(title: String?, artist: String?) = maxOf(matchScore(q, title, artist), if (meant == null) 0.0 else matchScore(meant, title, artist))
     val score = { t: Track -> fits(t.title, t.artist) }
@@ -503,11 +546,11 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     // Songs yt-dlp can save (YouTube, SoundCloud) show first, as songs; the rest (Spotify) under On other services.
     val extSongs = extShown.filter { it.service in DOWNLOADABLE }
     val extOther = extShown.filter { it.service !in DOWNLOADABLE }
-    var openArtist by remember(q) { mutableStateOf(false) }
-    var openSongs by remember(q) { mutableStateOf(false) }
-    var openOther by remember(q) { mutableStateOf(false) }
-    var openFree by remember(q) { mutableStateOf(false) }
-    var openLists by remember(q) { mutableStateOf(false) }
+    var openArtist by page::openArtist
+    var openSongs by page::openSongs
+    var openOther by page::openOther
+    var openFree by page::openFree
+    var openLists by page::openLists
     val looseCount = (freeAll.size + plugAll.size + extAll.size) - listOf(freeAll, plugAll).sumOf { l -> l.count { score(it) >= CLOSE_MATCH } } -
         extAll.count { extScore(it) >= CLOSE_MATCH }
     // Your own copy comes before the ones online when it fits what you typed at least as well.
@@ -526,14 +569,14 @@ fun Search(initial: String, initialWithin: Within = Within.Everything) {
     }
     val scope = rememberCoroutineScope()
     val downloads = rememberDownloads()
-    Page {
+    Page(page.list) {
         item {
             T("Search", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
             val done = { app.rememberSearch(q) }
             val hint = "Songs, artists, albums, playlists"
-            if (LocalTv.current) TvTextField(q, { q = it }, hint, onDone = done) else Field(q, { q = it }, hint, onDone = done)
-            RecentSearches(q) { q = it }
+            if (LocalTv.current) TvTextField(q, page::type, hint, onDone = done) else Field(q, page::type, hint, onDone = done, clear = "Clear search")
+            RecentSearches(q) { page.type(it) }
         }
         if (q.isNotBlank() && (hits.isNotEmpty() || within != Within.Everything)) item {
             Spacer(Modifier.height(10.dp))
@@ -734,11 +777,12 @@ private fun FilterPanel(hits: List<Hit<Any>>, f: Filters, set: (Filters) -> Unit
  * away, once, and says so with [started].
  */
 @Composable
-internal fun ExtRow(h: ExternalHit, detail: String? = null, start: Boolean = false, started: () -> Unit = {}) {
+internal fun ExtRow(h: ExternalHit, detail: String? = null, start: Boolean = false, started: () -> Unit = {}, play: (() -> Unit)? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val name = EXTERNAL_NAMES[h.service] ?: h.service
     val open = {
-        if (h.embed != null) Embed.play(h)
+        if (play != null) play()
+        else if (h.embed != null) Embed.play(h)
         else runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(h.url))) }
         Unit
     }
@@ -754,7 +798,7 @@ internal fun ExtRow(h: ExternalHit, detail: String? = null, start: Boolean = fal
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(h.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) from else " · $from")
+            SongLine(h.isInstrumental) { ArtistLine(nameParts(h.artist, LocalApp.current.knownArtists), if (h.artist == null) from else " · $from") }
         }
         h.duration_ms?.let { Muted(formatTime(it / 1000)) }
         val mine = LocalApp.current.owned.copyOf(h)
@@ -782,46 +826,18 @@ private fun MyPlaylistRow(p: Playlist) {
     }
 }
 
-/** A playlist found online: tap to open it, or save every song through your server. */
+/** A playlist found online: tap to see its songs, or download every one. */
 @Composable
 private fun ExtPlaylistRow(p: ExternalPlaylist, d: Downloads) {
-    val app = LocalApp.current
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember(p.url) { mutableStateOf(false) }
     val name = EXTERNAL_NAMES[p.service] ?: p.service
-    // YouTube's own player won't run inside the app: open YouTube's page, as on the desktop.
-    val open = {
-        if (p.service != ServiceIds.YOUTUBE && p.embed != null) {
-            Embed.play(ExternalHit(p.service, p.id, p.title, p.owner, image = p.image, url = p.url, embed = p.embed))
-        } else {
-            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.url))) }
-                .onFailure { app.showToast("No app here can open $name") }
-        }
-        Unit
-    }
-    Row(Modifier.fillMaxWidth().tappable { open() }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().tappable { Nav.go(Route.OnlinePlaylist(p)) }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         MediaArt(p.image, p.title, 44.dp, 4.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(p.title, 15.sp, FontWeight.SemiBold, maxLines = 1)
-            Muted(listOfNotNull("Playlist", p.owner, name, p.count?.let { "$it ${if (it == 1) "song" else "songs"}" }).joinToString(" · "), 12.sp, maxLines = 1)
+            Muted(listOfNotNull("Playlist", p.owner, name, p.count?.let(::songCount)).joinToString(" · "), 12.sp, maxLines = 1)
         }
-        // A library on this phone downloads one song at a time.
-        if (d.ready && d.admin && !d.local && p.service in DOWNLOADABLE) {
-            Btn(if (busy) "Reading…" else "Save", enabled = !busy) {
-                busy = true
-                scope.launch {
-                    try {
-                        d.startPlaylist(p.url, false)
-                    } catch (e: Exception) {
-                        app.showToast(e.message ?: "That playlist didn't start")
-                    } finally {
-                        busy = false
-                    }
-                }
-            }
-        }
+        DownloadPlaylistButton(p, d, "Download")
     }
 }
 
@@ -872,7 +888,7 @@ internal fun FoundRow(list: List<Track>, i: Int) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            ArtistLine(t.nameParts(LocalApp.current.knownArtists), " · ${e.source} · ${e.license}")
+            SongLine(t.isInstrumental) { ArtistLine(t.nameParts(LocalApp.current.knownArtists), " · ${e.source} · ${e.license}") }
         }
         if (t.duration_ms > 0) Muted(formatTime(t.duration_ms / 1000))
         if (d != null && d.canSave) {
@@ -925,7 +941,8 @@ fun PlaylistScreen(id: String) {
                 if (app.active?.preview != true) Btn("Delete…", danger = true) { DeletePlaylistAsk.open = p }
             }
             Spacer(Modifier.height(16.dp))
-            if (list.isEmpty()) Muted("Add songs from any list with the ⋮ button.")
+            StillComing(p)
+            if (list.isEmpty() && p.online == null) Muted("Add songs from any list with the ⋮ button.")
         }
         itemsIndexed(list) { i, _ -> TrackRow(list, i, onRemove = if (app.active?.preview == true) null else ({ app.removeFromPlaylist(id, i) })) }
     }
@@ -1211,7 +1228,9 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Controls(big = true) }
                     Spacer(Modifier.height(12.dp))
+                    val saving = rememberSaving(t)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        saving?.let { s -> NpChip(s.state.label, s.state.done, s.save.takeIf { !s.state.busyOrDone } ?: {}) }
                         OutputChip { playOn = true }
                         if (t.isLibrary) NpChip(stringResource(R.string.lyrics_title), store.open) {
                             store.open = !store.open
@@ -1232,6 +1251,8 @@ private fun NowPlayingPage(t: Track, look: CoverLook?) {
                             when {
                                 t.radio != null -> stringResource(R.string.radio_live_radio)
                                 t.podcast != null -> stringResource(R.string.podcasts_podcast) + " · " + speedLabel(app.settings.podcastSpeed)
+                                // "Not saved" goes once it is.
+                                t.external?.id?.startsWith("yt-") == true && saving?.state?.done == true -> t.external.source
                                 t.external != null -> "${t.external.source} · ${t.external.license}"
                                 else -> formatFormat(t) + (t.sample_rate?.let { " · ${it / 1000.0} kHz" } ?: "")
                             },

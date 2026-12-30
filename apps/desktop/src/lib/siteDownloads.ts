@@ -3,8 +3,8 @@
 // Settings › Sources, after a one-time note about what you may download.
 
 import { signal } from '@preact/signals';
-import type { Api, DownloadJob, DownloadTool } from './api';
-import { api, refreshLibrary, showToast } from './store';
+import type { Api, DownloadJob, DownloadTool, PlaylistStart } from './api';
+import { api, refreshLibrary, showToast, type ToastAction } from './store';
 import { sourceKey } from './owned';
 
 export const dlTool = signal<DownloadTool | null>(null);
@@ -71,19 +71,32 @@ export async function startSiteDownload(a: Api, url: string, video: boolean): Pr
   }
 }
 
-/** Downloads every song of a playlist; songs you already have are skipped. */
-export async function startPlaylistDownload(a: Api, url: string, video: boolean): Promise<boolean> {
+/** What the message says when a playlist's download starts. */
+export function startedLine(r: Pick<PlaylistStart, 'title' | 'count' | 'already' | 'total'>): string {
+  const name = r.title ? `“${r.title}”` : 'the playlist';
+  const all = (r.total ?? 0) <= r.count;
+  const todo = r.count - r.already;
+  if (todo === 0) return `You already have ${all ? 'every song' : `the first ${r.count} songs`} in ${name}`;
+  const skipped = r.already ? ` (${r.already} you already have are skipped)` : '';
+  return `Downloading ${todo} song${todo === 1 ? '' : 's'} from ${name}${all ? '' : `, from its first ${r.count}`}${skipped}…`;
+}
+
+/**
+ * Downloads every song of a playlist; songs you already have are skipped.
+ * `then.started` runs before the message, whose button is `then.open`.
+ */
+export async function startPlaylistDownload(
+  a: Api,
+  url: string,
+  video: boolean,
+  then: { started?: (r: PlaylistStart) => void; open?: ToastAction } = {},
+): Promise<boolean> {
   try {
     const r = await a.startPlaylistDownload(url.trim(), video);
     const ids = new Set(r.jobs.map((j) => j.id));
     dlJobs.value = [...r.jobs, ...dlJobs.value.filter((j) => !ids.has(j.id))];
-    const name = r.title ? `“${r.title}”` : 'the playlist';
-    const todo = r.count - r.already;
-    showToast(
-      todo === 0
-        ? `You already have every song in ${name}`
-        : `Downloading ${todo} song${todo === 1 ? '' : 's'} from ${name}${r.already ? ` (${r.already} you already have are skipped)` : ''}…`,
-    );
+    if (api.value === a) then.started?.(r);
+    showToast(startedLine(r), then.open);
     poll(a);
     return true;
   } catch (e) {

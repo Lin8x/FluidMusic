@@ -1,10 +1,10 @@
 import { DEFAULT_REACT, type VisualReact } from './reactivity';
 import { browserFetch } from './browserlib/storage';
-import { computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { Api, type Album, type Artist, type Health, type Me, type ServerConn, type StreamQuality, type Track } from './api';
 import type { Appearance, ThemeColors } from './theme';
 import { loadJson, saveJson } from './storage';
-import { keepLibrary, keptLibrary } from './downloads';
+import { forgetLibrary, keepLibrary, keptLibrary, type KeptLibrary } from './keptLibrary';
 
 // ---------- settings ----------
 
@@ -153,6 +153,8 @@ export const albums = signal<Album[]>([]);
 export const artists = signal<Artist[]>([]);
 export const tracks = signal<Track[]>([]);
 export const libraryLoaded = signal(false);
+/** The lists came from the server since the app started, not only from the copy kept here. */
+export const synced = signal(false);
 
 async function reachable(c: ServerConn): Promise<boolean> {
   try {
@@ -172,7 +174,8 @@ export const privateSession = signal(false);
 /** Bumped after a cover is saved on the server, so cached covers reload. */
 export const coverVersion = signal(0);
 
-export async function refreshLibrary(): Promise<void> {
+/** Gets the library from the server again. `quiet`: a try on its own, so it says nothing until it works. */
+export async function refreshLibrary(quiet = false): Promise<void> {
   if (!conn.value) return;
   // Keep the page where it was: lists redraw with the new songs, and for a
   // moment can be shorter than where you had scrolled to.
@@ -180,7 +183,7 @@ export async function refreshLibrary(): Promise<void> {
   const top = box?.scrollTop ?? 0;
   const page = route.value;
   try {
-    await refreshLibraryNow();
+    await refreshLibraryNow(quiet);
   } finally {
     if (box && top > 0 && route.value === page) {
       const keep = () => {
@@ -195,45 +198,62 @@ export async function refreshLibrary(): Promise<void> {
   }
 }
 
-async function refreshLibraryNow(): Promise<void> {
-  if (!conn.value) return;
-  serverStatus.value = 'checking';
+function showLibrary(l: KeptLibrary): void {
+  batch(() => {
+    health.value = l.health;
+    me.value = l.me;
+    albums.value = l.albums;
+    artists.value = l.artists;
+    tracks.value = l.tracks;
+    libraryLoaded.value = true;
+  });
+}
+
+/** Opens the library as it was last seen, while the server is still being asked. */
+async function openKept(main: ServerConn): Promise<void> {
+  const kept = await keptLibrary(main).catch(() => null);
+  // The server was quicker, or you signed out meanwhile.
+  if (!kept || libraryLoaded.value || conn.value !== main) return;
+  showLibrary(kept);
+  onLibraryLoaded.forEach((f) => f());
+}
+
+async function refreshLibraryNow(quiet: boolean): Promise<void> {
+  const main = conn.value;
+  if (!main) return;
+  if (!quiet) serverStatus.value = 'checking';
+  if (!libraryLoaded.value) void openKept(main);
   // Prefer the main server; fall back to a mirror while it's away.
-  if (await reachable(conn.value)) usingBackup.value = null;
-  else {
-    usingBackup.value = null;
+  let backup: ServerConn | null = null;
+  if (!(await reachable(main))) {
     for (const b of backupServers.value) {
       if (await reachable(b)) {
-        usingBackup.value = b;
+        backup = b;
         break;
       }
     }
   }
+  if (conn.value !== main) return;
+  usingBackup.value = backup;
   const a = api.value;
   if (!a) return;
   try {
     const [h, m, al, ar, tr] = await Promise.all([a.health(), a.me(), a.albums(), a.artists(), a.tracks()]);
-    health.value = h;
-    me.value = m;
-    albums.value = al;
-    artists.value = ar;
-    tracks.value = tr;
-    libraryLoaded.value = true;
+    if (conn.value !== main) return;
+    const lib = { health: h, me: m, albums: al, artists: ar, tracks: tr };
+    showLibrary(lib);
+    synced.value = true;
     serverStatus.value = 'ok';
     onLibraryLoaded.forEach((f) => f());
-    void keepLibrary(a, { albums: al, artists: ar, tracks: tr }).catch(() => undefined);
+    // A backup server has its own id, so only the main one's list is kept.
+    if (!backup) await keepLibrary(main, lib).catch(() => undefined);
+    if (!conn.value) await forgetLibrary().catch(() => undefined);
   } catch (e) {
+    if (conn.value !== main) return;
     const status = (e as { status?: number }).status;
     serverStatus.value = status === 401 || status === 403 ? 'denied' : 'offline';
-    // Offline with downloads: open the library as it was last seen.
-    const kept = serverStatus.value === 'offline' && !libraryLoaded.value ? await keptLibrary(a).catch(() => null) : null;
-    if (kept) {
-      albums.value = kept.albums;
-      artists.value = kept.artists;
-      tracks.value = kept.tracks;
-      libraryLoaded.value = true;
-      onLibraryLoaded.forEach((f) => f());
-    }
+    // This device was signed out on the server: don't open with its library again.
+    if (serverStatus.value === 'denied') void forgetLibrary().catch(() => undefined);
   }
 }
 
@@ -246,6 +266,8 @@ export function disconnect(): void {
   artists.value = [];
   tracks.value = [];
   libraryLoaded.value = false;
+  synced.value = false;
+  void forgetLibrary().catch(() => undefined);
   serverStatus.value = 'none';
 }
 
@@ -266,6 +288,8 @@ export type Route =
   | { name: 'queue' }
   | { name: 'liked' }
   | { name: 'playlist'; id: string }
+  /** A playlist found online: its songs. */
+  | { name: 'onlinePlaylist'; list: import('./api').ExternalPlaylist }
   | { name: 'radio' }
   | { name: 'podcasts' }
   | { name: 'podcast'; feed: string }
@@ -274,13 +298,31 @@ export type Route =
 
 const nav = signal<{ stack: Route[]; at: number }>({ stack: [{ name: 'home' }], at: 0 });
 export const route = computed(() => nav.value.stack[nav.value.at]);
+/** Every page in the history. */
+export const pages = (): Route[] => nav.peek().stack;
 export const canBack = computed(() => nav.value.at > 0);
 export const canForward = computed(() => nav.value.at < nav.value.stack.length - 1);
 
-export function go(r: Route): void {
+/**
+ * How far down each visited page was scrolled, for going back to it. Pages are
+ * told apart by their place in the history, not by their name, so opening the
+ * same page anew starts at the top.
+ */
+const scrolls = new WeakMap<Route, number>();
+const contentBox = () => (typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.content'));
+const leave = () => {
+  const box = contentBox();
+  if (box) scrolls.set(route.value, box.scrollTop);
+};
+/** Where a page was scrolled to when it was left: 0 for one that wasn't open before. */
+export const scrollOf = (r: Route): number => scrolls.get(r) ?? 0;
+
+/** Opens a page. With `again`, `r` is a page from the history, opened as it was left. */
+export function go(r: Route, again = false): void {
   const { stack, at } = nav.value;
   if (JSON.stringify(stack[at]) === JSON.stringify(r)) return;
-  nav.value = { stack: [...stack.slice(0, at + 1), r].slice(-50), at: Math.min(at + 1, 49) };
+  leave();
+  nav.value = { stack: [...stack.slice(0, at + 1), again ? r : { ...r }].slice(-50), at: Math.min(at + 1, 49) };
 }
 
 /** Replaces the current route without adding history (e.g. typing in search). */
@@ -292,11 +334,21 @@ export function replace(r: Route): void {
 }
 
 export function back(): void {
-  if (canBack.value) nav.value = { ...nav.value, at: nav.value.at - 1 };
+  if (!canBack.value) return;
+  leave();
+  nav.value = { ...nav.value, at: nav.value.at - 1 };
 }
 
 export function forward(): void {
-  if (canForward.value) nav.value = { ...nav.value, at: nav.value.at + 1 };
+  if (!canForward.value) return;
+  leave();
+  nav.value = { ...nav.value, at: nav.value.at + 1 };
+}
+
+/** Forgets the pages visited, and leaves the one open if it shows what was searched for. */
+export function forgetHistory(): void {
+  const r = route.value;
+  nav.value = { stack: [r.name === 'search' || r.name === 'onlinePlaylist' ? { name: 'home' } : r], at: 0 };
 }
 
 // ---------- overlays and toasts ----------

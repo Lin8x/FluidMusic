@@ -270,7 +270,13 @@ data class Settings(
 }
 
 @Serializable
-data class Playlist(val id: String, val name: String, val tracks: List<String> = emptyList())
+data class Playlist(
+    val id: String,
+    val name: String,
+    val tracks: List<String> = emptyList(),
+    /** The online playlist it was downloaded from (see PlaylistDownload.kt). */
+    val online: OnlineList? = null,
+)
 
 @Serializable
 data class Clock(

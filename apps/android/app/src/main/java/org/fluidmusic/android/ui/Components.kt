@@ -1,5 +1,8 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.Vocals
+import org.fluidmusic.android.data.isInstrumental
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.shadow
@@ -26,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -216,6 +220,8 @@ fun Field(
     center: Boolean = false,
     big: Boolean = false,
     onDone: (() -> Unit)? = null,
+    /** What the × that empties the field is called; none without it. */
+    clear: String? = null,
 ) {
     val pal = P.pal
     BasicTextField(
@@ -237,9 +243,14 @@ fun Field(
         modifier = modifier.fillMaxWidth().height(if (big) 54.dp else 46.dp).clip(RoundedCornerShape(12.dp)).background(pal.ctl.color())
             .border(1.dp, pal.line2.color(), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth(), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
-                if (value.isEmpty()) Muted(placeholder, if (big) 17.sp else 15.sp)
-                inner()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
+                    if (value.isEmpty()) Muted(placeholder, if (big) 17.sp else 15.sp)
+                    inner()
+                }
+                if (clear != null && value.isNotEmpty()) Box(Modifier.size(32.dp).tappable { onChange("") }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, clear, Modifier.size(18.dp), tint = pal.muted.color())
+                }
             }
         },
     )
@@ -301,6 +312,33 @@ fun LikeButton(t: Track) {
     }
 }
 
+/** The line under a song's title, with the "Instrumental" label before it when it is one. */
+@Composable
+fun SongLine(instrumental: Boolean, line: @Composable () -> Unit) {
+    if (!instrumental) return line()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        InstrumentalTag()
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.weight(1f)) { line() }
+    }
+}
+
+@Composable
+fun InstrumentalTag() {
+    Box(Modifier.border(1.dp, P.pal.muted.color().copy(alpha = .5f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+        T("Instrumental", 11.sp, FontWeight.SemiBold, P.pal.ink2.color(), maxLines = 1)
+    }
+}
+
+/** Only instrumentals, or none; tap again for all songs. Hidden while there are none to filter. */
+@Composable
+fun VocalsChips(any: Boolean, value: Vocals?, change: (Vocals?) -> Unit) {
+    if (!any && value == null) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Vocals.entries.forEach { v -> FilterChipB(v.label, value == v) { change(if (value == v) null else v) } }
+    }
+}
+
 @Composable
 fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: String? = null, onRemove: (() -> Unit)? = null) {
     val app = LocalApp.current
@@ -322,12 +360,13 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: Strin
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)
-            ArtistLine(t.nameParts(app.knownArtists), " · " + (detail ?: t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t)))
+            SongLine(t.isInstrumental) { ArtistLine(t.nameParts(app.knownArtists), " · " + (detail ?: t.external?.let { "${it.source} · ${it.license}" } ?: formatFormat(t))) }
             // Being kept on this device, or waiting its turn.
             app.downloads.part(t)?.let { ProgressLine(it, Modifier.padding(top = 4.dp)) }
         }
         Muted(formatTime(t.duration_ms / 1000))
         LikeButton(t)
+        SaveIcon(t)
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color()) }
             SongMenu(menu, t, { menu = false }, onRemove)

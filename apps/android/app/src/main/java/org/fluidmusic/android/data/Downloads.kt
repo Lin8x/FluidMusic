@@ -114,7 +114,3 @@ class Downloads(private val root: File) {
         keys = emptySet()
     }
 }
-
-/** The library list as last seen, so the app opens offline when songs are downloaded. */
-@kotlinx.serialization.Serializable
-data class LibrarySnapshot(val server: String, val albums: List<Album>, val artists: List<Artist>, val tracks: List<Track>)

@@ -6,7 +6,7 @@ import { t } from '../lib/i18n';
 import { nowPlaying, playing, toggle } from '../lib/player';
 import { GENRES, favourites, isFavourite, playStation, radioAllowed, searchStations, stationImages, toggleFavourite } from '../lib/radio';
 import type { SavedStation } from '../lib/profiles';
-import { api } from '../lib/store';
+import { api, synced } from '../lib/store';
 
 type Any = Station | SavedStation;
 
@@ -79,7 +79,7 @@ export function RadioPage() {
       gone = true;
       clearTimeout(timer);
     };
-  }, [q, genre, allowed]);
+  }, [q, genre, allowed, synced.value]);
 
   if (!allowed) {
     return (

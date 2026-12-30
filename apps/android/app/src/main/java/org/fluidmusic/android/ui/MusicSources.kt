@@ -303,7 +303,7 @@ fun MusicSources(variant: String) {
         } else if (!canAskAgain(ctx)) ctx.startActivity(appSettings(ctx))
     }
     // Load, and keep loading while the library reads its folders; then refresh the library once.
-    LaunchedEffect(app.conn?.url, rev) {
+    LaunchedEffect(app.conn?.url, rev, app.synced) {
         var waited = false
         repeat(80) {
             val l = runCatching { app.api?.libraries() }.getOrNull() ?: return@LaunchedEffect

@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.isInstrumental
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import org.fluidmusic.android.data.formatFormat
 import org.fluidmusic.android.data.formatTime
 import org.fluidmusic.android.data.hasAbout
 import org.fluidmusic.android.data.infoTrack
+import org.fluidmusic.android.data.saveWay
 import org.fluidmusic.android.data.sourceName
 import org.fluidmusic.android.playback.Playback
 
@@ -152,8 +154,9 @@ private fun OnlineDetails(t: Track) {
             T("Description", 14.sp, FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
             SelectionContainer { T(it, 14.sp) }
         }
+        SaveButton(t, Modifier.padding(top = 16.dp))
         if (page != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (saveWay(t) != null) 10.dp else 16.dp))
             Btn("Open on ${t.external.source}") {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
             }
@@ -199,7 +202,7 @@ fun SongInfo(id: Long, found: Track? = null, image: String? = null) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     T("Song info", 24.sp, FontWeight.ExtraBold)
-                    ArtistLine(t.nameParts(app.knownArtists), before = "${t.displayTitle} · ")
+                    SongLine(t.isInstrumental) { ArtistLine(t.nameParts(app.knownArtists), before = "${t.displayTitle} · ") }
                 }
                 LikeButton(t)
             }

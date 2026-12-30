@@ -76,7 +76,7 @@ struct RadioView: View {
         }
         .navigationTitle("Radio")
         .searchable(text: $q, prompt: "Search stations by name, genre or city")
-        .task(id: "\(q)|\(genre ?? "")|\(radio.allowed)") { await load() }
+        .task(id: "\(q)|\(genre ?? "")|\(radio.allowed)|\(app.synced)") { await load() }
     }
 
     @ViewBuilder private var content: some View {
@@ -227,7 +227,7 @@ struct PodcastsView: View {
         }
         .navigationTitle("Podcasts")
         .navigationDestination(item: $path) { PodcastView(feed: $0) }
-        .task(id: "\(podcasts.allowed)-\(podcasts.subscriptions.count)") {
+        .task(id: "\(podcasts.allowed)-\(podcasts.subscriptions.count)-\(app.synced)") {
             // The feeds of the shows you follow, for New episodes and artwork.
             guard podcasts.allowed else { return }
             for s in podcasts.subscriptions.prefix(12) {

@@ -129,11 +129,3 @@ private final class PartWatcher: NSObject, URLSessionTaskDelegate, @unchecked Se
         }
     }
 }
-
-/// The library list as last seen, so the app opens offline when songs are downloaded.
-struct LibrarySnapshot: Codable {
-    var server: String
-    var albums: [Album]
-    var artists: [Artist]
-    var tracks: [Track]
-}

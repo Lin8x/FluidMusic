@@ -13,6 +13,8 @@ enum ServerStatus { case none, checking, ok, offline, denied }
 final class AppModel {
     /// What is typed in Search. Lives here so it survives the layout changing with the window.
     var searchText = ""
+    /// What the search found and how its page was left, for coming back to it.
+    @ObservationIgnored let search = SearchKept()
     /// Where a tap somewhere in the app wants to go, like an artist's name in Now playing.
     var goTo: GoTo?
     /// The server's YouTube downloader is on (nil until known, or when you can't manage it).
@@ -111,12 +113,18 @@ final class AppModel {
 
     /// At launch: the local library's address changes each run, so start it again.
     func resumeLocal() {
-        Task {
+        localStart = Task {
             if let c = try? await Task.detached(operation: { try AppModel.startLocal() }).value {
                 connect(c)
+            } else {
+                status = .offline
             }
+            localStart = nil
         }
     }
+
+    /// The start of this device's own library, until it runs. Playing waits for it (see Player.play).
+    @ObservationIgnored private(set) var localStart: Task<Void, Never>?
 
     func disconnect() {
         conn = nil
@@ -128,7 +136,9 @@ final class AppModel {
         artists = []
         tracks = []
         libraryLoaded = false
+        synced = false
         status = .none
+        forgetKept()
     }
 
     func addBackupServer(_ c: ServerConn) {
@@ -144,44 +154,85 @@ final class AppModel {
 
     private func reachable(_ c: ServerConn) async -> Bool { (try? await Api(conn: c).me()) != nil }
 
-    func refreshLibrary() {
+    /// The lists came from the server since the app started, not only from the copy kept here.
+    private(set) var synced = false
+    private var keptURL: URL { dir.appendingPathComponent("library.json") }
+
+    /// At launch: opens the library as it was last seen, while the server is still being asked.
+    func openKept() {
+        guard let c = conn else { return }
+        let key = KeptLibrary.key(c), url = keptURL
+        Task {
+            guard let k = await Task.detached(priority: .userInitiated, operation: { KeptLibrary.read(url, server: key) }).value else { return }
+            // The server was quicker, or you signed out meanwhile.
+            guard !libraryLoaded, let now = conn, KeptLibrary.key(now) == key else { return }
+            show(k)
+        }
+    }
+
+    private func show(_ k: KeptLibrary) {
+        health = k.health
+        me = k.me
+        albums = k.albums
+        artists = k.artists
+        tracks = k.tracks
+        libraryLoaded = true
+        fillPlaylists()
+    }
+
+    private func forgetKept() { try? FileManager.default.removeItem(at: keptURL) }
+
+    /// Gets the library from the server again. `quiet`: a try on its own, so it says nothing until it works.
+    @discardableResult
+    func refreshLibrary(quiet: Bool = false) -> Task<Void, Never> {
         Task {
             guard let main = conn else { return }
-            status = .checking
-            if await reachable(main) {
-                usingBackup = nil
-            } else {
-                usingBackup = nil
+            if !quiet { status = .checking }
+            var backup: ServerConn?
+            if !(await reachable(main)) {
                 for b in backupServers {
                     if await reachable(b) {
-                        usingBackup = b
+                        backup = b
                         break
                     }
                 }
             }
+            guard conn == main else { return }
+            usingBackup = backup
             guard let a = api else { return }
             do {
-                health = try await a.health()
-                me = try await a.me()
-                albums = try await a.albums()
-                artists = try await a.artists()
-                tracks = try await a.tracks()
-                libraryLoaded = true
+                async let h = a.health()
+                async let m = a.me()
+                async let al = a.albums()
+                async let ar = a.artists()
+                async let t = a.tracks()
+                let got = try await KeptLibrary(server: KeptLibrary.key(main), health: h, me: m, albums: al, artists: ar, tracks: t)
+                guard conn == main else { return }
+                show(got)
+                synced = true
                 status = .ok
-                if let server = downloadServer, !downloads.keys.isEmpty,
-                   let data = try? JSONEncoder().encode(LibrarySnapshot(server: server, albums: albums, artists: artists, tracks: tracks)) {
-                    writeFile("library.json", String(decoding: data, as: UTF8.self))
+                // A backup server has its own id, so only the main one's list is kept.
+                if backup == nil {
+                    let url = keptURL
+                    await Task.detached(priority: .utility) { try? got.write(url) }.value
+                    if conn == nil { forgetKept() }
                 }
-            } catch let e as ApiError {
-                status = (e.status == 401 || e.status == 403) ? .denied : .offline
-                openKeptLibrary()
             } catch {
-                status = .offline
-                openKeptLibrary()
+                guard conn == main else { return }
+                let code = (error as? ApiError)?.status
+                status = code == 401 || code == 403 ? .denied : .offline
+                // This device was signed out on the server: don't open with its library again.
+                if status == .denied { forgetKept() }
             }
         }
     }
 
+    /// An album's or artist's page from the library already here, until the server's answer comes (or when it can't).
+    func albumHere(_ id: Int64) -> AlbumDetail? { albumIn(id, albums: visibleAlbums, tracks: visibleTracks) }
+    func artistHere(_ id: Int64) -> ArtistDetail? { artistIn(id, artists: artists, albums: visibleAlbums, tracks: visibleTracks) }
+
+    /// Songs online being saved into your library.
+    @ObservationIgnored let saves = SongSaves()
     @ObservationIgnored lazy var downloads = Downloads(root: dir.appendingPathComponent("downloads", isDirectory: true))
 
     /// The server downloads belong to (the main one, even while a backup answers).
@@ -323,10 +374,21 @@ final class AppModel {
         guard let r = recordOf(id) else { return }
         data = (try? readData(profile: r, session: session)).flatMap { JSON.decode(ProfileData.self, $0) } ?? ProfileData()
         previewData = nil
+        // Nothing searched for carries over to another profile or decoy mode.
+        if let last = openedLast, last != [id, mode] { forgetSearch() }
+        openedLast = [id, mode]
         active = Active(id: id, session: session, mode: mode)
         unlocking = nil
         writeFile("last-profile", id)
         onActivated.forEach { $0() }
+        fillPlaylists()
+    }
+
+    @ObservationIgnored private var openedLast: [String]?
+
+    private func forgetSearch() {
+        searchText = ""
+        search.clear()
     }
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -533,12 +595,14 @@ final class AppModel {
         guard let a = active, a.mode == "normal", let d = readDecoyData() else { return }
         saveNow()
         previewData = d
+        forgetSearch()
         active?.preview = true
     }
 
     func exitPreview() {
         guard active?.preview == true else { return }
         previewData = nil
+        forgetSearch()
         active?.preview = false
     }
 
@@ -655,18 +719,6 @@ final class AppModel {
     /// Goes up when something was deleted, hidden or put back, so the lists of those look again.
     private(set) var deletedChanges = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
-
-    /// Offline with downloads: opens the library as it was last seen.
-    private func openKeptLibrary() {
-        guard status == .offline, !libraryLoaded, !downloads.keys.isEmpty,
-              let text = readFile("library.json"),
-              let kept = try? JSONDecoder().decode(LibrarySnapshot.self, from: Data(text.utf8)),
-              kept.server == downloadServer else { return }
-        albums = kept.albums
-        artists = kept.artists
-        tracks = kept.tracks
-        libraryLoaded = true
-    }
 
     func showToast(_ text: String, undo: (() -> Void)? = nil) {
         toast = text

@@ -39,6 +39,7 @@ struct FluidMusicApp: App {
         // Background tasks must be registered before the app finishes launching.
         u.registerBackgroundTask()
         _updates = State(initialValue: u)
+        a.openKept()
         if a.conn?.local == true { a.resumeLocal() } else if a.conn != nil { a.refreshLibrary() }
     }
 

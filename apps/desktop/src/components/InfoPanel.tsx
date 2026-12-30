@@ -1,7 +1,9 @@
 import { TrackArtists } from './ArtistLink';
+import { InstrumentalTag } from './Instrumental';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { Cover, TrackCover } from './Cover';
+import { SavePill } from './SaveSong';
 import { LyricsPanel } from './Lyrics';
 import { openEditLyrics, openFindLyrics } from './LyricsTools';
 import { canEditLyrics, loadLyrics, lyricsState } from '../lib/lyrics';
@@ -579,8 +581,10 @@ export function InfoPanel() {
               <TrackArtists t={tr} />
             </div>
             <div class="muted info-fmt">
+              <InstrumentalTag t={tr} />
               {[online ? tr.external!.source : fmtFormat(tr), tr.duration_ms ? fmtTime(tr.duration_ms / 1000) : null].filter(Boolean).join(' · ')}
             </div>
+            {online && <SavePill t={tr} onLeave={close} />}
           </div>
         </div>
         <div class="seg info-tabs" role="tablist">

@@ -66,6 +66,8 @@ struct SongFilter: Equatable {
     var show = SongShow.all
     /// Leave out remixes, live recordings and the like.
     var originals = false
+    /// Only instrumentals, none of them, or both.
+    var vocals = Vocals.all
 }
 
 private extension String {
@@ -209,6 +211,7 @@ func pickSongs(_ list: [ArtistSong], _ f: SongFilter) -> [ArtistSong] {
         if f.show == .mine && x.mine == nil { return false }
         if f.show == .new && x.mine != nil { return false }
         if f.originals && isVersion(x.title) { return false }
+        if f.vocals != .all && !f.vocals.fits(x.instrumental) { return false }
         if words.isEmpty { return true }
         let hay = fold("\(x.title) \(x.artist ?? "") \(x.release ?? "") \(x.date.prefix(4))").lowercased()
         return words.allSatisfy { hay.contains($0) }

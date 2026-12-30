@@ -1,6 +1,30 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.34.0] - 2026-12-29
+
+### Added
+- Download a whole playlist from YouTube or SoundCloud with one button, in Search or on the playlist's page. The songs become a playlist in your library with the same name and order, filling in as they arrive, up to 500 songs. On the desktop app, web, Android, iPhone and iPad. Update your server too (#112)
+- Instrumentals are labelled in song lists, and you can show only instrumentals or leave them out. On the desktop app, web, Android, iPhone and iPad (#111)
+## [0.33.0] - 2026-12-29
+
+### Added
+- Open a playlist you found on YouTube, Spotify or SoundCloud to see its songs. YouTube's play from the one you press, on through the list, and you can save any of them or the whole playlist. On the desktop app, web, Android, iPhone and iPad. Update your server too (#108)
+
+### Changed
+- The app opens at once with your library as you last saw it, and refreshes it in the background, so your profile, settings and other pages work while it loads or when you're offline (#109)
+
+### Fixed
+- Going back to a search, or returning to Search from another page, shows it as you left it instead of starting over (#108)
+## [0.32.0] - 2026-12-28
+
+### Added
+- Save a song you're playing or looking at when it isn't in your library: from the player, Now playing, Song info, song lists or the song's menu, with its progress on the button. On the desktop app, web, Android, iPhone and iPad (#104)
+- Search playlists on YouTube, Spotify and SoundCloud on Android, iPhone and iPad too, and choose Playlists under "Search in" on every app to see only playlists. Update your server too (#105)
+- With Crossfade on, pressing a song, Next or Back blends into the new song instead of cutting to it (#102)
+
+### Fixed
+- On Android, pressing a song's title no longer opens the artist (#103)
 ## [0.31.0] - 2026-12-26
 
 ### Added

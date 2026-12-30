@@ -14,6 +14,25 @@ export interface Playlist {
   name: string;
   /** Track keys (`server|id`), in order. */
   tracks: string[];
+  /** The online playlist it was downloaded from (see playlistDownload.ts). */
+  online?: OnlineList;
+}
+
+export interface OnlineList {
+  url: string;
+  /** The server its songs are saved on (see serverKey). */
+  server: string;
+  /** Its songs, in order. */
+  songs: OnlineSong[];
+}
+
+/** A song of an online playlist: what to look for until it's in the library, then its track key. */
+export interface OnlineSong {
+  url: string;
+  title?: string;
+  artist?: string;
+  ms?: number;
+  key?: string;
 }
 
 /**
@@ -500,7 +519,7 @@ export function toggleLike(t: Pick<Track, 'id'>): void {
   updateData((d) => ({ ...d, likes: d.likes.includes(k) ? d.likes.filter((x) => x !== k) : [k, ...d.likes] }));
 }
 
-function newId(): string {
+export function newId(): string {
   const b = new Uint8Array(8);
   crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');

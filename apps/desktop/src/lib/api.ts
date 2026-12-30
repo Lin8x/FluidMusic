@@ -81,6 +81,17 @@ export interface ArtistProfile {
 }
 
 /** A playlist found on YouTube, Spotify or SoundCloud. */
+/** What's in a playlist found online. */
+export interface OnlinePlaylist {
+  title: string | null;
+  owner: string | null;
+  /** How many songs the service says it has. */
+  count: number | null;
+  songs: ExternalHit[];
+  /** It has more songs than were read. */
+  more: boolean;
+  lookups: Lookup[];
+}
 export interface ExternalPlaylist {
   service: string;
   id: string;
@@ -103,6 +114,17 @@ export interface WatchStream {
   mime: string;
   title: string | null;
   duration_ms: number | null;
+}
+
+/** A playlist download that started: each song is its own download. */
+export interface PlaylistStart {
+  title: string | null;
+  count: number;
+  already: number;
+  /** How many songs the playlist has, when that's known (servers from 0.34). */
+  total?: number | null;
+  /** In the playlist's order. */
+  jobs: DownloadJob[];
 }
 
 /** yt-dlp on the server (Settings › Sources › Download tools). */
@@ -1132,6 +1154,10 @@ export class Api {
       corrected?: string | null;
     }>("POST", "/api/external/search", r);
 
+  /** The songs of a playlist found online (404 or 405 from an older server). */
+  externalPlaylist = (r: import("./services").PlaylistRequest) =>
+    this.req<OnlinePlaylist>("POST", "/api/external/playlist", r);
+
   /** Artists that sound like yours (Deezer, through your server), leaving out `skip`. */
   externalSimilar = (artists: string[], skip: string[] = []) =>
     this.req<{ artists: { name: string; like: string }[]; lookups: Lookup[] }>(
@@ -1171,7 +1197,7 @@ export class Api {
   removeSiteDownload = (id: string) => this.req<{ removed: boolean }>("DELETE", `/api/downloads/${encodeURIComponent(id)}`);
   /** Every song of a playlist, each its own download; songs you have are skipped. */
   startPlaylistDownload = (url: string, video: boolean) =>
-    this.req<{ title: string | null; count: number; already: number; jobs: DownloadJob[] }>(
+    this.req<PlaylistStart>(
       "POST",
       "/api/downloads/playlist",
       { url, video },

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,7 +134,15 @@ class AppState(private val ctx: Context) {
     }
 
     /** At start: the local library's address changes each run, so start it again. */
-    fun resumeLocal(): Job = scope.launch {
+    fun resumeLocal() {
+        localStart = scope.launch { startAgain() }
+    }
+
+    /** The start of this device's own library, until it runs. Playing waits for it (see Playback.playTracks). */
+    var localStart: Job? = null
+        private set
+
+    private suspend fun startAgain() {
         try {
             val c = startLocal()
             conn = c
@@ -154,7 +163,9 @@ class AppState(private val ctx: Context) {
         artists = emptyList()
         tracks = emptyList()
         libraryLoaded = false
+        synced = false
         status = ServerStatus.None
+        scope.launch(Dispatchers.IO) { kept.clear() }
     }
 
     // ---------- library ----------
@@ -172,44 +183,76 @@ class AppState(private val ctx: Context) {
     /** The server downloads belong to (the main one, even while a backup answers). */
     val downloadServer get() = conn?.takeIf { !it.local }?.url
 
+    /** The lists came from the server since the app started, not only from the copy kept here. */
+    var synced by mutableStateOf(false)
+        private set
+
+    private val kept by lazy {
+        // Older versions kept it here, only for people with downloads. This device's own library lives in a folder of that name.
+        File(files, "library").takeIf { it.isFile }?.delete()
+        KeptLibraryFile(File(files, "library-list"), SecureBox::seal, SecureBox::open)
+    }
+
+    /** At start: opens the library as it was last seen, while the server is still being asked. */
+    fun openKept(): Job = scope.launch {
+        val key = keptKey(conn ?: return@launch)
+        val k = withContext(Dispatchers.IO) { kept.read(key) } ?: return@launch
+        // The server was quicker, or you signed out meanwhile.
+        if (libraryLoaded || conn?.let(::keptKey) != key) return@launch
+        show(k)
+    }
+
+    private fun show(k: KeptLibrary) {
+        health = k.health
+        me = k.me
+        albums = k.albums
+        artists = k.artists
+        tracks = k.tracks
+        libraryLoaded = true
+        fillPlaylists()
+    }
+
     private suspend fun reachable(c: ServerConn) = runCatching { Api(c).me() }.isSuccess
 
-    fun refreshLibrary(): Job = scope.launch {
+    /** Everything the library shows, all at once and off the main thread (big lists take a moment to read). */
+    private suspend fun fetch(a: Api, key: String): KeptLibrary = withContext(Dispatchers.IO) {
+        val h = async { a.health() }
+        val m = async { a.me() }
+        val al = async { a.albums() }
+        val ar = async { a.artists() }
+        val t = async { a.tracks() }
+        KeptLibrary(key, h.await(), m.await(), al.await(), ar.await(), t.await())
+    }
+
+    /** Gets the library from the server again. [quiet]: a try on its own, so it says nothing until it works. */
+    fun refreshLibrary(quiet: Boolean = false): Job = scope.launch {
         val main = conn ?: return@launch
-        status = ServerStatus.Checking
-        usingBackup = if (reachable(main)) null else backupServers.firstOrNull { reachable(it) }
+        if (!quiet) status = ServerStatus.Checking
+        val backup = if (reachable(main)) null else backupServers.firstOrNull { reachable(it) }
+        if (conn != main) return@launch
+        usingBackup = backup
         val a = api ?: return@launch
         try {
-            health = a.health()
-            me = a.me()
-            albums = a.albums()
-            artists = a.artists()
-            tracks = a.tracks()
-            libraryLoaded = true
+            val got = fetch(a, keptKey(main))
+            if (conn != main) return@launch
+            show(got)
+            synced = true
             status = ServerStatus.Ok
             migrateServerKeys()
-            val server = downloadServer
-            if (server != null && downloads.keys.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    writeSecret("library", json.encodeToString(LibrarySnapshot.serializer(), LibrarySnapshot(server, albums, artists, tracks)))
-                }
-            }
+            // A backup server has its own id, so only the main one's list is kept.
+            if (backup == null) withContext(Dispatchers.IO) { runCatching { kept.write(got) } }
         } catch (e: ApiException) {
+            if (conn != main) return@launch
             status = if (e.status == 401 || e.status == 403) ServerStatus.Denied else ServerStatus.Offline
-            // Offline with downloads: open the library as it was last seen.
-            if (status == ServerStatus.Offline && !libraryLoaded && downloads.keys.isNotEmpty()) {
-                val kept = withContext(Dispatchers.IO) { readSecret("library") }
-                    ?.let { runCatching { json.decodeFromString(LibrarySnapshot.serializer(), it) }.getOrNull() }
-                    ?.takeIf { it.server == downloadServer }
-                if (kept != null) {
-                    albums = kept.albums
-                    artists = kept.artists
-                    tracks = kept.tracks
-                    libraryLoaded = true
-                }
-            }
+            // This device was signed out on the server: don't open with its library again.
+            if (status == ServerStatus.Denied) withContext(Dispatchers.IO) { kept.clear() }
         }
+        if (conn == null) withContext(Dispatchers.IO) { kept.clear() }
     }
+
+    /** An album's or artist's page from the library already here, until the server's answer comes (or when it can't). */
+    fun albumHere(id: Long): AlbumDetail? = albumIn(id, visibleAlbums, allVisibleTracks)
+    fun artistHere(id: Long): ArtistDetail? = artistIn(id, artists, visibleAlbums, allVisibleTracks)
 
     /** Likes and playlists are keyed by the server's stable id. */
     val serverKey by derivedStateOf { health?.id ?: conn?.url ?: "" }
@@ -251,13 +294,20 @@ class AppState(private val ctx: Context) {
 
     private fun parseData(s: String): ProfileData = runCatching { json.decodeFromString(ProfileData.serializer(), s) }.getOrDefault(ProfileData())
 
+    /** Called when what's open changes to another profile, or into or out of decoy mode: nothing searched for carries over. */
+    val onOtherProfile = mutableListOf<() -> Unit>()
+    private var openedLast: Pair<String, String>? = null
+
     private fun activate(id: String, session: Session, mode: String) {
+        if (openedLast != null && openedLast != id to mode) onOtherProfile.forEach { it() }
+        openedLast = id to mode
         data = parseData(vRead(recordOf(id), session))
         previewData = null
         active = Active(id, session, mode)
         unlocking = null
         writeFile("last-profile", id)
         onActivated.forEach { it() }
+        fillPlaylists()
     }
 
     /** Called when a profile opens (sync and backups listen). */
@@ -444,6 +494,7 @@ class AppState(private val ctx: Context) {
         val a = normal()
         val d = readDecoyData() ?: return
         saveNow()
+        onOtherProfile.forEach { it() }
         previewData = d
         active = a.copy(preview = true)
     }
@@ -451,6 +502,7 @@ class AppState(private val ctx: Context) {
     fun exitPreview() {
         val a = active ?: return
         if (!a.preview) return
+        onOtherProfile.forEach { it() }
         previewData = null
         active = a.copy(preview = false)
     }
@@ -478,6 +530,37 @@ class AppState(private val ctx: Context) {
         val id = SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) }
         update { it.copy(playlists = it.playlists + Playlist(id, name.trim().ifEmpty { "New playlist" }, add.map(::trackKey))) }
         return id
+    }
+
+    /** Your playlist made from this online one, if you downloaded it here. */
+    fun downloadedList(url: String): Playlist? {
+        val k = listKey(url) ?: return null
+        return viewData.playlists.firstOrNull { p -> p.online?.let { it.server == serverKey && listKey(it.url) == k } == true }
+    }
+
+    /** Makes the online playlist one of yours, or adds its new songs to it. The songs join as they arrive. */
+    fun keepOnlineList(url: String, title: String, songs: List<OnlineSong>) {
+        val mine = downloadedList(url)
+        if (mine?.online == null) {
+            val id = SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) }
+            val name = title.trim().take(80).ifEmpty { "New playlist" }
+            update { it.copy(playlists = it.playlists + Playlist(id, name, online = OnlineList(url.trim(), serverKey, songs))) }
+        } else {
+            val online = mine.online.copy(songs = moreSongs(mine.online.songs, songs))
+            update { d -> d.copy(playlists = d.playlists.map { if (it.id == mine.id) it.copy(online = online) else it }) }
+        }
+        fillPlaylists()
+    }
+
+    /** Puts every song that has arrived into the playlists waiting for it. */
+    private fun fillPlaylists() {
+        if (active == null || active?.preview == true || inDecoy || !libraryLoaded) return
+        fun waits(p: Playlist) = p.online?.let { o -> o.server == serverKey && o.songs.any { it.key == null } } == true
+        if (data.playlists.none(::waits)) return
+        val next = data.playlists.map { p ->
+            if (!waits(p)) p else fillPlaylist(p) { s -> owned.copyOf(s.url, s.title, s.artist, s.ms)?.let(::trackKey) }
+        }
+        if (next != data.playlists) update { it.copy(playlists = next) }
     }
 
     fun addToPlaylist(id: String, add: List<Track>) = update { d ->

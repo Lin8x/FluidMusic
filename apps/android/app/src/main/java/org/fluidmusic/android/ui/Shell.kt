@@ -74,6 +74,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import org.fluidmusic.android.data.Net
+import org.fluidmusic.android.data.ServerStatus
+import org.fluidmusic.android.data.retryWait
 
 private data class Tab(val label: String, val icon: ImageVector, val route: Route)
 
@@ -97,7 +103,7 @@ private fun isTab(r: Route, t: Tab) = when (t.route) {
     Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist || r is Route.ArtistNamed || r is Route.ArtistAdd ||
         r == Route.Songs || r == Route.Hidden || r == Route.Liked || r is Route.Playlist
     Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
-    is Route.Search -> r is Route.Search
+    is Route.Search -> r is Route.Search || r is Route.OnlinePlaylist
     is Route.Settings -> r is Route.Settings
     else -> r == t.route
 }
@@ -107,7 +113,7 @@ private fun Body(sync: Sync, backups: Backups) {
     when (val r = Nav.current) {
         Route.Home -> Home()
         Route.Library -> Library()
-        is Route.Search -> Search(r.q, r.within)
+        is Route.Search -> androidx.compose.runtime.key(r) { Search(r.page) }
         Route.Albums -> Albums()
         is Route.Album -> AlbumScreen(r.id)
         Route.Artists -> Artists()
@@ -121,6 +127,7 @@ private fun Body(sync: Sync, backups: Backups) {
         is Route.Lyrics -> LyricsScreen(r.id, r.edit)
         Route.Liked -> Liked()
         is Route.Playlist -> PlaylistScreen(r.id)
+        is Route.OnlinePlaylist -> OnlinePlaylistScreen(r.list)
         Route.Queue -> QueueScreen()
         Route.Radio -> RadioScreen()
         Route.Podcasts -> PodcastsScreen()
@@ -161,6 +168,7 @@ fun MiniPlayer(compact: Boolean = false) {
                 }
             }
             LikeButton(t)
+            SaveIcon(t)
             // On phones these live in Now playing, leaving room for the title.
             if (!compact) {
                 IconButton(onClick = { playOn = true }) { Icon(Icons.Filled.Speaker, "Play on", tint = if (r.target != null) P.pal.accentInk.color() else P.pal.ink2.color()) }
@@ -289,6 +297,18 @@ fun Shell(sync: Sync, backups: Backups) {
         while (true) {
             runCatching { app.following.check() }
             kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
+    // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
+    val screen = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(app.status == ServerStatus.Offline, Net.internet, app.conn) {
+        if (app.status != ServerStatus.Offline) return@LaunchedEffect
+        screen.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var tries = 0
+            while (true) {
+                kotlinx.coroutines.delay(retryWait(tries++))
+                app.refreshLibrary(quiet = true).join()
+            }
         }
     }
     Column(Modifier.fillMaxSize().background(P.pal.bg.color())) {

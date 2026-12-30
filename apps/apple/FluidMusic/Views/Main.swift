@@ -59,6 +59,8 @@ enum Dest: Hashable {
     case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden,
          /// An artist who may not be in your library, by name.
          artistNamed(String),
+         /// A playlist found online: its songs.
+         onlinePlaylist(ExternalPlaylist),
          /// Song info for a song that isn't in your library, with its picture's id when it isn't the song's own.
          foundInfo(Track, image: String? = nil)
 }
@@ -87,6 +89,7 @@ struct MainView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
     @State private var section: AppSection? = .home
     @State private var path = NavigationPath()
     /// The phone layout's tabs, each with its own stack.
@@ -141,9 +144,23 @@ struct MainView: View {
         .ignoresSafeArea(.keyboard)
         .background(pal.bg)
         .foregroundStyle(pal.ink)
+        // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
+        .task(id: "\(app.status == .offline)-\(Net.shared.internet)-\(phase == .active)") {
+            guard app.status == .offline, phase == .active else { return }
+            var tries = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(retryWait(tries) * 1_000_000_000))
+                if Task.isCancelled { return }
+                tries += 1
+                await app.refreshLibrary(quiet: true).value
+            }
+        }
         .onChange(of: app.inDecoy) { _, on in
             if on && (section == .radio || section == .podcasts) { section = .home }
             if on && (tab == .radio || tab == .podcasts) { tab = .home }
+            // What was searched for doesn't carry over.
+            paths[.search] = nil
+            if section == .search { path = NavigationPath() }
         }
     }
 
@@ -354,6 +371,7 @@ struct DestView: View {
         case let .foundInfo(t, image): SongInfoView(id: t.id, found: t, image: image)
         case .hidden: HiddenView()
         case let .artistNamed(name): NamedArtistView(name: name)
+        case let .onlinePlaylist(p): OnlinePlaylistView(list: p)
         }
     }
 }
@@ -389,6 +407,7 @@ struct MiniPlayer: View {
                     }
                     .tapRow { showNow = true }
                     LikeButton(track: t)
+                    SaveIcon(track: t).font(.title3)
                     let isPlaying = remote.target != nil ? (remote.targetState?.playing ?? false) : player.playing
                     Button { player.toggle() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2) }
                         .accessibilityLabel(isPlaying ? "Pause" : "Play")
@@ -517,9 +536,8 @@ struct AlbumView: View {
 
     var body: some View {
         ScrollView {
-            if missing {
-                Text("Album not found").font(.title2).padding(32)
-            } else if let d = detail {
+            // What's already here shows at once, and stays when the server can't be reached.
+            if let d = app.albumVisible(id) ? detail ?? app.albumHere(id) : nil {
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Album", title: d.album.title, sub: nil, by: d.album.album_artist == nil ? [] : d.album.nameParts(known: app.knownArtists),
                          meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
@@ -528,11 +546,14 @@ struct AlbumView: View {
                     LazyVStack { ForEach(d.tracks.indices, id: \.self) { i in TrackRow(list: d.tracks, i: i, numbered: true) } }
                 }
                 .padding()
+            } else if missing {
+                Text("Album not found").font(.title2).padding(32)
             } else {
                 ProgressView().padding(40)
             }
         }
-        .task(id: "\(id)-\(app.inDecoy)") {
+        .task(id: "\(id)-\(app.inDecoy)-\(app.synced)") {
+            missing = false
             guard app.albumVisible(id) else { missing = true; return }
             do { detail = try await app.api?.album(id) } catch { missing = true }
         }
@@ -574,7 +595,8 @@ struct ArtistView: View {
 
     var body: some View {
         ScrollView {
-            if let d = detail, !(d.tracks.isEmpty && d.albums.isEmpty) {
+            // What's already here shows at once, and stays when the server can't be reached.
+            if let d = detail ?? app.artistHere(id), !(d.tracks.isEmpty && d.albums.isEmpty) {
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Artist", title: d.artist.name, sub: nil, meta: "\(d.albums.count) albums · \(d.tracks.count) songs",
                          cover: AnyView(CoverView(trackId: d.albums.first?.cover_track_id ?? d.tracks.first?.id, seed: d.artist.name, round: true)),
@@ -602,14 +624,14 @@ struct ArtistView: View {
             }
         }
         .environment(\.onArtist, .artist(id))
-        .sheet(isPresented: $merging) { MergeArtistsView(name: detail?.artist.name ?? "", id: id) }
+        .sheet(isPresented: $merging) { MergeArtistsView(name: (detail ?? app.artistHere(id))?.artist.name ?? "", id: id) }
         .sheet(item: $deleting, onDismiss: { if leaving { dismiss() } else { Task { await load() } } }) { ask in
             DeleteSongSheet(ask: ask) {
                 // Nothing left to show, unless songs by others keep the artist here.
                 if case .artist(let d) = ask, d.songsByOthers == 0 { leaving = true }
             }
         }
-        .task(id: "\(id)-\(app.inDecoy)") { await load() }
+        .task(id: "\(id)-\(app.inDecoy)-\(app.synced)") { await load() }
     }
 
     private func load() async {
@@ -634,20 +656,27 @@ struct SongsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
 
+    @State private var vocals = Vocals.all
+    @State private var anyInstrumental = false
+
     var body: some View {
-        let list = app.visibleTracks
+        let all = app.visibleTracks
+        // Play and Shuffle play what's shown.
+        let list = vocals == .all ? all : all.filter { vocals.fits($0.instrumental) }
         List {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     FMButton(title: "Play", primary: true) { player.play(list) }
                     FMButton(title: "Shuffle") { player.shufflePlay(list) }
                 }
+                VocalsChips(any: anyInstrumental, value: $vocals)
                 LibraryDownloads()
             }
             ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) }
         }
         .listStyle(.plain)
         .navigationTitle("Songs")
+        .task(id: all.count) { anyInstrumental = all.contains { $0.instrumental } }
     }
 }
 
@@ -660,12 +689,17 @@ struct SearchView: View {
         get { app.searchText }
         nonmutating set { app.searchText = newValue }
     }
-    @State private var res: SearchResults?
-    @State private var ext: ExternalResult?
-    @State private var plug: [Track] = []
-    /// Show only playlists. Stays as you set it while you type.
-    @State private var onlyLists = false
-    @State private var allLists = false
+    /// What was found, kept the same way.
+    private var kept: SearchKept { app.search }
+    private var res: SearchResults? { kept.res }
+    private var ext: ExternalResult? { kept.ext }
+    private var plug: [Track] { kept.plug.filter { kept.vocals.fits($0.instrumental) } }
+    /// Whether anything found is an instrumental, so there's something to filter.
+    private var anyInstrumental: Bool {
+        (kept.res?.tracks.contains { $0.instrumental } ?? false) || kept.plug.contains { $0.instrumental } || (kept.ext?.results.contains { $0.instrumental } ?? false)
+    }
+    private var onlyLists: Bool { kept.onlyLists }
+    private var allLists: Bool { kept.allLists }
 
     private var myLists: [Playlist] { app.viewData.playlists.filter { nameMatches($0.name, q) } }
     private var foundLists: [ExternalPlaylist] { ext?.playlists ?? [] }
@@ -679,7 +713,7 @@ struct SearchView: View {
         }
         ForEach(onlyLists || allLists ? found : Array(found.prefix(4))) { p in ExternalPlaylistRow(list: p) }
         if found.count > 4 && !onlyLists {
-            Button(allLists ? "Show fewer" : "See \(found.count - 4) more") { allLists.toggle() }.font(.footnote.bold())
+            Button(allLists ? "Show fewer" : "See \(found.count - 4) more") { kept.allLists.toggle() }.font(.footnote.bold())
         }
         if onlyLists && mine.isEmpty && found.isEmpty {
             Text("No playlists found yet. Try fewer words.").foregroundStyle(pal.muted)
@@ -694,21 +728,23 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 14) {
                 RecentSearches(typed: q) { q = $0 }
                 if !q.isEmpty {
-                    Picker("Search in", selection: $onlyLists) {
+                    Picker("Search in", selection: Binding(get: { kept.onlyLists }, set: { kept.onlyLists = $0 })) {
                         Text("Everything").tag(false)
                         Text("Playlists").tag(true)
                     }
                     .pickerStyle(.segmented)
+                    if !onlyLists { VocalsChips(any: anyInstrumental, value: Binding(get: { kept.vocals }, set: { kept.vocals = $0 })) }
                 }
                 if onlyLists && !q.isEmpty {
                     playlists
                 } else if let r = res, !q.isEmpty {
-                    if r.tracks.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
+                    let songs = r.tracks.filter { kept.vocals.fits($0.instrumental) }
+                    if songs.isEmpty && r.albums.isEmpty && r.artists.isEmpty {
                         Text("No songs, albums or artists match. Check the spelling or try fewer words.").foregroundStyle(pal.muted)
                     }
-                    if !r.tracks.isEmpty {
+                    if !songs.isEmpty {
                         Text("Songs").font(.title2.bold())
-                        ForEach(Array(r.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: r.tracks, i: i) }
+                        ForEach(Array(songs.prefix(10).indices), id: \.self) { i in TrackRow(list: songs, i: i) }
                     }
                     if !r.albums.isEmpty {
                         Text("Albums").font(.title2.bold())
@@ -733,9 +769,10 @@ struct SearchView: View {
                     ForEach(plug.indices, id: \.self) { i in PluginSongRow(list: plug, i: i) }
                 }
                 if let x = ext, !q.isEmpty {
-                    if !onlyLists && !x.results.isEmpty {
+                    let hits = x.results.filter { kept.vocals.fits($0.instrumental) }
+                    if !onlyLists && !hits.isEmpty {
                         Text("On other services").font(.title2.bold()).padding(.top, 6)
-                        ForEach(x.results) { h in ExternalSongRow(hit: h) }
+                        ForEach(hits) { h in ExternalSongRow(hit: h) }
                     }
                     ForEach(x.sources.filter { $0.error != nil }, id: \.service) { s in
                         Text("\(externalNames[s.service] ?? s.service): \(s.error ?? "")").font(.footnote).foregroundStyle(pal.muted)
@@ -744,16 +781,20 @@ struct SearchView: View {
             }
             .padding()
         }
-        .onChange(of: q) { allLists = false }
+        .onChange(of: q) { kept.allLists = false }
         .task(id: app.canManage) { await app.checkDownloader() }
         .task(id: "ext-\(q)-\(app.inDecoy)") {
-            guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { ext = nil; return }
+            guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { kept.ext = nil; kept.extFor = nil; return }
+            // Back at this search: it has its answers.
+            let key = "\(api.conn.url) \(req.youtube) \(req.spotify != nil) \(req.soundcloud != nil) \(req.q)"
+            if kept.extFor == key { return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             if Task.isCancelled { return }
             var ask = SearchTaste.shared.with(req, app: app)
             ask.playlists = true
             if let r = try? await api.externalSearch(ask) {
-                ext = r
+                kept.ext = r
+                kept.extFor = key
                 app.logLookups(r.lookups)
             }
             if !Task.isCancelled { await SearchTaste.shared.refresh(app: app) }
@@ -761,14 +802,18 @@ struct SearchView: View {
         .task(id: "plug-\(q)-\(app.inDecoy)") {
             // Free music sources from Settings › Plugins (an older server has none).
             let text = q.trimmingCharacters(in: .whitespaces)
-            guard !app.inDecoy, text.count >= 2, let api = app.api else { plug = []; return }
+            guard !app.inDecoy, text.count >= 2, let api = app.api else { kept.plug = []; kept.plugFor = nil; return }
+            let key = "\(api.conn.url) \(text)"
+            if kept.plugFor == key { return }
             try? await Task.sleep(nanoseconds: 600_000_000)
             if Task.isCancelled { return }
             if let r = try? await api.pluginSearch(text) {
-                plug = r.suggestions.map(\.track)
+                kept.plug = r.suggestions.map(\.track)
+                kept.plugFor = key
                 app.logLookups(r.lookups)
-            } else {
-                plug = []
+            } else if !Task.isCancelled {
+                kept.plug = []
+                kept.plugFor = nil
             }
         }
         .navigationTitle("Search")
@@ -782,10 +827,12 @@ struct SearchView: View {
         .onDisappear { app.rememberSearch(q) }
         .task(id: "\(q)-\(app.inDecoy)") {
             let text = q.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else { res = nil; return }
+            guard !text.isEmpty else { kept.res = nil; return }
             try? await Task.sleep(nanoseconds: 200_000_000)
             if Task.isCancelled { return }
-            res = (try? await app.api?.search(text)).map(app.filter)
+            let r = (try? await app.api?.search(text)).map(app.filter)
+            // Left before it answered: what's there stays.
+            if !Task.isCancelled { kept.res = r }
         }
     }
 }
@@ -829,7 +876,8 @@ struct PlaylistView: View {
                         DownloadButton(list: list)
                         if app.active?.preview != true { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
-                    if list.isEmpty { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
+                    if p.online != nil { StillComing(list: p) }
+                    if list.isEmpty && p.online == nil { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
                     LazyVStack {
                         ForEach(list.indices, id: \.self) { i in
                             TrackRow(list: list, i: i, onRemove: app.active?.preview == true ? nil : { app.removeFromPlaylist(id, at: i) })
@@ -1003,8 +1051,11 @@ struct NowPlayingView: View {
             }
             controls(t)
                 .frame(maxWidth: .infinity)
+            if t.external != nil { SaveButton(track: t).buttonStyle(.bordered).buttonBorderShape(.capsule).frame(maxWidth: .infinity) }
             HStack {
-                Text(trackFormat(t)).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
+                // "Not saved" goes once it is.
+                let kept = t.external?.id.hasPrefix("yt-") == true && app.saves.state(app, t)?.done == true
+                Text(kept ? t.external?.source ?? "" : trackFormat(t)).font(.footnote).foregroundStyle(pal.muted).lineLimit(1)
                 Spacer()
                 LikeButton(track: t)
                 if t.isLibrary {

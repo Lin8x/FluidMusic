@@ -23,7 +23,7 @@ import { feeds, loadFeed, podcastsAllowed, subscriptions } from '../lib/podcasts
 import { favourites, loadStationImages, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
 import { inDecoy } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
-import { go, libraryLoaded, me, overlay, refreshLibrary, serverStatus } from '../lib/store';
+import { go, libraryLoaded, me, overlay, refreshLibrary, serverStatus, synced } from '../lib/store';
 import { NET_TEXT, netState } from '../lib/net';
 import { EmptyDecoy, Loading, Offline } from './Library';
 
@@ -49,10 +49,10 @@ function useSavedArt() {
     if (podsOn) void (async () => {
       for (const p of pods.slice(0, 12)) await loadFeed(p.feed);
     })();
-  }, [podsOn, pods.length]);
+  }, [podsOn, pods.length, synced.value]);
   useEffect(() => {
     if (radioOn) void loadStationImages(stations.slice(0, 12));
-  }, [radioOn, stations.length]);
+  }, [radioOn, stations.length, synced.value]);
 }
 
 /** A followed show's artwork, once its feed is read. */
@@ -153,6 +153,16 @@ export function Home() {
 /** No internet, or the server out of reach: says what still works, and that it comes back on its own. */
 export function NetBanner() {
   const st = netState.value;
+  if (serverStatus.value === 'denied') {
+    return (
+      <div class="net-banner denied" role="status">
+        <span>Sign in to your server again. It no longer accepts this device’s token. It may have been revoked.</span>
+        <button class="b btn sm" onClick={() => go({ name: 'settings', section: 'server' })}>
+          Server settings
+        </button>
+      </div>
+    );
+  }
   if (st === 'ok') return null;
   return (
     <div class={`net-banner ${st}`} role="status">
@@ -190,7 +200,7 @@ function MadeForYou() {
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function NewToYou() {
-  useEffect(() => void loadSuggestions(), [discoveryAllowed.value]);
+  useEffect(() => void loadSuggestions(), [discoveryAllowed.value, synced.value]);
   if (!discoveryAllowed.value || !suggestions.value.length) return null;
   const list = suggestions.value.map(suggestionTrack);
   return (
@@ -298,11 +308,11 @@ const GENRE_LOOK: Record<string, [string, string]> = {
 function EmptyHome() {
   const [stations, setStations] = useState<Station[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  useEffect(() => void loadSuggestions(), [discoveryAllowed.value]);
+  useEffect(() => void loadSuggestions(), [discoveryAllowed.value, synced.value]);
   useEffect(() => {
     if (!radioAllowed.value) return;
     searchStations({}).then((s) => setStations(s.slice(0, 14)), () => setStations([]));
-  }, [radioAllowed.value]);
+  }, [radioAllowed.value, synced.value]);
   const free = discoveryAllowed.value ? suggestions.value.map(suggestionTrack) : [];
   const pods = subscriptions.value;
   const playGenre = async (g: string) => {

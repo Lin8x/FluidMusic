@@ -15,6 +15,7 @@ import { Cover } from './Cover';
 import { playExternal } from './EmbedPlayer';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
+import { InstrumentalTag } from './Instrumental';
 import { openHitInfo } from '../lib/info';
 import { t as tr } from '../lib/i18n';
 import { SaveButtons, canSave } from './PasteLink';
@@ -26,17 +27,19 @@ export function useOwned() {
   return (h: { url?: string | null; title: string | null; artist?: string | null; duration_ms?: number | null }) => ownedCopy(idx, h);
 }
 
-export function FoundRow({ h, mine, extra }: { h: ExternalHit; mine: Track | null; extra?: string }) {
+/** `play`: what pressing it does, when it isn't playing just this song. */
+export function FoundRow({ h, mine, extra, play }: { h: ExternalHit; mine: Track | null; extra?: string; play?: () => void }) {
   const name = EXTERNAL_NAMES[h.service] ?? h.service;
   return (
     <div class={`found-row${mine ? ' have' : ''}`}>
-      <button class="b hv found-main" onClick={() => (mine ? playTracks([mine]) : playExternal(h))} aria-label={mine ? `Play your copy of ${h.title}` : `Play ${h.title} from ${name}`}>
+      <button class="b hv found-main" onClick={play ?? (() => (mine ? playTracks([mine]) : playExternal(h)))} aria-label={mine ? `Play your copy of ${h.title}` : `Play ${h.title} from ${name}`}>
         <span class="st-art">
           <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} radius={8} />
         </span>
         <span class="tt">
           <span class="tn" title={h.title}>{h.title}</span>
           <span class="ta">
+            <InstrumentalTag song={h} />
             <ArtistNames name={h.artist} rest={[name, h.duration_ms ? fmtTime(h.duration_ms / 1000) : null, extra]} />
           </span>
         </span>

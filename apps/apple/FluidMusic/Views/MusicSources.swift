@@ -77,7 +77,7 @@ struct MusicSourcesView: View {
                 }
             }
         }
-        .task(id: app.conn?.url) { await follow() }
+        .task(id: "\(app.conn?.url ?? "")-\(app.synced)") { await follow() }
     }
 
     private var summary: String {

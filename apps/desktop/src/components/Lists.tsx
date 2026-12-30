@@ -1,5 +1,6 @@
 import { openArtist, trackTargets } from '../lib/artistPages';
 import { TrackArtists } from './ArtistLink';
+import { InstrumentalTag } from './Instrumental';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
@@ -17,8 +18,7 @@ import { downloading, songProgress } from '../lib/downloads';
 import { openInfo } from '../lib/info';
 import { videoByTrack, watching } from '../lib/videos';
 import { t as tr } from '../lib/i18n';
-import { isYoutubeTrack } from './EmbedPlayer';
-import { YoutubeSaveItems } from './PasteLink';
+import { SaveIconButton, SaveMenuItems } from './SaveSong';
 
 export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
   const liked = isLiked(t);
@@ -120,6 +120,7 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
       )}
       {sub === 'menu' && (
         <>
+          <SaveMenuItems t={t} act={act} />
           <button role="menuitem" class="b hv menu-i" onClick={act(() => addNext([t]))}>Play next</button>
           <button role="menuitem" class="b hv menu-i" onClick={act(() => addToQueue([t]))}>Add to queue</button>
           {mine && (
@@ -155,7 +156,6 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
               Open on {t.external.source}
             </a>
           )}
-          {isYoutubeTrack(t) && t.external?.page && <YoutubeSaveItems page={t.external.page} act={act} />}
           {video && (
             <button role="menuitem" class="b hv menu-i" onClick={act(() => (watching.value = video))}>
               {tr('videos.watchVideo')}
@@ -286,6 +286,7 @@ export function TrackList({
               <span class="tt">
                 <span class="tn" title={trackTitle(t)}>{trackTitle(t)}</span>
                 <span class="ta">
+                  <InstrumentalTag t={t} />
                   <TrackArtists t={t} />
                 </span>
                 <KeepBar t={t} />
@@ -305,6 +306,7 @@ export function TrackList({
             <span class="c-fmt" role="cell" title={t.external ? `${t.external.because} · ${t.external.license}` : undefined}>
               {t.external ? t.external.source : fmtFormat(t)}
               <LikeButton t={t} />
+              <SaveIconButton t={t} />
             </span>
             <span class="c-time" role="cell">{fmtTime(t.duration_ms / 1000)}</span>
             <span class="c-more" role="cell">

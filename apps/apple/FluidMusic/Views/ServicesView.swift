@@ -298,17 +298,14 @@ struct EmbedSheet: View {
 }
 
 /// One result from another service in Search.
-/// A playlist found online: tap to open it, or save every song through your server.
+/// A playlist found online: tap to open it, or download every song.
 struct ExternalPlaylistRow: View {
     @Environment(AppModel.self) private var app
     let list: ExternalPlaylist
-    @State private var busy = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Button {
-                if let u = URL(string: list.url) { UIApplication.shared.open(u) }
-            } label: {
+            NavigationLink(value: Dest.onlinePlaylist(list)) {
                 HStack(spacing: 12) {
                     ZStack {
                         Color.gray.opacity(0.25)
@@ -329,19 +326,75 @@ struct ExternalPlaylistRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens it on \(externalNames[list.service] ?? list.service)")
-            if app.canManage && app.ytReady == true && (list.service == ServiceIds.youtube || list.service == ServiceIds.soundcloud) {
-                Button(busy ? "Reading…" : "Save", action: save).buttonStyle(.bordered).disabled(busy)
+            .accessibilityHint("Shows its songs")
+            DownloadPlaylistButton(list: list, label: "Download")
+        }
+        .task { if app.ytReady == nil { await app.checkDownloader() } }
+    }
+}
+
+/// Downloads every song of a playlist and makes it a playlist of yours, then says how it's going.
+struct DownloadPlaylistButton: View {
+    @Environment(AppModel.self) private var app
+    let list: ExternalPlaylist
+    let label: String
+    @State private var busy = false
+
+    var body: some View {
+        if app.canManage && app.ytReady != nil && (list.service == ServiceIds.youtube || list.service == ServiceIds.soundcloud) {
+            let mine = app.downloadedList(list.url)
+            let at = mine.flatMap { listProgress($0, server: app.serverKey, jobs: app.saves.jobs) }
+            if let mine, let at, at.live || at.have == at.total {
+                NavigationLink(value: Dest.playlist(mine.id)) { Text(at.live ? "\(at.have) of \(at.total)…" : "In your library") }
+                    .buttonStyle(.bordered)
+            } else {
+                Button(busy ? "Reading…" : label, action: start).buttonStyle(.bordered).disabled(busy)
             }
         }
     }
 
-    private func save() {
-        guard let api = app.api else { return }
+    private func start() {
+        guard app.ytReady == true else {
+            app.showToast("To download playlists, turn on the YouTube downloader on your server (Settings › Services on your computer).")
+            return
+        }
         busy = true
         Task {
-            do { app.showToast(try await api.startPlaylistDownload(list.url).toast) } catch { app.showToast(error.localizedDescription) }
+            // The songs' names find the ones you already have from somewhere else.
+            let hits = try? await app.readPlaylist(list).songs
+            await app.downloadPlaylist(list.url, title: list.title, hits: hits ?? [])
             busy = false
+        }
+    }
+}
+
+/// On a playlist downloaded from online, the songs that aren't here yet.
+struct StillComing: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    let list: Playlist
+    @State private var busy = false
+
+    var body: some View {
+        if app.active?.preview != true, let at = listProgress(list, server: app.serverKey, jobs: app.saves.jobs), at.have < at.total {
+            let left = at.total - at.have
+            VStack(alignment: .leading, spacing: 8) {
+                Text(at.live ? "Downloading: \(at.have) of \(at.total) songs are here." : "\(left) \(left == 1 ? "song" : "songs") didn't download.")
+                    .foregroundStyle(pal.muted)
+                if !at.live, app.canManage, app.ytReady == true, let url = list.online?.url {
+                    FMButton(title: busy ? "Reading…" : "Try again", enabled: !busy) {
+                        busy = true
+                        Task {
+                            await app.downloadPlaylist(url)
+                            busy = false
+                        }
+                    }
+                }
+            }
+            .task {
+                if app.ytReady == nil { await app.checkDownloader() }
+                if app.canManage { app.saves.watch(app) }
+            }
         }
     }
 }
@@ -366,8 +419,10 @@ struct ExternalRow: View {
                 Text(hit.title).lineLimit(1)
                 let len = hit.duration_ms.map { ms in String(format: "%d:%02d", Int(ms / 60000), Int(ms / 1000 % 60)) }
                 let rest = [detail, externalNames[hit.service], len].compactMap { $0 }.joined(separator: " · ")
-                ArtistLine(parts: nameParts(hit.artist, known: app.knownArtists), rest: (hit.artist ?? "").isEmpty ? rest : " · \(rest)", color: .secondary)
-                    .font(.footnote).lineLimit(1)
+                SongLine(instrumental: hit.instrumental) {
+                    ArtistLine(parts: nameParts(hit.artist, known: app.knownArtists), rest: (hit.artist ?? "").isEmpty ? rest : " · \(rest)", color: .secondary)
+                        .font(.footnote).lineLimit(1)
+                }
             }
             Spacer()
         }

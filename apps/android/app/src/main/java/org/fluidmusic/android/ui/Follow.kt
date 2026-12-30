@@ -74,7 +74,7 @@ fun NewFromFollowed() {
     val scope = rememberCoroutineScope()
     val artists = f.prefs.artists
     // Also when an artist is added, and once the library is there to tell who you like.
-    LaunchedEffect(artists.size, app.visibleTracks.size, f.canLook) { f.check() }
+    LaunchedEffect(artists.size, app.visibleTracks.size, f.canLook, app.synced) { f.check() }
     if (app.inDecoy || artists.isEmpty()) return
     val items = f.items(app.owned)
     val free = items.mapNotNull { it.free?.toTrack() }
