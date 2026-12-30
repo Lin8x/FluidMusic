@@ -1,6 +1,14 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.35.0] - 2026-12-30
+
+### Added
+- Link a computer, phone, tablet or TV to your server with an address and a code instead of a token. Each device gets its own key, and everything between it and your server is encrypted, so a tunnel or proxy can't read it. On the desktop app, Android, iPhone and iPad. Devices signed in with a token keep working, and can switch at home with Settings › Server › Upgrade security. Update your server too (#115)
+- Settings › Server lists your linked devices. Rename one, or cut off a lost one, with 7 days to undo it. Linked apps also have Test connection and Never use a public address, and ask you to confirm it's you before something risky, like deleting songs (#115)
+- A second server can be linked to your main one with a code, and keeps a copy of its backups and sync data over an encrypted connection (#106)
+- Convert a playlist into an album, with undo. Songs you add later from the same YouTube or SoundCloud playlist join that album instead of making new ones. On the desktop app, web, Android, iPhone and iPad. Update your server too (#114)
+- The server can open a second, separate address for a tunnel or proxy (`remote_bind`). Strangers there learn nothing about it: no name, no version and no web page unless you turn that on. Setups you have now keep working (#106)
 ## [0.34.0] - 2026-12-29
 
 ### Added
