@@ -702,6 +702,38 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         call("POST", "/api/link/devices/${enc(id)}/restore")
     }
 
+    // ---------- away from home ----------
+
+    private fun sent(o: JsonObject) = o.toString().toRequestBody(JSON)
+    suspend fun away(): AwayState = get("/api/away")
+    suspend fun awayGuide(): AwayGuide = get("/api/away/guide")
+    /** Opens the listener a tunnel or proxy needs. */
+    suspend fun awayReady() {
+        call("POST", "/api/away/ready")
+    }
+    suspend fun awayAdd(kind: String, url: String) {
+        call("POST", "/api/away/ways", sent(buildJsonObject { put("kind", kind); put("url", url) }))
+    }
+    suspend fun awayOff(kind: String): AwayLeft? =
+        json.decodeFromString<AwayOff>(call("DELETE", "/api/away/ways/${enc(kind)}").second.decodeToString()).left
+    /** [patient] waits for a new address to spread, up to a few minutes. */
+    suspend fun awayTest(kind: String, patient: Boolean): List<LinkTest> =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/away/test", sent(buildJsonObject { put("kind", kind); put("patient", patient) })).second.decodeToString())
+    suspend fun awayToken(token: String): AwayDomains =
+        json.decodeFromString(call("POST", "/api/away/cloudflare/token", sent(buildJsonObject { put("token", token) })).second.decodeToString())
+    suspend fun awayForget() {
+        call("DELETE", "/api/away/cloudflare/token")
+    }
+    /** The address the apps will use on [domain]. */
+    suspend fun awayDomain(domain: String): String =
+        json.decodeFromString<AwayHost>(call("POST", "/api/away/cloudflare/domain", sent(buildJsonObject { put("domain", domain) })).second.decodeToString()).host
+    /** True when the key can do more than it needs to. It's only kept then with [anyway]. */
+    suspend fun awayKey(domain: String, token: String, anyway: Boolean): Boolean =
+        json.decodeFromString<AwayMore>(call("POST", "/api/away/cloudflare/key", sent(buildJsonObject { put("domain", domain); put("token", token); put("anyway", anyway) })).second.decodeToString()).more
+    suspend fun awayStart(domain: String, host: String, gate: Boolean) {
+        call("POST", "/api/away/cloudflare/start", sent(buildJsonObject { put("domain", domain); put("host", host); put("gate", gate) }))
+    }
+
     // About this device's own link (answered on this device).
     suspend fun connection(): LinkConnection = get("/gateway/state")
     suspend fun testConnection(): List<LinkTest> = get("/gateway/test")

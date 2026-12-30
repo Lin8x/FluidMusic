@@ -27,7 +27,7 @@ private struct Digits: View {
 
 /// Runs `f` and returns what went wrong, or "" (also when "Confirm it's you" was cancelled).
 @MainActor
-private func trying(_ f: () async throws -> Void) async -> String {
+func trying(_ f: () async throws -> Void) async -> String {
     do {
         try await f()
         return ""
@@ -393,21 +393,37 @@ private struct TestConnectionView: View {
             Section {
                 if rows == nil && err.isEmpty { ProgressView() }
                 if !err.isEmpty { Text(err).foregroundStyle(.red) }
-                ForEach(Array((rows ?? []).enumerated()), id: \.offset) { _, r in
-                    HStack(alignment: .top, spacing: 12) {
-                        mark(r.ok)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.what)
-                            if !r.note.isEmpty { Text(r.note).font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                TestRows(rows: rows ?? [])
             } header: { Text(title).font(.headline).textCase(nil) }
             Section { Button("Test again") { Task { await run() } }.disabled(rows == nil && err.isEmpty) }
         }
         .navigationTitle("Test connection")
         .task { await run() }
+    }
+
+    private func run() async {
+        rows = nil
+        err = ""
+        guard let api = app.api else { return }
+        err = await trying { rows = try await api.testConnection() }
+    }
+}
+
+/// The rows of a connection test.
+struct TestRows: View {
+    let rows: [LinkTest]
+
+    var body: some View {
+        ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+            HStack(alignment: .top, spacing: 12) {
+                mark(r.ok)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(r.what)
+                    if !r.note.isEmpty { Text(r.note).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     @ViewBuilder private func mark(_ ok: Bool?) -> some View {
@@ -416,12 +432,5 @@ private struct TestConnectionView: View {
         case .some(false): Image(systemName: "xmark").foregroundStyle(.red).accessibilityLabel("Doesn’t work")
         case .none: Image(systemName: "minus").foregroundStyle(.secondary).accessibilityLabel("Not used")
         }
-    }
-
-    private func run() async {
-        rows = nil
-        err = ""
-        guard let api = app.api else { return }
-        err = await trying { rows = try await api.testConnection() }
     }
 }

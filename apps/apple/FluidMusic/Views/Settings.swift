@@ -813,7 +813,10 @@ struct ServerSettings: View {
             }
             if !app.inDecoy && app.me?.role == "admin" {
                 Section {
-                    if app.conn?.local != true { NavigationLink("Linked devices") { LinkedDevicesView() } }
+                    if app.conn?.local != true {
+                        NavigationLink("Linked devices") { LinkedDevicesView() }
+                        NavigationLink("Connect away from home") { AwayView() }
+                    }
                     NavigationLink("Music folders") { MusicFoldersView() }
                     NavigationLink("Backup copies") { BackupCopiesView() }
                 } header: { Text("Manage this server") } footer: {

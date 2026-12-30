@@ -57,8 +57,8 @@ import org.fluidmusic.android.data.upgradeLink
 // Linking and the encrypted connection. The words and the order are the ones
 // in mockups/connections, the same as in the computer app.
 
-private val Bad = Color(0xFFFF6961)
-private val Good = Color(0xFF30D158)
+internal val Bad = Color(0xFFFF6961)
+internal val Good = Color(0xFF30D158)
 
 @Composable
 private fun permission(p: String) = stringResource(
@@ -72,12 +72,12 @@ private fun ago(at: Long): String =
 private fun Digits(d: String) = T(d, 40.sp, FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), align = TextAlign.Center)
 
 @Composable
-private fun Problem(text: String) {
+internal fun Problem(text: String) {
     if (text.isNotEmpty()) T(text, 13.sp, color = Bad, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
 }
 
 @Composable
-private fun Sheet(title: String, onClose: () -> Unit, yes: Pair<String, () -> Unit>? = null, no: Pair<String, () -> Unit>? = null, body: @Composable () -> Unit) {
+internal fun Sheet(title: String, onClose: () -> Unit, yes: Pair<String, () -> Unit>? = null, no: Pair<String, () -> Unit>? = null, body: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
@@ -236,7 +236,7 @@ fun LinkedDevices() {
 }
 
 /** Runs [f], and says what went wrong in [say] unless the person cancelled "Confirm it's you". */
-private suspend fun trying(say: (String) -> Unit, f: suspend () -> Unit) {
+internal suspend fun trying(say: (String) -> Unit, f: suspend () -> Unit) {
     say("")
     try {
         f()
@@ -325,7 +325,7 @@ private fun LinkADevice(onClose: () -> Unit, onLinked: () -> Unit) {
 }
 
 @Composable
-private fun Fact(k: String, v: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+internal fun Fact(k: String, v: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Muted(k)
     Spacer(Modifier.width(16.dp))
     T(v, 13.sp, modifier = Modifier.weight(1f, fill = false), align = TextAlign.End)
@@ -446,15 +446,19 @@ private fun TestConnection(onClose: () -> Unit) {
     }
     Sheet(stringResource(title), onClose, yes = stringResource(R.string.link_done) to onClose, no = stringResource(R.string.test_again) to { run += 1 }) {
         Problem(err)
-        r?.forEach { x ->
-            val said = stringResource(when (x.ok) { true -> R.string.test_ok; false -> R.string.test_bad; null -> R.string.test_idle })
-            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                T(when (x.ok) { true -> "✓"; false -> "✗"; null -> "–" }, 15.sp, FontWeight.Bold, when (x.ok) { true -> Good; false -> Bad; null -> P.pal.muted.color() }, Modifier.width(24.dp).semantics { stateDescription = said })
-                Column {
-                    T(x.what, 14.sp, FontWeight.SemiBold)
-                    if (x.note.isNotEmpty()) Muted(x.note, 12.sp)
-                }
-            }
+        r?.let { TestRows(it) }
+    }
+}
+
+/** The rows of a connection test. */
+@Composable
+internal fun TestRows(rows: List<LinkTest>) = rows.forEach { x ->
+    val said = stringResource(when (x.ok) { true -> R.string.test_ok; false -> R.string.test_bad; null -> R.string.test_idle })
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        T(when (x.ok) { true -> "✓"; false -> "✗"; null -> "–" }, 15.sp, FontWeight.Bold, when (x.ok) { true -> Good; false -> Bad; null -> P.pal.muted.color() }, Modifier.width(24.dp).semantics { stateDescription = said })
+        Column {
+            T(x.what, 14.sp, FontWeight.SemiBold)
+            if (x.note.isNotEmpty()) Muted(x.note, 12.sp)
         }
     }
 }

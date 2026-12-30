@@ -169,6 +169,43 @@ struct Api {
     /// Takes back a removal from the last 7 days.
     func restoreLinked(_ id: String) async throws { _ = try await request("POST", "/api/link/devices/\(q(id))/restore") }
 
+    // MARK: away from home
+
+    private func post<T: Decodable>(_ path: String, _ body: [String: Any], timeout: TimeInterval = 60) async throws -> T {
+        let (_, d, _) = try await request("POST", path, body: json(body), headers: jsonHeader, timeout: timeout)
+        return try JSONDecoder().decode(T.self, from: d)
+    }
+    func away() async throws -> AwayState { try await get("/api/away") }
+    func awayGuide() async throws -> AwayGuide { try await get("/api/away/guide") }
+    /// Opens the listener a tunnel or proxy needs.
+    func awayReady() async throws { _ = try await request("POST", "/api/away/ready") }
+    func awayAdd(_ kind: String, url: String) async throws {
+        _ = try await request("POST", "/api/away/ways", body: json(["kind": kind, "url": url]), headers: jsonHeader, timeout: 60)
+    }
+    func awayOff(_ kind: String) async throws -> AwayLeft? {
+        let (_, d, _) = try await request("DELETE", "/api/away/ways/\(q(kind))", timeout: 120)
+        return try JSONDecoder().decode(AwayOff.self, from: d).left
+    }
+    /// `patient` waits for a new address to spread, up to a few minutes.
+    func awayTest(_ kind: String, patient: Bool) async throws -> [LinkTest] {
+        try await post("/api/away/test", ["kind": kind, "patient": patient], timeout: 300)
+    }
+    func awayToken(_ token: String) async throws -> AwayDomains { try await post("/api/away/cloudflare/token", ["token": token]) }
+    func awayForget() async throws { _ = try await request("DELETE", "/api/away/cloudflare/token") }
+    /// The address the apps will use on `domain`.
+    func awayDomain(_ domain: String) async throws -> String {
+        let r: AwayHost = try await post("/api/away/cloudflare/domain", ["domain": domain])
+        return r.host
+    }
+    /// True when the key can do more than it needs to. It's only kept then with `anyway`.
+    func awayKey(_ domain: String, token: String, anyway: Bool) async throws -> Bool {
+        let r: AwayMore = try await post("/api/away/cloudflare/key", ["domain": domain, "token": token, "anyway": anyway])
+        return r.more
+    }
+    func awayStart(_ domain: String, host: String, gate: Bool) async throws {
+        _ = try await request("POST", "/api/away/cloudflare/start", body: json(["domain": domain, "host": host, "gate": gate]), headers: jsonHeader)
+    }
+
     // About this device's own link (answered on this device).
     func connection() async throws -> LinkConnection { try await get("/gateway/state") }
     func testConnection() async throws -> [LinkTest] { try await get("/gateway/test") }

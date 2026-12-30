@@ -863,6 +863,7 @@ private fun ServerSection() {
     if (app.inDecoy) return
     ThisConnection()
     if (app.me?.role == "admin") {
+        AwayFromHome()
         LinkedDevices()
         ServerAdmin()
     }

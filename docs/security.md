@@ -44,7 +44,7 @@ tables below mark what's done.
 | Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | The server accepts P-256 keys from a security chip; no app makes them yet. Servers use a key file only their own user can read, shown as "Software key" |
 | Changing the server's key, and new sync keys after removing a device | Devices accept a properly signed new server key, but there's no command to make one yet. Removing a linked device doesn't yet change the sync keys it had |
 | Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
-| "Connect away from home" on phones and TVs | The desktop app, the web page and `fluidmusic-server away` have the guide and the Cloudflare easy setup. The Android, iPhone and iPad apps use what they set up, but can't set it up themselves yet |
+| "Connect away from home" on a TV | A TV uses what is set up, but the setup itself is on the desktop app, the web page, Android phones and tablets, iPhone and iPad, and `fluidmusic-server away` |
 | A gate with other providers (Access service tokens, Pangolin rules, forward-auth) | Not started. Without a gate, the server itself turns away every device you didn't link |
 | Trying the Cloudflare easy setup on a real account | Not done yet. It was built from Cloudflare's documentation and its own client library, and tested against a stand-in for its API and its edge |
 | TLS 1.3 in the server itself | The server speaks plain HTTP; TLS 1.3 comes from your proxy or tunnel |

@@ -19,7 +19,11 @@
     "apps/android/app/src/main/java/org/fluidmusic/android/data/Linking.kt",
     "apps/android/app/src/main/java/org/fluidmusic/android/ui/Linking.kt",
     "apps/apple/FluidMusic/Linking.swift",
-    "apps/apple/FluidMusic/Views/LinkingViews.swift"
+    "apps/apple/FluidMusic/Views/LinkingViews.swift",
+    "apps/android/app/src/main/java/org/fluidmusic/android/data/Away.kt",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/Away.kt",
+    "apps/apple/FluidMusic/Away.swift",
+    "apps/apple/FluidMusic/Views/AwayViews.swift"
   ],
   "files": [
     "index.html",
