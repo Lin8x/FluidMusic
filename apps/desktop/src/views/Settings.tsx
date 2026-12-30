@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { Group, Row, Seg, Toggle } from '../components/SettingsUi';
 import { AboutUpdates } from './AboutUpdates';
 import { LockSection, ProfileSection } from './ProfileSettings';
+import { AwayFromHome } from './Away';
 import { LinkedDevices, ThisConnection } from './LinkedDevices';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
@@ -509,6 +510,7 @@ function Server() {
         {h?.onion_address && <Row title="Onion address" sub={h.onion_address} />}
       </Group>
       {!inDecoy.value && <ThisConnection />}
+      {!inDecoy.value && admin && !conn.value?.local && !conn.value?.browser && <AwayFromHome />}
       {admin && (
         <Group title="Manage this server" foot="Only people with an admin token see this.">
           <MusicFolders />

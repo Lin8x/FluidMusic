@@ -8779,3 +8779,42 @@ kbd {
 .link-add {
   margin-top: 10px;
 }
+.link-sheet .btn {
+  flex: none;
+  text-decoration: none;
+}
+.link-copy code {
+  white-space: pre-wrap;
+}
+.away-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.away-opt {
+  display: block;
+  padding: 12px 14px;
+  text-align: left;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+}
+.away-opt.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.away-opt small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.away-list dt {
+  color: inherit;
+  font-weight: 600;
+}
+.away-list dd {
+  color: var(--muted);
+}
+.net-banner.away-q {
+  background: var(--card);
+  border-color: var(--line2);
+}

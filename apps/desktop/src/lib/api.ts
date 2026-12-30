@@ -1,4 +1,5 @@
 // Client for the fluidmusic-server HTTP API.
+import type { AwayLeft, AwayRows, AwayState, Guide, WayKind } from "./away";
 import { confirmItsYou } from './confirm';
 
 /** A song found on YouTube, Spotify or SoundCloud. */
@@ -1015,6 +1016,24 @@ export class Api {
       admin,
     });
   // ---------- linked devices ----------
+  away = () => this.req<AwayState>("GET", "/api/away");
+  awayGuide = () => this.req<Guide>("GET", "/api/away/guide");
+  /** Opens the listener a tunnel or proxy needs. */
+  awayReady = () => this.req<{ target: string }>("POST", "/api/away/ready");
+  awayAdd = (kind: WayKind, url: string) => this.req<void>("POST", "/api/away/ways", { kind, url });
+  awayOff = (kind: WayKind) => this.req<{ left: AwayLeft | null }>("DELETE", `/api/away/ways/${kind}`);
+  /** `patient` waits for a new address to spread. */
+  awayTest = (kind: WayKind, patient: boolean) =>
+    this.req<AwayRows>("POST", "/api/away/test", { kind, patient });
+  awayToken = (token: string) =>
+    this.req<{ domains: string[]; more: boolean }>("POST", "/api/away/cloudflare/token", { token });
+  awayForget = () => this.req<void>("DELETE", "/api/away/cloudflare/token");
+  awayDomain = (domain: string) =>
+    this.req<{ host: string }>("POST", "/api/away/cloudflare/domain", { domain });
+  awayKey = (domain: string, token: string, anyway: boolean) =>
+    this.req<{ more: boolean }>("POST", "/api/away/cloudflare/key", { domain, token, anyway });
+  awayStart = (domain: string, host: string, gate: boolean) =>
+    this.req<void>("POST", "/api/away/cloudflare/start", { domain, host, gate });
   newLinkCode = () => this.req<LinkCode>("POST", "/api/link/code");
   linkRequests = () => this.req<LinkRequest[]>("GET", "/api/link/requests");
   approveLink = (id: string, permission: LinkPermission) =>

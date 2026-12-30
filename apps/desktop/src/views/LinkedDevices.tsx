@@ -11,6 +11,7 @@ import type { LinkCode, LinkPermission, LinkRequest, LinkedDevice, ServerConn } 
 import { formatAgo } from '../lib/format';
 import { t } from '../lib/i18n';
 import { beginLink, canLink, connection, deviceName, finishLink, openLinked, setNeverPublic, testConnection, upgradeLink, type Connection, type TestRow } from '../lib/linking';
+import { ConnectAway } from './Away';
 import { api, conn, me, refreshLibrary, showToast } from '../lib/store';
 
 const ago = (at: number) => formatAgo(at * 1000);
@@ -23,7 +24,7 @@ const PERMISSION: Record<LinkPermission, () => string> = {
 /** The kinds that never get the full app. */
 const helper = (kind: string) => kind === 'server' || kind === 'script';
 
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: preact.ComponentChildren }) {
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: preact.ComponentChildren }) {
   const h = useRef<HTMLHeadingElement>(null);
   // Each step says its title to a screen reader.
   useEffect(() => h.current?.focus(), [title]);
@@ -52,7 +53,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-const Problem = ({ text }: { text: string }) =>
+export const Problem = ({ text }: { text: string }) =>
   text ? (
     <p class="err" role="alert">
       {text}
@@ -71,7 +72,7 @@ export function Qr({ rows }: { rows: string[] }) {
   );
 }
 
-const CopyRow = ({ label, value }: { label: string; value: string }) => (
+export const CopyRow = ({ label, value }: { label: string; value: string }) => (
   <div class="link-copy">
     <div>
       <small class="muted">{label}</small>
@@ -90,6 +91,8 @@ export function LinkADevice({ onClose, onLinked }: { onClose: () => void; onLink
   const [code, setCode] = useState<LinkCode | null>(null);
   const [asks, setAsks] = useState<LinkRequest | null>(null);
   const [step, setStep] = useState<'start' | 'done' | 'no'>('start');
+  const [homeOnly, setHomeOnly] = useState(false);
+  const [away, setAway] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -142,6 +145,7 @@ export function LinkADevice({ onClose, onLinked }: { onClose: () => void; onLink
   const here = conn.value?.linked ? '' : (conn.value?.url ?? '');
   const address = code?.addresses[0] ?? (/^https?:\/\/(localhost|127\.|\[::1\])/.test(here) ? '' : here);
 
+  if (away) return <ConnectAway onClose={onClose} />;
   if (step === 'done')
     return (
       <Sheet title={t('link.isLinked', { name: asks!.name })} onClose={onClose}>
@@ -149,6 +153,12 @@ export function LinkADevice({ onClose, onLinked }: { onClose: () => void; onLink
         <button class="b btn primary wide" onClick={onClose}>
           {t('link.done')}
         </button>
+        {/* It only works at home so far. */}
+        {homeOnly && (
+          <button class="b btn wide" onClick={() => setAway(true)}>
+            {t('away.setUpLong')}
+          </button>
+        )}
       </Sheet>
     );
   if (step === 'no')
@@ -175,6 +185,7 @@ export function LinkADevice({ onClose, onLinked }: { onClose: () => void; onLink
               await api.value!.approveLink(asks.id, asks.wants);
               setStep('done');
               onLinked();
+              void api.value!.away().then((s) => setHomeOnly(!s.ways.length), () => undefined);
             })
           }
         >
@@ -364,32 +375,48 @@ export function LinkedDevices() {
 
 // ---------- this computer's own link ----------
 
+/** The rows of a connection test. */
+export const TestRows = ({ rows }: { rows: TestRow[] | null }) => (
+  <ul class="link-rows" aria-live="polite">
+    {rows?.map((r) => (
+      <li class={r.ok === true ? 'ok' : r.ok === false ? 'bad' : ''}>
+        <span aria-label={r.ok === true ? t('test.ok') : r.ok === false ? t('test.bad') : t('test.idle')} role="img">
+          {r.ok === true ? '✓' : r.ok === false ? '✗' : '–'}
+        </span>
+        <div>
+          <b>{r.what}</b>
+          {r.note && <small class="muted">{r.note}</small>}
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
+/** What the server calls the row for the public address. */
+const AWAY_ROW = 'Away-from-home address';
+
 export function TestConnection({ c, onClose }: { c: ServerConn; onClose: () => void }) {
   const [rows, setRows] = useState<TestRow[] | null>(null);
   const [err, setErr] = useState('');
+  const [away, setAway] = useState(false);
+  const canSetUp = me.value?.role === 'admin';
   const run = () => {
     setRows(null);
     setErr('');
     testConnection(c).then(setRows, (e) => setErr(errText(e)));
   };
   useEffect(run, []);
+  if (away) return <ConnectAway onClose={onClose} />;
   const works = !!rows?.some((r) => r.what.startsWith('Connected through'));
   return (
     <Sheet title={!rows ? t('test.running') : works ? t('test.works') : t('test.problem')} onClose={onClose}>
       <Problem text={err} />
-      <ul class="link-rows" aria-live="polite">
-        {rows?.map((r) => (
-          <li class={r.ok === true ? 'ok' : r.ok === false ? 'bad' : ''}>
-            <span aria-label={r.ok === true ? t('test.ok') : r.ok === false ? t('test.bad') : t('test.idle')} role="img">
-              {r.ok === true ? '✓' : r.ok === false ? '✗' : '–'}
-            </span>
-            <div>
-              <b>{r.what}</b>
-              {r.note && <small class="muted">{r.note}</small>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      <TestRows rows={rows} />
+      {canSetUp && !rows?.some((r) => r.ok !== null && r.what === AWAY_ROW) && !!rows && (
+        <button class="b btn wide" onClick={() => setAway(true)}>
+          {t('away.setUpLong')}
+        </button>
+      )}
       <button class={`b btn wide${works ? '' : ' primary'}`} disabled={!rows && !err} onClick={run}>
         {t('test.again')}
       </button>

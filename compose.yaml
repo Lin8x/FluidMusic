@@ -1,6 +1,9 @@
 # FluidMusic server. Set the music folder below, then: docker compose up -d --build
 #
-# Remote access (optional, pick one or more; see docs/remote-access.md):
+# Remote access (optional). The easy way needs nothing here: in the app, open
+# Settings, Server, Connect away from home, or run
+#   docker exec -it fluidmusic fluidmusic-server away cloudflare
+# By hand, pick one or more (see docs/remote-access.md):
 #   docker compose --profile cloudflared up -d     Cloudflare Tunnel (set CLOUDFLARED_TOKEN)
 #   docker compose --profile pangolin-newt up -d   Pangolin on your VPS (set NEWT_ID, NEWT_SECRET, PANGOLIN_ENDPOINT)
 #   docker compose --profile caddy up -d           Your own domain with Caddy (set FLUIDMUSIC_DOMAIN; forwards port 443)

@@ -26,6 +26,7 @@ import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/sh
 import { conn, go, libraryLoaded, me, overlay, refreshLibrary, serverStatus, synced } from '../lib/store';
 import { NET_TEXT, netState } from '../lib/net';
 import { EmptyDecoy, Loading, Offline } from './Library';
+import { AwayQuestion } from './Away';
 
 type Chip = 'all' | 'music' | 'podcasts' | 'radio';
 
@@ -85,6 +86,7 @@ export function Home() {
       <div class="home-glow" aria-hidden="true" />
       <Hello />
       <NetBanner />
+      {!inDecoy.value && <AwayQuestion />}
       <div class="home-bar">
         <div class="chips" role="group" aria-label="Show on Home">
           {chips.map(([c, label]) => (
