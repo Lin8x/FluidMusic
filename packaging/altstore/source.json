@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.35.0",
+          "buildVersion": "35000",
+          "date": "2026-12-30",
+          "localizedDescription": "### Added\n- Link a computer, phone, tablet or TV to your server with an address and a code instead of a token. Each device gets its own key, and everything between it and your server is encrypted, so a tunnel or proxy can't read it. On the desktop app, Android, iPhone and iPad. Devices signed in with a token keep working, and can switch at home with Settings › Server › Upgrade security. Update your server too (#115)\n- Settings › Server lists your linked devices. Rename one, or cut off a lost one, with 7 days to undo it. Linked apps also have Test connection and Never use a public address, and ask you to confirm it's you before something risky, like deleting songs (#115)\n- A second server can be linked to your main one with a code, and keeps a copy of its backups and sync data over an encrypted connection (#106)\n- Convert a playlist into an album, with undo. Songs you add later from the same YouTube or SoundCloud playlist join that album instead of making new ones. On the desktop app, web, Android, iPhone and iPad. Update your server too (#114)\n- The server can open a second, separate address for a tunnel or proxy (`remote_bind`). Strangers there learn nothing about it: no name, no version and no web page unless you turn that on. Setups you have now keep working (#106)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.35.0/FluidMusic-iOS.ipa",
+          "size": 25472223,
+          "minOSVersion": "17.0",
+          "sha256": "3c98950784f39360464f711c26680d105af644b9e43c54e119eabb1d6e5d3869"
+        },
+        {
           "version": "0.34.0",
           "buildVersion": "34000",
           "date": "2026-12-29",
@@ -213,16 +223,6 @@
           "size": 11038822,
           "minOSVersion": "17.0",
           "sha256": "1748d6c2777579bdf08cf02a6d4ea232d88a178726f022c583462a5b349be564"
-        },
-        {
-          "version": "0.12.1",
-          "buildVersion": "12001",
-          "date": "2026-12-12",
-          "localizedDescription": "### Fixed\n- **android:** The profile picture shows only on the main tabs, and Now playing fills the screen with its own close button\n\n### Documentation\n- **mockup:** No sideways scrolling anywhere: shelves are grids that fill one row (desktop) or two (phone), chips wrap\n- **mockup:** Add music scales to 100 services: a sources summary with a searchable chooser, and services capped with find and show all\n- **mockup:** Every list that can grow shows a few, with Find and Show all, and a Scale switch to try 100s of everything\n- **mockup:** Search results say what they are (song and length, album or EP and its songs, video, episode), with Add album / Buy EP\n- **mockup:** Updates work like FluidMessages: one Check automatically switch, a dialog that asks once per version, and Update downloads, checks and installs in one tap\n- **mockup:** One search across library, radio, services and plugins, with filters for kind, source, keeping, quality, length, year, genre, license and leave-out; YouTube, Spotify and SoundCloud search plugins; a settings page for every service and plugin\n- **mockup:** No internet is noticed on its own and kept apart from Offline mode: library still plays when the server is on the same Wi-Fi, online parts step aside and come back by themselves\n- **mockup:** Drop the YouTube and Spotify search plugins\n- **mockup:** YouTube, Spotify and SoundCloud search are back and work like Playlist links: public pages, no keys or accounts; Spotify results play your own or a free copy",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.12.1/FluidMusic-iOS.ipa",
-          "size": 10995921,
-          "minOSVersion": "17.0",
-          "sha256": "4d1ce04af88b375355baced40fca819b189a24300471de70c611cd7856d304cf"
         }
       ]
     }
