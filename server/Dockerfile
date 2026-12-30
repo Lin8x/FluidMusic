@@ -3,7 +3,7 @@
 # Run:
 #   docker run -p 8920:8920 -v fm-data:/data -v /path/to/music:/music:ro fluidmusic-server
 
-FROM node:22-slim AS web
+FROM node:26-slim AS web
 WORKDIR /web
 COPY apps/desktop/package.json apps/desktop/package-lock.json ./
 RUN npm ci
