@@ -32,7 +32,8 @@ impl Secret {
         Self(value.into())
     }
 
-    pub(crate) fn expose(&self) -> &str {
+    /// The value itself. Keep it out of logs and errors.
+    pub fn expose(&self) -> &str {
         &self.0
     }
 }

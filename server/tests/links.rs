@@ -81,6 +81,7 @@ fn keys() -> Arc<DeviceKeys> {
         identity: Identity::generate().unwrap(),
         request: Arc::new(SoftwareSigner::generate().unwrap()),
         presence: Some(Arc::new(SoftwareSigner::generate().unwrap())),
+        pass: Default::default(),
     })
 }
 

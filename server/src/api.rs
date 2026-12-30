@@ -113,10 +113,13 @@ pub fn client_ip(parts: &Parts, state: &AppState) -> Option<std::net::IpAddr> {
         .extensions
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map(|c| c.0.ip())?;
+    // The tunnel this server runs itself is its proxy too.
+    let own = listener(parts).is_remote() && peer.is_loopback() && state.inner.away.runs_tunnel();
+    let own = own.then(|| crate::trust::ProxyList::parse("127.0.0.1 ::1").unwrap_or_default());
     Some(crate::trust::client_ip(
         peer,
         &parts.headers,
-        &state.inner.proxies,
+        own.as_ref().unwrap_or(&state.inner.proxies),
     ))
 }
 

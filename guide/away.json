@@ -1,0 +1,106 @@
+{
+  "token": [
+    { "what": "Create the tunnel", "name": "Account: Cloudflare Tunnel, Edit", "key": "argotunnel", "type": "edit" },
+    { "what": "Add your address", "name": "Zone: DNS, Edit", "key": "dns", "type": "edit" },
+    { "what": "Give each device its own pass", "name": "Zone: SSL and Certificates, Edit", "key": "ssl_and_certificates", "type": "edit" },
+    { "what": "Block strangers", "name": "Zone: Zone WAF, Edit", "key": "zone_waf", "type": "edit" },
+    { "what": "See your domains", "name": "Zone: Zone, Read", "key": "zone", "type": "read" }
+  ],
+  "small": [
+    { "what": "Add and remove device passes", "name": "Zone: SSL and Certificates, Edit", "key": "ssl_and_certificates", "type": "edit" }
+  ],
+  "links": {
+    "account": "https://dash.cloudflare.com/profile/authentication",
+    "tokens": "https://dash.cloudflare.com/profile/api-tokens",
+    "tunnels": "https://dash.cloudflare.com/?to=/:account/tunnels"
+  },
+  "easy": [
+    { "title": "Protect your Cloudflare account", "text": "Cloudflare is a free service that gives your server a private way in. Turn on a passkey there first.", "why": "Whoever controls that account controls your connection." },
+    { "title": "Create a setup token", "text": "The right boxes are already ticked. Pick your domain, press Create on that page, then copy the token.", "why": "A setup token lets FluidMusic do the setup for you, once. You’ll delete it at the end." },
+    { "title": "Set it up", "text": "Paste the token and choose your domain. You see what will be created before anything is made." },
+    { "title": "Test it and clean up", "text": "FluidMusic checks your address from outside. Then delete the setup token in Cloudflare." }
+  ],
+  "methods": [
+    {
+      "id": "cloudflare", "kind": "cloudflare", "name": "Cloudflare", "tag": "Recommended",
+      "line": "Free. Nothing to open on your router, and your home address stays hidden. Meant for normal use: it may slow down very heavy streaming.",
+      "need": "A Cloudflare account and a domain name", "time": "About 5 minutes",
+      "cost": "Free", "ports": "None", "sees": "Cloudflare sees that you connected, when, from where and how much"
+    },
+    {
+      "id": "cfmanual", "kind": "cloudflare", "name": "Cloudflare, by hand",
+      "line": "One setting at a time, without a setup token. Your server turns strangers away itself: the extra gate comes only with the easy setup.",
+      "need": "A Cloudflare account and a domain name", "time": "About 15 minutes",
+      "cost": "Free", "ports": "None", "sees": "Cloudflare sees that you connected, when, from where and how much",
+      "steps": [
+        { "title": "Protect your Cloudflare account", "text": "Turn on a passkey or security key for your sign-in.", "why": "Whoever controls this account controls your connection.", "open": ["Open sign-in settings", "https://dash.cloudflare.com/profile/authentication"] },
+        { "title": "Create a tunnel", "text": "Create a tunnel under Networking, Tunnels, and follow its steps to run the connector next to your server.", "why": "With our compose file: put the tunnel’s token in .env as CLOUDFLARED_TOKEN, then run docker compose --profile cloudflared up -d.", "open": ["Open tunnels", "https://dash.cloudflare.com/?to=/:account/tunnels"] },
+        { "title": "Add the address for your apps", "text": "In the tunnel, add a published application with these two values. Put your own domain in place of example.com.", "copy": [["Address", "music-api.example.com"], ["Send it to", "{target}"]] }
+      ],
+      "address": "https://music-api.example.com"
+    },
+    {
+      "id": "own", "kind": "own", "name": "Your own rented server",
+      "line": "Pangolin, frp or rathole. No tunnel company carries your traffic.",
+      "need": "A small rented server and a domain name", "time": "About 30 minutes",
+      "cost": "A small rented server", "ports": "None", "sees": "Whoever runs your rented server sees that you connected, when, from where and how much",
+      "steps": [
+        { "title": "Install Pangolin on your rented server", "text": "Follow its quick install there, and point your domain at it.", "open": ["Open the Pangolin guide", "https://docs.pangolin.net/self-host/quick-install"] },
+        { "title": "Connect this server to it", "text": "Add a site in Pangolin and run its connector, Newt, next to your server.", "why": "With our compose file: put the site’s values in .env as NEWT_ID, NEWT_SECRET and PANGOLIN_ENDPOINT, then run docker compose --profile pangolin-newt up -d.", "open": ["How to add a site", "https://docs.pangolin.net/manage/sites/add-site"] },
+        { "title": "Add your address", "text": "Add a public resource with these two values, and turn its login off. Put your own domain in place of example.com.", "why": "Apps can’t fill in Pangolin’s login page. Your server still turns away every device you didn’t link.", "copy": [["Address", "music-api.example.com"], ["Send it to", "{target}"]] }
+      ],
+      "address": "https://music-api.example.com"
+    },
+    {
+      "id": "vpn", "kind": "vpn", "name": "VPN",
+      "line": "Tailscale, WireGuard or ZeroTier. No public address at all.",
+      "need": "The VPN app on this server and on every device", "time": "About 10 minutes, then each device",
+      "cost": "Free for personal use", "ports": "None (WireGuard: one UDP port)", "sees": "The VPN’s own service, if it has one, sees which devices connect",
+      "steps": [
+        { "title": "Turn on the VPN on this server", "text": "Install your VPN app here and sign in. Then do the same on each device.", "open": ["Get Tailscale", "https://tailscale.com/download"] },
+        { "title": "Find this server’s VPN address", "text": "Your VPN app shows it. With Tailscale it starts with 100." }
+      ],
+      "address": "100.64.0.7"
+    },
+    {
+      "id": "other", "kind": "other", "name": "Another tunnel",
+      "line": "Tailscale Funnel, ngrok or similar. Paste its address.",
+      "need": "A tunnel that’s already running", "time": "About 2 minutes",
+      "cost": "Often free", "ports": "None", "sees": "The provider sees that you connected, when, from where and how much",
+      "steps": [
+        { "title": "Point your tunnel at this server", "text": "In the tunnel’s settings, send it here.", "copy": [["Send it to", "{target}"]] }
+      ],
+      "address": "https://…"
+    },
+    {
+      "id": "domain", "kind": "domain", "name": "Your own domain and proxy", "tag": "Advanced",
+      "line": "Caddy, nginx or Traefik at home.",
+      "warn": "This opens a door on your router and shows your home address to everyone.",
+      "need": "A domain name and access to your router", "time": "About 30 minutes",
+      "cost": "A domain name", "ports": "443", "sees": "No company in the middle, but your home internet address becomes public",
+      "steps": [
+        { "title": "Point your domain at home", "text": "Where you bought your domain, add a record of type A with your home’s public internet address.", "copy": [["Name", "music-api.example.com"]] },
+        { "title": "Open port 443 on your router", "text": "Send it to the computer that runs your proxy.", "why": "This is the door your devices come in through. Anyone can knock on it." },
+        { "title": "Add this to Caddy", "text": "Paste it into your Caddyfile, with your own domain, and reload.", "why": "With our compose file: put FLUIDMUSIC_DOMAIN in .env, then run docker compose --profile caddy up -d.", "copy": [["Caddyfile", "music-api.example.com {\n  reverse_proxy {target} {\n    flush_interval -1\n  }\n}"]] }
+      ],
+      "address": "https://music-api.example.com"
+    },
+    {
+      "id": "home", "name": "Home only",
+      "line": "Nothing to set up. Away from home you can play what you downloaded.",
+      "need": "Nothing", "time": "Done already",
+      "cost": "Free", "ports": "None", "sees": "Nothing leaves your home network"
+    }
+  ],
+  "trouble": [
+    ["It works at home but not away", "The way in from outside is off, or was never set up. Run Test connection."],
+    ["It says “This isn’t your server”", "Something else answered at your address. FluidMusic stopped before sending anything. Check where the address is sent to."],
+    ["It says the gate blocked this device", "Its pass ran out or was removed. Open the app once at home and it gets a new one by itself."],
+    ["A linked device is blocked, but the gate is right", "Bot Fight Mode in Cloudflare is on for your whole domain and stops apps too. Turn it off, then test again."],
+    ["Uploads stop partway", "The connection dropped. Uploads go in small pieces and carry on where they stopped."],
+    ["Music stutters", "Your home internet can’t send that much at once. Lower the quality when you’re away."],
+    ["I lost a device", "Cut it off from any device you still have, under Linked devices, or run fluidmusic-server revoke with its name."],
+    ["I lost my recovery words", "If you still have a device that works, make new ones now. If you lost those too, nobody can reset them."],
+    ["I want to use a different provider", "Set up the new one, then turn the old one off. You never need to link devices again."]
+  ]
+}

@@ -71,6 +71,7 @@ where
                 // Being refused, or finding another server, says more than
                 // an address that didn't answer.
                 Ok((_, Err(e @ (Error::WrongServer | Error::Refused)))) => worst = e,
+                Ok((_, Err(e @ Error::Gate))) if matches!(worst, Error::Unreachable) => worst = e,
                 Ok((_, Err(_))) | Err(_) => {}
             },
             () = tokio::time::sleep(HEAD_START), if left => {}

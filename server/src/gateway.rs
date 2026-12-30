@@ -23,6 +23,7 @@ use fluidmusic_link::Error;
 use fluidmusic_link::approve::{LinkCode, Permission};
 use fluidmusic_link::channel::Expect;
 use fluidmusic_link::client::{Asking, Client};
+use fluidmusic_link::gate::{Pass, PassSlot};
 use fluidmusic_link::keys::{DeviceKeys, Identity, SoftwareSigner};
 use fluidmusic_link::request::digest_value;
 use fluidmusic_link::routes::{Kind, Route};
@@ -40,6 +41,7 @@ use crate::error::ApiError;
 /// It never leaves this computer: it becomes a signature.
 pub const CONFIRMED: &str = "x-confirmed";
 const FILE: &str = "link.json";
+const GATE_SAYS_NO: &str = "The gate in front of your server doesn’t know this device yet. Connect at home once and it gets its pass by itself.";
 /// After a failed try, how long requests are told so without trying again.
 const PAUSE: Duration = Duration::from_secs(2);
 
@@ -56,6 +58,9 @@ struct Saved {
     identity: String,
     request: String,
     presence: String,
+    /// For the gate in front of the server, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pass: Option<Pass>,
 }
 
 impl Saved {
@@ -64,6 +69,7 @@ impl Saved {
             identity: Identity::from_secret(&self.identity)?,
             request: Arc::new(SoftwareSigner::from_secret(&self.request)?),
             presence: Some(Arc::new(SoftwareSigner::from_secret(&self.presence)?)),
+            pass: PassSlot::new(self.pass.clone()),
         })
     }
 
@@ -141,6 +147,7 @@ pub async fn begin(address: &str, code: &str, name: &str, kind: &str) -> Result<
         identity,
         request: Arc::new(request),
         presence: Some(Arc::new(presence)),
+        pass: Default::default(),
     });
     let to = crate::link_cli::typed_address(address);
     let c = Client::open(&to, false, Expect::Unknown, None)
@@ -171,6 +178,7 @@ pub async fn finish(dir: &Path, p: Pending) -> Result<String, String> {
         identity: p.identity,
         request: p.request,
         presence: p.presence,
+        pass: None,
     };
     s.write(dir)
         .map_err(|e| format!("Couldn’t save the link on this device: {e}"))?;
@@ -333,6 +341,7 @@ impl Gateway {
                         StatusCode::BAD_GATEWAY,
                         "Something else answered at your server’s address, so nothing was sent to it.",
                     ),
+                    Error::Gate => (StatusCode::BAD_GATEWAY, GATE_SAYS_NO),
                     _ => (StatusCode::BAD_GATEWAY, "Can’t reach your server."),
                 };
                 *self.failed.lock().unwrap_or_else(|p| p.into_inner()) =
@@ -344,6 +353,11 @@ impl Gateway {
 
     /// Remembers where the server is now, and a properly signed new key.
     async fn learn(&self, c: &Client) {
+        // Older servers have no gate, and say so with an error.
+        if matches!(c.renew_pass().await, Ok(true)) {
+            let pass = self.keys.pass.get();
+            self.change(|s| s.pass = pass);
+        }
         let Ok(routes) = c.get::<Vec<Route>>("/api/link/routes").await else {
             return;
         };
@@ -582,6 +596,7 @@ pub async fn check_routes(
     let [a, b, c] = tries;
     let (a, b, c) = tokio::join!(a, b, c);
     let (mut through, mut wrong, mut removed) = (None, false, false);
+    let mut gate = None;
     for (k, r) in kinds.into_iter().zip([a, b, c]) {
         let label = route_label(k);
         match r {
@@ -605,6 +620,10 @@ pub async fn check_routes(
                     "Another server answers there. Nothing was sent to it.",
                 );
             }
+            Some(Err(Error::Gate)) => {
+                gate = Some(false);
+                row(Some(false), label, "Its gate stopped this device");
+            }
             // One route is enough; the others may only work elsewhere.
             Some(Err(_)) => row(None, label, "Doesn’t answer from here"),
         }
@@ -621,6 +640,13 @@ pub async fn check_routes(
             "Nothing answers. Check that your server is on."
         },
     );
+    match gate {
+        Some(_) => row(Some(false), "Gate", GATE_SAYS_NO),
+        None if keys.pass.get().is_some() => {
+            row(Some(true), "Gate", "This device has its pass");
+        }
+        None => {}
+    }
     if removed {
         row(
             Some(false),

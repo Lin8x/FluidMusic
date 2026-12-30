@@ -160,11 +160,11 @@ pub async fn pull(state: &AppState, p: &Peer) -> Result<Round, String> {
 pub async fn reach(links: &Links, p: &Peer) -> Result<Client, String> {
     use fluidmusic_link::Error;
     let keys = links.peer_keys(&p.server).map_err(|e| e.to_string())?;
-    Client::open(
+    let c = Client::open(
         &p.routes,
         false,
         Expect::Pinned(p.server.clone()),
-        Some(keys),
+        Some(keys.clone()),
     )
     .await
     .map_err(|e| match e {
@@ -173,11 +173,22 @@ pub async fn reach(links: &Links, p: &Peer) -> Result<Client, String> {
             "the address answers, but it isn't {}; check the address",
             p.name
         ),
+        Error::Gate => format!(
+            "the gate in front of {} doesn't know this server yet; connect them once at home or over a VPN",
+            p.name
+        ),
         _ => format!(
             "{} doesn't answer at any of its addresses; check that it's on",
             p.name
         ),
-    })
+    })?;
+    // For when only its public address is left. Older servers have no gate.
+    if matches!(c.renew_pass().await, Ok(true))
+        && let Err(e) = links.save_peer_pass(&p.server, keys.pass.get())
+    {
+        tracing::warn!("saving a pass: {e}");
+    }
+    Ok(c)
 }
 
 async fn visit(state: &AppState, links: &Links, p: &Peer) -> Result<(Visit, Round), String> {

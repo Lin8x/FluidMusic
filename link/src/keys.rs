@@ -450,6 +450,8 @@ pub struct DeviceKeys {
     pub request: Arc<dyn Signer>,
     /// Signs risky actions; works only after a fingerprint, face or PIN.
     pub presence: Option<Arc<dyn Signer>>,
+    /// For a gate in front of the server, if it has one.
+    pub pass: crate::gate::PassSlot,
 }
 
 impl DeviceKeys {
@@ -507,6 +509,7 @@ pub(crate) mod tests {
             identity: Identity::generate().unwrap(),
             request: Arc::new(SoftwareSigner::generate().unwrap()),
             presence: Some(Arc::new(SoftwareSigner::generate().unwrap())),
+            pass: Default::default(),
         }
     }
 

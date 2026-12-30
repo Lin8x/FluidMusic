@@ -9,6 +9,10 @@ pub mod api_media;
 pub mod api_sync;
 pub mod api_targets;
 pub mod auth;
+pub mod away;
+pub mod away_cli;
+pub mod cloudflare;
+pub mod cloudflared;
 pub mod config;
 pub mod delete;
 pub mod discover;
@@ -79,6 +83,7 @@ fn build(state: AppState, web: bool) -> Router {
                 .merge(playlist_albums::router())
                 .merge(watch::router())
                 .merge(link_api::router())
+                .merge(away::router())
                 .merge(ops::api_router())
                 // API answers are never cached by a proxy or the browser.
                 .layer(axum::middleware::map_response(no_store)),
