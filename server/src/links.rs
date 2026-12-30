@@ -242,7 +242,7 @@ fn permission(s: &str) -> rusqlite::Result<Permission> {
 }
 
 /// Writes `text` so only the owner can read it, never half a file.
-fn write_private(path: &Path, text: &str, fresh: bool) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str, fresh: bool) -> std::io::Result<()> {
     use std::io::Write;
     let dir = path.parent().unwrap_or(Path::new("."));
     // Temporary files are created readable by their owner only.

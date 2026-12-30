@@ -35,7 +35,7 @@ tables below mark what's done.
 
 | Planned | Status |
 |---|---|
-| The apps using the channel | The server, its command line and server-to-server copying use it now. The phone, computer and web apps still connect with a token, so for them the provider can read traffic as described below |
+| The apps using the channel | The server, its command line, server-to-server copying and a linked computer app use it. The phone apps and the web page still connect with a token, so for them the provider can read traffic as described below. The computer app's key is a file only its user can read, not in a security chip, and "Confirm it's you" there asks for the profile's PIN or password (or just a yes, without one) |
 | Personal root key (SLH-DSA + Ed25519) and recovery words | Built and tested in `link/`, and the server checks it; no app makes one yet |
 | Hardware device keys and presence keys (Keystore/StrongBox, Secure Enclave, TPM) | The server accepts P-256 keys from a security chip; no app makes them yet. Servers use a key file only their own user can read, shown as "Software key" |
 | Changing the server's key, and new sync keys after removing a device | Devices accept a properly signed new server key, but there's no command to make one yet. Removing a linked device doesn't yet change the sync keys it had |
@@ -51,8 +51,9 @@ tables below mark what's done.
   isn't reachable from outside. Through a tunnel or proxy, every API call
   needs a token, and wrong tokens are rate limited per client.
 - **A tunnel or proxy provider:** it terminates the outer TLS. Between linked
-  servers it sees only ciphertext and can't pretend to be either one. The
-  apps don't use the channel yet, so it **can read their traffic**, except
+  servers, and between a linked computer app and its server, it sees only
+  ciphertext and can't pretend to be either one. The phone apps and the web
+  page don't use the channel yet, so it **can read their traffic**, except
   sync data and backups, which are end-to-end encrypted. Until they do, prefer a self-hosted tunnel or your own proxy if this matters to
   you.
 - **Another container or device on your network:** it can reach the LAN

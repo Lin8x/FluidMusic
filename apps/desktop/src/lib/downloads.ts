@@ -5,7 +5,7 @@
 
 import { signal } from '@preact/signals';
 import type { Track } from './api';
-import { isLibraryTrack, type Api } from './api';
+import { connKey, isLibraryTrack, type Api } from './api';
 import { loadJson, saveJson } from './storage';
 
 const CACHE = 'fm-downloads';
@@ -50,9 +50,9 @@ function counted(r: Response, onPart: (part: number) => void): Response {
   return new Response(r.body.pipeThrough(count), { status: r.status, headers: r.headers });
 }
 
-const idKey = (a: Api, id: number) => `${a.conn.url}|${id}`;
+const idKey = (a: Api, id: number) => `${connKey(a.conn)}|${id}`;
 /** The cache key the service worker looks up for a song (no token, no format). */
-export const songKey = (a: Api, id: number) => `${a.conn.url}/api/tracks/${id}/stream`;
+export const songKey = (a: Api, id: number) => `${connKey(a.conn)}/api/tracks/${id}/stream`;
 
 const hasCaches = () => typeof caches !== 'undefined';
 

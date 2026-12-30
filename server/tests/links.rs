@@ -506,3 +506,137 @@ async fn two_servers_link_from_the_command_line() {
     let t = out(&db, pb, &["test"]).await;
     assert!(t.contains("✗ This device is approved"), "{t}");
 }
+
+/// What the desktop and phone apps use: plain requests to this device, the
+/// encrypted channel to the server.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_works_through_its_gateway() {
+    use fluidmusic_server::gateway;
+    let s = server("Studio").await;
+    let dir = tempfile::tempdir().unwrap();
+    let links = s.state.links().unwrap();
+    assert!(gateway::start(dir.path().into()).is_err(), "not linked yet");
+    let home = format!("http://{}", s.home);
+    assert!(
+        gateway::begin(&home, "K7MQ-4XRD", "Mac", "computer")
+            .await
+            .is_err()
+    );
+    let p = gateway::begin(&home, &s.code().display(), "Mac", "computer")
+        .await
+        .unwrap();
+    let w = links.waiting().unwrap().pop().unwrap();
+    assert_eq!((w.digits.as_str(), w.id.as_str()), (p.digits(), p.id()));
+    links.approve(&w.id, Permission::Full, By::Server).unwrap();
+    assert_eq!(gateway::finish(dir.path(), p).await.unwrap(), "Studio");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let m = std::fs::metadata(dir.path().join("link.json")).unwrap();
+        assert_eq!(m.permissions().mode() & 0o777, 0o600);
+    }
+
+    let g = gateway::start(dir.path().into()).unwrap();
+    let http = reqwest::Client::new();
+    let get = |path: &str| http.get(format!("{}{path}", g.url)).bearer_auth(&g.token);
+    let h: Value = get("/api/health")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(h["name"], "Studio");
+    // Another program on this device, or the server's own token, gets nothing.
+    for t in ["fm_0", s.admin.as_str()] {
+        let r = http
+            .get(format!("{}/api/health", g.url))
+            .bearer_auth(t)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 401);
+    }
+    // Media addresses carry the token in the query; one CORS header, not two.
+    let r = http
+        .get(format!("{}/api/tracks?limit=1&token={}", g.url, g.token))
+        .header("Origin", "tauri://localhost")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(
+        r.headers()
+            .get_all("access-control-allow-origin")
+            .iter()
+            .count(),
+        1
+    );
+
+    // A large upload and back, then deleting it, which asks for the person.
+    let big: Vec<u8> = (0..5_000_000u32).map(|i| i as u8).collect();
+    let url = format!("{}/api/backups/{NS}/big.fmb", g.url);
+    let r = http
+        .put(&url)
+        .bearer_auth(&g.token)
+        .body(big.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 201);
+    let back = get(&format!("/api/backups/{NS}/big.fmb"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(back.bytes().await.unwrap(), big);
+    let del = || http.delete(&url).bearer_auth(&g.token);
+    assert_eq!(del().send().await.unwrap().status(), 428);
+    assert!(
+        del()
+            .header("x-confirmed", "1")
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .is_success()
+    );
+
+    let t: Value = get("/gateway/test")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let last = t.as_array().unwrap().last().unwrap();
+    assert_eq!(last["what"], "Connected through: Home network");
+
+    // "Never use a public address" and a changed network both reconnect.
+    let r = http
+        .put(format!("{}/gateway/never-public", g.url))
+        .bearer_auth(&g.token)
+        .json(&json!({"on": true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 204);
+    assert_eq!(get("/api/me").send().await.unwrap().status(), 200);
+    let st: Value = get("/gateway/state")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        (&st["never_public"], &st["route"]),
+        (&json!(true), &json!("Home network"))
+    );
+
+    // Removed on the server: the app is told so.
+    links
+        .remove(st["device"].as_str().unwrap(), "this server")
+        .unwrap();
+    let r = get("/api/me").send().await.unwrap();
+    assert_eq!(r.status(), 401);
+}

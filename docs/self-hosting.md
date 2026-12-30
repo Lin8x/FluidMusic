@@ -90,6 +90,21 @@ Admins add destinations from the apps (Settings › Server › Backup copies):
 a folder or USB drive on the server, S3-compatible storage, WebDAV or SFTP.
 See [backups.md](backups.md#copies-of-the-server-to-other-places).
 
+## Linking a computer
+
+A linked computer has its own key instead of a token, and everything between it
+and the server is encrypted, whatever carries it.
+
+1. Where you're signed in already, open Settings › Server › Link a device. It
+   shows an address and a code. (Or run `fluidmusic-server link-code`.)
+2. In the FluidMusic app on the new computer, choose Link to a server and type
+   both.
+3. Check that both screens show the same number, and approve it.
+
+A computer that signs in with an admin token already can switch at home with
+Settings › Server › Upgrade security. Its downloads stay, and old tokens keep
+working until you remove them. Lost a computer? Remove it under Linked devices.
+
 ## A second server as a backup
 
 A second FluidMusic server can keep a copy of the first one's backups and sync

@@ -8679,3 +8679,99 @@ kbd {
   flex-basis: 100%;
   max-width: none;
 }
+
+/* ---------- linked devices ---------- */
+
+.link-sheet {
+  width: min(440px, calc(100% - 32px));
+}
+.link-sheet h2:focus {
+  outline: none;
+}
+.link-sheet p {
+  margin: 0;
+  line-height: 1.45;
+}
+.link-digits {
+  padding: 14px 0;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+.link-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.link-copy > div {
+  flex: 1;
+  min-width: 0;
+}
+.link-copy small,
+.link-rows small {
+  display: block;
+}
+.link-copy code {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.qr {
+  display: block;
+  width: min(280px, 100%);
+  margin: 12px auto 0;
+  border-radius: 10px;
+}
+.link-row {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+}
+.link-facts {
+  margin: 0;
+}
+.link-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.link-facts dt {
+  color: var(--muted);
+}
+.link-facts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.link-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.link-rows li > span {
+  width: 14px;
+}
+.link-rows li {
+  display: flex;
+  gap: 12px;
+}
+.link-rows .ok > span {
+  color: var(--ok);
+}
+.link-rows .bad > span {
+  color: var(--bad);
+}
+.you-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.link-add {
+  margin-top: 10px;
+}

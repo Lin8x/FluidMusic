@@ -5,7 +5,12 @@
   "status": "approved",
   "real_source_files": [
     "server/src/link_cli.rs",
-    "server/src/link_api.rs"
+    "server/src/link_api.rs",
+    "server/src/gateway.rs",
+    "apps/desktop/src/lib/linking.ts",
+    "apps/desktop/src/components/ConfirmYou.tsx",
+    "apps/desktop/src/views/LinkedDevices.tsx",
+    "apps/desktop/src/views/Connect.tsx"
   ],
   "files": [
     "index.html",

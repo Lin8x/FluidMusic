@@ -1,4 +1,5 @@
 // Client for the fluidmusic-server HTTP API.
+import { confirmItsYou } from './confirm';
 
 /** A song found on YouTube, Spotify or SoundCloud. */
 export interface ExternalHit {
@@ -804,6 +805,43 @@ export interface ServerConn {
   local?: boolean;
   /** Music stored in this browser (no server). */
   browser?: boolean;
+  /** Linked: `url` is on this computer and leads to the server through the encrypted channel (see linking.ts). */
+  linked?: boolean;
+  /** What downloads and the kept library are filed under, when `url` changes at each start. */
+  key?: string;
+}
+
+/** A device or server linked with its own key. */
+export interface LinkedDevice {
+  id: string;
+  name: string;
+  kind: string;
+  permission: LinkPermission;
+  /** "Security chip" or "Software key". */
+  key: string;
+  approved_by: string;
+  added_at: number;
+  last_seen: number | null;
+  route: "home" | "vpn" | "public" | null;
+}
+export type LinkPermission = "full" | "listen" | "sync" | "backups";
+
+/** A device waiting for approval. */
+export interface LinkRequest {
+  id: string;
+  name: string;
+  kind: string;
+  wants: LinkPermission;
+  /** Must be the same on the new device's screen. */
+  digits: string;
+}
+
+export interface LinkCode {
+  code: string;
+  seconds: number;
+  addresses: string[];
+  /** The QR code, as rows of 1 (dark) and 0. */
+  qr_rows: string[];
 }
 
 export type StreamQuality = "Original" | "High" | "Normal" | "Data saver";
@@ -853,6 +891,9 @@ export function normaliseUrl(input: string): string {
   }
 }
 
+/** What a connection's downloads and kept lists are filed under. */
+export const connKey = (c: ServerConn): string => c.key ?? c.url;
+
 export class Api {
   constructor(
     public conn: ServerConn,
@@ -863,6 +904,7 @@ export class Api {
     method: string,
     path: string,
     body?: unknown,
+    confirmed = false,
   ): Promise<T> {
     let resp: Response;
     try {
@@ -871,11 +913,17 @@ export class Api {
         headers: {
           Authorization: `Bearer ${this.conn.token}`,
           ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(confirmed ? { "X-Confirmed": "1" } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch {
       throw new ApiError(0, "Can't reach the server");
+    }
+    // A risky call on a linked server: ask the person, then send it again.
+    if (resp.status === 428 && this.conn.linked && !confirmed) {
+      if (await confirmItsYou()) return this.req<T>(method, path, body, true);
+      throw new ApiError(428, "Cancelled");
     }
     if (!resp.ok) {
       let msg = resp.statusText || "Request failed";
@@ -944,6 +992,22 @@ export class Api {
       name,
       admin,
     });
+  // ---------- linked devices ----------
+  newLinkCode = () => this.req<LinkCode>("POST", "/api/link/code");
+  linkRequests = () => this.req<LinkRequest[]>("GET", "/api/link/requests");
+  approveLink = (id: string, permission: LinkPermission) =>
+    this.req<{ device: string }>("POST", `/api/link/requests/${id}/approve`, { permission });
+  denyLink = (id: string) => this.req<void>("POST", `/api/link/requests/${id}/deny`);
+  linkedDevices = () => this.req<LinkedDevice[]>("GET", "/api/link/devices");
+  renameLinked = (id: string, name: string) =>
+    this.req<void>("PUT", `/api/link/devices/${id}`, { name });
+  removeLinked = (id: string) => this.req<void>("DELETE", `/api/link/devices/${id}`);
+  /** Takes back a removal from the last 7 days. */
+  restoreLinked = (id: string) =>
+    this.req<void>("POST", `/api/link/devices/${id}/restore`);
+  removedLinked = () =>
+    this.req<{ id: string; name: string; removed_at: number }[]>("GET", "/api/link/removed");
+
   revokeToken = (id: number) => this.req<void>("DELETE", `/api/tokens/${id}`);
 
   // ---------- sync ----------
@@ -953,17 +1017,24 @@ export class Api {
     path: string,
     headers: Record<string, string>,
     body?: BodyInit,
+    confirmed = false,
   ): Promise<Response> {
     let resp: Response;
     try {
       resp = await this.fetcher(this.conn.url + path, {
         method,
-        headers: { Authorization: `Bearer ${this.conn.token}`, ...headers },
+        headers: {
+          Authorization: `Bearer ${this.conn.token}`,
+          ...headers,
+          ...(confirmed ? { "X-Confirmed": "1" } : {}),
+        },
         body,
       });
     } catch {
       throw new ApiError(0, "Can't reach the server");
     }
+    if (resp.status === 428 && this.conn.linked && !confirmed && (await confirmItsYou()))
+      return this.raw(method, path, headers, body, true);
     return resp;
   }
 

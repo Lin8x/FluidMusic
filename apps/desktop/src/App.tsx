@@ -13,6 +13,7 @@ import { Home } from './views/Home';
 import { YourLibrary } from './views/YourLibrary';
 import { HiddenPage } from './views/Hidden';
 import { SettingsPage } from './views/Settings';
+import { ConfirmYou } from './components/ConfirmYou';
 import { Connect } from './views/Connect';
 import { FolderSetup } from './views/FolderSetup';
 import { folderSetupPending } from './lib/sources';
@@ -193,6 +194,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       <EmbedPlayer />
       <LyricsTools />
       <DeleteSong />
+      <ConfirmYou />
       <Toast />
     </div>
   );

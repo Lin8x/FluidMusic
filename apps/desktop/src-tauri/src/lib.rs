@@ -4,6 +4,7 @@
 
 mod app_icon;
 mod lan;
+mod link;
 mod local;
 mod update;
 
@@ -72,12 +73,17 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Staged::default())
+        .manage(link::Links::default())
         .invoke_handler(tauri::generate_handler![
             platform_info,
             device_secret,
             save_backup,
             app_icon::set_app_icon,
             lan::find_servers,
+            link::link_begin,
+            link::link_finish,
+            link::link_open,
+            link::link_forget,
             local::local_library,
             local::pick_folder,
             update::update_install_info,

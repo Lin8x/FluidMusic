@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { Group, Row, Seg, Toggle } from '../components/SettingsUi';
 import { AboutUpdates } from './AboutUpdates';
 import { LockSection, ProfileSection } from './ProfileSettings';
+import { LinkedDevices, ThisConnection } from './LinkedDevices';
 import { inDecoy } from '../lib/profiles';
 import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
 import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/discovery';
@@ -433,7 +434,7 @@ function Devices() {
   };
   return (
     <div class="set-block">
-      <div class="set-t">Devices</div>
+      <div class="set-t">Tokens</div>
       <div class="set-s">Each device signs in with its own token, so you can remove one without affecting the others.</div>
       {made && (
         <div class="token-box" role="status">
@@ -496,7 +497,7 @@ function Server() {
   return (
     <>
       <Group title="Connected to">
-        <Row title={h?.name ?? 'Server'} sub={`${conn.value?.url ?? ''}${h ? ` · version ${h.version}` : ''}`}>
+        <Row title={h?.name ?? 'Server'} sub={[conn.value?.linked ? '' : conn.value?.url, h && `version ${h.version}`].filter(Boolean).join(' · ')}>
           <button class="b btn" onClick={() => void refreshLibrary()}>
             <Icon name="refresh" size={15} /> Refresh
           </button>
@@ -507,10 +508,12 @@ function Server() {
         />
         {h?.onion_address && <Row title="Onion address" sub={h.onion_address} />}
       </Group>
+      {!inDecoy.value && <ThisConnection />}
       {admin && (
         <Group title="Manage this server" foot="Only people with an admin token see this.">
           <MusicFolders />
           <BackupCopies />
+          {!conn.value?.local && !conn.value?.browser && <LinkedDevices />}
           <Devices />
         </Group>
       )}

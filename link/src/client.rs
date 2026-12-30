@@ -7,7 +7,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use http::{HeaderMap, Method, Request, Response, Uri};
-use http_body_util::combinators::BoxBody;
+use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http2;
@@ -26,14 +26,16 @@ use crate::{Error, Result, now};
 
 /// How long one address may take before it counts as not answering.
 const DIAL: Duration = Duration::from_secs(8);
-/// Keeps a quiet connection from being dropped by a tunnel (Cloudflare drops
-/// one after 100 seconds without traffic).
-const KEEP_ALIVE: Duration = Duration::from_secs(45);
+/// While an answer is awaited, how often to check that the connection still
+/// works, so a lost network is noticed in seconds. An idle one isn't checked:
+/// that would keep a phone awake.
+const KEEP_ALIVE: Duration = Duration::from_secs(10);
+const KEEP_ALIVE_ANSWER: Duration = Duration::from_secs(6);
 
-pub type Body = BoxBody<Bytes, std::io::Error>;
+pub type Body = UnsyncBoxBody<Bytes, std::io::Error>;
 
 pub fn body(b: impl Into<Bytes>) -> Body {
-    Full::new(b.into()).map_err(|e| match e {}).boxed()
+    Full::new(b.into()).map_err(|e| match e {}).boxed_unsync()
 }
 
 /// An open, proven connection to a server.
@@ -117,6 +119,7 @@ impl Client {
         let (http, conn) = http2::Builder::new(TokioExecutor::new())
             .timer(TokioTimer::new())
             .keep_alive_interval(KEEP_ALIVE)
+            .keep_alive_timeout(KEEP_ALIVE_ANSWER)
             .handshake(TokioIo::new(tls))
             .await
             .map_err(|_| Error::Unreachable)?;
@@ -289,6 +292,11 @@ pub struct Linked {
 }
 
 impl Asking {
+    /// The request's id on the server.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     /// Uses a one-time code. `client` must be a newcomer's.
     pub async fn start(
         client: Client,

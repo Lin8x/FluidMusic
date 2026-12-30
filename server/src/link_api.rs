@@ -273,7 +273,7 @@ fn risky(method: &Method, path: &str) -> bool {
         return false;
     }
     if method == Method::DELETE {
-        let harmless = matches!(first, "players" | "blocked")
+        let harmless = matches!(first, "players" | "blocked" | "downloads")
             || path == "hidden"
             || (first == "artists" && (path.ends_with("/aliases") || path.ends_with("/picture")));
         return !harmless;
@@ -560,7 +560,19 @@ async fn new_code(_: Keeper, State(s): State<AppState>) -> ApiResult<impl IntoRe
         "addresses": addresses,
         "server_key": server.short(),
         "qr": invite.to_text(),
+        "qr_rows": qr_rows(&invite.to_text()),
     })))
+}
+
+/// The QR code as rows of 1 (dark) and 0, so no app needs its own encoder.
+fn qr_rows(text: &str) -> Vec<String> {
+    let Ok(q) = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L) else {
+        return vec![];
+    };
+    q.to_colors()
+        .chunks(q.width())
+        .map(|r| r.iter().map(|c| c.select('1', '0')).collect())
+        .collect()
 }
 
 async fn requests(_: Keeper, State(s): State<AppState>) -> ApiResult<Json<Vec<Waiting>>> {
@@ -713,6 +725,7 @@ mod tests {
             (&d, "/api/something/new", true),
             (&d, "/api/players/x", false),
             (&d, "/api/hidden", false),
+            (&d, "/api/downloads/x", false),
             (&d, "/api/hidden/file", true),
             (&p, "/api/tracks/delete", true),
             (&p, "/api/link/requests/x/approve", true),

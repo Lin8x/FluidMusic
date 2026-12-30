@@ -1,3 +1,4 @@
+import { forgetLink } from './linking';
 import { DEFAULT_REACT, type VisualReact } from './reactivity';
 import { browserFetch } from './browserlib/storage';
 import { batch, computed, effect, signal } from '@preact/signals';
@@ -258,6 +259,8 @@ async function refreshLibraryNow(quiet: boolean): Promise<void> {
 }
 
 export function disconnect(): void {
+  // The device's key goes too; the server's list still has it until it's removed there.
+  if (conn.value?.linked) void forgetLink().catch(() => undefined);
   conn.value = null;
   usingBackup.value = null;
   health.value = null;

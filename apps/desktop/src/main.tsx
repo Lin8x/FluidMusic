@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { App } from './App';
 import { conn } from './lib/store';
 import { startThisComputer } from './lib/local';
+import { openLinked, recheck } from './lib/linking';
 import { initVault } from './lib/vault';
 import { deviceSecret } from './lib/profiles';
 import { startRemoteTarget } from './lib/remote';
@@ -39,6 +40,14 @@ async function start(): Promise<void> {
       /* shown as offline */
     }
   }
+  if (conn.value?.linked) {
+    try {
+      conn.value = await openLinked(conn.value.name, conn.value.key);
+    } catch {
+      /* shown as offline */
+    }
+  }
+  addEventListener('online', () => conn.value?.linked && void recheck(conn.value).catch(() => undefined));
   // The layout follows the window's width and height, live (lib/layout/shape.ts).
   watchShape();
   render(<App />, document.getElementById('app')!);
