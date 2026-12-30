@@ -25,7 +25,7 @@ data class KeptLibrary(
 const val THIS_DEVICE = "this-device"
 
 /** What a server's kept library is filed under. */
-fun keptKey(c: ServerConn): String = if (c.local) THIS_DEVICE else c.url
+fun keptKey(c: ServerConn): String = if (c.local) THIS_DEVICE else c.filed
 
 /**
  * Keeps a [KeptLibrary] in one encrypted file. The Keystore is slow with

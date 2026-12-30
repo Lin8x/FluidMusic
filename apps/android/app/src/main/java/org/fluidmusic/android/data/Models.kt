@@ -220,7 +220,13 @@ data class ServerConn(
     val name: String? = null,
     /** This device's own library (started inside the app; its address changes each run). */
     val local: Boolean = false,
-)
+    /** Linked with this device's own key: [url] is on this device and leads to the server through the encrypted channel. */
+    val linked: Boolean = false,
+    /** What downloads and the kept library are filed under, when [url] changes each run. */
+    val key: String? = null,
+) {
+    val filed: String get() = key ?: url
+}
 
 // ---------- profile data (same JSON as the desktop and web app) ----------
 

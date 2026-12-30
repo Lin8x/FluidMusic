@@ -295,8 +295,13 @@ struct ConnectView: View {
     @State private var err = ""
     @State private var busy = false
     @State private var lan = LanBrowser()
+    @State private var linking = false
 
     var body: some View {
+        if linking { LinkThisDevice { linking = false } } else { choices }
+    }
+
+    private var choices: some View {
         Backdrop {
             Text("Welcome").font(.largeTitle.bold()).multilineTextAlignment(.center)
             FMButton(title: "Use music on this device", primary: true, enabled: !busy) {
@@ -309,7 +314,9 @@ struct ConnectView: View {
             Text("No server needed and nothing to allow: FluidMusic reads its own folder in the Files app, On My iPhone › FluidMusic. Copy music there and it shows up on its own. Add a server later to sync between devices.")
                 .font(.footnote).multilineTextAlignment(.center).foregroundStyle(pal.muted)
             Text("Or connect to your FluidMusic server").font(.title3.bold()).multilineTextAlignment(.center)
-            lanList
+            FMButton(title: "Link to a server", enabled: !busy) { linking = true }
+            Text("Or, with a token from an older server:").font(.footnote).foregroundStyle(pal.muted)
+            LanList(lan: lan, url: $url)
             TextField("fluid.home.lan:8920", text: $url)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
@@ -325,46 +332,6 @@ struct ConnectView: View {
         }
         .onAppear { lan.start() }
         .onDisappear { lan.stop() }
-    }
-
-    /// FluidMusic servers announcing themselves on this network.
-    @ViewBuilder private var lanList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("On your network").font(.subheadline.bold())
-                Spacer()
-                if lan.state == .searching && lan.found.isEmpty { ProgressView() }
-                Button("Search again") { lan.start() }.font(.footnote.bold()).foregroundStyle(pal.accentInk)
-            }
-            ForEach(lan.found) { f in
-                Button { url = f.url } label: {
-                    HStack {
-                        Image(systemName: "server.rack")
-                        VStack(alignment: .leading) {
-                            Text(f.name).font(.subheadline.weight(.semibold))
-                            Text(f.url + (f.version.isEmpty ? "" : " · version \(f.version)")).font(.caption).foregroundStyle(pal.muted)
-                        }
-                        Spacer()
-                        if normaliseUrl(url) == f.url { Image(systemName: "checkmark").foregroundStyle(pal.accentInk) }
-                    }
-                    .padding(12).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Use \(f.name), \(f.url)")
-            }
-            switch lan.state {
-            case .denied:
-                Text("To find servers here, allow Local Network for FluidMusic in the Settings app.").font(.caption).foregroundStyle(pal.muted)
-            case .failed:
-                Text("Couldn’t search this network. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
-            default:
-                if lan.found.isEmpty && lan.state != .searching {
-                    Text("No servers found. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
-                } else if lan.found.isEmpty {
-                    Text("Looking for FluidMusic servers…").font(.caption).foregroundStyle(pal.muted)
-                }
-            }
-        }
     }
 
     private func connect() {
@@ -429,6 +396,52 @@ struct LinkFromDeviceView: View {
                     try await wait()
                 } catch {
                     if !Task.isCancelled { err = "Linking stopped. Try again." }
+                }
+            }
+        }
+    }
+}
+
+/// FluidMusic servers announcing themselves on this network.
+struct LanList: View {
+    @Environment(\.pal) private var pal
+    let lan: LanBrowser
+    @Binding var url: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("On your network").font(.subheadline.bold())
+                Spacer()
+                if lan.state == .searching && lan.found.isEmpty { ProgressView() }
+                Button("Search again") { lan.start() }.font(.footnote.bold()).foregroundStyle(pal.accentInk)
+            }
+            ForEach(lan.found) { f in
+                Button { url = f.url } label: {
+                    HStack {
+                        Image(systemName: "server.rack")
+                        VStack(alignment: .leading) {
+                            Text(f.name).font(.subheadline.weight(.semibold))
+                            Text(f.url + (f.version.isEmpty ? "" : " · version \(f.version)")).font(.caption).foregroundStyle(pal.muted)
+                        }
+                        Spacer()
+                        if normaliseUrl(url) == f.url { Image(systemName: "checkmark").foregroundStyle(pal.accentInk) }
+                    }
+                    .padding(12).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Use \(f.name), \(f.url)")
+            }
+            switch lan.state {
+            case .denied:
+                Text("To find servers here, allow Local Network for FluidMusic in the Settings app.").font(.caption).foregroundStyle(pal.muted)
+            case .failed:
+                Text("Couldn’t search this network. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
+            default:
+                if lan.found.isEmpty && lan.state != .searching {
+                    Text("No servers found. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
+                } else if lan.found.isEmpty {
+                    Text("Looking for FluidMusic servers…").font(.caption).foregroundStyle(pal.muted)
                 }
             }
         }

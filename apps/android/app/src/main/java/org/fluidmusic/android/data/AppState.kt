@@ -31,6 +31,9 @@ import org.fluidmusic.vault.setPublic as vSetPublic
 import org.fluidmusic.vault.unlockProfile as vUnlock
 import org.fluidmusic.vault.writeData as vWrite
 import org.fluidmusic.vault.writeDecoy as vWriteDecoy
+import org.fluidmusic.vault.linkFinish as vLinkFinish
+import org.fluidmusic.vault.linkForget as vLinkForget
+import org.fluidmusic.vault.linkOpen as vLinkOpen
 import org.fluidmusic.vault.startLocalLibrary as vStartLocal
 
 enum class ServerStatus { None, Checking, Ok, Offline, Denied }
@@ -133,6 +136,21 @@ class AppState(private val ctx: Context) {
         connect(startLocal())
     }
 
+    private val linkDir get() = File(files, "link").path
+
+    /** The connection to the linked server, on this device. [key]: what its downloads are filed under already. */
+    private suspend fun openLinked(name: String?, key: String?): ServerConn = withContext(Dispatchers.IO) {
+        val at = vLinkOpen(linkDir, false)
+        val c = ServerConn(at.url, at.token, name, linked = true, key = key)
+        if (key != null) c else c.copy(key = "http://${Api(c).connection().device}.linked")
+    }
+
+    /** Waits until the link asked for with [askLink] is approved on the other screen, then uses it. */
+    suspend fun finishLink(key: String? = null) {
+        val name = withContext(Dispatchers.IO) { vLinkFinish(linkDir) }
+        connect(openLinked(name, key))
+    }
+
     /** At start: the local library's address changes each run, so start it again. */
     fun resumeLocal() {
         localStart = scope.launch { startAgain() }
@@ -144,7 +162,8 @@ class AppState(private val ctx: Context) {
 
     private suspend fun startAgain() {
         try {
-            val c = startLocal()
+            val was = conn
+            val c = if (was?.linked == true) openLinked(was.name, was.key) else startLocal()
             conn = c
             writeSecret("conn", json.encodeToString(ServerConn.serializer(), c))
             refreshLibrary()
@@ -154,6 +173,8 @@ class AppState(private val ctx: Context) {
     }
 
     fun disconnect() {
+        // The device's key goes too; the server's list still has it until it's removed there.
+        if (conn?.linked == true) scope.launch(Dispatchers.IO) { runCatching { vLinkForget(linkDir) } }
         conn = null
         usingBackup = null
         writeSecret("conn", null)
@@ -181,7 +202,7 @@ class AppState(private val ctx: Context) {
     val downloads by lazy { Downloads(File(files, "downloads")) }
 
     /** The server downloads belong to (the main one, even while a backup answers). */
-    val downloadServer get() = conn?.takeIf { !it.local }?.url
+    val downloadServer get() = conn?.takeIf { !it.local }?.filed
 
     /** The lists came from the server since the app started, not only from the copy kept here. */
     var synced by mutableStateOf(false)

@@ -114,7 +114,14 @@ final class AppModel {
     /// At launch: the local library's address changes each run, so start it again.
     func resumeLocal() {
         localStart = Task {
-            if let c = try? await Task.detached(operation: { try AppModel.startLocal() }).value {
+            let was = conn
+            let started: ServerConn?
+            if was?.linked == true {
+                started = try? await openLinked(was?.name, key: was?.key)
+            } else {
+                started = try? await Task.detached(operation: { try AppModel.startLocal() }).value
+            }
+            if let c = started {
                 connect(c)
             } else {
                 status = .offline
@@ -126,7 +133,41 @@ final class AppModel {
     /// The start of this device's own library, until it runs. Playing waits for it (see Player.play).
     @ObservationIgnored private(set) var localStart: Task<Void, Never>?
 
+    private var linkDir: String { dir.appendingPathComponent("link", isDirectory: true).path }
+
+    /// The connection to the linked server, on this device. `key`: what its downloads are filed under already.
+    private func openLinked(_ name: String?, key: String?, again: Bool = false) async throws -> ServerConn {
+        let d = linkDir
+        let at = try await Task.detached { try linkOpen(dataDir: d, again: again) }.value
+        var c = ServerConn(url: at.url, token: at.token, name: name, linked: true, key: key)
+        if key == nil { c.key = "http://\(try await Api(conn: c).connection().device).linked" }
+        return c
+    }
+
+    /// Waits until the link asked for with `askLink` is approved on the other screen, then uses it.
+    func finishLink(key: String? = nil) async throws {
+        let d = linkDir
+        let name = try await Task.detached { try linkFinish(dataDir: d) }.value
+        connect(try await openLinked(name, key: key))
+    }
+
+    /// Back in the app, or on another network: opens the link again if iOS closed it, and looks for the best way to the server.
+    func wakeLink() async {
+        guard let c = conn, c.linked == true, localStart == nil else { return }
+        do {
+            try await Api(conn: c).recheckRoutes()
+        } catch let e as ApiError where e.status == 0 {
+            guard let new = try? await openLinked(c.name, key: c.key, again: true), conn == c else { return }
+            connect(new)
+        } catch {}
+    }
+
     func disconnect() {
+        // The device's key goes too; the server's list still has it until it's removed there.
+        if conn?.linked == true {
+            let d = linkDir
+            Task.detached { linkForget(dataDir: d) }
+        }
         conn = nil
         usingBackup = nil
         Keychain.set("conn", nil)
@@ -236,7 +277,7 @@ final class AppModel {
     @ObservationIgnored lazy var downloads = Downloads(root: dir.appendingPathComponent("downloads", isDirectory: true))
 
     /// The server downloads belong to (the main one, even while a backup answers).
-    var downloadServer: String? { conn.flatMap { $0.local == true ? nil : $0.url } }
+    var downloadServer: String? { conn.flatMap { $0.local == true ? nil : $0.filed } }
 
     /// Whether you may change what's in the library: your own device's, or a server you run.
     var canManage: Bool { !inDecoy && (conn?.local == true || me?.role == "admin") }

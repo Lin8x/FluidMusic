@@ -1142,6 +1142,7 @@ dependencies = [
  "fluidmusic-vault",
  "serde_json",
  "thiserror",
+ "tokio",
  "uniffi",
 ]
 
