@@ -78,7 +78,7 @@ class FluidApp : Application() {
         remote.start()
         state.openKept()
         when {
-            state.conn?.local == true -> state.resumeLocal()
+            state.conn?.local == true || state.conn?.linked == true -> state.resumeLocal()
             state.conn != null -> state.refreshLibrary()
         }
     }

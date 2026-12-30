@@ -10,7 +10,11 @@
     "apps/desktop/src/lib/linking.ts",
     "apps/desktop/src/components/ConfirmYou.tsx",
     "apps/desktop/src/views/LinkedDevices.tsx",
-    "apps/desktop/src/views/Connect.tsx"
+    "apps/desktop/src/views/Connect.tsx",
+    "apps/android/app/src/main/java/org/fluidmusic/android/data/Linking.kt",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/Linking.kt",
+    "apps/apple/FluidMusic/Linking.swift",
+    "apps/apple/FluidMusic/Views/LinkingViews.swift"
   ],
   "files": [
     "index.html",

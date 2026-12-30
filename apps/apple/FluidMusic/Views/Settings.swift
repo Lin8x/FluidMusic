@@ -793,7 +793,7 @@ struct ServerSettings: View {
             Section {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.health?.name ?? "Server").font(.headline)
-                    Text("\(app.conn?.url ?? "")\(app.health.map { " · version \($0.version)" } ?? "")").font(.footnote).foregroundStyle(.secondary)
+                    Text([app.conn?.linked == true ? nil : app.conn?.url, app.health.map { "version \($0.version)" }].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                 }
                 LabeledContent("Transcoding", value: app.health?.transcoding == true ? "Available" : "Not available")
                 if let onion = app.health?.onion_address {
@@ -803,6 +803,7 @@ struct ServerSettings: View {
             } header: { Text("Connected to") } footer: {
                 if app.health?.transcoding != true { Text("Install ffmpeg on the server to stream at lower qualities.") }
             }
+            if !app.inDecoy { ThisConnection() }
             if app.canManage {
                 Section {
                     Toggle("Keep deleted songs from coming back", isOn: Binding(get: { app.settings.blockDeleted }, set: { v in app.updateSettings { $0.blockDeleted = v } }))
@@ -812,6 +813,7 @@ struct ServerSettings: View {
             }
             if !app.inDecoy && app.me?.role == "admin" {
                 Section {
+                    if app.conn?.local != true { NavigationLink("Linked devices") { LinkedDevicesView() } }
                     NavigationLink("Music folders") { MusicFoldersView() }
                     NavigationLink("Backup copies") { BackupCopiesView() }
                 } header: { Text("Manage this server") } footer: {

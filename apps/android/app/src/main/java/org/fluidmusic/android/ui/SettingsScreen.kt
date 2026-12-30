@@ -857,11 +857,15 @@ private fun ServerSection() {
     var url by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
-    SetRow(h?.name ?: "Server", "${app.conn?.url ?: ""}${h?.let { " · version ${it.version}" } ?: ""}") { Btn("Refresh") { app.refreshLibrary() } }
+    SetRow(h?.name ?: "Server", listOfNotNull(app.conn?.takeIf { !it.linked }?.url, h?.let { "version ${it.version}" }).joinToString(" · ")) { Btn("Refresh") { app.refreshLibrary() } }
     SetRow("Transcoding", if (h?.transcoding == true) "ffmpeg is installed: lower streaming qualities are available." else "Not available: install ffmpeg on the server.")
     h?.onion_address?.let { SetRow("Onion address", it) }
     if (app.inDecoy) return
-    if (app.me?.role == "admin") ServerAdmin()
+    ThisConnection()
+    if (app.me?.role == "admin") {
+        LinkedDevices()
+        ServerAdmin()
+    }
     Spacer(Modifier.height(10.dp))
     T("Backup servers", 15.sp, FontWeight.SemiBold)
     Muted("Other FluidMusic servers that mirror this one. When the main server can't be reached, FluidMusic uses the first one that answers." + (app.usingBackup?.let { " Now using ${it.name ?: it.url}." } ?: ""))
