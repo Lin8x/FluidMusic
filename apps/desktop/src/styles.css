@@ -7497,6 +7497,10 @@ kbd {
 .del-dialog .check {
   align-items: flex-start;
 }
+/* The form is only there for Enter: the dialog lays its parts out. */
+.alb-form {
+  display: contents;
+}
 .del-sub {
   display: block;
   margin-top: 2px;

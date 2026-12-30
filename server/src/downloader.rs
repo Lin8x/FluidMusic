@@ -778,6 +778,12 @@ async fn start(
     Json(req): Json<Start>,
 ) -> ApiResult<Json<Job>> {
     can_start(&s, &req.url)?;
+    // Opened from a playlist that's an album here: the song goes on it.
+    if !req.video
+        && let Some(key) = crate::playlist_albums::list_key(&req.url)
+    {
+        crate::playlist_albums::learn(&s, key, &[req.url.as_str()]).await?;
+    }
     let have = Have::read(&s, req.video).await?;
     Ok(Json(queue(&s, &have, req.url.trim(), req.video, None)))
 }
@@ -799,6 +805,15 @@ impl Have {
         }
         let library = s.with_library(|l| l.tracks(u32::MAX, 0)).await?;
         let mut songs = HashMap::new();
+        // Songs that stand for another page's, on an album made from a playlist.
+        let links = crate::playlist_albums::Links::read(s).await?;
+        let by_id: HashMap<i64, _> = library.iter().map(|t| (t.id, &t.track)).collect();
+        for (page, id) in links.stand_ins() {
+            if let Some(t) = by_id.get(&id) {
+                let path = t.path.to_string_lossy().into_owned();
+                songs.insert(page.to_owned(), (t.title.clone(), path));
+            }
+        }
         for t in library {
             if let Some(k) = t.track.source.as_deref().and_then(crate::owned::source_key) {
                 songs.entry(k).or_insert_with(|| {
@@ -960,6 +975,13 @@ async fn start_playlist(
             "that playlist has no songs FluidMusic can download",
         ));
     }
+    // A playlist that was made an album here: its new songs go on that album.
+    let album = if req.video {
+        None
+    } else {
+        let pages: Vec<&str> = list.iter().map(|(u, _)| u.as_str()).collect();
+        crate::playlist_albums::add_songs(&s, &req.url, &pages).await?
+    };
     let library = Have::read(&s, req.video).await?;
     let jobs: Vec<Job> = list
         .into_iter()
@@ -973,6 +995,7 @@ async fn start_playlist(
         // How long the playlist is, which can be more than was added.
         "total": info.get("playlist_count").and_then(Value::as_u64),
         "jobs": jobs,
+        "album": album,
     })))
 }
 

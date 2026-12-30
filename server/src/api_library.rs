@@ -289,6 +289,74 @@ pub(crate) async fn save_edit(
     Ok((updated, saved_in))
 }
 
+/// Saves tag edits to many songs, as [`save_edit`] does for one, reading the
+/// library again only once.
+pub(crate) async fn save_edits(s: &AppState, edits: Vec<(i64, Value)>) -> ApiResult<()> {
+    if edits.is_empty() {
+        return Ok(());
+    }
+    let mut songs = Vec::with_capacity(edits.len());
+    for (_, raw) in &edits {
+        let edit: TagEdit = serde_json::from_value(raw.clone())
+            .map_err(|e| ApiError::bad_request(format!("bad tag edit: {e}")))?;
+        if !edit.valid() {
+            return Err(ApiError::bad_request("a field is too long"));
+        }
+        songs.push(edit);
+    }
+    let ids: Vec<i64> = edits.iter().map(|(id, _)| *id).collect();
+    let rows = s
+        .with_library(move |l| {
+            ids.into_iter()
+                .map(|id| l.track(id))
+                .collect::<fluidmusic_core::Result<Vec<_>>>()
+        })
+        .await?;
+    let work: Vec<_> = rows
+        .into_iter()
+        .zip(songs)
+        .zip(&edits)
+        .filter_map(|((row, edit), (_, raw))| {
+            let mut track = row?.track;
+            edit.apply(&mut track);
+            Some((track, fluidmusic_core::portable::edit_map(raw)))
+        })
+        .collect();
+    let written = tokio::task::spawn_blocking(move || {
+        work.into_iter()
+            .map(|(track, kept)| {
+                let wrote = fluidmusic_core::tags::write_track(&track);
+                if let Err(e) = &wrote {
+                    tracing::info!(
+                        "keeping the tag edit in the library, the file can't be written: {e}"
+                    );
+                }
+                (track.path, wrote.is_err().then_some(kept))
+            })
+            .collect::<Vec<_>>()
+    })
+    .await?;
+    let failed = s
+        .with_library(move |l| {
+            for (path, kept) in &written {
+                match kept {
+                    Some(edits) => l.set_override(path, edits)?,
+                    None => l.clear_override(path)?,
+                }
+            }
+            let paths: Vec<PathBuf> = written.into_iter().map(|(p, _)| p).collect();
+            l.refresh_files(&paths)
+        })
+        .await?;
+    if !failed.is_empty() {
+        tracing::warn!("{} edited songs couldn't be read again", failed.len());
+    }
+    if let Err(e) = crate::libfile::record_edits(s, edits).await {
+        tracing::warn!("can't record the edits in the library file: {}", e.message);
+    }
+    Ok(())
+}
+
 fn hidden_json(h: &fluidmusic_core::db::HiddenFile, roots: &[PathBuf]) -> Value {
     let name = h
         .path
@@ -780,6 +848,16 @@ pub(crate) async fn file_added(
         Vec::new()
     };
     let blocked = s.with_library(|l| l.blocked()).await?;
+    // A song from a playlist that was made an album goes on that album.
+    let page = meta.as_ref().and_then(|m| m.page.clone());
+    let place = match &page {
+        Some(p) => {
+            let links = crate::playlist_albums::Links::read(s).await?;
+            crate::playlist_albums::place(&links, &library, p)
+        }
+        None => None,
+    };
+    let on_list = place.is_some();
     let added = tokio::task::spawn_blocking({
         let (folder, incoming, name) = (folder.clone(), incoming.clone(), name.clone());
         move || {
@@ -792,6 +870,9 @@ pub(crate) async fn file_added(
                         duplicate: true,
                     });
                 }
+            }
+            if let Some(p) = &place {
+                put_on_album(&incoming, p);
             }
             if let Some(b) = crate::delete::blocked_file(&blocked, &incoming) {
                 return Err(crate::delete::refusal(b));
@@ -820,7 +901,15 @@ pub(crate) async fn file_added(
     s.with_library(move |l| l.refresh_file(&path)).await?;
     crate::libfile::sync(s).await?;
     let path = added.path.clone();
-    let track = s.with_library(move |l| l.track_by_path(&path)).await?;
+    let mut track = s.with_library(move |l| l.track_by_path(&path)).await?;
+    if added.duplicate
+        && on_list
+        && let (Some(p), Some(t)) = (&page, &track)
+    {
+        crate::playlist_albums::stand_in(s, p, t).await?;
+        let id = t.id;
+        track = s.with_library(move |l| l.track(id)).await?;
+    }
     let shown = added
         .path
         .strip_prefix(&folder)
@@ -839,6 +928,21 @@ pub(crate) async fn file_added(
             "duplicate": added.duplicate,
         })),
     ))
+}
+
+/// Tags the song at `path` as part of an album made from a playlist.
+fn put_on_album(path: &std::path::Path, p: &crate::playlist_albums::Place) {
+    let Ok(mut t) = fluidmusic_core::tags::read_track(path) else {
+        return;
+    };
+    t.album = Some(p.title.clone());
+    t.album_artist = Some(p.artist.clone());
+    t.track_no = Some(p.no);
+    t.disc_no = None;
+    t.path = path.to_path_buf();
+    if let Err(e) = fluidmusic_core::tags::write_track(&t) {
+        tracing::warn!(error = %e, "couldn't put a downloaded song on its album");
+    }
 }
 
 /// Where the library keeps its copy of the downloaded song at `incoming`, if

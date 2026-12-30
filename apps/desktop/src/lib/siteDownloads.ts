@@ -89,14 +89,14 @@ export async function startPlaylistDownload(
   a: Api,
   url: string,
   video: boolean,
-  then: { started?: (r: PlaylistStart) => void; open?: ToastAction } = {},
+  then: { started?: (r: PlaylistStart) => void; open?: (r: PlaylistStart) => ToastAction | undefined } = {},
 ): Promise<boolean> {
   try {
     const r = await a.startPlaylistDownload(url.trim(), video);
     const ids = new Set(r.jobs.map((j) => j.id));
     dlJobs.value = [...r.jobs, ...dlJobs.value.filter((j) => !ids.has(j.id))];
     if (api.value === a) then.started?.(r);
-    showToast(startedLine(r), then.open);
+    showToast(startedLine(r), then.open?.(r));
     poll(a);
     return true;
   } catch (e) {

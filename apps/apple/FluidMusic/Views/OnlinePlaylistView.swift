@@ -89,7 +89,7 @@ struct OnlinePlaylistView: View {
                         } else if list.embed != nil {
                             FMButton(title: "Play in \(name)'s player", primary: true) { playing = whole }
                         }
-                        DownloadPlaylistButton(list: list, label: "Download playlist")
+                        DownloadPlaylistButton(list: list, label: "Download playlist", page: true)
                         FMButton(title: "Open on \(name)") {
                             if let u = URL(string: list.url) { UIApplication.shared.open(u) }
                         }

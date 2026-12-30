@@ -653,16 +653,7 @@ impl Library {
         if self.hidden_paths()?.contains(path_str(path)?) {
             return Ok(None);
         }
-        let meta = std::fs::metadata(path)?;
-        let file = crate::scan::ScannedFile {
-            path: path.to_path_buf(),
-            mtime_ns: meta
-                .modified()
-                .ok()
-                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX)),
-            size: meta.len(),
-        };
+        let file = scanned(path)?;
         let mut track = read_track(path)?;
         if let Some(edits) = self.overrides()?.get(path_str(path)?) {
             crate::portable::apply_edits(edits, &mut track);
@@ -673,6 +664,34 @@ impl Library {
         prune_orphans(&tx)?;
         tx.commit()?;
         self.track_by_path(path)
+    }
+
+    /// Reads these files again, like [`refresh_file`](Self::refresh_file) but
+    /// all at once. A file that can't be read keeps the song it has; those are
+    /// returned.
+    pub fn refresh_files(&mut self, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let hidden = self.hidden_paths()?;
+        let overrides = self.overrides()?;
+        let mut failed = Vec::new();
+        let tx = self.conn.transaction()?;
+        for path in paths {
+            let name = path_str(path)?;
+            if hidden.contains(name) {
+                continue;
+            }
+            let (Ok(file), Ok(mut track)) = (scanned(path), read_track(path)) else {
+                failed.push(path.clone());
+                continue;
+            };
+            if let Some(edits) = overrides.get(name) {
+                crate::portable::apply_edits(edits, &mut track);
+            }
+            upsert_track(&tx, &track, &file)?;
+        }
+        links::relink(&tx)?;
+        prune_orphans(&tx)?;
+        tx.commit()?;
+        Ok(failed)
     }
 
     /// Tag edits kept in the library for files that couldn't be written, by path.
@@ -1055,6 +1074,20 @@ fn migrate(conn: &mut Connection) -> Result<bool> {
         tx.commit()?;
     }
     Ok((current as usize) < MIGRATIONS.len())
+}
+
+/// A file as a scan finds it.
+fn scanned(path: &Path) -> Result<crate::scan::ScannedFile> {
+    let meta = std::fs::metadata(path)?;
+    Ok(crate::scan::ScannedFile {
+        path: path.to_path_buf(),
+        mtime_ns: meta
+            .modified()
+            .ok()
+            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX)),
+        size: meta.len(),
+    })
 }
 
 /// Saves a song's row. Its artists and album are worked out by

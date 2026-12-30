@@ -338,6 +338,22 @@ pub async fn record_edit(s: &AppState, id: i64, edit: Value) -> ApiResult<()> {
     .await
 }
 
+/// Records tag edits of many songs at once.
+pub async fn record_edits(s: &AppState, edits: Vec<(i64, Value)>) -> ApiResult<()> {
+    let edits: std::collections::HashMap<i64, Value> = edits.into_iter().collect();
+    sync_with(
+        s,
+        Some(Box::new(move |f: &mut LibraryFile| {
+            for song in &mut f.songs {
+                if let Some(edit) = edits.get(&song.id) {
+                    song.record_edits(edit);
+                }
+            }
+        })),
+    )
+    .await
+}
+
 /// Records the MusicBrainz release a cover was saved from.
 pub async fn record_cover(s: &AppState, ids: Vec<i64>, release: String) -> ApiResult<()> {
     sync_with(

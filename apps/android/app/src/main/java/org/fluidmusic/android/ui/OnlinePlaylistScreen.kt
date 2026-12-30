@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.ExternalPlaylist
 import org.fluidmusic.android.data.OnlinePlaylist
 import org.fluidmusic.android.data.Playlist
+import org.fluidmusic.android.data.PlaylistAlbum
 import org.fluidmusic.android.data.ServiceIds
 import org.fluidmusic.android.data.listProgress
 import org.fluidmusic.android.data.playlistRequest
@@ -56,10 +58,11 @@ private suspend fun readList(app: AppState, p: ExternalPlaylist): OnlinePlaylist
 
 /**
  * Downloads every song and makes it a playlist of yours, then says how it's
- * going. With the downloader off, it opens where to turn it on.
+ * going. With the downloader off, it opens where to turn it on. On the
+ * playlist's own [page], the album you made from it is there too.
  */
 @Composable
-internal fun DownloadPlaylistButton(p: ExternalPlaylist, d: Downloads, label: String) {
+internal fun DownloadPlaylistButton(p: ExternalPlaylist, d: Downloads, label: String, page: Boolean = false) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var busy by remember(p.url) { mutableStateOf(false) }
@@ -70,7 +73,13 @@ internal fun DownloadPlaylistButton(p: ExternalPlaylist, d: Downloads, label: St
         Btn(if (at.live) "${at.have} of ${at.total}…" else "In your library") { Nav.go(Route.Playlist(mine.id)) }
         return
     }
-    Btn(if (busy) "Reading…" else label, enabled = !busy) {
+    val album by produceState<PlaylistAlbum?>(null, app.api, p.url, page) {
+        // An older server has none.
+        value = if (page) runCatching { app.api?.playlistAlbum(p.url) }.getOrNull() else null
+    }
+    val albumId = album?.album_id
+    if (albumId != null) Btn("Open your album") { Nav.go(Route.Album(albumId)) }
+    Btn(if (busy) "Reading…" else if (albumId != null) "Add new songs" else label, enabled = !busy) {
         if (!d.ready) {
             app.showToast("Turn on the YouTube downloader here first, then press Download again.")
             Nav.go(Route.Settings("Services"))
@@ -177,7 +186,7 @@ fun OnlinePlaylistScreen(p: ExternalPlaylist) {
                             Embed.play(ExternalHit(p.service, p.id, p.title, p.owner, image = p.image, url = p.url, embed = p.embed))
                         }
                     }
-                    DownloadPlaylistButton(p, downloads, "Download playlist")
+                    DownloadPlaylistButton(p, downloads, "Download playlist", page = true)
                     Btn("Open on $name") {
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.url))) }
                             .onFailure { app.showToast("No app here can open $name") }

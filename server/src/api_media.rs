@@ -315,6 +315,11 @@ async fn external_playlist(
         };
         ApiError::new(StatusCode::BAD_GATEWAY, format!("{name} {e}"))
     })?;
+    // One that was made an album here: any of its songs saved later joins it.
+    if req.service == "youtube" {
+        let pages: Vec<&str> = r.songs.iter().map(|h| h.url.as_str()).collect();
+        crate::playlist_albums::learn(&s, format!("youtube:list:{}", req.id), &pages).await?;
+    }
     log(&r.lookups);
     Ok(Json(r))
 }

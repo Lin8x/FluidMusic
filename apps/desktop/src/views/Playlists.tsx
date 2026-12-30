@@ -6,6 +6,7 @@ import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
 import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active, type Playlist } from '../lib/profiles';
 import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
+import { albumAsk } from '../lib/playlistAlbum';
 import { canManage } from '../lib/saveSong';
 import { dlTool, loadSiteDownloads } from '../lib/siteDownloads';
 import { visibleTracks } from '../lib/library';
@@ -124,6 +125,11 @@ export function PlaylistPage({ id }: { id: string }) {
                 <button class="b btn" onClick={() => setRenaming(true)}>
                   Rename
                 </button>
+                {canManage() && (
+                  <button class="b btn" disabled={!list.length} onClick={() => (albumAsk.value = p)}>
+                    Convert to album
+                  </button>
+                )}
                 <button
                   class="b btn danger"
                   onClick={() => {

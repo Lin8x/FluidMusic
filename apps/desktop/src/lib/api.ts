@@ -125,6 +125,28 @@ export interface PlaylistStart {
   total?: number | null;
   /** In the playlist's order. */
   jobs: DownloadJob[];
+  /** The album its songs go on, when you turned this playlist into one. */
+  album?: PlaylistAlbum | null;
+}
+
+/** An album made from a playlist. */
+export interface PlaylistAlbum {
+  /** What undoes it. */
+  id: string;
+  /** Null while none of its songs are here. */
+  album_id: number | null;
+  title: string;
+  artist: string;
+}
+
+export interface PlaylistToAlbum {
+  title: string;
+  artist: string;
+  /** The songs, in order. */
+  tracks: number[];
+  /** The online playlist it was downloaded from, and its songs. */
+  url?: string;
+  pages?: { url: string; track?: number }[];
 }
 
 /** yt-dlp on the server (Settings › Sources › Download tools). */
@@ -1202,6 +1224,16 @@ export class Api {
       "/api/downloads/playlist",
       { url, video },
     );
+
+  // ---------- playlists turned into albums (see lib/playlistAlbum.ts) ----------
+
+  playlistToAlbum = (body: PlaylistToAlbum) =>
+    this.req<{ album: PlaylistAlbum; count: number }>("POST", "/api/playlist-albums", body);
+  undoPlaylistAlbum = (id: string) =>
+    this.req<{ count: number }>("POST", `/api/playlist-albums/${encodeURIComponent(id)}/undo`);
+  /** The album made from this online playlist, if there is one. */
+  playlistAlbum = (url: string) =>
+    this.req<{ album: PlaylistAlbum | null }>("GET", `/api/playlist-albums?url=${encodeURIComponent(url)}`);
 
   // ---------- plugins (see lib/plugins.ts) ----------
 

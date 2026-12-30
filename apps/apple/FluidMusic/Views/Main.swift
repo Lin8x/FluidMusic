@@ -864,6 +864,8 @@ struct PlaylistView: View {
     @Environment(\.pal) private var pal
     let id: String
     @State private var deleting = false
+    /// Held on to here: once converted, the playlist is gone from the list.
+    @State private var converting: Playlist?
 
     var body: some View {
         ScrollView {
@@ -874,6 +876,7 @@ struct PlaylistView: View {
                          cover: AnyView(CoverView(trackId: list.first?.id, seed: p.name, radius: 10)),
                          play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) {
                         DownloadButton(list: list)
+                        if app.active?.preview != true, app.canManage, !list.isEmpty { FMButton(title: "Convert to album") { converting = p } }
                         if app.active?.preview != true { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
                     if p.online != nil { StillComing(list: p) }
@@ -889,6 +892,9 @@ struct PlaylistView: View {
                 Text("Playlist not found").padding(32)
             }
         }
+        // Back from the album it became: there's no playlist here any more.
+        .onAppear { if !app.viewData.playlists.contains(where: { $0.id == id }) { dismiss() } }
+        .sheet(item: $converting) { p in PlaylistToAlbumSheet(playlist: p, songs: app.resolve(p.tracks)) }
         .alert("Delete \(app.viewData.playlists.first { $0.id == id }?.name ?? "this playlist")?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}
             Button("Delete playlist", role: .destructive) {
