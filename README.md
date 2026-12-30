@@ -20,16 +20,30 @@ A free music player for the music you own, served from your own computer or serv
 
 <br>
 
+<p align="center">
+  <img src="docs/images/card-1.webp" width="32%" alt="The music you own, played properly. Covers, lyrics and playlists from your own files.">
+  <img src="docs/images/card-2.webp" width="32%" alt="Mixes made from your shelf. Point it at your folders and it puts the rest together.">
+  <img src="docs/images/card-3.webp" width="32%" alt="Whole albums, in order. The way they were on the disc.">
+  <br><sub>The web app at two sizes. The artists and songs are made up.</sub>
+</p>
+
 > [!WARNING]
 > **Early development.** Every milestone of the [plan](docs/PLAN.md) is built. Expect rough edges, and please [report them](https://github.com/Lin8x/FluidMusic/issues/new/choose). See the [Roadmap](#roadmap).
 
-**Contents:** [Overview](#what-is-fluidmusic) · [Features](#features) · [Installation](#installation) ([Windows](#windows) · [Mac](#mac) · [Linux](#linux) · [Android](#android) · [iPhone and iPad](#iphone-and-ipad) · [Web](#in-your-browser) · [Docker](#docker-and-self-hosting)) · [Updating](#updating-and-uninstalling) · [Verifying downloads](#verifying-downloads) · [Sync](#sync-between-your-devices) · [Backups](#backups) · [Encryption and privacy](#encryption-and-privacy) · [Building from source](#building-from-source) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Security](#security) · [License](#license)
+**Contents:** [Overview](#what-is-fluidmusic) · [Features](#features) · [Installation](#installation) ([Windows](#windows) · [Mac](#mac) · [Linux](#linux) · [Android](#android) · [iPhone and iPad](#iphone-and-ipad) · [Web](#in-your-browser) · [Docker](#docker-and-self-hosting)) · [Updating](#updating-and-uninstalling) · [Verifying downloads](#verifying-downloads) · [Sync](#sync-between-your-devices) · [Backups](#backups) · [Encryption and privacy](#encryption-and-privacy) · [Why I made this](#why-i-made-this) · [Building from source](#building-from-source) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
 <br>
 
 # What is FluidMusic?
 
-A music app for **the music you already own**.
+You used to buy an album and that was the end of it. It was yours, and you could play it on anything. Now most of us rent music by the month, and when a song's license runs out it goes grey in the playlist. The albums you did buy are still on a drive somewhere, but playing them on your phone feels like going back fifteen years.
+
+FluidMusic is a music app for **the music you already own**, made to feel as good as the ones you rent from. You point it at your folders and get your covers, mixes, lyrics and playlists on all your devices.
+
+<p align="center">
+  <img src="docs/images/screenshot-home.png" width="860" alt="FluidMusic in a wide window with albums and mixes, and at phone size with an album playing">
+  <br><sub>The same library on a computer and at phone size.</sub>
+</p>
 
 - **Your files, your server.** Point FluidMusic at your music folders. It runs on your own computer, home server or NAS, and streams to your devices. Nothing is uploaded anywhere else.
 - **Every device.** Desktop (Windows, macOS, Linux), the browser, Android phones, tablets and TV, and iPhone and iPad.
@@ -319,6 +333,22 @@ Encrypted backups (with a backup password) to your server or a file, on a schedu
 - No telemetry, no crash reporting. Discovery only sends genre and artist names, through your server, lists every lookup in Settings › Privacy, and does nothing in decoy mode.
 
 More: [docs/encryption.md](docs/encryption.md) and [docs/privacy.md](docs/privacy.md).
+
+## Why I made this
+
+I wanted to play the music I own on any device I own, and have it feel as nice as the apps you rent music from. That shouldn't be a lot to ask, but the good players mostly come attached to a subscription.
+
+In 2022 a man told Tim Cook that he couldn't send his mum certain videos, because he had an iPhone and she didn't, and asked if Apple would fix it. Cook's answer was ["Buy your mom an iPhone."](https://www.npr.org/2022/09/08/1121756012/iphone-android-text-message-green-blue-tim-cook) Apple had already talked about this in private. Years before, one of its executives [wrote in an email](https://www.theverge.com/2021/4/9/22375128/apple-imessage-android-eddy-cue-emails-epic-deposition) that putting iMessage on Android would make it easier for iPhone families to give their kids Android phones. The green bubble was a decision, and it sells iPhones.
+
+Samsung does its own version of this. It ran ads making fun of Apple for taking away the headphone jack, and when it took away its own, it [quietly took the ads down](https://appleinsider.com/articles/19/08/08/samsung-removes-ads-mocking-apple-after-removing-headphone-jack).
+
+After a while you see it everywhere. Your phone or your app won't do some ordinary thing, and you assume it must be hard. Usually it isn't. Somebody worked out that they'd make more money if you couldn't. That bothers me, because tech is the one place where a person with an idea can make almost anything, and most people only ever get to see the fences. You should have some of that freedom too.
+
+So I want there to be free, open source versions of the apps we use every day. They should be safe, with all the code out in the open so anyone can check it. You should be able to back them up, and they should feel good enough that you'd put them on your mum's phone. I build them with AI because that's the quickest way for me to get an app to that point, keep it free, and still add the things people ask for. If something is missing or broken, [tell me](https://github.com/Lin8x/FluidMusic/issues).
+
+If you'd like to help me keep going, you can [support me on PayPal](https://paypal.me/parprogrammer) (@parprogrammer). The apps stay free either way.
+
+<br>
 
 ## Building from source
 
