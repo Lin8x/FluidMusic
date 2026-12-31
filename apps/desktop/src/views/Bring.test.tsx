@@ -6,7 +6,7 @@ import { act } from 'preact/test-utils';
 import { Bring } from './Bring';
 import { PlaylistPage } from './Playlists';
 import { Toast } from '../components/Overlays';
-import { createProfile, viewData } from '../lib/profiles';
+import { createProfile } from '../lib/profiles';
 import { conn, go, route, settings } from '../lib/store';
 import { initVault } from '../lib/vault';
 
@@ -71,9 +71,24 @@ describe('Bring', () => {
     expect(route.value.name).toBe('playlist');
     const rows = [...root.querySelectorAll('.tr.row .tn')].map((x) => x.textContent);
     expect(rows).toEqual(['Glass', 'Tide']);
-    expect(root.querySelector('.bring-missing')!.textContent).toContain('1 song not found');
+    // The one that wasn't found has a list of its own.
+    await press('Not found 1');
+    const missing = () => [...root.querySelectorAll('.miss-row .tn')].map((x) => x.textContent);
+    expect(missing()).toEqual(['Nowhere']);
+    const find = root.querySelector<HTMLInputElement>('.missing input')!;
+    await act(async () => {
+      find.value = 'glass';
+      find.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(missing()).toEqual([]);
+    await press('Clear search');
+    await act(async () => root.querySelector<HTMLElement>('[aria-label="Remove Nowhere"]')!.click());
+    expect(root.querySelector('.missing')).toBeNull();
     await press('Undo');
-    expect(viewData.value.playlists).toHaveLength(0);
+    await press('Not found 1');
+    expect(missing()).toEqual(['Nowhere']);
+    await press('Songs 2');
+    expect(root.querySelectorAll('.tr.row')).toHaveLength(2);
   });
 
   it('says so when it isn’t a link', async () => {

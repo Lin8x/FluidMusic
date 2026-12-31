@@ -24,6 +24,9 @@ pub struct Item {
     /// How long it is, in milliseconds, when known.
     #[serde(default)]
     pub ms: Option<u64>,
+    /// The day it was added to the playlist (2024-05-31), when the export has it.
+    #[serde(default)]
+    pub added: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -123,6 +126,17 @@ fn item(title: Option<&str>, artist: Option<&str>, album: Option<&str>) -> Optio
     })
 }
 
+/// The day in a date like "2024-05-31T10:20:30Z" or "2024-05-31".
+fn day(v: Option<&str>) -> Option<String> {
+    let d = v?.trim().get(..10)?;
+    let right = d.bytes().enumerate().all(|(i, b)| match i {
+        4 | 7 => b == b'-',
+        _ => b.is_ascii_digit(),
+    });
+    // Exports write 1970 when they don't know.
+    (right && d > "1971").then(|| d.to_owned())
+}
+
 /// A YouTube video's page, when `id` is a video's id.
 fn youtube_page(id: &str) -> Option<String> {
     let id = id.trim();
@@ -153,11 +167,15 @@ fn spotify(t: &str) -> Result<Imported, String> {
                         .iter()
                         .filter_map(|i| {
                             let tr = i.get("track")?;
-                            item(
+                            let it = item(
                                 tr.get("trackName")?.as_str(),
                                 tr.get("artistName").and_then(|a| a.as_str()),
                                 tr.get("albumName").and_then(|a| a.as_str()),
-                            )
+                            )?;
+                            Some(Item {
+                                added: day(i.get("addedDate").and_then(|d| d.as_str())),
+                                ..it
+                            })
                         })
                         .collect()
                 })
@@ -237,6 +255,18 @@ pub fn csv_rows(t: &str) -> Vec<Vec<String>> {
     rows
 }
 
+/// Exportify names its files "road_trip_songs": "Road trip songs".
+fn file_title(stem: &str) -> String {
+    if !stem.contains('_') || stem.contains(' ') {
+        return stem.to_owned();
+    }
+    let s = stem.replace('_', " ");
+    let mut c = s.trim().chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
 fn csv(t: &str, stem: &str) -> Result<Imported, String> {
     let rows = csv_rows(t);
     let header: Vec<String> = rows
@@ -275,6 +305,13 @@ fn csv(t: &str, stem: &str) -> Result<Imported, String> {
     let artist = find(&["artist name(s)", "artist name", "artist", "artists"]);
     let album = find(&["album name", "album title", "album"]);
     let playlist = find(&["playlist name", "playlist"]);
+    // Google Takeout calls it "Playlist video creation timestamp".
+    let added = header.iter().position(|h| {
+        matches!(
+            h.as_str(),
+            "added at" | "date added" | "added date" | "playlist video creation timestamp"
+        )
+    });
     let mut by_playlist: Vec<ImportedPlaylist> = Vec::new();
     for r in rows.iter().skip(1) {
         let get = |i: Option<usize>| i.and_then(|i| r.get(i)).map(String::as_str);
@@ -289,11 +326,11 @@ fn csv(t: &str, stem: &str) -> Result<Imported, String> {
         };
         it.url = url;
         it.ms = get(length).and_then(|v| v.trim().parse().ok());
+        it.added = day(get(added));
         let name = get(playlist)
             .map(str::trim)
             .filter(|n| !n.is_empty())
-            .unwrap_or(stem)
-            .to_owned();
+            .map_or_else(|| file_title(stem), str::to_owned);
         match by_playlist.iter_mut().find(|p| p.name == name) {
             Some(p) => p.items.push(it),
             None => by_playlist.push(ImportedPlaylist {
@@ -516,7 +553,8 @@ fn apple(t: &str) -> Result<Imported, String> {
                                 d.get("Artist").map(String::as_str),
                                 d.get("Album").map(String::as_str),
                             ) {
-                                tracks.insert(id, it);
+                                let added = day(d.get("Date Added").map(String::as_str));
+                                tracks.insert(id, Item { added, ..it });
                             }
                         }
                     }
@@ -785,6 +823,22 @@ mod tests {
             parse("YourLibrary.json", lib).unwrap().likes[0].title,
             "Woodsmoke"
         );
+    }
+
+    #[test]
+    fn reads_when_songs_were_added() {
+        let csv = "Track URI,Track Name,Artist Name(s),Release Date,Duration (ms),Added By,Added At\n\
+                   a,Static Bloom,Harbor Lights,2019-01-01,1000,me,2024-05-31T10:20:30Z\n\
+                   b,Woodsmoke,Juniper Vale,2020,1000,me,1970-01-01T00:00:00Z\n";
+        let items = &parse("Road.csv", csv).unwrap().playlists[0].items;
+        assert_eq!(items[0].added.as_deref(), Some("2024-05-31"));
+        assert_eq!(items[1].added, None);
+        let json = r#"{"playlists":[{"name":"Road","items":[{"track":{"trackName":"Static Bloom"},"addedDate":"2023-02-01"}]}]}"#;
+        let items = &parse("Playlist1.json", json).unwrap().playlists[0].items;
+        assert_eq!(items[0].added.as_deref(), Some("2023-02-01"));
+        assert_eq!(day(Some("31/05/2024 10:00")), None);
+        assert_eq!(file_title("liked_songs"), "Liked songs");
+        assert_eq!(file_title("My mix_2"), "My mix_2");
     }
 
     #[test]

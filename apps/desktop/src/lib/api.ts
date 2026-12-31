@@ -583,6 +583,8 @@ export interface ImportItem {
   /** Its page (YouTube) and length, when the link or file has them. */
   url?: string | null;
   ms?: number | null;
+  /** The day it was added to the playlist (2024-05-31), when the file says. */
+  added?: string | null;
 }
 
 export interface ImportResult {

@@ -1,6 +1,7 @@
 import { openArtist, trackTargets } from '../lib/artistPages';
 import { TrackArtists } from './ArtistLink';
 import { InstrumentalTag } from './Instrumental';
+import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
@@ -225,6 +226,20 @@ function KeepBar({ t }: { t: Track }) {
   );
 }
 
+/** How many of `total` rows to draw, a few hundred more each time `end` comes near. */
+export function useRows(total: number): { rows: number; end: RefObject<HTMLDivElement | null> | null } {
+  const [rows, setRows] = useState(typeof IntersectionObserver === 'undefined' ? Infinity : ROWS);
+  const end = useRef<HTMLDivElement>(null);
+  const more = total > rows;
+  useEffect(() => {
+    if (!more || !end.current) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setRows((n) => n + ROWS), { rootMargin: '1200px' });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [more, rows]);
+  return { rows, end: more ? end : null };
+}
+
 export function TrackList({
   list,
   showAlbum = false,
@@ -246,15 +261,7 @@ export function TrackList({
   play?: (index: number) => void;
 }) {
   // A big library draws as you scroll; playing still queues the whole list.
-  const [rows, setRows] = useState(typeof IntersectionObserver === 'undefined' ? Infinity : ROWS);
-  const end = useRef<HTMLDivElement>(null);
-  const more = list.length > rows;
-  useEffect(() => {
-    if (!more || !end.current) return;
-    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setRows((n) => n + ROWS), { rootMargin: '1200px' });
-    io.observe(end.current);
-    return () => io.disconnect();
-  }, [more, rows]);
+  const { rows, end } = useRows(list.length);
   const cur = nowPlaying.value;
   if (!list.length) return <div class="empty-s">No songs here yet.</div>;
   return (
@@ -267,7 +274,7 @@ export function TrackList({
         <span role="columnheader" class="c-time">Time</span>
         <span />
       </div>
-      {(more ? list.slice(0, rows) : list).map((t, i) => {
+      {(end ? list.slice(0, rows) : list).map((t, i) => {
         const isCur = cur?.id === t.id;
         return (
           <div
@@ -324,7 +331,7 @@ export function TrackList({
           </div>
         );
       })}
-      {more && <div ref={end} aria-hidden="true" />}
+      {end && <div ref={end} aria-hidden="true" />}
     </div>
   );
 }

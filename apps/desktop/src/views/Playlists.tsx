@@ -2,9 +2,10 @@ import { DownloadButton } from '../components/DownloadButton';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
-import { ImportedSongs, PickSong } from '../components/ImportedSongs';
+import { ImportedSongs, MissingSongs, PickSong } from '../components/ImportedSongs';
 import { playlistRows, playsOnYoutube } from '../components/EmbedPlayer';
 import { changeSongs, isMissing, isWaiting, playerOf } from '../lib/bring';
+import { t } from '../lib/i18n';
 import { EXTERNAL_NAMES } from '../lib/services';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
@@ -81,6 +82,7 @@ function StillComing({ p }: { p: Playlist }) {
 export function PlaylistPage({ id }: { id: string }) {
   const p = viewData.value.playlists.find((x) => x.id === id);
   const [picking, setPicking] = useState<OnlineSong | null>(null);
+  const [onMissing, setOnMissing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(p?.name ?? '');
   if (!p) {
@@ -94,6 +96,10 @@ export function PlaylistPage({ id }: { id: string }) {
   const rows = playlistRows(p, mine);
   const list = rows.map((r) => r.t);
   const player = playerOf(p);
+  const readOnly = !!active.value?.preview;
+  const missing = readOnly ? 0 : (p.online?.songs.filter(isMissing).length ?? 0);
+  // With nothing found, what wasn't is all there is to show.
+  const showMissing = missing > 0 && (onMissing || !list.length);
   const play = (at: number | null) => {
     if (at !== null) return void (playsOnYoutube(list, at) || playTracks(list, at));
     const mixed = list.map((t) => [Math.random(), t] as const).sort((a, b) => a[0] - b[0]).map(([, t]) => t);
@@ -104,7 +110,6 @@ export function PlaylistPage({ id }: { id: string }) {
     if (r.at !== undefined) removeFromPlaylist(id, r.at);
     else changeSongs(id, (s) => (s === r.song ? null : s));
   };
-  const readOnly = !!active.value?.preview;
   return (
     <div class="page">
       <div class="hero">
@@ -167,7 +172,16 @@ export function PlaylistPage({ id }: { id: string }) {
         </div>
       </div>
       {!readOnly && <StillComing p={p} />}
-      {!readOnly && p.online && <ImportedSongs p={p} onPick={setPicking} />}
+      {!readOnly && p.online && <ImportedSongs p={p} />}
+      {missing > 0 && (
+        <div class="seg pl-tabs" role="group" aria-label="Show">
+          {[false, true].map((m) => (
+            <button class={`b seg-i${showMissing === m ? ' on' : ''}`} aria-pressed={showMissing === m} disabled={!m && !list.length} onClick={() => setOnMissing(m)}>
+              {t(m ? 'bring.missing' : 'bring.found')} {(m ? missing : list.length).toLocaleString()}
+            </button>
+          ))}
+        </div>
+      )}
       {picking && <PickSong id={id} song={picking} onClose={() => setPicking(null)} />}
       {player ? (
         <iframe
@@ -177,6 +191,8 @@ export function PlaylistPage({ id }: { id: string }) {
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
           referrerpolicy="strict-origin-when-cross-origin"
         />
+      ) : showMissing ? (
+        <MissingSongs p={p} onPick={setPicking} />
       ) : !list.length && p.online ? null : !list.length ? (
         <p class="muted">Add songs from any list with the ••• button, then Add to playlist.</p>
       ) : (

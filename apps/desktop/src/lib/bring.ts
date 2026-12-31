@@ -10,6 +10,7 @@ import { sourceKey } from './owned';
 import { newId, trackKey, updateData, viewData, type OnlineSong, type Playlist, type ProfileData } from './profiles';
 import { prefs, usable } from './services';
 import { importKeys } from './plugins';
+import { fold } from './searchFilters';
 import { logLookups } from './discovery';
 import { api, settings, updateSettings } from './store';
 
@@ -129,6 +130,44 @@ export function settle(s: OnlineSong, hit: ExternalHit | null): OnlineSong {
   return { ...s, url: hit.url, title: s.title ?? hit.title, artist: s.artist ?? hit.artist ?? undefined, ms: s.ms ?? hit.duration_ms ?? undefined };
 }
 
+// ---------- the ones that weren't found ----------
+
+export const MISSING_SORTS = ['Playlist order', 'A to Z', 'Artist'] as const;
+export type MissingSort = (typeof MISSING_SORTS)[number];
+
+/** The songs that weren't found with these words in their name or artist, sorted. */
+export function missingSongs(songs: OnlineSong[], words = '', sort: MissingSort = 'Playlist order'): OnlineSong[] {
+  const want = fold(words).split(/\s+/).filter(Boolean);
+  const out = songs.filter((s) => {
+    if (!isMissing(s)) return false;
+    const hay = want.length ? fold(`${s.title ?? ''} ${s.artist ?? ''}`) : '';
+    return want.every((w) => hay.includes(w));
+  });
+  if (sort === 'Playlist order') return out;
+  const { compare } = new Intl.Collator();
+  const title = (a: OnlineSong, b: OnlineSong) => compare(a.title ?? '', b.title ?? '');
+  // Songs without an artist go last.
+  return out.sort(sort === 'A to Z' ? title : (a, b) => Number(!a.artist) - Number(!b.artist) || compare(a.artist ?? '', b.artist ?? '') || title(a, b));
+}
+
+/** Makes one that wasn't found be looked for again. */
+export function lookAgain(s: OnlineSong): OnlineSong {
+  if (!isMissing(s)) return s;
+  return { ...s, url: s.title ? `find:${nameOf(s)}` : `https://www.youtube.com/watch?v=${s.url.slice(5)}` };
+}
+
+/** Takes one song out of a playlist, and returns what puts it back in its place. */
+export function dropSong(id: string, song: OnlineSong): () => void {
+  const at = viewData.value.playlists.find((p) => p.id === id)?.online?.songs.indexOf(song) ?? -1;
+  if (at < 0) return () => undefined;
+  changeSongs(id, (s) => (s === song ? null : s));
+  return () =>
+    updateData((d) => ({
+      ...d,
+      playlists: d.playlists.map((p) => (p.id === id && p.online ? { ...p, online: { ...p.online, songs: p.online.songs.toSpliced(at, 0, song) } } : p)),
+    }));
+}
+
 /** Changes songs of a playlist, wherever they are in it by now. */
 export function changeSongs(id: string, f: (s: OnlineSong) => OnlineSong | null): void {
   updateData((d) => ({
@@ -185,7 +224,11 @@ export function rowsOf(p: Playlist, mine: Track[], asTrack: (s: OnlineSong, id: 
       continue;
     }
     const id = s.title ? videoId(s.url) : null;
-    if (id) after.set(last, [...(after.get(last) ?? []), { t: asTrack(s, id), song: s }]);
+    if (!id) continue;
+    const row = { t: asTrack(s, id), song: s };
+    const rest = after.get(last);
+    if (rest) rest.push(row);
+    else after.set(last, [row]);
   }
   const rows: Row[] = [...(after.get('') ?? [])];
   p.tracks.forEach((k, at) => {
