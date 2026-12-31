@@ -10,6 +10,7 @@ import { startRemoteTarget } from './lib/remote';
 import { available, startUpdates, updateStatus, VERSION } from './lib/updates/updater';
 import { startAppIcon } from './lib/appIcon';
 import { watchShape } from './lib/layout/shape';
+import { watchOutsideLinks } from './lib/outside';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -56,6 +57,7 @@ async function start(): Promise<void> {
   watchShape();
   render(<App />, document.getElementById('app')!);
   void startAppIcon();
+  void watchOutsideLinks();
   startRemoteTarget();
   registerServiceWorker();
   void startUpdates();
