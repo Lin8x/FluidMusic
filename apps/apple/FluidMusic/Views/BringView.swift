@@ -102,6 +102,8 @@ private struct BringFrom: View {
     @State private var busy = false
     @State private var err = ""
     @State private var picking = false
+    /// What a file has in it, before it's brought over.
+    @State private var ready: ReadyFile?
 
     var body: some View {
         Form {
@@ -146,6 +148,7 @@ private struct BringFrom: View {
             }
         }
         .navigationTitle(from.rawValue)
+        .navigationDestination(item: $ready) { f in ChooseMusicView(r: f.result) { _ = bring($0, from: nil) } }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: false) { res in
             switch res {
             case let .success(urls): if let u = urls.first { read(u) }
@@ -195,7 +198,7 @@ private struct BringFrom: View {
             return
         }
         let req = app.settings.importRequest(url)
-        run(url) { a in
+        run({ bring($0, from: url) }) { a in
             let (r, lookups) = try await a.pluginImport(req)
             app.logLookups(lookups)
             return r
@@ -215,10 +218,32 @@ private struct BringFrom: View {
             return
         }
         let name = u.lastPathComponent
-        run(nil) { try await $0.importFile(name: name, bytes) }
+        run({ r in
+            guard countSongs(r) > 0 else { return false }
+            ready = ReadyFile(result: r)
+            return true
+        }) { try await $0.importFile(name: name, bytes) }
     }
 
-    private func run(_ url: String?, _ get: @escaping (Api) async throws -> ImportResult) {
+    /// Puts what was read into the profile and opens it. False when there's nothing in it.
+    private func bring(_ r: ImportResult, from url: String?) -> Bool {
+        let before = app.data
+        let got = addImport(before, r, server: app.serverKey, from: url, likesName: "Liked songs from another app") {
+            String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))
+        }
+        guard got.playlists > 0 else { return false }
+        app.update { _ in got.data }
+        done()
+        app.goTo = GoTo(got.open.map { GoTo.Place.dest(.playlist($0)) } ?? .home)
+        app.showToast(got.playlists == 1 ? "Added 1 playlist" : "Added \(got.playlists) playlists") {
+            app.update { undoImport($0, before: before, liked: !r.likes.isEmpty) }
+            app.goTo = GoTo(.home)
+        }
+        return true
+    }
+
+    /// Reads the music, then does something with it: `then` is false when there's nothing in it.
+    private func run(_ then: @escaping (ImportResult) -> Bool, _ get: @escaping (Api) async throws -> ImportResult) {
         guard !busy, let a = app.api else { return }
         busy = true
         err = ""
@@ -226,21 +251,7 @@ private struct BringFrom: View {
             defer { busy = false }
             do {
                 let r = try await get(a)
-                let before = app.data
-                let got = addImport(before, r, server: app.serverKey, from: url, likesName: "Liked songs from another app") {
-                    String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))
-                }
-                guard got.playlists > 0 else {
-                    err = "There are no playlists in that."
-                    return
-                }
-                app.update { _ in got.data }
-                done()
-                app.goTo = GoTo(got.open.map { GoTo.Place.dest(.playlist($0)) } ?? .home)
-                app.showToast(got.playlists == 1 ? "Added 1 playlist" : "Added \(got.playlists) playlists") {
-                    app.update { undoImport($0, before: before, liked: !r.likes.isEmpty) }
-                    app.goTo = GoTo(.home)
-                }
+                if !then(r) { err = "There are no playlists in that." }
             } catch {
                 err = (error as? ApiError)?.message ?? "That didn’t work. Try again."
             }
@@ -250,53 +261,49 @@ private struct BringFrom: View {
 
 // MARK: - On the playlist
 
-/// How finding its songs on YouTube goes, and the ones that weren't found.
+/// How finding its songs on YouTube goes.
 struct ImportedSongs: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     let list: Playlist
-    let pick: (OnlineSong) -> Void
     @State private var stopped = false
     @State private var again = 0
 
     var body: some View {
         let songs = list.online?.songs ?? []
         let left = songs.filter(\.waiting).count
-        let missing = songs.filter(\.missing)
+        let found = songs.count - left
+        let paused = list.online?.paused == true
         let youtube = app.settings.usable(ServiceIds.youtube)
         VStack(alignment: .leading, spacing: 10) {
             if left > 0 {
                 if !youtube {
                     Text("YouTube is off in Settings › Services, so songs you don’t own can’t play.").foregroundStyle(pal.muted)
+                } else if paused {
+                    Text("Stopped at \(found) of \(songs.count) songs. It keeps its place.").foregroundStyle(pal.muted)
+                    bar(found, songs.count)
+                    FMButton(title: "Continue", primary: true) { app.pauseFinding(list.id, false) }
                 } else if stopped {
                     Text("YouTube didn’t answer, so \(count(left)) are left to find.").foregroundStyle(pal.muted)
-                    FMButton(title: "Try again") { again += 1 }
+                    bar(found, songs.count)
+                    FMButton(title: "Try again", primary: true) { again += 1 }
                 } else {
-                    Text("Finding your songs: \(left) to go").foregroundStyle(pal.muted)
-                }
-            }
-            if !missing.isEmpty {
-                DisclosureGroup("\(count(missing.count)) not found") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("No close enough match on YouTube. Press one to look for it yourself.").font(.footnote).foregroundStyle(pal.muted)
-                        ForEach(Array(missing.enumerated()), id: \.offset) { _, s in
-                            HStack {
-                                Text([s.title, s.artist].compactMap { $0 }.joined(separator: " · ")).lineLimit(2)
-                                Spacer()
-                                Button("Find") { pick(s) }.buttonStyle(.bordered)
-                            }
-                        }
-                    }
-                    .padding(.top, 8)
+                    Text("Finding your songs: \(found) of \(songs.count)").foregroundStyle(pal.muted)
+                    bar(found, songs.count)
+                    FMButton(title: "Stop") { app.pauseFinding(list.id, true) }
                 }
             }
         }
-        .task(id: "\(list.id) \(again) \(left > 0) \(youtube)") {
-            guard left > 0 else { return }
+        .task(id: "\(list.id) \(again) \(left > 0) \(youtube) \(paused)") {
+            guard left > 0, !paused else { return }
             stopped = false
             let ok = await app.findSongs(list.id)
             if !Task.isCancelled { stopped = !ok }
         }
+    }
+
+    private func bar(_ n: Int, _ total: Int) -> some View {
+        ProgressLine(part: Double(n) / Double(max(total, 1)), label: "Finding your songs")
     }
 
     private func count(_ n: Int) -> String { n == 1 ? "1 song" : "\(n) songs" }

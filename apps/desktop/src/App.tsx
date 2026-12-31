@@ -1,3 +1,4 @@
+import { DownloadsPage } from './components/LibDownloads';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { EmbedPlayer } from './components/EmbedPlayer';
 import { PlayerBar } from './components/PlayerBar';
@@ -73,6 +74,8 @@ function View() {
       return <Songs />;
     case 'hidden':
       return <HiddenPage />;
+    case 'downloads':
+      return <DownloadsPage />;
     case 'queue':
       return <QueuePage />;
     case 'bring':

@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,13 +20,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +72,12 @@ import org.fluidmusic.android.data.externalRequest
 import org.fluidmusic.android.data.formatTime
 import org.fluidmusic.android.data.importRequest
 import org.fluidmusic.android.data.isLink
-import org.fluidmusic.android.data.missing
+import org.fluidmusic.android.data.MissingSort
+import org.fluidmusic.android.data.countOf
+import org.fluidmusic.android.data.dropSongs
+import org.fluidmusic.android.data.pauseFinding
+import org.fluidmusic.android.data.dropSong
+import org.fluidmusic.android.data.lookAgain
 import org.fluidmusic.android.data.risksAccepted
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.data.rowsOf
@@ -94,6 +104,11 @@ private const val MAX_BYTES = 60 * 1024 * 1024
 @Composable
 fun BringScreen(from: String?) {
     val app = LocalApp.current
+    // What a file has in it, before it's brought over.
+    var ready by remember(from) { mutableStateOf<ImportResult?>(null) }
+    ready?.let { r ->
+        return ChooseMusic(r, stringResource(FROM.first { it.first == from }.second), { ready = null }) { bring(app, it, null) }
+    }
     Page {
         item {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -101,11 +116,27 @@ fun BringScreen(from: String?) {
                     app.inDecoy || app.active?.preview == true -> Muted(stringResource(R.string.bring_decoy))
                     !app.settings.risksAccepted -> Risks()
                     from == null -> Where()
-                    else -> From(from)
+                    else -> From(from) { ready = it }
                 }
             }
         }
     }
+}
+
+/** Puts what was read into the profile and opens it. False when there's nothing in it. */
+private fun bring(app: AppState, r: ImportResult, url: String?): Boolean {
+    val before = app.data
+    val got = addImport(before, r, app.serverKey, url, app.str(R.string.bring_likes)) { SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) } }
+    if (got.playlists == 0) return false
+    app.update { got.data }
+    app.showToast(app.str(R.string.bring_done, if (got.playlists == 1) "1 playlist" else "${got.playlists} playlists")) {
+        app.update { undoImport(it, before, r.likes.isNotEmpty()) }
+        Nav.tab(Route.Home)
+    }
+    // Back from the music goes to Home, not to these steps.
+    Nav.tab(Route.Home)
+    Nav.go(got.open?.let { Route.Playlist(it) } ?: Route.Library)
+    return true
 }
 
 @Composable
@@ -142,6 +173,18 @@ private fun Where() {
             T(stringResource(name), 17.sp, FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.pal.muted.color())
         }
+    }
+}
+
+/** "Back", at the top of a page. */
+@Composable
+internal fun BackRow(onClick: () -> Unit) {
+    Row(
+        Modifier.tappable(RoundedCornerShape(18.dp)) { onClick() }.padding(end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = P.pal.accentInk.color())
+        T(stringResource(R.string.bring_back), 15.sp, FontWeight.SemiBold, P.pal.accentInk.color())
     }
 }
 
@@ -182,7 +225,7 @@ private suspend fun readFile(ctx: Context, uri: Uri): Pair<String, ByteArray> = 
 }
 
 @Composable
-private fun From(from: String) {
+private fun From(from: String, onFile: (ImportResult) -> Unit) {
     val app = LocalApp.current
     val ctx = LocalContext.current
     val tv = LocalTv.current
@@ -191,27 +234,13 @@ private fun From(from: String) {
     var err by remember { mutableStateOf("") }
     var link by remember { mutableStateOf("") }
 
-    fun run(url: String?, read: suspend () -> ImportResult) {
+    fun run(then: (ImportResult) -> Boolean, read: suspend () -> ImportResult) {
         if (busy) return
         busy = true
         err = ""
         scope.launch {
             try {
-                val r = read()
-                val before = app.data
-                val got = addImport(before, r, app.serverKey, url, app.str(R.string.bring_likes)) { SecureBox.randomBytes(8).joinToString("") { "%02x".format(it) } }
-                if (got.playlists == 0) {
-                    err = app.str(R.string.bring_empty)
-                    return@launch
-                }
-                app.update { got.data }
-                app.showToast(app.str(R.string.bring_done, if (got.playlists == 1) "1 playlist" else "${got.playlists} playlists")) {
-                    app.update { undoImport(it, before, r.likes.isNotEmpty()) }
-                    Nav.tab(Route.Home)
-                }
-                // Back from the music goes to Home, not to these steps.
-                Nav.tab(Route.Home)
-                Nav.go(got.open?.let { Route.Playlist(it) } ?: Route.Library)
+                if (!then(read())) err = app.str(R.string.bring_empty)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -229,7 +258,7 @@ private fun From(from: String) {
             if (url.isNotEmpty()) err = app.str(R.string.bring_notLink)
             return
         }
-        run(url) { app.api!!.pluginImport(app.settings.importRequest(url)).also { Playback.discovery?.log(it.lookups) } }
+        run({ bring(app, it, url) }) { app.api!!.pluginImport(app.settings.importRequest(url)).also { Playback.discovery?.log(it.lookups) } }
     }
 
     fun paste() {
@@ -238,7 +267,7 @@ private fun From(from: String) {
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) run(null) { readFile(ctx, uri).let { (name, bytes) -> app.api!!.importFile(name, bytes) } }
+        if (uri != null) run({ r -> (countOf(r) > 0).also { if (it) onFile(r) } }) { readFile(ctx, uri).let { (name, bytes) -> app.api!!.importFile(name, bytes) } }
     }
     val file = @Composable {
         Btn(stringResource(R.string.bring_file), primary = true, enabled = !busy) {
@@ -264,13 +293,7 @@ private fun From(from: String) {
         Muted(stringResource(note))
     }
 
-    Row(
-        Modifier.tappable(RoundedCornerShape(18.dp)) { if (!Nav.back()) Nav.tab(Route.Home) }.padding(end = 12.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = P.pal.accentInk.color())
-        T(stringResource(R.string.bring_back), 15.sp, FontWeight.SemiBold, P.pal.accentInk.color())
-    }
+    BackRow { if (!Nav.back()) Nav.tab(Route.Home) }
     Title(FROM.first { it.first == from }.second)
     Problem(err)
     if (busy) T(stringResource(R.string.bring_reading), 15.sp, FontWeight.SemiBold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -306,35 +329,82 @@ internal fun playlistRows(app: AppState, p: Playlist, mine: List<Track>): List<o
     return rowsOf(p, byKey::get) { s, v -> youtubeTrack(ExternalHit(ServiceIds.YOUTUBE, v, s.title ?: "", s.artist, s.ms, url = s.url)) }
 }
 
-/** How finding its songs on YouTube goes, and the ones that weren't found. */
+/** How finding its songs on YouTube goes. */
 @Composable
-internal fun ImportedSongs(p: Playlist, onPick: (OnlineSong) -> Unit) {
+internal fun ImportedSongs(p: Playlist) {
     val app = LocalApp.current
     val songs = p.online?.songs ?: return
     val left = songs.count { it.waiting }
-    val missing = songs.filter { it.missing }
     var again by remember(p.id) { mutableIntStateOf(0) }
     val youtube = app.settings.usable(ServiceIds.YOUTUBE)
-    LaunchedEffect(p.id, again, left > 0, youtube, app.api) { if (left > 0) Finder.run(app, p.id) }
-    val stopped = Finder.stopped == p.id
+    LaunchedEffect(p.id, again, left > 0, youtube, app.api, p.online.paused) { if (left > 0 && !p.online.paused) Finder.run(app, p.id) }
+    val total = songs.size
+    val paused = p.online.paused
+    val stopped = !paused && Finder.stopped == p.id
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (left > 0) {
             Muted(
                 when {
                     !youtube -> stringResource(R.string.bring_ytOff)
                     stopped -> stringResource(R.string.bring_stopped, songCount(left))
-                    else -> stringResource(R.string.bring_finding, "$left")
+                    else -> stringResource(if (paused) R.string.bring_paused else R.string.bring_finding, "${total - left}", "$total")
                 },
             )
-            if (stopped && youtube) Btn(stringResource(R.string.bring_again)) { again++ }
-        }
-        if (missing.isNotEmpty()) More(stringResource(R.string.bring_missing, songCount(missing.size))) {
-            Muted(stringResource(R.string.bring_missingSub))
-            missing.forEach { s ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    T(listOfNotNull(s.title, s.artist).joinToString(" · "), 14.sp, maxLines = 2, modifier = Modifier.weight(1f))
-                    Btn(stringResource(R.string.bring_find)) { onPick(s) }
+            if (youtube) {
+                ProgressLine((total - left) / total.toFloat())
+                val off = paused || stopped
+                Btn(stringResource(if (stopped) R.string.bring_again else if (paused) R.string.bring_continue else R.string.bring_stop), primary = off) {
+                    if (stopped) again++ else app.pauseFinding(p.id, !paused)
                 }
+            }
+        }
+    }
+}
+
+/** What the list of songs that weren't found is searched for and sorted by. */
+class MissingState {
+    var words by mutableStateOf("")
+    var sort by mutableStateOf(MissingSort.Playlist)
+}
+
+/** Every song that wasn't found, as rows of the page: [shown] is what the search and the order leave of [total]. */
+internal fun LazyListScope.missingSongs(id: String, s: MissingState, total: Int, shown: List<OnlineSong>, onPick: (OnlineSong) -> Unit) {
+    item(key = "missing-tools") {
+        val app = LocalApp.current
+        Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Muted(stringResource(R.string.bring_missingSub))
+            if (LocalTv.current) TvTextField(s.words, { s.words = it }, stringResource(R.string.bring_missingFind))
+            else Field(s.words, { s.words = it }, stringResource(R.string.bring_missingFind))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MissingSort.entries.forEach { x -> FilterChipB(x.label, s.sort == x) { s.sort = x } }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (app.settings.usable(ServiceIds.YOUTUBE)) Btn(stringResource(R.string.bring_missingAgain), primary = true) {
+                    app.changeSongs(id, ::lookAgain)
+                    app.pauseFinding(id, false)
+                }
+                if (shown.isNotEmpty()) Btn(if (s.words.isBlank()) stringResource(R.string.bring_removeAll) else stringResource(R.string.bring_removeSome, "${shown.size}"), danger = true) {
+                    val undo = app.dropSongs(id, shown)
+                    s.words = ""
+                    app.showToast("Removed ${songCount(shown.size)}", undo)
+                }
+            }
+            if (s.words.isNotBlank()) Muted("${shown.size} of ${songCount(total)}")
+        }
+    }
+    itemsIndexed(shown) { i, x ->
+        val app = LocalApp.current
+        val name = x.title?.ifEmpty { null } ?: stringResource(R.string.bring_noName)
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Muted("${i + 1}", modifier = Modifier.widthIn(min = 32.dp))
+            Column(Modifier.weight(1f)) {
+                T(name, 15.sp, FontWeight.SemiBold, maxLines = 1)
+                x.artist?.let { Muted(it, maxLines = 1) }
+            }
+            Spacer(Modifier.width(10.dp))
+            Btn(stringResource(R.string.bring_find)) { onPick(x) }
+            IconButton(onClick = { app.showToast("Removed $name", app.dropSong(id, x)) }) {
+                Icon(Icons.Filled.Close, "Remove $name", tint = P.pal.muted.color())
             }
         }
     }

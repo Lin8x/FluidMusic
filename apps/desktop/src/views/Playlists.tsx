@@ -2,9 +2,10 @@ import { DownloadButton } from '../components/DownloadButton';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
-import { ImportedSongs, PickSong } from '../components/ImportedSongs';
+import { ImportedSongs, MissingSongs, PickSong } from '../components/ImportedSongs';
 import { playlistRows, playsOnYoutube } from '../components/EmbedPlayer';
-import { changeSongs, isMissing, isWaiting, playerOf } from '../lib/bring';
+import { changeSongs, isMissing, isWaiting, playerOf, toSave } from '../lib/bring';
+import { t } from '../lib/i18n';
 import { EXTERNAL_NAMES } from '../lib/services';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
@@ -12,7 +13,7 @@ import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlayli
 import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
 import { albumAsk } from '../lib/playlistAlbum';
 import { canManage } from '../lib/saveSong';
-import { dlTool, loadSiteDownloads } from '../lib/siteDownloads';
+import { dlPaused, dlTool, loadSiteDownloads, pauseDownloads, startSongsDownload } from '../lib/siteDownloads';
 import { visibleTracks } from '../lib/library';
 import { api, conn, go, libraryLoaded, showToast } from '../lib/store';
 
@@ -56,22 +57,37 @@ function StillComing({ p }: { p: Playlist }) {
     if (p.online && canManage()) void loadSiteDownloads(a);
   }, [a, p.id]);
   const at = listProgress(p);
-  // One brought over from another app says how it's going itself, and its songs play from YouTube.
-  if (!at || at.have === at.total || p.online!.url.startsWith('import:') || p.online!.songs.some((s) => isWaiting(s) || isMissing(s))) return null;
+  if (!at || at.have === at.total) return null;
+  // One brought over from another app: its songs play from YouTube, and can be saved once they're found.
+  const brought = p.online!.url.startsWith('import:') || p.online!.songs.some((s) => isWaiting(s) || isMissing(s));
+  const songs = brought ? toSave(p) : [];
+  if (brought && !songs.length) return null;
   const left = at.total - at.have;
+  const total = brought ? at.have + songs.length : at.total;
+  const may = a && canManage();
+  if (brought && !at.live && !(may && dlTool.value?.ready)) return null;
+  const start = () => {
+    setBusy(true);
+    void (brought ? startSongsDownload(a!, songs) : downloadPlaylist(a!, { url: p.online!.url })).finally(() => setBusy(false));
+  };
+  const stopped = dlPaused.value;
   return (
-    <p class="muted" aria-live="polite">
-      {at.live ? `Downloading: ${at.have} of ${at.total} songs are here.` : at.have ? `${plural(left, 'song')} didn’t download.` : 'These songs play from YouTube.'}{' '}
-      {!at.live && a && canManage() && dlTool.value?.ready && (
-        <button
-          class="b lnk"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void downloadPlaylist(a, { url: p.online!.url }).finally(() => setBusy(false));
-          }}
-        >
-          {busy ? 'Reading the playlist…' : at.have ? 'Try again' : 'Download them'}
+    <p class="muted still" aria-live="polite">
+      {at.live
+        ? `${stopped ? 'Downloads are stopped' : 'Downloading'}: ${at.have} of ${total} songs are here.`
+        : brought
+          ? null
+          : at.have
+            ? `${plural(left, 'song')} didn’t download.`
+            : 'These songs play from YouTube.'}{' '}
+      {at.live && may && stopped !== null && (
+        <button class={`b btn${stopped ? ' primary' : ''}`} onClick={() => void pauseDownloads(a, !stopped)}>
+          {t(stopped ? 'bring.continue' : 'bring.stop')}
+        </button>
+      )}
+      {!at.live && may && dlTool.value?.ready && (
+        <button class={`b ${brought ? 'btn' : 'lnk'}`} disabled={busy} onClick={start}>
+          {brought ? t('bring.save', { n: plural(songs.length, 'song') }) : busy ? 'Reading the playlist…' : at.have ? 'Try again' : 'Download them'}
         </button>
       )}
     </p>
@@ -81,6 +97,7 @@ function StillComing({ p }: { p: Playlist }) {
 export function PlaylistPage({ id }: { id: string }) {
   const p = viewData.value.playlists.find((x) => x.id === id);
   const [picking, setPicking] = useState<OnlineSong | null>(null);
+  const [onMissing, setOnMissing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(p?.name ?? '');
   if (!p) {
@@ -94,6 +111,10 @@ export function PlaylistPage({ id }: { id: string }) {
   const rows = playlistRows(p, mine);
   const list = rows.map((r) => r.t);
   const player = playerOf(p);
+  const readOnly = !!active.value?.preview;
+  const missing = readOnly ? 0 : (p.online?.songs.filter(isMissing).length ?? 0);
+  // With nothing found, what wasn't is all there is to show.
+  const showMissing = missing > 0 && (onMissing || !list.length);
   const play = (at: number | null) => {
     if (at !== null) return void (playsOnYoutube(list, at) || playTracks(list, at));
     const mixed = list.map((t) => [Math.random(), t] as const).sort((a, b) => a[0] - b[0]).map(([, t]) => t);
@@ -104,7 +125,6 @@ export function PlaylistPage({ id }: { id: string }) {
     if (r.at !== undefined) removeFromPlaylist(id, r.at);
     else changeSongs(id, (s) => (s === r.song ? null : s));
   };
-  const readOnly = !!active.value?.preview;
   return (
     <div class="page">
       <div class="hero">
@@ -167,7 +187,16 @@ export function PlaylistPage({ id }: { id: string }) {
         </div>
       </div>
       {!readOnly && <StillComing p={p} />}
-      {!readOnly && p.online && <ImportedSongs p={p} onPick={setPicking} />}
+      {!readOnly && p.online && <ImportedSongs p={p} />}
+      {missing > 0 && (
+        <div class="seg pl-tabs" role="group" aria-label="Show">
+          {[false, true].map((m) => (
+            <button class={`b seg-i${showMissing === m ? ' on' : ''}`} aria-pressed={showMissing === m} disabled={!m && !list.length} onClick={() => setOnMissing(m)}>
+              {t(m ? 'bring.missing' : 'bring.found')} {(m ? missing : list.length).toLocaleString()}
+            </button>
+          ))}
+        </div>
+      )}
       {picking && <PickSong id={id} song={picking} onClose={() => setPicking(null)} />}
       {player ? (
         <iframe
@@ -177,6 +206,8 @@ export function PlaylistPage({ id }: { id: string }) {
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
           referrerpolicy="strict-origin-when-cross-origin"
         />
+      ) : showMissing ? (
+        <MissingSongs p={p} onPick={setPicking} />
       ) : !list.length && p.online ? null : !list.length ? (
         <p class="muted">Add songs from any list with the ••• button, then Add to playlist.</p>
       ) : (

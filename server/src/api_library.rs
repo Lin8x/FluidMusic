@@ -633,6 +633,7 @@ pub(crate) fn matched_rows(
                 "album": i.album,
                 "url": i.url,
                 "ms": i.ms,
+                "added": i.added,
                 "track_id": m.track_id,
                 "how": m.how,
             })

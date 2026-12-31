@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import org.fluidmusic.android.R
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.EXTERNAL_NAMES
@@ -30,8 +32,10 @@ import org.fluidmusic.android.data.OnlinePlaylist
 import org.fluidmusic.android.data.Playlist
 import org.fluidmusic.android.data.PlaylistAlbum
 import org.fluidmusic.android.data.ServiceIds
+import org.fluidmusic.android.data.SongToGet
 import org.fluidmusic.android.data.listProgress
 import org.fluidmusic.android.data.playlistRequest
+import org.fluidmusic.android.data.toSave
 import org.fluidmusic.android.playback.Playback
 
 // A playlist found online (YouTube, Spotify, SoundCloud), opened to see its
@@ -120,20 +124,48 @@ internal fun StillComing(p: Playlist) {
     val d = rememberDownloads()
     val scope = rememberCoroutineScope()
     var busy by remember(p.id) { mutableStateOf(false) }
-    // One brought over from another app says how it's going itself, and its songs play from YouTube.
-    if (online.url.startsWith("import:") || online.songs.any { it.waiting || it.missing }) return
+    // One brought over from another app: its songs play from YouTube, and can be saved once they're found.
+    val brought = online.url.startsWith("import:") || online.songs.any { it.waiting || it.missing }
+    val songs = if (brought) toSave(p) else emptyList()
+    if (brought && songs.isEmpty()) return
     val at = listProgress(p, app.serverKey, d.jobs) ?: return
     val left = at.total - at.have
     if (left == 0) return
-    Muted(if (at.live) "Downloading: ${at.have} of ${at.total} songs are here." else if (at.have > 0) "${songCount(left)} didn't download." else "These songs play from YouTube.")
+    val may = d.ready && d.admin
+    val stopped = d.paused
+    if (at.live) {
+        Muted("${if (stopped == true) "Downloads are stopped" else "Downloading"}: ${at.have} of ${if (brought) at.have + songs.size else at.total} songs are here.")
+        Spacer(Modifier.height(8.dp))
+        if (d.admin && stopped != null) {
+            Btn(stringResource(if (stopped) R.string.bring_continue else R.string.bring_stop), primary = stopped) {
+                scope.launch {
+                    try {
+                        d.pause(!stopped)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        app.showToast(e.message ?: "That didn't work")
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        return
+    }
+    if (brought && !may) return
+    if (!brought) Muted(if (at.have > 0) "${songCount(left)} didn't download." else "These songs play from YouTube.")
     Spacer(Modifier.height(8.dp))
-    if (!at.live && d.ready && d.admin) Btn(if (busy) "Reading…" else if (at.have > 0) "Try again" else "Download them", enabled = !busy) {
+    if (may) Btn(if (brought) stringResource(R.string.bring_save, songCount(songs.size)) else if (busy) "Reading…" else if (at.have > 0) "Try again" else "Download them", enabled = !busy) {
         busy = true
         scope.launch {
             try {
                 val rest = online.songs.filter { it.key == null }
+                if (brought) d.startSongs(songs)
                 // A library on this phone downloads the songs one by one.
-                if (d.local) rest.forEach { d.phone.start(it.url, false, it.title) }
+                else if (d.local) {
+                    d.phone.startSongs(rest.map { SongToGet(it.title.orEmpty(), it.artist, it.ms, it.url) })
+                    d.phone.pause(false)
+                }
                 else d.startPlaylist(online.url, false)
             } catch (e: CancellationException) {
                 throw e

@@ -19,8 +19,7 @@ struct LibraryDownloads: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @State private var downloads = SiteDownloads()
-    @State private var open = false
-    /// How many show before "Show all": a long playlist shouldn't push your songs away.
+    /// A long playlist shouldn't push your songs away.
     private let first = 4
 
     var body: some View {
@@ -30,42 +29,129 @@ struct LibraryDownloads: View {
             if !jobs.isEmpty {
                 let live = jobs.filter(\.live).count
                 HStack(alignment: .firstTextBaseline) {
-                    Text(live > 0 ? "Downloading" : "Didn't download").font(.title2.bold())
-                    if live > 0 { Text("\(live) \(live == 1 ? "song" : "songs") to go").font(.footnote).foregroundStyle(pal.muted) }
+                    Text(live == 0 ? "Didn't download" : downloads.paused == true ? "Stopped" : "Downloading").font(.title2.bold())
+                    if live > 0 { Text("\(songCount(live)) to go").font(.footnote).foregroundStyle(pal.muted) }
                     Spacer()
-                    if jobs.count > first {
-                        Button(open ? "Show fewer" : "Show all \(jobs.count)") { open.toggle() }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
-                    }
-                    if jobs.count > 1 {
-                        Button(live > 0 ? "Stop all" : "Clear all") { Task { await downloads.removeAll(app, failed: live == 0) } }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
-                    }
+                    NavigationLink(value: Dest.downloads) { Text(jobs.count > first ? "See all \(jobs.count)" : "See all") }
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
                 }
-                ForEach(open ? jobs : Array(jobs.prefix(first))) { j in row(j) }
+                DownloadActions(downloads: downloads, live: live, failed: jobs.count - live)
+                ForEach(jobs.prefix(first)) { j in DownloadRow(downloads: downloads, j: j) }
             }
         }
         .task(id: app.api?.conn) { await downloads.follow(app) }
     }
+}
 
-    private func row(_ j: SiteJob) -> some View {
+/// Stop or Continue, Try again and Remove all.
+private struct DownloadActions: View {
+    @Environment(AppModel.self) private var app
+    let downloads: SiteDownloads
+    let live: Int
+    let failed: Int
+
+    var body: some View {
+        // Under each other when they don't fit.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { buttons }
+            VStack(alignment: .leading, spacing: 8) { buttons }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if live > 0, let paused = downloads.paused {
+            FMButton(title: paused ? "Continue" : "Stop", primary: paused) { Task { await downloads.pause(app, !paused) } }
+        }
+        if failed > 0, downloads.paused != nil {
+            FMButton(title: failed == 1 ? "Try the failed one again" : "Try the \(failed) failed ones again") { Task { await downloads.retryAll(app) } }
+        }
+        // An older server can only take them off the list.
+        FMButton(title: live > 0 && downloads.paused == nil ? "Stop all" : "Remove all", danger: true) {
+            Task { await downloads.removeAll(app, failed: live == 0) }
+        }
+    }
+}
+
+/// One download. `out` shows its buttons instead of a menu.
+private struct DownloadRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    let downloads: SiteDownloads
+    let j: SiteJob
+    var out = false
+
+    var body: some View {
         HStack(spacing: 12) {
             Image(systemName: j.video ? "film" : "arrow.down.circle").foregroundStyle(pal.muted)
             VStack(alignment: .leading, spacing: 3) {
                 Text(j.name).font(.subheadline.weight(.semibold)).foregroundStyle(pal.ink).lineLimit(1)
-                Text(j.line).font(.caption).foregroundStyle(j.live ? pal.muted : Color(red: 1, green: 0.41, blue: 0.38)).lineLimit(2)
+                Text(j.live && downloads.paused == true ? "Stopped" : j.line).font(.caption)
+                    .foregroundStyle(j.live ? pal.muted : Color(red: 1, green: 0.41, blue: 0.38)).lineLimit(2)
                 if j.live { ProgressLine(part: j.state == "running" ? j.progress / 100 : 0, label: "Downloading \(j.name)") }
             }
-            Menu {
-                if !j.live { Button("Try again") { Task { await downloads.retry(app, j) } } }
-                Button(j.live ? "Stop and remove" : "Remove", role: .destructive) { Task { await downloads.remove(app, j) } }
-            } label: {
-                Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 32, height: 32)
+            if out {
+                if !j.live {
+                    Button("Try again") { Task { await downloads.retry(app, j) } }
+                        .buttonStyle(.bordered).font(.subheadline).fixedSize()
+                        .accessibilityLabel("Try \(j.name) again")
+                }
+                Button { Task { await downloads.remove(app, j) } } label: {
+                    Image(systemName: "xmark").foregroundStyle(pal.muted).frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(j.live ? "Don't download \(j.name)" : "Remove \(j.name)")
+            } else {
+                Menu {
+                    if !j.live { Button("Try again") { Task { await downloads.retry(app, j) } } }
+                    Button(j.live ? "Stop and remove" : "Remove", role: .destructive) { Task { await downloads.remove(app, j) } }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(pal.muted).frame(width: 32, height: 32)
+                }
+                .accessibilityLabel("More for \(j.name)")
             }
-            .accessibilityLabel("More for \(j.name)")
         }
         .padding(12)
         .background(pal.card, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Every download still to come, in order, and the ones that didn't work. Any of them can be taken out.
+struct DownloadsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.pal) private var pal
+    @State private var downloads = SiteDownloads()
+    @State private var words = ""
+
+    var body: some View {
+        let all = app.canManage ? pendingJobs(downloads.jobs) : []
+        let want = searchWords(words)
+        let jobs = all.filter { hasWords(want, $0.name, $0.wanted?.artist) }
+        let live = all.filter(\.live).count
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if all.isEmpty {
+                    Text("Nothing is downloading. Songs you download wait here, and end up in Your Library.").foregroundStyle(pal.muted)
+                } else {
+                    Text(live == 0 ? "Nothing is downloading." : "\(downloads.paused == true ? "Stopped" : "Downloading"): \(songCount(live)) to go.")
+                        .foregroundStyle(pal.muted)
+                    DownloadActions(downloads: downloads, live: live, failed: all.count - live)
+                    if jobs.isEmpty { Text("No songs match.").foregroundStyle(pal.muted) }
+                    part("Up next", jobs.filter(\.live))
+                    part("Didn't download", jobs.filter { !$0.live })
+                }
+            }
+            .padding()
+        }
+        .searchable(text: $words, prompt: "Find a song or artist")
+        .navigationTitle("Downloads")
+        .task(id: app.api?.conn) { await downloads.follow(app) }
+    }
+
+    @ViewBuilder private func part(_ title: String, _ jobs: [SiteJob]) -> some View {
+        if !jobs.isEmpty {
+            Text(title).font(.title3.bold()).padding(.top, 8)
+            ForEach(jobs) { j in DownloadRow(downloads: downloads, j: j, out: true) }
+        }
     }
 }
 

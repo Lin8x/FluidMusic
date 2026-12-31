@@ -5,9 +5,12 @@ import { lastSearch, openSearch } from '../lib/searchKeep';
 import { Icon, Logo, type IconName } from './Icon';
 import { activeProfile, createPlaylist, viewData, active, inDecoy } from '../lib/profiles';
 import { t } from '../lib/i18n';
+import { dlJobs, dlTool, loadSiteDownloads, pendingJobs } from '../lib/siteDownloads';
+import { isAdmin } from './PasteLink';
 import { visibleVideos } from '../lib/videos';
 import { Avatar } from '../views/Profiles';
 import {
+  api,
   back,
   canBack,
   canForward,
@@ -15,6 +18,7 @@ import {
   forward,
   go,
   health,
+  me,
   overlay,
   privateSession,
   replace,
@@ -31,6 +35,7 @@ const NAV: { label: () => string; icon: IconName; to: Route; outside?: boolean; 
   { label: () => 'Home', icon: 'home', to: { name: 'home' } },
   { label: () => 'Search', icon: 'search', to: { name: 'search' } },
   { label: () => 'Your Library', icon: 'library', to: { name: 'library' } },
+  { label: () => 'Downloads', icon: 'download', to: { name: 'downloads' }, outside: true, when: () => isAdmin() && (!!dlTool.value?.ready || pendingJobs(dlJobs.value).length > 0) },
   { label: () => t('videos.title'), icon: 'video', to: { name: 'videos' }, outside: true, when: () => visibleVideos.value.length > 0 },
   { label: () => t('nav.radio'), icon: 'radio', to: { name: 'radio' }, outside: true },
   { label: () => t('nav.podcasts'), icon: 'podcast', to: { name: 'podcasts' }, outside: true },
@@ -53,6 +58,9 @@ function openPlace(to: Route): void {
 }
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useEffect(() => {
+    if (isAdmin() && !inDecoy.value) void loadSiteDownloads(api.value);
+  }, [api.value, me.value, inDecoy.value]);
   const st = serverStatus.value;
   const dot = st === 'ok' ? 'var(--ok)' : st === 'checking' ? 'var(--warn)' : 'var(--bad)';
   const name = health.value?.name ?? conn.value?.name ?? 'Server';

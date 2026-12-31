@@ -2,9 +2,11 @@
 // bring it here. The first time, a short page says what they're accepting.
 import { useRef, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
+import { ChooseMusic } from '../components/ChooseMusic';
 import { errText } from '../components/InfoPanel';
 import type { ImportResult } from '../lib/api';
 import { acceptRisks, addImport, readLink, risksAccepted, type Brought } from '../lib/bring';
+import { countOf } from '../lib/choose';
 import { plural } from '../lib/format';
 import { t } from '../lib/i18n';
 import { isLink } from '../lib/plugins';
@@ -39,6 +41,8 @@ export function Bring({ from }: { from?: From }) {
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  /** What a file has in it, before it's brought over. */
+  const [ready, setReady] = useState<ImportResult | null>(null);
   const field = useRef<HTMLInputElement>(null);
   if (inDecoy.value) return <div class="page"><p class="muted">{t("bring.decoy")}</p></div>;
   if (!api.value || conn.value?.browser) return <div class="page"><p class="muted">{t("bring.here")}</p></div>;
@@ -90,7 +94,21 @@ export function Bring({ from }: { from?: From }) {
       field.current?.focus();
     }
   };
-  const useFile = (f: File) => (f.size > MAX_BYTES ? setErr(t('bring.tooBig')) : void run(() => api.value!.importFile(f, f.name), null));
+  const read = async (f: File) => {
+    if (busy) return;
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await api.value!.importFile(f, f.name);
+      if (countOf(r)) setReady(r);
+      else setErr(t('bring.empty'));
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const useFile = (f: File) => (f.size > MAX_BYTES ? setErr(t('bring.tooBig')) : void read(f));
 
   const linkBox = (
     <form
@@ -182,7 +200,7 @@ export function Bring({ from }: { from?: From }) {
       <button
         class="b lnk bring-back"
         disabled={busy}
-        onClick={() => go({ name: 'bring' })}
+        onClick={() => (ready ? setReady(null) : go({ name: 'bring' }))}
       >
         <Icon name="back" size={15} /> {t('bring.back')}
       </button>
@@ -197,7 +215,12 @@ export function Bring({ from }: { from?: From }) {
           {t('bring.reading')}
         </p>
       )}
-      {from === 'spotify' && (
+      {ready && (
+        <div class="choose">
+          <ChooseMusic r={ready} onBring={(r) => void run(async () => r, null)} />
+        </div>
+      )}
+      {!ready && from === 'spotify' && (
         <>
           <h2>{t('bring.all')}</h2>
           <ol class="bring-steps">
@@ -217,7 +240,7 @@ export function Bring({ from }: { from?: From }) {
           </details>
         </>
       )}
-      {from === 'youtube' && (
+      {!ready && from === 'youtube' && (
         <>
           {byLink('YouTube Music', t('bring.youtubeLink'))}
           <details>
@@ -235,8 +258,8 @@ export function Bring({ from }: { from?: From }) {
           </details>
         </>
       )}
-      {from === 'soundcloud' && byLink('SoundCloud', t('bring.soundcloudLink'))}
-      {from === 'other' && (
+      {!ready && from === 'soundcloud' && byLink('SoundCloud', t('bring.soundcloudLink'))}
+      {!ready && from === 'other' && (
         <>
           <p>{t('bring.otherHow')}</p>
           {linkBox}
