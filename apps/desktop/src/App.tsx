@@ -17,8 +17,6 @@ import { SettingsPage } from './views/Settings';
 import { ConfirmYou, SignInAgain } from './components/ConfirmYou';
 import { LinkNews } from './views/LinkedDevices';
 import { Connect } from './views/Connect';
-import { FolderSetup } from './views/FolderSetup';
-import { folderSetupPending } from './lib/sources';
 import { ProfileGate } from './views/Profiles';
 import { LikedPage, PlaylistPage } from './views/Playlists';
 import { OnlinePlaylistPage } from './views/OnlinePlaylist';
@@ -142,12 +140,7 @@ export function App() {
 
   return (
     <ProfileGate>
-      {conn.value && folderSetupPending.value ? (
-        <div class="app">
-          <FolderSetup />
-          <Toast />
-        </div>
-      ) : conn.value ? (
+      {conn.value ? (
         <Main menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
       ) : (
         <div class="app">

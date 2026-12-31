@@ -1,9 +1,7 @@
 // Where the library's music comes from: the folders it reads, and what state
-// each one is in. Shown in the first-run folder step, on an empty library and
-// at the foot of Home, so it's always clear where music is looked for.
-import { signal } from '@preact/signals';
+// each one is in. Shown at the foot of Home and in Settings, so it's always
+// clear where music is looked for.
 import type { LibraryFolder } from './api';
-import { loadJson, saveJson } from './storage';
 
 export type FolderState = 'scanning' | 'songs' | 'empty' | 'missing' | 'blocked';
 
@@ -58,40 +56,14 @@ export function sourcesSummary(rows: SourceRow[]): string {
   return `${songs.toLocaleString()} ${songs === 1 ? 'song' : 'songs'} from ${folders}`;
 }
 
-/**
- * Set when someone picks "Use music on this computer" (or this browser), so
- * the app asks which folders to read before opening the library. Cleared
- * when they press Continue.
- */
-export const folderSetupPending = signal<boolean>(loadJson<boolean>('fm.folderSetup', false));
-export function setFolderSetup(v: boolean): void {
-  folderSetupPending.value = v;
-  saveJson('fm.folderSetup', v);
-}
-
 export type DesktopOs = 'macos' | 'windows' | 'linux' | 'other';
 
-/** The OS the desktop app runs on, for the permission note. */
+/** The OS the desktop app runs on, for the hint on a blocked folder. */
 export function guessOs(ua: string): DesktopOs {
   if (/Mac OS X|Macintosh/i.test(ua)) return 'macos';
   if (/Windows/i.test(ua)) return 'windows';
   if (/Linux|X11/i.test(ua)) return 'linux';
   return 'other';
-}
-
-/** What the OS asks before FluidMusic can read music folders, in a sentence. */
-export function permissionNote(os: DesktopOs, browser: boolean): string {
-  if (browser) return 'Your browser asks to let FluidMusic view each folder you pick. Choose Allow (or View files). It only ever reads them.';
-  switch (os) {
-    case 'macos':
-      return 'macOS asks once to let FluidMusic open your Music folder and each folder you add. Choose Allow. You can change it later in System Settings › Privacy & Security › Files and Folders.';
-    case 'windows':
-      return 'Windows doesn’t ask: FluidMusic can read the folders you choose here, and nothing else is scanned.';
-    case 'linux':
-      return 'Linux doesn’t ask: FluidMusic can read the folders you choose here, and nothing else is scanned. Using Flatpak? Folders outside your home may need access in Flatseal.';
-    default:
-      return 'FluidMusic only reads the folders you choose here.';
-  }
 }
 
 /** How to fix a folder the OS won't let FluidMusic open. */

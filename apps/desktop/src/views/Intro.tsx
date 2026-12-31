@@ -1,10 +1,8 @@
-// The first-run intro: six short animated scenes, story-style. Everything is
-// drawn here (CSS, SVG and a canvas), with made-up songs and no real artwork.
-// It plays once; "Skip" or the last scene's button goes on to setup.
+// The tour, opened from Settings › About: short animated scenes, story-style.
+// Everything is drawn here (CSS, SVG and a canvas), with made-up songs and no
+// real artwork. The welcome screen shares its background and ring.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { loadJson, saveJson } from '../lib/storage';
-
 
 /** Colours of the flowing background, per scene. */
 const PALETTES: [string, string, string][] = [
@@ -22,21 +20,17 @@ const PALETTES: [string, string, string][] = [
   ['#5e5ce6', '#64d2ff', '#ff2d55'], // ready
 ];
 
-export const introSeen = () => loadJson<boolean>('fm.introSeen', false);
-export const markIntroSeen = (v = true) => saveJson('fm.introSeen', v);
+export const HERO_COLORS = PALETTES[0];
 
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Intro({ onDone }: { onDone: () => void }) {
   const [at, setAt] = useState(0);
   const still = useRef(reduced()).current;
   const last = SCENES.length - 1;
-  const finish = () => {
-    markIntroSeen();
-    onDone();
-  };
+  const finish = onDone;
   const go = (i: number) => setAt(Math.max(0, Math.min(last, i)));
-  /** Next scene; on the last one, Next finishes the intro and goes on to setup. */
+  /** Next scene; on the last one, Next closes the tour. */
   const next = () => (at === last ? finish() : go(at + 1));
 
   useEffect(() => {
@@ -99,7 +93,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
           {at + 1} / {SCENES.length}
         </span>
         <button class="b intro-btn intro-next" onClick={next}>
-          {at === last ? 'Get started' : at === 0 ? 'Take the tour' : 'Next'} <span aria-hidden="true">→</span>
+          {at === last ? 'Done' : at === 0 ? 'Take the tour' : 'Next'} <span aria-hidden="true">→</span>
         </button>
       </div>
     </div>
@@ -108,7 +102,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
 
 // ---------- the flowing background ----------
 
-function Liquid({ palette, still }: { palette: [string, string, string]; still: boolean }) {
+export function Liquid({ palette, still }: { palette: [string, string, string]; still: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const colours = useRef(palette);
   colours.current = palette;
@@ -193,16 +187,23 @@ const rnd = (i: number) => {
   return x - Math.floor(x);
 };
 
+/** The pulsing ring around the glow. */
+export function Ring() {
+  return (
+    <div class="iring" aria-hidden="true">
+      {Array.from({ length: 72 }, (_, i) => (
+        <span style={{ transform: `rotate(${i * 5}deg)`, animationDelay: `${-rnd(i) * 1.6}s`, animationDuration: `${0.9 + rnd(i + 99) * 0.9}s` }} />
+      ))}
+      <div class="iring-core" />
+    </div>
+  );
+}
+
 function Hero(_: SceneProps) {
   const word = 'FluidMusic';
   return (
     <div class="sc sc-hero">
-      <div class="iring" aria-hidden="true">
-        {Array.from({ length: 72 }, (_, i) => (
-          <span style={{ transform: `rotate(${i * 5}deg)`, animationDelay: `${-rnd(i) * 1.6}s`, animationDuration: `${0.9 + rnd(i + 99) * 0.9}s` }} />
-        ))}
-        <div class="iring-core" />
-      </div>
+      <Ring />
       <h1 class="hero-word" aria-label={word}>
         {[...word].map((ch, i) => (
           <span style={{ animationDelay: `${0.25 + i * 0.06}s` }}>{ch}</span>
@@ -610,9 +611,9 @@ function Ready({ onDone }: SceneProps) {
         ))}
       </div>
       <h1 class="intro-title big">Let’s make it yours.</h1>
-      <p class="intro-sub">Set up a profile in under a minute.</p>
+      <p class="intro-sub">Colours, folders, profiles and more are in Settings.</p>
       <button class="b ready-go" onClick={onDone} autoFocus>
-        Get started
+        Done
       </button>
     </div>
   );

@@ -380,7 +380,7 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
         </div>
       </div>
     );
-  if (!conn.value) return <Connect />;
+  if (!conn.value) return <Connect server onBack={onCancel} />;
   if (words)
     return (
       <div class="setup scr" role="dialog" aria-label={t('words.title')}>

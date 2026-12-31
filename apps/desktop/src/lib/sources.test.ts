@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderName, folderState, guessOs, permissionNote, rowsFromFolders, sourcesSummary } from './sources';
+import { folderName, folderState, blockedHint, guessOs, rowsFromFolders, sourcesSummary } from './sources';
 
 describe('music sources', () => {
   it('names folders by their last part', () => {
@@ -30,7 +30,7 @@ describe('music sources', () => {
     expect(guessOs('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)')).toBe('macos');
     expect(guessOs('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('windows');
     expect(guessOs('Mozilla/5.0 (X11; Linux x86_64)')).toBe('linux');
-    expect(permissionNote('macos', false)).toMatch(/Privacy & Security/);
-    expect(permissionNote('linux', true)).toMatch(/browser/);
+    expect(blockedHint('macos')).toMatch(/Privacy & Security/);
+    expect(blockedHint('linux')).toMatch(/permissions/);
   });
 });
