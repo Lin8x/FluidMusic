@@ -51,6 +51,8 @@ export interface LibInput {
   artists: Artist[];
   tracks: Track[];
   playlists: Playlist[];
+  /** Songs of a playlist that play from somewhere else, or the service whose player it plays in. */
+  elsewhere?: (p: Playlist) => { songs: number; service?: string };
   /** Liked songs, resolved to this server's tracks. */
   liked: Track[];
   /** Resolves a playlist's track keys to tracks. */
@@ -107,18 +109,20 @@ export function libraryItems(i: LibInput): LibItem[] {
   }
   i.playlists.forEach((p, n) => {
     const ts = i.resolve(p.tracks);
+    const more = i.elsewhere?.(p);
+    const count = ts.length + (more?.songs ?? 0);
     out.push({
       kind: 'playlist',
       key: `playlist:${p.id}`,
       id: p.id,
       title: p.name,
-      sub: `Playlist · ${songCount(ts.length)}`,
+      sub: `Playlist · ${more?.service ?? songCount(count)}`,
       creator: '',
       coverTrack: ts[0]?.id ?? null,
       // Newer playlists are added at the end of the list.
       added: 1e12 + n,
       played: maxOf(ts),
-      count: ts.length,
+      count,
     });
   });
   // Track ids grow as songs are added, so an album's newest song dates it.

@@ -25,7 +25,7 @@ struct OnlineSong: Codable, Equatable {
 
 /// The same playlist however its address is written: a YouTube playlist's id, or the address without query.
 func listKey(_ url: String) -> String? {
-    guard let u = URLComponents(string: url.trimmingCharacters(in: .whitespaces)), let host = u.host?.lowercased() else { return nil }
+    guard let u = URLComponents(string: url.trimmingCharacters(in: .whitespaces)), let host = u.host?.lowercased() else { return sourceKey(url) }
     let youtube = ["youtube.com", "youtu.be"].contains { host == $0 || host.hasSuffix(".\($0)") }
     if youtube, let id = u.queryItems?.first(where: { $0.name == "list" })?.value, !id.isEmpty { return "youtube:list:\(id)" }
     return sourceKey(url)

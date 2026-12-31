@@ -1,5 +1,7 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.missing
+import org.fluidmusic.android.data.waiting
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Spacer
@@ -118,6 +120,8 @@ internal fun StillComing(p: Playlist) {
     val d = rememberDownloads()
     val scope = rememberCoroutineScope()
     var busy by remember(p.id) { mutableStateOf(false) }
+    // One brought over from another app says how it's going itself, and its songs play from YouTube.
+    if (online.url.startsWith("import:") || online.songs.any { it.waiting || it.missing }) return
     val at = listProgress(p, app.serverKey, d.jobs) ?: return
     val left = at.total - at.have
     if (left == 0) return
@@ -167,6 +171,7 @@ fun OnlinePlaylistScreen(p: ExternalPlaylist) {
     val youtube = p.service == ServiceIds.YOUTUBE
     fun queue() = songs.map { app.owned.copyOf(it) ?: youtubeTrack(it) }
     fun play(at: Int) {
+        if (Embed.playsOnYoutube(queue(), at)) return
         Playback.playTracks(queue(), at)
         if (app.owned.copyOf(songs[at]) == null) app.showToast("Getting it from YouTube. This takes a few seconds.")
     }
@@ -179,7 +184,7 @@ fun OnlinePlaylistScreen(p: ExternalPlaylist) {
                 buttons = {
                     if (youtube) {
                         Btn("Play", primary = true, enabled = songs.isNotEmpty()) { play(0) }
-                        Btn("Shuffle", enabled = songs.isNotEmpty()) { Playback.shufflePlay(queue()) }
+                        Btn("Shuffle", enabled = songs.isNotEmpty()) { Embed.playList(queue(), null) }
                     } else if (p.embed != null) {
                         // Spotify and SoundCloud only play in their own player.
                         Btn("Play in $name's player", primary = true) {

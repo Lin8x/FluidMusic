@@ -4,7 +4,8 @@
 // library. Spotify and SoundCloud play in the service's own player here.
 import { ArtistNames } from './ArtistLink';
 import { signal } from '@preact/signals';
-import { videoId } from '../lib/bring';
+import { rowsOf, videoId, type Row } from '../lib/bring';
+import type { Playlist } from '../lib/profiles';
 import { createPortal } from 'preact/compat';
 import { suggestionTrack, type ExternalHit, type Track } from '../lib/api';
 import { playTracks, playing, toggle } from '../lib/player';
@@ -37,6 +38,10 @@ export function youtubeTrack(h: Pick<ExternalHit, 'id' | 'title' | 'artist' | 'd
 export const isYoutubeTrack = (t: Track | null | undefined) => !!t?.external?.id.startsWith('yt-');
 
 const HOSTS = ['https://open.spotify.com/embed/', 'https://w.soundcloud.com/player/'];
+
+/** A playlist's songs: `mine` are yours, and the rest play from YouTube. */
+export const playlistRows = (p: Playlist, mine: Track[]): Row[] =>
+  rowsOf(p, mine, (s, v) => youtubeTrack({ id: v, title: s.title!, artist: s.artist ?? null, duration_ms: s.ms ?? null, url: s.url }));
 
 /** Songs playing one after the other in YouTube's own player. */
 const youtubeOpen = signal<{ title: string; src: string } | null>(null);

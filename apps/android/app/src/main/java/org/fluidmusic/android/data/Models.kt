@@ -274,6 +274,8 @@ data class Settings(
     val nextLoop: Boolean = true,
     /** Back starts the song over when it's more than 3 s in, instead of going to the previous one. */
     val backRestarts: Boolean = false,
+    /** The text about risks shown before the first import, once accepted (see Bring.kt). */
+    val importAccepted: RisksAccepted? = null,
 ) {
     /** The visual setting in effect: Waves that was never picked becomes Auto. */
     val visualSetting: String get() = if (!visualPicked && visual == "Waves") "Auto" else visual

@@ -39,6 +39,8 @@ fun artistKey(artist: String?): String =
 fun sourceKey(url: String?): String? {
     if (url.isNullOrBlank()) return null
     val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
+    // A song or playlist from an import that has no page of its own (Bring.kt).
+    if (u.scheme in setOf("find", "none", "import")) return u.rawSchemeSpecificPart.lowercase()
     val host = (u.host ?: return null).lowercase().removePrefix("www.").removePrefix("m.").removePrefix("music.")
     val path = u.path ?: ""
     var id: String? = null

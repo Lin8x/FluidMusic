@@ -100,7 +100,7 @@ private val byDisc = compareBy<Track>({ it.disc_no ?: 1 }, { it.track_no ?: 0 },
 
 private fun itemTracks(app: AppState, x: LibItem): List<Track> = when (x.kind) {
     ItemKind.Liked -> app.resolve(app.viewData.likes)
-    ItemKind.Playlist -> app.resolve(app.viewData.playlists.firstOrNull { it.id == x.id }?.tracks ?: emptyList())
+    ItemKind.Playlist -> app.viewData.playlists.firstOrNull { it.id == x.id }?.let { p -> playlistRows(app, p, app.resolve(p.tracks)).map { it.t } } ?: emptyList()
     ItemKind.Album -> app.visibleTracks.filter { it.album_id?.toString() == x.id }.sortedWith(byDisc)
     ItemKind.Artist -> app.visibleTracks.filter { it.isByArtist(x.id.toLong()) }
     ItemKind.Song -> app.visibleTracks.filter { it.id.toString() == x.id }
@@ -143,7 +143,10 @@ private fun PlayDot(app: AppState, x: LibItem, size: Dp = 36.dp) {
     val on = here && Playback.playing
     Box(
         Modifier.size(size).tappable(CircleShape) {
-            if (here) Playback.toggle() else itemTracks(app, x).takeIf { it.isNotEmpty() }?.let { Playback.playTracks(it) }
+            if (here) return@tappable Playback.toggle()
+            val list = itemTracks(app, x)
+            // A Spotify or SoundCloud playlist plays on its page.
+            if (list.isEmpty() && x.kind == ItemKind.Playlist) openItem(app, x) else Embed.playList(list, 0)
         }.background(P.pal.accent.color()),
         contentAlignment = Alignment.Center,
     ) { Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (on) "Pause ${x.title}" else "Play ${x.title}", tint = Color.White) }
@@ -321,6 +324,8 @@ fun Home() {
                         Muted("Add some music to get started.")
                     } else {
                         NoSongs()
+                        val lists = items.filter { it.kind == ItemKind.Playlist }
+                        if (lists.isNotEmpty()) Shelf("Your playlists", onAll = { Nav.go(Route.Library) }, cards = lists, app = app)
                     }
                 }
                 // One song or thousands: the same tiles and shelves; each shelf shows up once it has a card.

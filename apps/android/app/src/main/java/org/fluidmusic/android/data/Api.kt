@@ -684,11 +684,15 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         Api(conn, slow).call("POST", "/api/targets/${enc(id)}/run")
     }
 
-    /** Reads an export from another service and matches it to this library. Nothing is stored. */
-    suspend fun import(name: String, text: String): ImportResult {
-        val body = buildJsonObject { put("name", name); put("text", text) }
-        return json.decodeFromString(Api(conn, slow).call("POST", "/api/import", body.toString().toRequestBody(JSON)).second.decodeToString())
-    }
+    /** Reads an export from another service (a file or a zip of them) and matches it to this library. Nothing is stored. */
+    suspend fun importFile(name: String, bytes: ByteArray): ImportResult =
+        json.decodeFromString(
+            Api(conn, slow).call("POST", "/api/import/file?name=${enc(name)}", bytes.toRequestBody("application/octet-stream".toMediaType())).second.decodeToString(),
+        )
+
+    /** Finds each of these songs (at most 10) on YouTube. */
+    suspend fun findSongs(songs: List<WantedSong>): FoundSongs =
+        json.decodeFromString(Api(conn, slow).call("POST", "/api/external/find", json.encodeToString(WantedSongs.serializer(), WantedSongs(songs)).toRequestBody(JSON)).second.decodeToString())
 
     // ---------- linked devices ----------
 

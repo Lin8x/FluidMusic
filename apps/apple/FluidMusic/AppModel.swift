@@ -17,6 +17,8 @@ final class AppModel {
     @ObservationIgnored let search = SearchKept()
     /// Where a tap somewhere in the app wants to go, like an artist's name in Now playing.
     var goTo: GoTo?
+    /// Songs playing one after the other in YouTube's own player.
+    var youtube: YoutubeList?
     /// The server's YouTube downloader is on (nil until known, or when you can't manage it).
     private(set) var ytReady: Bool?
 

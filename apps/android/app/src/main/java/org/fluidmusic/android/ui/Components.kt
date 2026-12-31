@@ -340,13 +340,13 @@ fun VocalsChips(any: Boolean, value: Vocals?, change: (Vocals?) -> Unit) {
 }
 
 @Composable
-fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: String? = null, onRemove: (() -> Unit)? = null) {
+fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: String? = null, play: () -> Unit = { Playback.playTracks(list, i) }, onFix: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
     val app = LocalApp.current
     val t = list[i]
     val cur = Playback.current?.id == t.id
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().tappable { Playback.playTracks(list, i) }.padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().tappable(onClick = play).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (numbered) {
@@ -369,7 +369,7 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: Strin
         SaveIcon(t)
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${t.displayTitle}", tint = P.pal.muted.color()) }
-            SongMenu(menu, t, { menu = false }, onRemove)
+            SongMenu(menu, t, { menu = false }, onRemove, onFix)
         }
     }
 }

@@ -6,8 +6,8 @@ import WebKit
 // Settings › Services, and playing YouTube, Spotify and SoundCloud results.
 // YouTube videos stream through your server (yt-dlp finds the stream, server
 // watch.rs) into the system video player; YouTube's own embedded player is
-// only offered when that fails, since it often refuses to play in apps (its
-// error 153). Same rules as the desktop and Android apps.
+// offered when that fails, and plays songs from YouTube while the downloader
+// is off. Same rules as the desktop and Android apps.
 
 private struct ServiceTile: View {
     let s: Service
@@ -152,7 +152,8 @@ struct ServicePage: View {
 
 // MARK: playing results in each service's own player
 
-private struct EmbedWeb: UIViewRepresentable {
+/// Spotify's, SoundCloud's or YouTube's own player, in a page with an address of its own (their players need one).
+struct EmbedWeb: UIViewRepresentable {
     let src: String
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -384,8 +385,14 @@ struct StillComing: View {
     let list: Playlist
     @State private var busy = false
 
+    private var brought: Bool {
+        guard let o = list.online else { return false }
+        return o.url.hasPrefix("import:") || o.songs.contains { $0.waiting || $0.missing }
+    }
+
     var body: some View {
-        if app.active?.preview != true, let at = listProgress(list, server: app.serverKey, jobs: app.saves.jobs), at.have < at.total {
+        // One brought over from another app says how it's going itself, and its songs play from YouTube.
+        if app.active?.preview != true, !brought, let at = listProgress(list, server: app.serverKey, jobs: app.saves.jobs), at.have < at.total {
             let left = at.total - at.have
             VStack(alignment: .leading, spacing: 8) {
                 Text(at.live ? "Downloading: \(at.have) of \(at.total) songs are here." : "\(left) \(left == 1 ? "song" : "songs") didn't download.")

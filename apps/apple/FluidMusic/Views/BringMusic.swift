@@ -10,7 +10,7 @@ struct BringMusicSheet: View {
 
     var body: some View {
         NavigationStack {
-            ImportView()
+            BringView { dismiss() }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
     }

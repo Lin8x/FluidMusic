@@ -139,7 +139,7 @@ fun SourcesSection() {
     } else if (loadErr.isNotEmpty()) {
         Muted(loadErr, 12.sp, Modifier.padding(top = 12.dp))
     }
-    Muted("Playlists and likes from Spotify, YouTube, Apple Music and others come in through Settings › Import.", 12.sp, Modifier.padding(top = 12.dp, bottom = 10.dp))
+    Muted("Playlists and likes from Spotify, YouTube, Apple Music and others come in through Settings › Bring your music.", 12.sp, Modifier.padding(top = 12.dp, bottom = 10.dp))
 }
 
 @Composable
