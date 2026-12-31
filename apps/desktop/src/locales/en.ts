@@ -872,6 +872,7 @@ export const en = {
   'empty.pickSub': 'Press the button, then choose your Music folder.',
   'empty.find': 'Find my songs',
   'empty.none': 'No songs here yet',
+  'empty.more': 'Bring more music',
   'empty.noneSub': 'Bring your music over from Spotify, YouTube Music and other apps.',
   'empty.radio': 'Play the radio',
   'empty.add': 'Add songs from this device',

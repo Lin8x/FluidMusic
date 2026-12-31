@@ -178,7 +178,7 @@ fun NoSongs() {
     val (title, sub) = when {
         !allowed -> R.string.empty_blocked to if (viaSettings) R.string.empty_settingsSub else R.string.empty_blockedSub
         looking -> R.string.empty_looking to R.string.empty_lookingSub
-        else -> R.string.empty_none to R.string.empty_noneSub
+        else -> (if (app.viewData.playlists.any { it.online != null }) R.string.empty_more else R.string.empty_none) to R.string.empty_noneSub
     }
     Column(
         Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(20.dp)).padding(20.dp),

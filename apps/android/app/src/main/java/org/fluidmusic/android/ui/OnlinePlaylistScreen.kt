@@ -125,9 +125,9 @@ internal fun StillComing(p: Playlist) {
     val at = listProgress(p, app.serverKey, d.jobs) ?: return
     val left = at.total - at.have
     if (left == 0) return
-    Muted(if (at.live) "Downloading: ${at.have} of ${at.total} songs are here." else "${songCount(left)} didn't download.")
+    Muted(if (at.live) "Downloading: ${at.have} of ${at.total} songs are here." else if (at.have > 0) "${songCount(left)} didn't download." else "These songs play from YouTube.")
     Spacer(Modifier.height(8.dp))
-    if (!at.live && d.ready && d.admin) Btn(if (busy) "Reading…" else "Try again", enabled = !busy) {
+    if (!at.live && d.ready && d.admin) Btn(if (busy) "Reading…" else if (at.have > 0) "Try again" else "Download them", enabled = !busy) {
         busy = true
         scope.launch {
             try {

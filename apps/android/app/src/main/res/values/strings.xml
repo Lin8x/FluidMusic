@@ -447,6 +447,7 @@
     <string name="empty_settingsSub">Press the button, open Permissions, then Music and audio, and choose Allow.</string>
     <string name="empty_find">Find my songs</string>
     <string name="empty_none">No songs here yet</string>
+    <string name="empty_more">Bring more music</string>
     <string name="empty_noneSub">Bring your music over from Spotify, YouTube Music and other apps.</string>
     <string name="empty_radio">Play the radio</string>
     <string name="empty_add">Add songs from this device</string>

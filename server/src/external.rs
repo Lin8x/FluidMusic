@@ -1270,6 +1270,8 @@ pub fn best_match(hits: Vec<Hit>, w: &Wanted) -> Option<Hit> {
     let key = |t: &str| crate::owned::song_key(&crate::owned::plain_title(t));
     let name = key(&w.title);
     let artist = w.artist.as_deref().unwrap_or("").trim();
+    // Exports list everyone on a song ("Mira Vale, Okon"), and YouTube writes it another way.
+    let lead = artist.split([',', ';']).next().unwrap_or(artist).trim();
     hits.into_iter().find(|h| {
         let theirs = key(&h.title);
         let close = match (w.ms.filter(|m| *m > 0), h.duration_ms.filter(|m| *m > 0)) {
@@ -1280,9 +1282,9 @@ pub fn best_match(hits: Vec<Hit>, w: &Wanted) -> Option<Hit> {
             && close
             && theirs == name
             && (artist.is_empty()
-                || h.artist
-                    .as_deref()
-                    .is_some_and(|a| crate::owned::same_artist(a, artist)))
+                || h.artist.as_deref().is_some_and(|a| {
+                    crate::owned::same_artist(a, artist) || crate::owned::same_artist(a, lead)
+                }))
     })
 }
 
@@ -2568,6 +2570,18 @@ mod tests {
             found(want("Low Tide (feat. Okon)", Some(200_000))).as_deref(),
             Some("right")
         );
+        // Several artists, and guests in the name.
+        let many = |title: &str, artist: &str| {
+            found(Wanted {
+                artist: Some(artist.into()),
+                ..want(title, Some(200_000))
+            })
+        };
+        assert_eq!(
+            many("Low Tide (feat. Okon)", "Harbor Lights, Okon").as_deref(),
+            Some("right")
+        );
+        assert_eq!(many("Low Tide", "Mira Vale; Okon"), None);
     }
 
     #[test]
