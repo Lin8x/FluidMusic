@@ -47,6 +47,7 @@ targets:
         # Finding FluidMusic servers on the local network (Connect screen).
         NSBonjourServices: [_fluidmusic._tcp]
         NSFaceIDUsageDescription: "FluidMusic can unlock your profile with Face ID instead of your PIN or password."
+        NSCameraUsageDescription: "FluidMusic uses the camera to scan your server's QR code when you link this device."
         NSPhotoLibraryAddUsageDescription: "FluidMusic saves your Rewind picture to your photos when you ask it to."
         BGTaskSchedulerPermittedIdentifiers: [io.github.lin8x.fluidmusic.refresh]
         LSApplicationQueriesSchemes: [altstore, sidestore, itms-beta, itms-apps]

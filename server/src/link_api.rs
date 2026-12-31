@@ -397,7 +397,7 @@ fn checked(body: Body, digest: String) -> Body {
     }))
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, LinkError> + Send + 'static,
 ) -> ApiResult<T> {
     Ok(tokio::task::spawn_blocking(f).await??)

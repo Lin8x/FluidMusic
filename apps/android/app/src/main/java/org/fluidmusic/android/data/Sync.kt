@@ -143,6 +143,17 @@ class Sync(private val s: AppState) {
                     if (remote.version != info.version) {
                         applyRemote(json.decodeFromString(SyncedData.serializer(), syncOpen(key, info.id, remote.epoch.toUInt(), remote.data)))
                     }
+                    if (remote.newKey) {
+                        // A linked device was removed, and it may have had the key.
+                        try {
+                            changeKey(a, s.data.sync ?: return@withLock, remote)
+                            status = "ok"
+                            return@withLock
+                        } catch (e: ApiException) {
+                            if (e.status != 409) throw e
+                            return@repeat
+                        }
+                    }
                     val sealed = syncSeal(key, info.id, remote.epoch.toUInt(), json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
                     try {
                         val v = a.syncPut(info.id, info.device, remote.version, remote.epoch, sealed)
@@ -176,22 +187,26 @@ class Sync(private val s: AppState) {
         return s.syncApi?.syncDevices(info.id, info.device) ?: emptyList()
     }
 
+    /** Gives every device a new sync key, except [revoke], which is removed. */
+    private suspend fun changeKey(a: Api, info: SyncInfo, remote: Api.Blob, revoke: String? = null) {
+        val newKey = syncNewKey()
+        val keys = a.syncPublicKeys(info.id, info.device).filter { it.id != revoke }
+        val sealed = syncSeal(newKey, info.id, (remote.epoch + 1).toUInt(), json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
+        val body = buildJsonObject {
+            put("version", remote.version)
+            putJsonArray("revoke") { revoke?.let { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+            putJsonObject("keys") { keys.forEach { put(it.id, syncWrapKey(it.public_key, newKey, info.id)) } }
+            put("data", b64(sealed))
+        }
+        val (v, e) = a.syncRotate(info.id, info.device, body)
+        setInfo { it.copy(key = newKey, epoch = e, version = v, lastSynced = s.now(), lastError = null) }
+    }
+
     suspend fun revoke(deviceId: String) {
         syncNow()
         val a = s.syncApi ?: return
         val info = s.data.sync ?: return
-        val keys = a.syncPublicKeys(info.id, info.device)
-        val newKey = syncNewKey()
-        val remote = a.syncGet(info.id, info.device)
-        val sealed = syncSeal(newKey, info.id, (remote.epoch + 1).toUInt(), json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
-        val body = buildJsonObject {
-            put("version", remote.version)
-            putJsonArray("revoke") { add(kotlinx.serialization.json.JsonPrimitive(deviceId)) }
-            putJsonObject("keys") { keys.filter { it.id != deviceId }.forEach { put(it.id, syncWrapKey(it.public_key, newKey, info.id)) } }
-            put("data", b64(sealed))
-        }
-        val (v, e) = a.syncRotate(info.id, info.device, body)
-        setInfo { it.copy(key = newKey, epoch = e, version = v, lastSynced = s.now()) }
+        changeKey(a, info, a.syncGet(info.id, info.device), deviceId)
         s.showToast("Revoked a device and rotated sync keys")
     }
 

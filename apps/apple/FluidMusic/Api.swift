@@ -248,13 +248,13 @@ struct Api {
         _ = try await request("POST", "/api/sync", body: json(["id": id, "data": data.base64EncodedString(), "device": device]), headers: jsonHeader)
     }
 
-    struct Blob { let data: Data; let version: Int64; let epoch: Int }
+    struct Blob { let data: Data; let version: Int64; let epoch: Int; var newKey = false }
 
     func syncGet(_ id: String, device: String) async throws -> Blob {
         let (_, data, http) = try await request("GET", "/api/sync/\(id)", headers: ["X-Device": device])
         let v = Int64(http.value(forHTTPHeaderField: "x-version") ?? "") ?? 0
         let e = Int(http.value(forHTTPHeaderField: "x-epoch") ?? "") ?? 0
-        return Blob(data: data, version: v, epoch: e)
+        return Blob(data: data, version: v, epoch: e, newKey: http.value(forHTTPHeaderField: "x-new-key") != nil)
     }
 
     func syncPut(_ id: String, device: String, version: Int64, epoch: Int, data: Data) async throws -> Int64 {

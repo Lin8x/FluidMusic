@@ -22,6 +22,11 @@ final class LinkingTests: XCTestCase {
         XCTAssertEqual(c.filed, "http://192.168.1.20:8920")
     }
 
+    func testOnlyAServersCodeCounts() {
+        XCTAssertTrue(isInvite("fluidmusic://link?v=1&k=1"))
+        XCTAssertFalse(isInvite("https://example.com"))
+    }
+
     func testReadsAnAnnouncementAndWhatWasFound() throws {
         let h = LanBrowser.hint(["id": "abc", "name": "Den Shelf", "version": "1.0", "app": "1"], service: "x")
         XCTAssertEqual(h, LanHint(id: "abc", name: "Den Shelf", version: "1.0", app: true, urls: []))

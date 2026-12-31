@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Only to scan a server's QR code while linking. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Android 17 and later: servers and devices on the home network. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Music and videos stored on this device, for the library inside the app. -->
@@ -37,6 +39,9 @@
     <!-- Runs on phones, tablets and Android TV (no touchscreen required). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <application
         android:name=".FluidApp"

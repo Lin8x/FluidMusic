@@ -760,7 +760,7 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         return json.parseToJsonElement(r.second.decodeToString()).jsonObject["version"]!!.jsonPrimitive.content.toLong()
     }
 
-    data class Blob(val data: ByteArray, val version: Long, val epoch: Int)
+    data class Blob(val data: ByteArray, val version: Long, val epoch: Int, val newKey: Boolean = false)
 
     suspend fun syncGet(id: String, device: String): Blob = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("${conn.url}/api/sync/$id")
@@ -768,7 +768,7 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         try {
             http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw ApiException(r.code, r.message)
-                Blob(r.body!!.bytes(), r.header("x-version")!!.toLong(), r.header("x-epoch")!!.toInt())
+                Blob(r.body!!.bytes(), r.header("x-version")!!.toLong(), r.header("x-epoch")!!.toInt(), r.header("x-new-key") != null)
             }
         } catch (e: IOException) {
             throw ApiException(0, "Can't reach the server")

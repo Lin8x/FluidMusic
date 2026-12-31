@@ -1,7 +1,8 @@
 //! HTTP routes for sync, device linking, backups and server-to-server mirroring.
 
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -111,11 +112,37 @@ fn num_header(h: &HeaderMap, name: &str) -> ApiResult<i64> {
         .ok_or_else(|| ApiError::bad_request(format!("missing {name}")))
 }
 
+/// A request's headers, and the linked device it came from, if any.
+struct Caller {
+    h: HeaderMap,
+    link: Option<String>,
+}
+
+impl std::ops::Deref for Caller {
+    type Target = HeaderMap;
+    fn deref(&self) -> &HeaderMap {
+        &self.h
+    }
+}
+
+impl<S: Sync> FromRequestParts<S> for Caller {
+    type Rejection = std::convert::Infallible;
+    async fn from_request_parts(p: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self {
+            h: p.headers.clone(),
+            link: p
+                .extensions
+                .get::<crate::link_api::Peer>()
+                .map(|p| p.id.clone()),
+        })
+    }
+}
+
 /// Checks the calling device belongs to the space.
-async fn linked(s: &AppState, id: &str, h: &HeaderMap) -> ApiResult<String> {
+async fn linked(s: &AppState, id: &str, h: &Caller) -> ApiResult<String> {
     let dev = device_header(h)?;
-    let (i, d) = (id.to_owned(), dev.clone());
-    with_sync(s, move |st| st.touch(&i, &d)).await?;
+    let (i, d, l) = (id.to_owned(), dev.clone(), h.link.clone());
+    with_sync(s, move |st| st.touch(&i, &d, l.as_deref())).await?;
     Ok(dev)
 }
 
@@ -176,10 +203,28 @@ async fn get_blob(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
 ) -> ApiResult<Response> {
     linked(&s, &id, &h).await?;
-    let b = with_sync(&s, move |st| st.blob(&id)).await?;
+    // A linked device can be removed here, on the command line or from another
+    // device, so look now, before anyone reads what it could read.
+    let i = id.clone();
+    let any = with_sync(&s, move |st| Ok(!st.links(&i)?.is_empty())).await?;
+    let still: Vec<String> = if any {
+        let l = s.links()?;
+        crate::link_api::blocking(move || l.devices())
+            .await?
+            .into_iter()
+            .map(|d| d.id)
+            .collect()
+    } else {
+        vec![]
+    };
+    let (new_key, b) = with_sync(&s, move |st| {
+        let new_key = st.settle(&id, |l| still.iter().any(|s| s == l))?;
+        Ok((new_key, st.blob(&id)?))
+    })
+    .await?;
     let mut r = b.data.into_response();
     let hm = r.headers_mut();
     hm.insert(
@@ -188,6 +233,9 @@ async fn get_blob(
     );
     hm.insert("x-version", HeaderValue::from(b.version));
     hm.insert("x-epoch", HeaderValue::from(b.epoch));
+    if new_key {
+        hm.insert("x-new-key", HeaderValue::from_static("1"));
+    }
     hm.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(r)
 }
@@ -196,7 +244,7 @@ async fn put_blob(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
     body: Bytes,
 ) -> ApiResult<Response> {
     linked(&s, &id, &h).await?;
@@ -217,7 +265,7 @@ async fn delete_space(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
 ) -> ApiResult<StatusCode> {
     linked(&s, &id, &h).await?;
     with_sync(&s, move |st| st.delete(&id)).await?;
@@ -228,7 +276,7 @@ async fn devices(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
 ) -> ApiResult<impl IntoResponse> {
     linked(&s, &id, &h).await?;
     Ok(Json(with_sync(&s, move |st| st.devices(&id)).await?))
@@ -238,7 +286,7 @@ async fn public_keys(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
 ) -> ApiResult<impl IntoResponse> {
     linked(&s, &id, &h).await?;
     let keys = with_sync(&s, move |st| st.public_keys(&id)).await?;
@@ -253,7 +301,7 @@ async fn my_key(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
 ) -> ApiResult<impl IntoResponse> {
     let dev = linked(&s, &id, &h).await?;
     let (w, e) = with_sync(&s, move |st| st.key_for(&id, &dev)).await?;
@@ -270,7 +318,7 @@ async fn add_device(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
     Json(b): Json<AddDeviceBody>,
 ) -> ApiResult<StatusCode> {
     linked(&s, &id, &h).await?;
@@ -294,7 +342,7 @@ async fn rotate(
     _: Auth,
     State(s): State<AppState>,
     Path(id): Path<String>,
-    h: HeaderMap,
+    h: Caller,
     Json(b): Json<RotateBody>,
 ) -> ApiResult<Response> {
     linked(&s, &id, &h).await?;

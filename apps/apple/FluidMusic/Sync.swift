@@ -119,6 +119,14 @@ final class SyncEngine {
                     let plain = try syncOpen(key: key, syncId: info.id, epoch: UInt32(remote.epoch), blob: remote.data)
                     if let r = JSON.decode(SyncedData.self, plain) { applyRemote(r) }
                 }
+                if remote.newKey, let info = app.data.sync {
+                    // A linked device was removed, and it may have had the key.
+                    do {
+                        try await changeKey(a, info, remote)
+                        status = "ok"
+                        return
+                    } catch let e as ApiError where e.status == 409 { continue }
+                }
                 let sealed = try syncSeal(key: key, syncId: info.id, epoch: UInt32(remote.epoch), plain: JSON.encode(synced(app.data)))
                 do {
                     let v = try await a.syncPut(info.id, device: info.device, version: remote.version, epoch: remote.epoch, data: sealed)
@@ -147,21 +155,24 @@ final class SyncEngine {
         return (try? await a.syncDevices(info.id, device: info.device)) ?? []
     }
 
-    func revoke(_ deviceId: String) async throws {
-        await syncNow()
-        guard let a = app.syncApi, let info = app.data.sync else { return }
-        let keys = try await a.syncPublicKeys(info.id, device: info.device)
+    /// Gives every device a new sync key, except `revoke`, which is removed.
+    private func changeKey(_ a: Api, _ info: SyncInfo, _ remote: Api.Blob, revoke: String? = nil) async throws {
         let newKey = try syncNewKey()
-        let remote = try await a.syncGet(info.id, device: info.device)
         let sealed = try syncSeal(key: newKey, syncId: info.id, epoch: UInt32(remote.epoch + 1), plain: JSON.encode(synced(app.data)))
         var wrapped: [String: String] = [:]
-        for k in keys where k.id != deviceId {
+        for k in try await a.syncPublicKeys(info.id, device: info.device) where k.id != revoke {
             wrapped[k.id] = try syncWrapKey(recipientPublic: k.public_key, key: newKey, context: info.id)
         }
         let (v, e) = try await a.syncRotate(info.id, device: info.device, body: [
-            "version": remote.version, "revoke": [deviceId], "keys": wrapped, "data": sealed.base64EncodedString(),
+            "version": remote.version, "revoke": revoke.map { [$0] } ?? [], "keys": wrapped, "data": sealed.base64EncodedString(),
         ])
-        setInfo { $0.key = newKey; $0.epoch = e; $0.version = v; $0.lastSynced = app.now() }
+        setInfo { $0.key = newKey; $0.epoch = e; $0.version = v; $0.lastSynced = app.now(); $0.lastError = nil }
+    }
+
+    func revoke(_ deviceId: String) async throws {
+        await syncNow()
+        guard let a = app.syncApi, let info = app.data.sync else { return }
+        try await changeKey(a, info, try await a.syncGet(info.id, device: info.device), revoke: deviceId)
         app.showToast("Revoked a device and rotated sync keys")
     }
 

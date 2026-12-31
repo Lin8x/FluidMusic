@@ -20,7 +20,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use fluidmusic_link::Error;
-use fluidmusic_link::approve::{LinkCode, Permission};
+use fluidmusic_link::approve::{Invite, LinkCode, Permission};
 use fluidmusic_link::channel::Expect;
 use fluidmusic_link::client::{Asking, Client};
 use fluidmusic_link::gate::{Pass, PassSlot};
@@ -130,7 +130,9 @@ fn say(e: Error) -> String {
 const CLOSED: &str = "The other device isn’t ready yet. If it’s an app like this one, open Settings › Sync there. If it’s a server, choose “Link a device” where you’re signed in already, or type the code it shows. Then try again.";
 
 /// Asks the server at `address` to link this device. Without a `code` it must
-/// be on the same network, and linking devices right now.
+/// be on the same network, and linking devices right now. `address` can also
+/// be what's in the server's QR code, which has the addresses, the code and
+/// the server's key: then only that server is accepted.
 pub async fn begin(
     address: &str,
     code: &str,
@@ -138,9 +140,27 @@ pub async fn begin(
     kind: &str,
     wants: Permission,
 ) -> Result<Pending, String> {
-    let code = match code.trim() {
-        "" => None,
-        c => Some(LinkCode::parse(c).map_err(say)?),
+    let (to, code, expect) = if address.trim().starts_with("fluidmusic:") {
+        let i = Invite::parse(address)
+            .map_err(|_| "That code is from a newer FluidMusic. Update this app first.")?;
+        if i.addresses.is_empty() {
+            return Err(
+                "The server doesn’t know its own address. Type it here, with the code.".into(),
+            );
+        }
+        let to = i
+            .addresses
+            .iter()
+            .flat_map(|a| crate::link_cli::typed_address(a))
+            .collect();
+        (to, Some(i.code), Expect::Pinned(i.server))
+    } else {
+        let code = match code.trim() {
+            "" => None,
+            c => Some(LinkCode::parse(c).map_err(say)?),
+        };
+        let to = crate::link_cli::typed_address(address);
+        (to, code, Expect::Unknown)
     };
     let made = || {
         Ok::<_, Error>((
@@ -161,10 +181,7 @@ pub async fn begin(
         presence: Some(Arc::new(presence)),
         pass: Default::default(),
     });
-    let to = crate::link_cli::typed_address(address);
-    let c = Client::open(&to, false, Expect::Unknown, None)
-        .await
-        .map_err(say)?;
+    let c = Client::open(&to, false, expect, None).await.map_err(say)?;
     let asking = Asking::start(c, keys, code.as_ref(), name, kind, wants)
         .await
         .map_err(|e| match e {

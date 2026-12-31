@@ -36,7 +36,7 @@ data class LinkedDevice(
 data class LinkRequest(val id: String, val name: String, val kind: String, val wants: String, val digits: String)
 
 @Serializable
-data class LinkCode(val code: String, val seconds: Int, val addresses: List<String> = emptyList())
+data class LinkCode(val code: String, val seconds: Int, val addresses: List<String> = emptyList(), val qr_rows: List<String> = emptyList())
 
 /** This device's link. [route]: "Home network", "VPN"…; null while not connected. */
 @Serializable

@@ -33,6 +33,7 @@ struct LinkCode: Codable {
     let code: String
     let seconds: Int
     let addresses: [String]
+    var qr_rows: [String]?
 }
 
 /// This device's link. `route`: "Home network", "VPN"…; nil while not connected.

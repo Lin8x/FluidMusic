@@ -137,6 +137,17 @@ async function doSync(): Promise<void> {
         setInfo({ key, epoch: k.epoch });
       }
       if (remote.version !== info.version) applyRemote(JSON.parse(S.open(key, info.id, remote.epoch, remote.data)));
+      if (remote.newKey) {
+        // A linked device was removed, and it may have had the key.
+        try {
+          await changeKey(a, need().info, remote);
+          syncStatus.value = 'ok';
+          return;
+        } catch (e) {
+          if ((e as ApiError).status !== 409) throw e;
+          continue;
+        }
+      }
       const sealed = S.seal(key, info.id, remote.epoch, JSON.stringify(toSynced(data.value)));
       try {
         const r = await a.syncPut(info.id, info.device, remote.version, remote.epoch, sealed);
@@ -185,18 +196,21 @@ export async function listDevices() {
   return a.syncDevices(info.id, info.device);
 }
 
+/** Gives every device a new sync key, except `revoke`, which is removed. */
+async function changeKey(a: Api, info: SyncInfo, remote: { version: number; epoch: number }, revoke?: string): Promise<void> {
+  const newKey = S.newKey();
+  const keys: Record<string, string> = {};
+  for (const k of await a.syncPublicKeys(info.id, info.device)) if (k.id !== revoke) keys[k.id] = S.wrap(k.public_key, newKey, info.id);
+  const sealed = S.seal(newKey, info.id, remote.epoch + 1, JSON.stringify(toSynced(data.value)));
+  const r = await a.syncRotate(info.id, info.device, { version: remote.version, revoke: revoke ? [revoke] : [], keys, data: b64(sealed) });
+  setInfo({ key: newKey, epoch: r.epoch, version: r.version, lastSynced: Date.now(), lastError: undefined });
+}
+
 /** Revokes a device: it can't sync any more, and the sync key is replaced. */
 export async function revokeDevice(id: string): Promise<void> {
   await syncNow();
   const { a, info } = need();
-  const keys = await a.syncPublicKeys(info.id, info.device);
-  const newKey = S.newKey();
-  const wrapped: Record<string, string> = {};
-  for (const k of keys) if (k.id !== id) wrapped[k.id] = S.wrap(k.public_key, newKey, info.id);
-  const remote = await a.syncGet(info.id, info.device);
-  const sealed = S.seal(newKey, info.id, remote.epoch + 1, JSON.stringify(toSynced(data.value)));
-  const r = await a.syncRotate(info.id, info.device, { version: remote.version, revoke: [id], keys: wrapped, data: b64(sealed) });
-  setInfo({ key: newKey, epoch: r.epoch, version: r.version, lastSynced: Date.now() });
+  await changeKey(a, info, await a.syncGet(info.id, info.device), id);
   showToast('Revoked a device and rotated sync keys');
 }
 

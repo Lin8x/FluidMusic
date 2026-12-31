@@ -15,7 +15,8 @@ pub const MAX_BLOB: usize = 16 * 1024 * 1024;
 /// How long a pairing waits for the other device.
 pub const PAIRING_SECS: i64 = 10 * 60;
 
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
     CREATE TABLE spaces (
         id         TEXT PRIMARY KEY,
         version    INTEGER NOT NULL,
@@ -48,7 +49,15 @@ const MIGRATIONS: &[&str] = &[r#"
         created_at INTEGER NOT NULL,
         PRIMARY KEY (ns, name)
     );
-"#];
+"#,
+    // Which linked device a synced device is on. Once that one is removed the
+    // synced device is cut off too, and the others change the key.
+    r#"
+    ALTER TABLE devices ADD COLUMN link TEXT;
+    ALTER TABLE devices ADD COLUMN cut INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE spaces ADD COLUMN new_key INTEGER NOT NULL DEFAULT 0;
+"#,
+];
 
 pub fn now() -> i64 {
     std::time::SystemTime::now()
@@ -196,11 +205,13 @@ impl SyncStore {
         Ok(1)
     }
 
-    /// Checks `device` is linked to `space` and records that it was seen.
-    pub fn touch(&self, space: &str, device: &str) -> Result<()> {
+    /// Checks `device` is linked to `space` and records that it was seen, and
+    /// through which linked device (`link`).
+    pub fn touch(&self, space: &str, device: &str, link: Option<&str>) -> Result<()> {
         let n = self.conn.execute(
-            "UPDATE devices SET last_seen = ?3 WHERE space_id = ?1 AND id = ?2",
-            params![space, device, now()],
+            "UPDATE devices SET last_seen = ?3, link = COALESCE(?4, link)
+             WHERE space_id = ?1 AND id = ?2 AND cut = 0",
+            params![space, device, now(), link],
         )?;
         if n == 0 {
             let space_exists: bool = self
@@ -233,6 +244,40 @@ impl SyncStore {
             )
             .optional()?
             .ok_or(SyncError::NotFound)
+    }
+
+    /// The linked devices that sync `space`.
+    pub fn links(&self, space: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT link FROM devices WHERE space_id = ?1 AND link IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([space], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Cuts off what's on a linked device that was removed (`linked` says
+    /// which still are), or lets it back in after an undo. Returns whether the
+    /// devices should agree on a new key because of it.
+    pub fn settle(&mut self, space: &str, linked: impl Fn(&str) -> bool) -> Result<bool> {
+        let links = self.links(space)?;
+        let tx = self.conn.transaction()?;
+        let mut changed = 0;
+        for l in links {
+            changed += tx.execute(
+                "UPDATE devices SET cut = ?3 WHERE space_id = ?1 AND link = ?2 AND cut <> ?3",
+                params![space, l, !linked(&l)],
+            )?;
+        }
+        if changed > 0 {
+            tx.execute("UPDATE spaces SET new_key = 1 WHERE id = ?1", [space])?;
+        }
+        let new_key = tx
+            .query_row("SELECT new_key FROM spaces WHERE id = ?1", [space], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        tx.commit()?;
+        new_key.ok_or(SyncError::NotFound)
     }
 
     /// Replaces the data if `expected_version` and `epoch` are current.
@@ -286,7 +331,7 @@ impl SyncStore {
 
     pub fn devices(&self, space: &str) -> Result<Vec<DeviceInfo>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, added_at, last_seen FROM devices WHERE space_id = ?1 ORDER BY added_at, id",
+            "SELECT id, name, added_at, last_seen FROM devices WHERE space_id = ?1 AND cut = 0 ORDER BY added_at, id",
         )?;
         let rows = stmt.query_map([space], |r| {
             Ok(DeviceInfo {
@@ -312,9 +357,9 @@ impl SyncStore {
     }
 
     pub fn public_keys(&self, space: &str) -> Result<Vec<(String, String)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, public_key FROM devices WHERE space_id = ?1 ORDER BY id")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, public_key FROM devices WHERE space_id = ?1 AND cut = 0 ORDER BY id",
+        )?;
         let rows = stmt.query_map([space], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -376,7 +421,8 @@ impl SyncStore {
             )?;
         }
         let remaining: Vec<String> = {
-            let mut stmt = tx.prepare("SELECT id FROM devices WHERE space_id = ?1 ORDER BY id")?;
+            let mut stmt =
+                tx.prepare("SELECT id FROM devices WHERE space_id = ?1 AND cut = 0 ORDER BY id")?;
             stmt.query_map([space], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?
         };
@@ -399,7 +445,7 @@ impl SyncStore {
             )?;
         }
         tx.execute(
-            "UPDATE spaces SET version = ?2, epoch = ?3, data = ?4, updated_at = ?5 WHERE id = ?1",
+            "UPDATE spaces SET version = ?2, epoch = ?3, data = ?4, updated_at = ?5, new_key = 0 WHERE id = ?1",
             params![space, v + 1, ne, data, now()],
         )?;
         tx.commit()?;
@@ -559,7 +605,7 @@ impl SyncStore {
     pub fn export_space(&self, space: &str) -> Result<SpaceExport> {
         let b = self.blob(space)?;
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, public_key, wrapped_key, epoch, added_at, last_seen FROM devices WHERE space_id = ?1",
+            "SELECT id, name, public_key, wrapped_key, epoch, added_at, last_seen FROM devices WHERE space_id = ?1 AND cut = 0",
         )?;
         let devices = stmt
             .query_map([space], |r| {
@@ -686,10 +732,10 @@ mod tests {
             s.create(S, b"x", &dev(D1)),
             Err(SyncError::Exists)
         ));
-        s.touch(S, D1).unwrap();
-        assert!(matches!(s.touch(S, D2), Err(SyncError::NotLinked)));
+        s.touch(S, D1, None).unwrap();
+        assert!(matches!(s.touch(S, D2, None), Err(SyncError::NotLinked)));
         assert!(matches!(
-            s.touch("ffffffffffffffffffffffffffffffff", D1),
+            s.touch("ffffffffffffffffffffffffffffffff", D1, None),
             Err(SyncError::NotFound)
         ));
         assert_eq!(s.put(S, 1, 1, b"v2").unwrap(), 2);
@@ -723,7 +769,7 @@ mod tests {
             .rotate(S, 1, &[D2.into()], &[(D1.into(), "wk2".into())], b"v2")
             .unwrap();
         assert_eq!((v, e), (2, 2));
-        assert!(matches!(s.touch(S, D2), Err(SyncError::NotLinked)));
+        assert!(matches!(s.touch(S, D2, None), Err(SyncError::NotLinked)));
         assert_eq!(s.key_for(S, D1).unwrap(), ("wk2".into(), 2));
         // Writes for the old epoch are refused.
         assert!(matches!(
