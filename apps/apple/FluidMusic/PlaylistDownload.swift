@@ -12,10 +12,12 @@ struct OnlineList: Codable, Equatable {
     var server: String
     /// Its songs, in order.
     var songs: [OnlineSong] = []
+    /// Finding its songs on YouTube was stopped for now.
+    var paused: Bool?
 }
 
 /// A song of an online playlist: what to look for until it's in the library, then its track key.
-struct OnlineSong: Codable, Equatable {
+struct OnlineSong: Codable, Hashable {
     var url: String
     var title: String?
     var artist: String?
@@ -165,6 +167,7 @@ extension AppModel {
                 // One you turned into an album gets its new songs there.
                 refreshLibrary(quiet: true)
             } else if let jobs = r.jobs { keepOnlineList(url, title: title ?? r.title ?? "", songs: songsToGet(jobs.map(\.url), hits: hits)) }
+            await goOn()
             showToast(r.toast)
             saves.watch(self)
         } catch {

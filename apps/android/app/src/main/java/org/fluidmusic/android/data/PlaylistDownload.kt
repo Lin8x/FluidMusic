@@ -15,6 +15,8 @@ data class OnlineList(
     val server: String,
     /** Its songs, in order. */
     val songs: List<OnlineSong> = emptyList(),
+    /** Finding its songs on YouTube was stopped for now. */
+    val paused: Boolean = false,
 )
 
 /** A song of an online playlist: what to look for until it's in the library, then its track key. */

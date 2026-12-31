@@ -101,7 +101,7 @@ private fun railTabs(decoy: Boolean): List<Tab> {
 private fun isTab(r: Route, t: Tab) = when (t.route) {
     // Albums, artists, songs and playlists are all reached from Your Library.
     Route.Library -> r == Route.Library || r == Route.Albums || r is Route.Album || r == Route.Artists || r is Route.Artist || r is Route.ArtistNamed || r is Route.ArtistAdd ||
-        r == Route.Songs || r == Route.Hidden || r == Route.Liked || r is Route.Playlist
+        r == Route.Songs || r == Route.Downloads || r == Route.Hidden || r == Route.Liked || r is Route.Playlist
     Route.Podcasts -> r == Route.Podcasts || r is Route.Podcast
     is Route.Search -> r is Route.Search || r is Route.OnlinePlaylist
     is Route.Settings -> r is Route.Settings
@@ -110,6 +110,9 @@ private fun isTab(r: Route, t: Tab) = when (t.route) {
 
 @Composable
 private fun Body(sync: Sync, backups: Backups) {
+    val phone = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.fluidmusic.android.FluidApp).phoneDownloads
+    // Downloads that weren't finished when the app closed go on.
+    LaunchedEffect(LocalApp.current.api) { phone.next() }
     when (val r = Nav.current) {
         Route.Home -> Home()
         Route.Library -> Library()
@@ -129,6 +132,7 @@ private fun Body(sync: Sync, backups: Backups) {
         is Route.Playlist -> PlaylistScreen(r.id)
         is Route.OnlinePlaylist -> OnlinePlaylistScreen(r.list)
         Route.Queue -> QueueScreen()
+        Route.Downloads -> DownloadsScreen()
         Route.Radio -> RadioScreen()
         Route.Podcasts -> PodcastsScreen()
         is Route.Podcast -> PodcastScreen(r.feed)

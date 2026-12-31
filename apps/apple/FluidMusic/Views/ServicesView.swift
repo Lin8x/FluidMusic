@@ -391,18 +391,29 @@ struct StillComing: View {
     }
 
     var body: some View {
-        // One brought over from another app says how it's going itself, and its songs play from YouTube.
-        if app.active?.preview != true, !brought, let at = listProgress(list, server: app.serverKey, jobs: app.saves.jobs), at.have < at.total {
+        // One brought over from another app: its songs play from YouTube, and can be saved once they're found.
+        let brought = self.brought
+        let songs = brought ? toSave(list) : []
+        if app.active?.preview != true, !app.inDecoy, !brought || !songs.isEmpty,
+           let at = listProgress(list, server: app.serverKey, jobs: app.saves.jobs), at.have < at.total {
             let left = at.total - at.have
+            let total = brought ? at.have + songs.count : at.total
+            let paused = app.saves.paused
             VStack(alignment: .leading, spacing: 8) {
-                Text(at.live ? "Downloading: \(at.have) of \(at.total) songs are here."
-                    : at.have > 0 ? "\(left) \(left == 1 ? "song" : "songs") didn't download." : "These songs play from YouTube.")
-                    .foregroundStyle(pal.muted)
+                if at.live {
+                    Text("\(paused == true ? "Downloads are stopped" : "Downloading"): \(at.have) of \(total) songs are here.").foregroundStyle(pal.muted)
+                    if app.canManage, let paused {
+                        FMButton(title: paused ? "Continue" : "Stop", primary: paused) { Task { await app.saves.pause(app, !paused) } }
+                    }
+                } else if !brought {
+                    Text(at.have > 0 ? "\(left) \(left == 1 ? "song" : "songs") didn't download." : "These songs play from YouTube.")
+                        .foregroundStyle(pal.muted)
+                }
                 if !at.live, app.canManage, app.ytReady == true, let url = list.online?.url {
-                    FMButton(title: busy ? "Reading…" : at.have > 0 ? "Try again" : "Download them", enabled: !busy) {
+                    FMButton(title: brought ? "Download \(songCount(songs.count))" : busy ? "Reading…" : at.have > 0 ? "Try again" : "Download them", enabled: !busy) {
                         busy = true
                         Task {
-                            await app.downloadPlaylist(url)
+                            if brought { _ = await app.downloadSongs(songs) } else { await app.downloadPlaylist(url) }
                             busy = false
                         }
                     }

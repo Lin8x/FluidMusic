@@ -461,3 +461,44 @@ async fn downloading_several_songs_skips_the_ones_you_have() {
     let r = l.ok("DELETE", "/api/downloads", json!({})).await;
     assert_eq!(r["removed"], 0);
 }
+
+/// Stopped for now, a download waits until it's continued. A failed one can
+/// be started again with all the others.
+#[cfg(unix)]
+#[tokio::test]
+async fn downloads_stop_continue_and_try_again() {
+    let l = Lib::new().await;
+    let state = |want: &'static str| {
+        let l = &l;
+        async move {
+            for _ in 0..200 {
+                let (_, v) = l.call("GET", "/api/downloads", "").await;
+                if v["jobs"][0]["state"] == want {
+                    return v;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("never {want}");
+        }
+    };
+    l.ok("POST", "/api/downloads/pause", json!({ "paused": true }))
+        .await;
+    let song = l.data.path().join("tools/next.wav");
+    let away = l.data.path().join("tools/away.wav");
+    std::fs::rename(&song, &away).unwrap();
+    l.ok("POST", "/api/downloads", json!({ "url": page("d") }))
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let v = state("queued").await;
+    assert_eq!(v["paused"], true, "{v}");
+    l.ok("POST", "/api/downloads/pause", json!({ "paused": false }))
+        .await;
+    let v = state("failed").await;
+    assert_eq!(v["paused"], false, "{v}");
+    std::fs::rename(&away, &song).unwrap();
+    let r = l.ok("POST", "/api/downloads/retry", json!({})).await;
+    assert_eq!(r["count"], 1, "{r}");
+    let v = state("done").await;
+    assert_eq!(v["jobs"].as_array().unwrap().len(), 1, "{v}");
+    l.track("Dune").await;
+}

@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
@@ -39,12 +41,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.FluidApp
+import org.fluidmusic.android.R
 import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.DownloadTool
@@ -52,6 +57,7 @@ import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.PhoneDownloader
 import org.fluidmusic.android.data.SONGS_MAX
 import org.fluidmusic.android.data.SongToGet
+import org.fluidmusic.android.data.foldText
 import org.fluidmusic.android.data.newSongs
 import org.fluidmusic.android.data.songsLine
 import org.fluidmusic.android.data.songsToGet
@@ -59,6 +65,7 @@ import org.fluidmusic.android.data.startedLine
 import org.fluidmusic.android.data.PhoneJob
 import org.fluidmusic.android.data.YtDlp
 import org.fluidmusic.android.data.pendingJobs
+import org.fluidmusic.android.data.wordsOf
 import org.fluidmusic.android.playback.Playback
 
 // Downloads from YouTube, SoundCloud and other sites, the same on every
@@ -78,11 +85,14 @@ const val DOWNLOAD_NOTE =
 object ServerDownloads {
     var tool by mutableStateOf<DownloadTool?>(null)
     val jobs = mutableStateListOf<PhoneJob>()
+    /** They're stopped for now. Null on a server that can't do that. */
+    var paused by mutableStateOf<Boolean?>(null)
 
     suspend fun load(app: AppState) {
         val api = app.api ?: return
         val r = runCatching { api.siteDownloads() }.getOrNull()
         tool = r?.tool
+        paused = r?.paused
         val before = jobs.filter { it.state == "running" || it.state == "queued" }.map { it.id }.toSet()
         jobs.clear()
         if (r != null) jobs.addAll(r.jobs)
@@ -106,6 +116,28 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
     val hd get() = local || ServerDownloads.tool?.ffmpeg == true
     val jobs: List<PhoneJob> get() = if (local) phone.jobs else ServerDownloads.jobs
 
+    val paused: Boolean? get() = if (local) phone.paused else ServerDownloads.paused
+
+    /** Stops the downloads for now, or goes on with them. */
+    suspend fun pause(on: Boolean) {
+        if (local) return phone.pause(on)
+        app.api!!.pauseSiteDownloads(on)
+        ServerDownloads.paused = on
+    }
+
+    /** Asking for a download means go: the stopped ones go on too. */
+    private suspend fun unpause() {
+        if (paused == true) runCatching { pause(false) }
+    }
+
+    /** Starts every failed download again. */
+    suspend fun retryAll() {
+        if (local) return phone.retryAll()
+        app.api!!.retrySiteDownloads()
+        unpause()
+        ServerDownloads.load(app)
+    }
+
     suspend fun setOn(want: Boolean) {
         if (local) phone.setOn(want) else ServerDownloads.tool = app.api!!.setDownloadTool(on = want)
     }
@@ -117,9 +149,11 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
     suspend fun start(url: String, video: Boolean) {
         if (local) {
             phone.start(url, video)
+            unpause()
         } else {
             val j = app.api!!.startSiteDownload(url.trim(), video)
             ServerDownloads.jobs.add(0, j)
+            unpause()
             if (j.duplicate) return app.showToast("You already have “${j.title ?: "this song"}”, so it wasn't downloaded again")
         }
         app.showToast(if (video) "Downloading the video…" else "Downloading the song…")
@@ -133,21 +167,20 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
             app.api!!.removeSiteDownload(j.id)
             ServerDownloads.jobs.removeAll { it.id == j.id }
         }
-        if (j.state != "failed") app.showToast("Download stopped")
+        if (j.state != "failed") app.showToast("“${j.name}” won't be downloaded")
     }
 
     /** Stops every download still to come, or clears the failed ones. */
     suspend fun removeAll(failed: Boolean) {
-        // The next in line is last on the list, so it doesn't start meanwhile.
         val gone = jobs.filter { if (failed) it.state == "failed" else it.state == "queued" || it.state == "running" }
         if (local) {
-            gone.forEach(phone::remove)
+            phone.removeAll(gone)
         } else {
             app.api!!.removeSiteDownloads(failed)
             val ids = gone.map { it.id }.toSet()
             ServerDownloads.jobs.removeAll { it.id in ids }
         }
-        if (!failed) app.showToast("Downloads stopped")
+        if (!failed) app.showToast("Took them off the list")
     }
 
     /** Starts a failed download again, in place of the failed one. */
@@ -159,23 +192,30 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
 
     /** Downloads several songs, one after the other. The ones without a page are found by name when their turn comes. */
     suspend fun startSongs(songs: List<SongToGet>) {
-        val some = songs.take(SONGS_MAX)
         if (local) {
-            val new = some.filter { app.owned.copyOf(it.url, it.title, it.artist, it.ms) == null }
+            val new = songs.filter { app.owned.copyOf(it.url, it.title, it.artist, it.ms) == null }
             val go = newSongs(new, phone.jobs)
-            go.forEach { s -> phone.start(s.url.orEmpty(), false, s.title, s.takeIf { it.url == null }) }
-            return app.showToast(songsLine(go.size, some.size - new.size))
+            phone.startSongs(go)
+            unpause()
+            return app.showToast(songsLine(go.size, songs.size - new.size))
         }
-        val r = try {
-            app.api!!.startSongsDownload(some)
+        var count = 0
+        var already = 0
+        try {
+            for (some in songs.chunked(SONGS_MAX)) {
+                val r = app.api!!.startSongsDownload(some)
+                Playback.discovery?.log(r.lookups)
+                // The newest first, as the server lists them.
+                ServerDownloads.jobs.addAll(0, r.jobs.asReversed())
+                count += r.count
+                already += r.already
+            }
         } catch (e: ApiException) {
             if (e.status == 404 || e.status == 405) throw IllegalStateException("Your server needs an update before it can download several songs at once.")
             throw e
         }
-        Playback.discovery?.log(r.lookups)
-        // The newest first, as the server lists them.
-        ServerDownloads.jobs.addAll(0, r.jobs.asReversed())
-        app.showToast(songsLine(r.count, r.already))
+        unpause()
+        app.showToast(songsLine(count, already))
     }
 
     /**
@@ -195,7 +235,8 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
             } catch (e: ApiException) {
                 null
             }
-            new.filter { it.url !in busy }.forEach { phone.start(it.url, false, it.title) }
+            phone.startSongs(new.filter { it.url !in busy }.map { SongToGet(it.title, it.artist, it.duration_ms, it.url) })
+            unpause()
             if (album == null) app.keepOnlineList(url, title ?: "", songsToGet(all.map { it.url }, hits)) else app.refreshLibrary(quiet = true)
             return app.showToast(startedLine(title, all.size, all.size - new.size, total))
         }
@@ -203,6 +244,7 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
         val ids = r.jobs.map { it.id }.toSet()
         ServerDownloads.jobs.removeAll { it.id in ids }
         ServerDownloads.jobs.addAll(0, r.jobs)
+        unpause()
         // One you turned into an album gets its new songs there.
         if (r.album != null) app.refreshLibrary(quiet = true)
         else if (!video) app.keepOnlineList(url, title ?: r.title ?: "", songsToGet(r.jobs.map { it.url }, hits))
@@ -221,15 +263,15 @@ fun rememberDownloads(): Downloads {
         ServerDownloads.load(app)
         while (true) {
             delay(1500)
-            if (ServerDownloads.jobs.any { it.state == "running" || it.state == "queued" }) ServerDownloads.load(app)
+            if (ServerDownloads.paused != true && ServerDownloads.jobs.any { it.state == "running" || it.state == "queued" }) ServerDownloads.load(app)
         }
     }
     return d
 }
 
-private fun jobLine(j: PhoneJob): String = when (j.state) {
-    "queued" -> "Waiting…"
-    "running" -> if (j.url.isEmpty()) "Finding it…" else if (j.progress > 0) "${j.progress.toInt()}%" else "Starting…"
+private fun jobLine(j: PhoneJob, stopped: Boolean): String = when (j.state) {
+    "queued" -> if (stopped) "Stopped" else "Waiting…"
+    "running" -> if (stopped) "Stopped" else if (j.url.isEmpty()) "Finding it…" else if (j.progress > 0) "${j.progress.toInt()}%" else "Starting…"
     "done" -> if (j.duplicate) "Already in your library" else "Saved to ${j.path ?: "your music"}"
     else -> j.error ?: "Didn't work"
 }
@@ -249,7 +291,7 @@ fun DownloadList(d: Downloads) {
                             "failed" -> Color(0xFFFF6961)
                             else -> P.pal.muted.color()
                         }
-                        T(jobLine(j), 12.sp, color = c, maxLines = 2)
+                        T(jobLine(j, d.paused == true), 12.sp, color = c, maxLines = 2)
                     }
                 }
                 if (j.state == "running") {
@@ -265,60 +307,104 @@ fun DownloadList(d: Downloads) {
     }
 }
 
-/** How many show before "Show all": a long playlist shouldn't push your songs away. */
+/** How many show in Your Library: a long playlist shouldn't push your songs away. */
 private const val FIRST_JOBS = 4
+
+/** What's on its way, or nothing for who can't see it. Decoy mode never shows what's really being downloaded. */
+private fun jobsFor(d: Downloads): List<PhoneJob> = if (d.app.inDecoy || !d.admin) emptyList() else pendingJobs(d.jobs)
 
 /** Songs on their way into the library, above the songs in Your Library: a bar and a menu for each. */
 @Composable
 fun LibDownloads() {
-    val app = LocalApp.current
     val d = rememberDownloads()
-    val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
-    // Decoy mode never shows what's really being downloaded.
-    if (app.inDecoy || !d.admin) return
-    val jobs = pendingJobs(d.jobs)
+    val jobs = jobsFor(d)
     if (jobs.isEmpty()) return
     val live = jobs.count { it.state != "failed" }
     Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                T(if (live > 0) "Downloading" else "Didn't download", 20.sp, FontWeight.Bold)
+                T(if (live == 0) "Didn't download" else if (d.paused == true) "Stopped" else "Downloading", 20.sp, FontWeight.Bold)
                 if (live > 0) Muted("$live ${if (live == 1) "song" else "songs"} to go", 12.sp)
             }
-            if (jobs.size > FIRST_JOBS) Box(Modifier.tappable { open = !open }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Muted(if (open) "Show fewer" else "Show all ${jobs.size}", 13.sp)
-            }
-            if (jobs.size > 1) Box(
-                Modifier.tappable {
-                    scope.launch {
-                        try {
-                            d.removeAll(failed = live == 0)
-                        } catch (e: Exception) {
-                            app.showToast(e.message ?: "That didn't work")
-                        }
-                    }
-                }.padding(horizontal = 8.dp, vertical = 6.dp),
-            ) { T(if (live > 0) "Stop all" else "Clear all", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color()) }
+            QuietLink(if (jobs.size > FIRST_JOBS) "See all ${jobs.size}" else "See all") { Nav.go(Route.Downloads) }
         }
-        (if (open) jobs else jobs.take(FIRST_JOBS)).forEach { j -> key(j.id) { LibJob(d, j) } }
+        DownloadActions(d, live, jobs.size - live)
+        jobs.take(FIRST_JOBS).forEach { j -> key(j.id) { LibJob(d, j) } }
     }
 }
 
+/** Runs [f], and says so when it doesn't work. */
 @Composable
-private fun LibJob(d: Downloads, j: PhoneJob) {
+private fun acting(d: Downloads): (suspend () -> Unit) -> Unit {
     val scope = rememberCoroutineScope()
-    var menu by remember { mutableStateOf(false) }
-    val live = j.state != "failed"
-    fun act(f: suspend () -> Unit) {
-        menu = false
+    return { f ->
         scope.launch {
             try {
                 f()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 d.app.showToast(e.message ?: "That didn't work")
             }
         }
+    }
+}
+
+/** Stop or Continue, Try again and Remove all. */
+@Composable
+private fun DownloadActions(d: Downloads, live: Int, failed: Int) {
+    val act = acting(d)
+    val stopped = d.paused
+    FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (live > 0 && stopped != null) Btn(if (stopped) "Continue" else "Stop", primary = stopped) { act { d.pause(!stopped) } }
+        if (failed > 0 && stopped != null) Btn(if (failed == 1) "Try the failed one again" else "Try the $failed failed ones again") { act { d.retryAll() } }
+        // An older server can only take them off the list.
+        Btn(if (live > 0 && stopped == null) "Stop all" else "Remove all", danger = true) { act { d.removeAll(failed = live == 0) } }
+    }
+}
+
+/** Every download still to come, in order, and the ones that didn't work. Any of them can be taken out. */
+@Composable
+fun DownloadsScreen() {
+    val d = rememberDownloads()
+    val all = jobsFor(d)
+    var words by remember { mutableStateOf("") }
+    val want = wordsOf(words)
+    val jobs = if (want.isEmpty()) all else all.filter { j -> foldText("${j.name} ${j.wanted?.artist.orEmpty()}").let { hay -> want.all { it in hay } } }
+    val (failed, live) = jobs.partition { it.state == "failed" }
+    val count = all.count { it.state != "failed" }
+    Page {
+        item(key = "top") {
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                T("Downloads", 28.sp, FontWeight.ExtraBold)
+                if (all.isEmpty()) {
+                    Muted("Nothing is downloading. Songs you download wait here, and end up in Your Library.")
+                    return@Column
+                }
+                Muted(if (count == 0) "Nothing is downloading." else "${if (d.paused == true) "Stopped" else "Downloading"}: ${songCount(count)} to go.")
+                DownloadActions(d, count, all.size - count)
+                val hint = stringResource(R.string.bring_missingFind)
+                if (LocalTv.current) TvTextField(words, { words = it }, hint) else Field(words, { words = it }, hint)
+                if (jobs.isEmpty()) Muted("No songs match.")
+            }
+        }
+        listOf("Up next" to live, "Didn't download" to failed).forEach { (title, some) ->
+            if (some.isEmpty()) return@forEach
+            item(key = title) { T(title, 20.sp, FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) }
+            items(some, key = { it.id }) { j -> Box(Modifier.padding(bottom = 6.dp)) { LibJob(d, j, out = true) } }
+        }
+    }
+}
+
+/** One download. [out] shows its buttons instead of a menu. */
+@Composable
+private fun LibJob(d: Downloads, j: PhoneJob, out: Boolean = false) {
+    val run = acting(d)
+    var menu by remember { mutableStateOf(false) }
+    val live = j.state != "failed"
+    fun act(f: suspend () -> Unit) {
+        menu = false
+        run(f)
     }
     Row(
         Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(12.dp)).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -328,10 +414,14 @@ private fun LibJob(d: Downloads, j: PhoneJob) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(j.name, 14.sp, FontWeight.SemiBold, maxLines = 1)
-            T(jobLine(j), 12.sp, color = if (live) P.pal.muted.color() else Color(0xFFFF6961), maxLines = 2)
+            T(jobLine(j, d.paused == true), 12.sp, color = if (live) P.pal.muted.color() else Color(0xFFFF6961), maxLines = 2)
             if (live) ProgressLine(if (j.state == "running") j.progress / 100f else 0f, Modifier.padding(top = 6.dp))
         }
-        Box {
+        if (out) {
+            Spacer(Modifier.width(8.dp))
+            if (!live) Btn("Try again") { act { d.retry(j) } }
+            IconButton(onClick = { act { d.remove(j) } }) { Icon(Icons.Filled.Close, if (live) "Don't download ${j.name}" else "Remove ${j.name}", tint = P.pal.muted.color()) }
+        } else Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${j.name}", tint = P.pal.muted.color()) }
             DropdownMenu(menu, { menu = false }) {
                 if (!live) DropdownMenuItem({ Text("Try again") }, { act { d.retry(j) } })

@@ -517,10 +517,13 @@ extension Api {
         }
     }
 
-    func siteDownloads() async throws -> [SiteJob] {
-        let r: SiteJobs = try await get("/api/downloads")
-        return r.jobs
+    func siteDownloads() async throws -> SiteJobs { try await get("/api/downloads") }
+    /// Stops the downloads for now, or goes on with them. The server remembers it, and the songs still to come.
+    func pauseSiteDownloads(_ paused: Bool) async throws {
+        _ = try await request("POST", "/api/downloads/pause", body: json(["paused": paused]), headers: jsonHeader)
     }
+    /// Starts every failed download again.
+    func retrySiteDownloads() async throws { _ = try await request("POST", "/api/downloads/retry") }
     /// Whether the server's YouTube downloader (yt-dlp) is on and ready.
     func downloadToolReady() async throws -> Bool {
         struct Tool: Codable { var ready: Bool }

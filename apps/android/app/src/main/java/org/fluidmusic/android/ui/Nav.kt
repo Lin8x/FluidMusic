@@ -30,6 +30,8 @@ sealed interface Route {
     /** A playlist found online: its songs. */
     data class OnlinePlaylist(val list: org.fluidmusic.android.data.ExternalPlaylist) : Route
     data object Queue : Route
+    /** Songs on their way into the library, and the ones that didn't download. */
+    data object Downloads : Route
     data object Radio : Route
     data object Podcasts : Route
     data class Podcast(val feed: String) : Route

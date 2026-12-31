@@ -1,0 +1,21 @@
+{
+  "name": "bring-music",
+  "title": "FluidMusic bring your music",
+  "artifact": "https://claude.ai/artifact/HZXpM6tw6G97hzZ6acmvi5",
+  "status": "draft",
+  "real_source_files": [
+    "apps/desktop/src/views/Bring.tsx",
+    "apps/desktop/src/views/Playlists.tsx",
+    "apps/desktop/src/components/ChooseMusic.tsx",
+    "apps/desktop/src/components/ImportedSongs.tsx",
+    "apps/desktop/src/components/LibDownloads.tsx",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/Bring.kt",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/ChooseMusic.kt",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/SiteDownloads.kt",
+    "apps/apple/FluidMusic/Views/BringView.swift",
+    "apps/apple/FluidMusic/Views/ChooseMusicView.swift",
+    "apps/apple/FluidMusic/Views/LibraryDownloads.swift"
+  ],
+  "files": ["index.html", "styles.css", "app.js"],
+  "notes": ["Everything shown is made up."]
+}

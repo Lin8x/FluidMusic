@@ -1,52 +1,144 @@
-// Below a playlist from another app: how finding its songs on YouTube goes,
-// the ones that weren't found, and choosing the right one yourself.
-import { useEffect, useState } from 'preact/hooks';
+// On a playlist from another app: how finding its songs on YouTube goes, the
+// list of the ones that weren't found, and choosing the right one yourself.
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ExternalHit } from '../lib/api';
-import { canFind, changeSongs, findSongs, finding, isMissing, isWaiting, settle, stopFinding } from '../lib/bring';
+import { MISSING_SORTS, canFind, changeSongs, dropSong, dropSongs, findSongs, finding, isWaiting, lookAgain, missingSongs, pauseFinding, settle, stopFinding, type MissingSort } from '../lib/bring';
 import { fmtTime, plural } from '../lib/format';
 import { t } from '../lib/i18n';
 import { viewData, type OnlineSong, type Playlist } from '../lib/profiles';
 import { externalRequest } from '../lib/services';
-import { api, settings } from '../lib/store';
+import { api, settings, showToast } from '../lib/store';
+import { Icon } from './Icon';
 import { errText } from './InfoPanel';
+import { useRows } from './Lists';
 
-export function ImportedSongs({ p, onPick }: { p: Playlist; onPick: (s: OnlineSong) => void }) {
+export function ImportedSongs({ p }: { p: Playlist }) {
+  const total = p.online?.songs.length ?? 0;
   const waiting = p.online?.songs.filter(isWaiting).length ?? 0;
-  const missing = p.online?.songs.filter(isMissing) ?? [];
+  const paused = !!p.online?.paused;
   const [again, setAgain] = useState(0);
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || paused) return;
     void findSongs(p.id);
     return stopFinding;
-  }, [p.id, again, waiting > 0]);
-  const error = finding.value?.id === p.id && finding.value.error;
+  }, [p.id, again, waiting > 0, paused]);
+  if (!waiting) return null;
+  if (!canFind()) return <p class="muted">{t('bring.ytOff')}</p>;
+  const error = !paused && finding.value?.id === p.id && finding.value.error;
+  const at = { n: (total - waiting).toLocaleString(), total: total.toLocaleString() };
   return (
-    <>
-      {waiting > 0 && (
-        <p class="muted" aria-live="polite">
-          {!canFind() ? t('bring.ytOff') : error ? t('bring.stopped', { n: plural(waiting, 'song') }) : t('bring.finding', { n: waiting })}{' '}
-          {error && canFind() && (
-            <button class="b lnk" onClick={() => setAgain(again + 1)}>
-              {t('bring.again')}
+    <div class={`find-box${paused || error ? ' off' : ''}`}>
+      <p aria-live="polite">{paused ? t('bring.paused', at) : error ? t('bring.stopped', { n: plural(waiting, 'song') }) : t('bring.finding', at)}</p>
+      <button class={`b btn${paused || error ? ' primary' : ''}`} onClick={() => (error ? setAgain(again + 1) : pauseFinding(p.id, !paused))}>
+        {error ? t('bring.again') : paused ? t('bring.continue') : t('bring.stop')}
+      </button>
+      <span class="keep-bar" role="progressbar" aria-label={t('bring.finding', at)} aria-valuemin={0} aria-valuemax={total} aria-valuenow={total - waiting}>
+        <span style={{ width: `${((total - waiting) / total) * 100}%` }} />
+      </span>
+    </div>
+  );
+}
+
+/** Every song that wasn't found: search it, sort it, and find or remove each one. */
+export function MissingSongs({ p, onPick }: { p: Playlist; onPick: (s: OnlineSong) => void }) {
+  const [words, setWords] = useState('');
+  const [sort, setSort] = useState<MissingSort>('Playlist order');
+  const songs = p.online!.songs;
+  const total = useMemo(() => missingSongs(songs).length, [songs]);
+  const shown = useMemo(() => missingSongs(songs, words, sort), [songs, words, sort]);
+  const { rows, end } = useRows(shown.length);
+  return (
+    <section class="missing">
+      <p class="muted">{t('bring.missingSub')}</p>
+      <div class="as-bar">
+        <label class="as-find">
+          <Icon name="search" size={14} />
+          <input type="search" placeholder={t('bring.missingFind')} aria-label={t('bring.missingFind')} value={words} onInput={(e) => setWords(e.currentTarget.value)} />
+        </label>
+        <div class="seg" role="group" aria-label="Sort songs">
+          {MISSING_SORTS.map((s) => (
+            <button class={`b seg-i${sort === s ? ' on' : ''}`} aria-pressed={sort === s} onClick={() => setSort(s)}>
+              {s}
             </button>
-          )}
+          ))}
+        </div>
+        {canFind() && (
+          <button
+            class="b btn primary"
+            onClick={() => {
+              changeSongs(p.id, lookAgain);
+              pauseFinding(p.id, false);
+            }}
+          >
+            {t('bring.missingAgain')}
+          </button>
+        )}
+        {shown.length > 0 && (
+          <button
+            class="b lnk bad"
+            onClick={() => {
+              const undo = dropSongs(p.id, shown);
+              setWords('');
+              showToast(`Removed ${plural(shown.length, 'song')}`, { label: t('bring.undo'), run: undo });
+            }}
+          >
+            {words.trim() ? t('bring.removeSome', { n: shown.length.toLocaleString() }) : t('bring.removeAll')}
+          </button>
+        )}
+        {words.trim() && (
+          <span class="sec-s" aria-live="polite">
+            {shown.length.toLocaleString()} of {plural(total, 'song')}
+          </span>
+        )}
+      </div>
+      {!shown.length && (
+        <p class="muted">
+          No songs match.{' '}
+          <button class="b lnk" onClick={() => setWords('')}>
+            Clear search
+          </button>
         </p>
       )}
-      {missing.length > 0 && (
-        <details class="bring-missing">
-          <summary>{t('bring.missing', { n: plural(missing.length, 'song') })}</summary>
-          <p class="muted">{t('bring.missingSub')}</p>
-          {missing.map((s) => (
-            <div class="dev-row">
-              <span class="dev-n">{[s.title, s.artist].filter(Boolean).join(' · ')}</span>
-              <button class="b btn sm" onClick={() => onPick(s)} aria-label={`${t('bring.find')} ${s.title ?? ''}`}>
-                {t('bring.find')}
-              </button>
+      <div class="tracks" role="table" aria-label={t('bring.missing')}>
+        {shown.slice(0, rows).map((s, i) => {
+          const name = s.title ?? t('bring.noName');
+          return (
+            <div class="tr row miss-row" role="row">
+              <span class="c-n" role="cell">
+                {i + 1}
+              </span>
+              <span class="c-title" role="cell">
+                <span class="tt">
+                  <span class="tn" title={name}>
+                    {name}
+                  </span>
+                  <span class="ta">{s.artist}</span>
+                </span>
+              </span>
+              <span class="c-time" role="cell">
+                {s.ms ? fmtTime(s.ms / 1000) : ''}
+              </span>
+              <span role="cell">
+                <button class="b btn sm" onClick={() => onPick(s)} aria-label={`${t('bring.find')} ${name}`}>
+                  {t('bring.find')}
+                </button>
+              </span>
+              <span class="c-more" role="cell">
+                <button
+                  class="b hv miss-x"
+                  aria-label={`Remove ${name}`}
+                  title="Remove from this playlist"
+                  onClick={() => showToast(`Removed ${name}`, { label: 'Undo', run: dropSong(p.id, s) })}
+                >
+                  <Icon name="close" size={14} stroke={2.4} />
+                </button>
+              </span>
             </div>
-          ))}
-        </details>
-      )}
-    </>
+          );
+        })}
+        {end && <div ref={end} aria-hidden="true" />}
+      </div>
+    </section>
   );
 }
 

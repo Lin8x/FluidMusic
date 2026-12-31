@@ -57,7 +57,7 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden,
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden, downloads,
          /// An artist who may not be in your library, by name.
          artistNamed(String),
          /// A playlist found online: its songs.
@@ -387,6 +387,7 @@ struct DestView: View {
         case let .songInfo(id): SongInfoView(id: id)
         case let .foundInfo(t, image): SongInfoView(id: t.id, found: t, image: image)
         case .hidden: HiddenView()
+        case .downloads: DownloadsView()
         case let .artistNamed(name): NamedArtistView(name: name)
         case let .onlinePlaylist(p): OnlinePlaylistView(list: p)
         }
@@ -935,6 +936,7 @@ struct PlaylistView: View {
     /// Held on to here: once converted, the playlist is gone from the list.
     @State private var converting: Playlist?
     @State private var picking: PickedSong?
+    @State private var onMissing = false
 
     var body: some View {
         ScrollView {
@@ -944,6 +946,9 @@ struct PlaylistView: View {
                 let list = rows.map(\.t)
                 let own = playerOf(p)
                 let readOnly = app.active?.preview == true
+                let missing = readOnly || app.inDecoy ? 0 : (p.online?.songs ?? []).filter(\.missing).count
+                // With nothing found, what wasn't is all there is to show.
+                let showMissing = missing > 0 && (onMissing || list.isEmpty)
                 VStack(alignment: .leading, spacing: 16) {
                     Hero(eyebrow: "Playlist", title: p.name, sub: nil, meta: own.map { "From \(externalNames[$0.service] ?? "")" } ?? "\(list.count) songs",
                          cover: AnyView(CoverView(trackId: mine.first?.id, seed: p.name, radius: 10)),
@@ -953,13 +958,21 @@ struct PlaylistView: View {
                         if !readOnly { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
                     if p.online != nil { StillComing(list: p) }
-                    if p.online != nil, !readOnly, !app.inDecoy { ImportedSongs(list: p) { picking = PickedSong(song: $0) } }
+                    if p.online != nil, !readOnly, !app.inDecoy { ImportedSongs(list: p) }
                     if let own {
                         EmbedWeb(src: own.src).frame(maxWidth: .infinity).frame(height: 460).clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     if list.isEmpty && p.online == nil { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
+                    if missing > 0, !list.isEmpty {
+                        Picker("Which songs", selection: $onMissing) {
+                            Text("Songs \(list.count)").tag(false)
+                            Text("Not found \(missing)").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    if showMissing { MissingSongsView(list: p) { picking = PickedSong(song: $0) } }
                     LazyVStack {
-                        ForEach(list.indices, id: \.self) { i in
+                        ForEach(showMissing ? 0..<0 : list.indices, id: \.self) { i in
                             let r = rows[i]
                             TrackRow(list: list, i: i, onPlay: { app.playList(list, at: i, with: player) },
                                      onFix: readOnly ? nil : fix(r),
