@@ -57,7 +57,7 @@ struct RootView: View {
 }
 
 enum Dest: Hashable {
-    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden,
+    case album(Int64), artist(Int64), playlist(String), liked, queue, songs, artists, albums, nowPlaying, podcast(String), songInfo(Int64), hidden, downloads,
          /// An artist who may not be in your library, by name.
          artistNamed(String),
          /// A playlist found online: its songs.
@@ -387,6 +387,7 @@ struct DestView: View {
         case let .songInfo(id): SongInfoView(id: id)
         case let .foundInfo(t, image): SongInfoView(id: t.id, found: t, image: image)
         case .hidden: HiddenView()
+        case .downloads: DownloadsView()
         case let .artistNamed(name): NamedArtistView(name: name)
         case let .onlinePlaylist(p): OnlinePlaylistView(list: p)
         }

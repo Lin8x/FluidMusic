@@ -21,7 +21,11 @@ final class SiteDownloadsTests: XCTestCase {
 
     func testReadsTheServersList() throws {
         let text = #"{"tool":{"on":true},"jobs":[{"id":"a","url":"https://x.example/v","video":false,"state":"running","progress":12.5,"title":"New Song","error":null,"path":null,"duplicate":false}]}"#
-        let jobs = try JSONDecoder().decode(SiteJobs.self, from: Data(text.utf8)).jobs
+        let r = try JSONDecoder().decode(SiteJobs.self, from: Data(text.utf8))
+        let jobs = r.jobs
+        // This one can't stop them for a while.
+        XCTAssertNil(r.paused)
+        XCTAssertEqual(try JSONDecoder().decode(SiteJobs.self, from: Data(#"{"jobs":[],"paused":true}"#.utf8)).paused, true)
         XCTAssertEqual(jobs.first?.name, "New Song")
         XCTAssertEqual(jobs.first?.live, true)
     }

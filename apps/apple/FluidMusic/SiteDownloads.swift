@@ -33,7 +33,11 @@ struct SiteJob: Codable, Identifiable, Equatable {
     }
 }
 
-struct SiteJobs: Codable { var jobs: [SiteJob] }
+struct SiteJobs: Codable {
+    var jobs: [SiteJob]
+    /// They're stopped for now. Nil on a server that can't do that.
+    var paused: Bool?
+}
 
 /// A song to download with others: from its page, or found by its name.
 struct SongToGet: Codable, Equatable {
@@ -84,13 +88,23 @@ extension AppModel {
         return false
     }
 
+    /// Asking for a download means go: the stopped ones go on too. Older servers can't stop them.
+    func goOn() async { try? await api?.pauseSiteDownloads(false) }
+
     /// Downloads several songs, one after the other. The ones without a page are found by name when their turn comes. True when they started.
     func downloadSongs(_ songs: [SongToGet]) async -> Bool {
         guard let api, !songs.isEmpty else { return false }
         do {
-            let r = try await api.startSongsDownload(Array(songs.prefix(songsMax)))
-            logLookups(r.lookups)
-            showToast(songsLine(r.count, already: r.already))
+            var count = 0
+            var already = 0
+            for at in stride(from: 0, to: songs.count, by: songsMax) {
+                let r = try await api.startSongsDownload(Array(songs[at..<min(at + songsMax, songs.count)]))
+                logLookups(r.lookups)
+                count += r.count
+                already += r.already
+            }
+            await goOn()
+            showToast(songsLine(count, already: already))
             saves.watch(self)
             return true
         } catch {
@@ -133,14 +147,20 @@ func pendingJobs(_ jobs: [SiteJob]) -> [SiteJob] {
 @Observable
 final class SiteDownloads {
     private(set) var jobs: [SiteJob] = []
+    /// They're stopped for now. Nil on a server that can't do that.
+    private(set) var paused: Bool?
 
     /// Follows the server's downloads until the screen goes away: often while
     /// something is downloading, now and then otherwise.
     func follow(_ app: AppModel) async {
         while !Task.isCancelled {
             await load(app)
-            let wait: UInt64 = jobs.contains(where: \.live) ? 1_500_000_000 : 15_000_000_000
-            try? await Task.sleep(nanoseconds: wait)
+            // Looked at every 1.5 s, so going on after a stop shows right away.
+            var waited = 0
+            repeat {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                waited += 1
+            } while !Task.isCancelled && waited < 10 && (paused == true || !jobs.contains(where: \.live))
         }
     }
 
@@ -150,8 +170,10 @@ final class SiteDownloads {
             return
         }
         // Older servers, and a library on this device, have none.
-        let new = (try? await api.siteDownloads()) ?? []
+        let r = try? await api.siteDownloads()
         guard !Task.isCancelled else { return }
+        let new = r?.jobs ?? []
+        paused = r?.paused
         let before = Set(jobs.filter(\.live).map(\.id))
         jobs = new
         // Each song shows up as it finishes.
@@ -163,17 +185,39 @@ final class SiteDownloads {
         do {
             try await app.api?.removeSiteDownload(j.id)
             jobs.removeAll { $0.id == j.id }
-            if j.live { app.showToast("Download stopped") }
+            if j.live { app.showToast("“\(j.name)” won’t be downloaded") }
         } catch {
             app.showToast(error.localizedDescription)
         }
+    }
+
+    /// Stops the downloads for now, or goes on with them.
+    func pause(_ app: AppModel, _ on: Bool) async {
+        do {
+            try await app.api?.pauseSiteDownloads(on)
+            paused = on
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+        await load(app)
+    }
+
+    /// Starts every failed download again.
+    func retryAll(_ app: AppModel) async {
+        do {
+            try await app.api?.retrySiteDownloads()
+            await app.goOn()
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+        await load(app)
     }
 
     /// Stops every download still to come, or clears the failed ones.
     func removeAll(_ app: AppModel, failed: Bool) async {
         do {
             try await app.api?.removeSiteDownloads(failed: failed)
-            if !failed { app.showToast("Downloads stopped") }
+            if !failed { app.showToast("Took them off the list") }
         } catch {
             app.showToast(error.localizedDescription)
         }
@@ -187,6 +231,7 @@ final class SiteDownloads {
                 guard await app.downloadSongs([w]) else { return }
             } else {
                 try await app.api?.startSiteDownload(j.url, video: j.video)
+                await app.goOn()
             }
             try await app.api?.removeSiteDownload(j.id)
         } catch {

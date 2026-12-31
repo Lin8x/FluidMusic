@@ -15,6 +15,25 @@ enum ImportOrder: String, CaseIterable {
 /// The most songs from each playlist; 0 is all of them.
 let mostSongs = [0, 25, 50, 100, 250, 500, 1000]
 
+/// The most all songs take together once they're downloaded, in MB; 0 is no limit.
+let sizeLimits = [0, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000]
+
+/// About what songs take: sound from YouTube is around 128 kbit a second. One you already have takes nothing.
+func sizeOf(_ items: [ImportItem]) -> Int64 {
+    items.reduce(Int64(0)) { sum, s in
+        guard s.track_id == nil else { return sum }
+        let ms = s.ms ?? 0
+        return sum + (ms > 0 ? ms : 210_000) * 16
+    }
+}
+
+/// A size for people: "850 MB", "3.4 GB".
+func sizeLine(_ bytes: Int64) -> String {
+    guard bytes >= 1_000_000_000 else { return "\(Int((Double(bytes) / 1e6).rounded())) MB" }
+    let gb = String(format: "%.1f", Double(bytes) / 1e9)
+    return "\(gb.hasSuffix(".0") ? String(gb.dropLast(2)) : gb) GB"
+}
+
 struct ImportChoice: Equatable {
     var period = ImportPeriod.any
     /// The years of `between`, both included.
@@ -22,6 +41,8 @@ struct ImportChoice: Equatable {
     var to = 0
     var order = ImportOrder.same
     var most = 0
+    /// One of `sizeLimits`.
+    var size = 0
     /// What's left out: lists by their key ("2"), and songs in them ("2:15").
     var off: Set<String> = []
 
@@ -94,13 +115,30 @@ func chosenSongs(_ l: ChoiceList, _ c: ImportChoice, today: Date = Date()) -> [I
     return c.most > 0 ? Array(out.prefix(c.most)) : out
 }
 
+/// The songs of every list that come along, by list, up to the size limit.
+func chosenLists(_ lists: [ChoiceList], _ c: ImportChoice, today: Date = Date()) -> [[ImportItem]] {
+    var left = c.size > 0 ? Int64(c.size) * 1_000_000 : Int64.max
+    return lists.map { l in
+        let items = chosenSongs(l, c, today: today)
+        var n = 0
+        // The first that doesn't fit ends it.
+        while n < items.count, left >= 0 {
+            left -= sizeOf([items[n]])
+            if left >= 0 { n += 1 }
+        }
+        return Array(items.prefix(n))
+    }
+}
+
 /// The file with only what was chosen.
 func chooseSongs(_ r: ImportResult, _ c: ImportChoice, today: Date = Date()) -> ImportResult {
     var out = r
-    out.likes = chosenSongs(ChoiceList(id: "likes", name: "", items: r.likes), c, today: today)
+    let lists = choiceLists(r, likesName: "")
+    let got = Dictionary(uniqueKeysWithValues: zip(lists.map(\.id), chosenLists(lists, c, today: today)))
+    out.likes = got["likes"] ?? []
     out.playlists = r.playlists.enumerated().compactMap { i, p in
         var p = p
-        p.items = chosenSongs(ChoiceList(id: "\(i)", name: "", items: p.items), c, today: today)
+        p.items = got["\(i)"] ?? []
         return p.items.isEmpty ? nil : p
     }
     return out
@@ -147,7 +185,30 @@ func missingSongs(_ songs: [OnlineSong], _ words: String = "", sort: MissingSort
     }.map(\.song)
 }
 
+/// `gone` back where they were in `old`, among the songs there are `now`; those may have changed meanwhile.
+func putBack(_ old: [OnlineSong], _ gone: Set<OnlineSong>, _ now: [OnlineSong]) -> [OnlineSong] {
+    var rest = now[...]
+    let back = old.compactMap { s in gone.contains(s) ? s : rest.popFirst() }
+    return back + rest
+}
+
+/// Its songs that play from YouTube, to save in your library.
+func toSave(_ p: Playlist) -> [SongToGet] {
+    (p.online?.songs ?? []).compactMap { s in
+        guard s.key == nil, let title = s.title, !title.isEmpty, videoId(s.url) != nil else { return nil }
+        return SongToGet(title: title, artist: s.artist, ms: s.ms, url: s.url)
+    }
+}
+
 extension AppModel {
+    /// Takes songs out of a playlist, and returns what puts them back in their places.
+    func dropSongs(_ id: String, _ songs: [OnlineSong]) -> () -> Void {
+        let gone = Set(songs)
+        let old = viewData.playlists.first(where: { $0.id == id })?.online?.songs ?? []
+        editSongs(id) { l in l.removeAll { gone.contains($0) } }
+        return { self.editSongs(id) { l in l = putBack(old, gone, l) } }
+    }
+
     /// Takes one song out of a playlist, and returns what puts it back in its place.
     func dropSong(_ id: String, _ song: OnlineSong) -> () -> Void {
         guard let at = viewData.playlists.first(where: { $0.id == id })?.online?.songs.firstIndex(of: song) else { return {} }

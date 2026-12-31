@@ -94,6 +94,8 @@ func siteSaveState(_ url: String, jobs: [SiteJob], have: Bool, ready: Bool?) -> 
 @Observable
 final class SongSaves {
     private(set) var jobs: [SiteJob] = []
+    /// The downloads are stopped for now. Nil on a server that can't do that.
+    private(set) var paused: Bool?
     /// Songs from free music sites being saved now, and the ones saved since the app opened, by their id.
     private var saving: Set<String> = []
     private var saved: Set<String> = []
@@ -137,6 +139,7 @@ final class SongSaves {
             Task {
                 do {
                     try await api.startSiteDownload(url, video: video)
+                    await app.goOn()
                     app.showToast(video ? "Downloading the video…" : "Downloading the song…")
                     await follow(app)
                 } catch {
@@ -164,6 +167,17 @@ final class SongSaves {
         }
     }
 
+    /// Stops the downloads for now, or goes on with them.
+    func pause(_ app: AppModel, _ on: Bool) async {
+        do {
+            try await app.api?.pauseSiteDownloads(on)
+            paused = on
+            watch(app)
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+    }
+
     /// Follows the server's downloads, unless that's already happening.
     func watch(_ app: AppModel) { Task { await follow(app) } }
 
@@ -174,12 +188,14 @@ final class SongSaves {
         defer { following = false }
         var missed = 0
         while missed < 5, let api = app.api {
-            if let new = try? await api.siteDownloads() {
+            if let r = try? await api.siteDownloads() {
+                let new = r.jobs
                 missed = 0
+                paused = r.paused
                 let before = Set(jobs.filter(\.live).map(\.id))
                 jobs = new
                 if new.contains(where: { $0.state == "done" && before.contains($0.id) }) { app.refreshLibrary() }
-                if !new.contains(where: \.live) { return }
+                if r.paused == true || !new.contains(where: \.live) { return }
             } else {
                 missed += 1
             }

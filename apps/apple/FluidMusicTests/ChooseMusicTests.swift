@@ -43,6 +43,26 @@ final class ChooseMusicTests: XCTestCase {
         XCTAssertEqual(got.playlists.first?.items.map(\.title), ["Glass", "Café"])
     }
 
+    func testStopsAtTheSizeLimit() {
+        var c = chooseEverything(file)
+        // About 3.4 MB a song when its length isn't known.
+        c.size = 12
+        let got = chooseSongs(file, c)
+        XCTAssertEqual(got.likes.count, 1)
+        XCTAssertEqual(got.playlists.map { $0.items.map(\.title) }, [["Glass", "Tide"]])
+        XCTAssertEqual(sizeOf([ImportItem(title: "A", ms: 60_000), ImportItem(title: "B", track_id: 1)]), 960_000)
+        XCTAssertEqual([250_000_000, 1_000_000_000, 3_400_000_000].map { sizeLine($0) }, ["250 MB", "1 GB", "3.4 GB"])
+    }
+
+    func testPutsRemovedSongsBackInTheirPlaces() {
+        let songs = ["a", "b", "c", "d"].map { OnlineSong(url: "none:\($0)", title: $0) }
+        let found = OnlineSong(url: "https://www.youtube.com/watch?v=abc_DEF-123", title: "b")
+        XCTAssertEqual(putBack(songs, [songs[0], songs[2]], [found, songs[3]]), [songs[0], found, songs[2], songs[3]])
+        let here = OnlineSong(url: found.url, title: "e", key: "s|1")
+        let p = Playlist(id: "p", name: "P", online: OnlineList(url: "import:p", server: "s", songs: [songs[0], found, here]))
+        XCTAssertEqual(toSave(p), [SongToGet(title: "b", url: found.url)])
+    }
+
     func testLeavesOutListsAndSongs() {
         var c = chooseEverything(file)
         c.off = ["likes", "1", "0:1"]

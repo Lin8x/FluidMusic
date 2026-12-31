@@ -272,25 +272,38 @@ struct ImportedSongs: View {
     var body: some View {
         let songs = list.online?.songs ?? []
         let left = songs.filter(\.waiting).count
+        let found = songs.count - left
+        let paused = list.online?.paused == true
         let youtube = app.settings.usable(ServiceIds.youtube)
         VStack(alignment: .leading, spacing: 10) {
             if left > 0 {
                 if !youtube {
                     Text("YouTube is off in Settings › Services, so songs you don’t own can’t play.").foregroundStyle(pal.muted)
+                } else if paused {
+                    Text("Stopped at \(found) of \(songs.count) songs. It keeps its place.").foregroundStyle(pal.muted)
+                    bar(found, songs.count)
+                    FMButton(title: "Continue", primary: true) { app.pauseFinding(list.id, false) }
                 } else if stopped {
                     Text("YouTube didn’t answer, so \(count(left)) are left to find.").foregroundStyle(pal.muted)
-                    FMButton(title: "Try again") { again += 1 }
+                    bar(found, songs.count)
+                    FMButton(title: "Try again", primary: true) { again += 1 }
                 } else {
-                    Text("Finding your songs: \(left) to go").foregroundStyle(pal.muted)
+                    Text("Finding your songs: \(found) of \(songs.count)").foregroundStyle(pal.muted)
+                    bar(found, songs.count)
+                    FMButton(title: "Stop") { app.pauseFinding(list.id, true) }
                 }
             }
         }
-        .task(id: "\(list.id) \(again) \(left > 0) \(youtube)") {
-            guard left > 0 else { return }
+        .task(id: "\(list.id) \(again) \(left > 0) \(youtube) \(paused)") {
+            guard left > 0, !paused else { return }
             stopped = false
             let ok = await app.findSongs(list.id)
             if !Task.isCancelled { stopped = !ok }
         }
+    }
+
+    private func bar(_ n: Int, _ total: Int) -> some View {
+        ProgressLine(part: Double(n) / Double(max(total, 1)), label: "Finding your songs")
     }
 
     private func count(_ n: Int) -> String { n == 1 ? "1 song" : "\(n) songs" }

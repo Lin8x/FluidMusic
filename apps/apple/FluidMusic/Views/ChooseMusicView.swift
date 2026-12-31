@@ -39,8 +39,9 @@ struct ChooseMusicView: View {
             let picked = chooseSongs(r, c)
             let n = countSongs(picked)
             List {
-                Section { settings } header: { Text(total).textCase(nil) }
-                Section { rows } header: { listsHeader }
+                let each = chosenLists(lists, c)
+                Section { settings } header: { Text(total).textCase(nil) } footer: { Text(about(each)) }
+                Section { rows(each) } header: { listsHeader }
             }
             .navigationTitle("Choose what to bring")
             .sheet(item: $open) { l in NavigationStack { ChooseSongs(l: l, c: $c) } }
@@ -51,7 +52,7 @@ struct ChooseMusicView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(total).foregroundStyle(pal.muted)
+                    Text("\(total). \(about(lists.map(\.items)))").foregroundStyle(pal.muted)
                     BigButton(title: "Bring everything") { bring(r) }
                     QuietLink(title: "Choose what to bring") { choosing = true }
                 }
@@ -61,6 +62,8 @@ struct ChooseMusicView: View {
             .navigationTitle("Your music is ready")
         }
     }
+
+    private func about(_ each: [[ImportItem]]) -> String { "About \(sizeLine(each.reduce(Int64(0)) { $0 + sizeOf($1) })) if you download them." }
 
     @ViewBuilder private var settings: some View {
         if let years {
@@ -78,12 +81,16 @@ struct ChooseMusicView: View {
         Picker("From each playlist", selection: $c.most) {
             ForEach(mostSongs, id: \.self) { n in Text(n == 0 ? "All songs" : "The first \(n) songs").tag(n) }
         }
+        Picker("Size limit", selection: $c.size) {
+            ForEach(sizeLimits, id: \.self) { n in Text(n == 0 ? "No limit" : sizeLine(Int64(n) * 1_000_000)).tag(n) }
+        }
     }
 
-    private var rows: some View {
-        ForEach(lists) { l in
+    private func rows(_ each: [[ImportItem]]) -> some View {
+        ForEach(lists.indices, id: \.self) { i in
+            let l = lists[i]
             let on = !c.off.contains(l.id)
-            let some = chosenSongs(l, c).count
+            let some = each[i].count
             HStack {
                 TickRow(name: l.name, detail: some == l.items.count ? importCount(some) : "\(some) of \(importCount(l.items.count))", on: on) { c.set([l.id], on: !on) }
                 if on {
@@ -200,8 +207,20 @@ struct MissingSongsView: View {
                 ForEach(MissingSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            if app.settings.usable(ServiceIds.youtube) {
-                FMButton(title: "Look for all of them again") { app.changeSongs(list.id) { $0.lookedForAgain } }
+            HStack(spacing: 10) {
+                if app.settings.usable(ServiceIds.youtube) {
+                    FMButton(title: "Try all again", primary: true) {
+                        app.changeSongs(list.id) { $0.lookedForAgain }
+                        app.pauseFinding(list.id, false)
+                    }
+                }
+                if !shown.isEmpty {
+                    FMButton(title: searchWords(words).isEmpty ? "Remove all" : "Remove these \(shown.count)", danger: true) {
+                        let undo = app.dropSongs(list.id, shown)
+                        words = ""
+                        app.showToast("Removed \(importCount(shown.count))", undo: undo)
+                    }
+                }
             }
             if !searchWords(words).isEmpty {
                 Text("\(shown.count) of \(importCount(songs.filter(\.missing).count))").font(.footnote).foregroundStyle(pal.muted)

@@ -268,12 +268,22 @@ extension AppModel {
         }
     }
 
+    /// Stops finding a playlist's songs for now, or goes on where it stopped.
+    func pauseFinding(_ id: String, _ paused: Bool) {
+        update { d in
+            var c = d
+            guard let i = c.playlists.firstIndex(where: { $0.id == id }) else { return c }
+            c.playlists[i].online?.paused = paused ? true : nil
+            return c
+        }
+    }
+
     /// Finds a playlist's songs on YouTube, the first ones first, until they're all found or the task is
     /// cancelled. False when YouTube or the server didn't answer.
     func findSongs(_ id: String) async -> Bool {
         while !Task.isCancelled, let api, settings.usable(ServiceIds.youtube) {
             var seen = Set<String>()
-            let waiting = viewData.playlists.first { $0.id == id }?.online?.songs.filter { $0.waiting && seen.insert($0.url).inserted } ?? []
+            let waiting = viewData.playlists.first { $0.id == id && $0.online?.paused != true }?.online?.songs.filter { $0.waiting && seen.insert($0.url).inserted } ?? []
             let todo = Array(waiting.prefix(6))
             if todo.isEmpty { return true }
             do {

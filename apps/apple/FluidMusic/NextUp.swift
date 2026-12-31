@@ -86,7 +86,7 @@ final class NextSong {
         if app.ytReady == nil { await app.checkDownloader() }
         guard app.ytReady == true, let api = app.api, let artist = t.artistNames.first else { return nil }
         let server = app.conn?.url
-        let tried = ((try? await api.siteDownloads()) ?? []).map(\.url)
+        let tried = ((try? await api.siteDownloads())?.jobs ?? []).map(\.url)
         var hit = await look(artist, api, tried)
         if hit == nil, request(artist) != nil, let r = try? await api.externalSimilar(SimilarRequest(artists: [artist], skip: [artist])) {
             app.logLookups(r.lookups)
@@ -120,7 +120,7 @@ final class NextSong {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if let t = app.visibleTracks.first(where: { $0.source?.contains(hit.id) == true }) { return t }
             // The server didn't answer this time: ask again.
-            guard let jobs = try? await api.siteDownloads() else { continue }
+            guard let jobs = (try? await api.siteDownloads())?.jobs else { continue }
             guard let job = jobs.first(where: { $0.url.contains(hit.id) }), job.state != "failed" else { return nil }
             // Done, but the library hasn't listed it yet: read it again and give it a moment.
             if job.state == "done" {
