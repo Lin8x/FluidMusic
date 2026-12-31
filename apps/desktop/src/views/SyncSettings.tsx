@@ -7,6 +7,7 @@ import {
   deviceName,
   disableSync,
   enableSync,
+  isRecovery,
   leaveSync,
   listDevices,
   lookUpLink,
@@ -35,6 +36,7 @@ import { t } from '../lib/i18n';
 import { canUseThisComputer, startThisComputer } from '../lib/local';
 import { canSyncNearby, forgetNearby, leaveNearby } from '../lib/nearby';
 import { NearbySync } from './NearbySync';
+import { RecoveryWords, UseWords } from './RecoveryWords';
 
 function ago(t?: number): string {
   if (!t) return 'never';
@@ -314,6 +316,8 @@ export function SyncSection() {
               </>
             )}
           </div>
+          {/* The words need a server that's still there when every device is gone. */}
+          {devices && !near?.self && !near?.nearby && <RecoveryWords has={devices.some((d) => isRecovery(d.id))} onChange={() => void load()} />}
         </>
       )}
     </>
@@ -327,6 +331,7 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
   const abort = useRef(new AbortController());
   // The desktop app first looks for the other device itself.
   const [manual, setManual] = useState(false);
+  const [words, setWords] = useState(false);
   const nearby = canUseThisComputer && !manual && (!conn.value || !!conn.value.local) && !syncServer.value;
   useEffect(() => {
     if (nearby && !conn.value)
@@ -376,6 +381,15 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
       </div>
     );
   if (!conn.value) return <Connect />;
+  if (words)
+    return (
+      <div class="setup scr" role="dialog" aria-label={t('words.title')}>
+        <div class="setup-card">
+          <h1>{t('words.title')}</h1>
+          <UseWords onBack={() => setWords(false)} />
+        </div>
+      </div>
+    );
   return (
     <div class="setup scr" role="dialog" aria-label="Get your profile from another device">
       <div class="setup-card">
@@ -396,6 +410,9 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
         )}
         {err && <p class="err">{err}</p>}
         <div class="row-btns center">
+          <button class="b btn" onClick={() => setWords(true)}>
+            {t('words.use')}
+          </button>
           <button class="b btn" onClick={onCancel}>
             Cancel
           </button>

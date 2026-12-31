@@ -11,6 +11,7 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 argon2 = "0.6.0"
 base64 = "0.23.1"
+bip39 = { version = "3.0.0", default-features = false, features = ["alloc"] }
 chacha20poly1305 = "0.11.0"
 getrandom = "0.4.3"
 hkdf = "0.13.0"

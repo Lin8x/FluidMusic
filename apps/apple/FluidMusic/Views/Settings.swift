@@ -447,7 +447,11 @@ struct SyncSettings: View {
                 state(info)
                 linked(info)
                 // The one the others sync through adds devices above.
-                if near?.own != true && near?.nearby != true { another }
+                if near?.own != true && near?.nearby != true {
+                    another
+                    // The words need a server that's still there when every device is gone.
+                    if !devices.isEmpty { RecoveryWordsSection(has: devices.contains { isRecovery($0.id) }) { Task { devices = await sync.devices() } } }
+                }
             }
         }
         .navigationTitle("Sync")

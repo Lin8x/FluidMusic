@@ -788,6 +788,12 @@ async fn removing_a_device_changes_the_sync_key() {
     assert_eq!(call(&p, Method::GET, "", &d1, None).await, ok);
     assert_eq!(call(&t, Method::GET, "", &d2, None).await, ok);
 
+    // Recovery words, typed on the tablet, outlive it.
+    let words = format!("0ec0e4ed{}", "3".repeat(24));
+    let add = json!({"epoch": 1, "device": dev(&words)});
+    call(&p, Method::POST, "/devices", &d1, Some(add)).await;
+    assert_eq!(call(&t, Method::GET, "", &words, None).await, ok);
+
     let links = s.state.links().unwrap();
     let id = tablet.public().id();
     links.remove(&id, "this server").unwrap();
@@ -799,10 +805,12 @@ async fn removing_a_device_changes_the_sync_key() {
         "until it's done"
     );
     // The new key is only for the ones that are left.
-    let rotate = json!({"version": 1, "keys": {d1.clone(): "wk2"}, "data": "BBBB"});
+    let rotate =
+        json!({"version": 1, "keys": {d1.clone(): "wk2", words.clone(): "wk2"}, "data": "BBBB"});
     let r = call(&p, Method::POST, "/rotate", &d1, Some(rotate)).await;
     assert_eq!(r, ok);
     assert_eq!(call(&p, Method::GET, "", &d1, None).await, ok);
+    assert_eq!(call(&p, Method::GET, "", &words, None).await, ok);
     // Not even another way in, such as a token, brings the synced device back.
     let r = call(&p, Method::GET, "", &d2, None).await;
     assert_eq!(r.0, StatusCode::FORBIDDEN);

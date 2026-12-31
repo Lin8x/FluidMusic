@@ -20,6 +20,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.security.MessageDigest
 import java.util.Base64
+import org.fluidmusic.vault.recoveryOpen
 import org.fluidmusic.vault.syncDeviceKeys
 import org.fluidmusic.vault.syncDevicePublic
 import org.fluidmusic.vault.syncNewId
@@ -210,6 +211,51 @@ class Sync(private val s: AppState) {
         s.showToast("Revoked a device and rotated sync keys")
     }
 
+    /**
+     * Makes [words] able to bring this profile's data back: they get the sync
+     * key like a device does, also after it changes. Tries them out, and then
+     * the words from before stop working.
+     */
+    suspend fun addRecovery(words: String) {
+        syncNow()
+        val a = s.syncApi ?: throw ApiException(0, "Can't reach the server")
+        val info = s.data.sync ?: throw ApiException(0, "Sync is off")
+        val r = recoveryOpen(words)
+        val pub = syncDevicePublic(r.keys)
+        try {
+            a.syncAddDevice(info.id, info.device, info.epoch, newDevice(r.id, "Recovery words", pub, info.key, info.id))
+        } catch (e: ApiException) {
+            if (e.status != 409) throw e // 409: added on an earlier try
+        }
+        val found = recoverKey(a, words)
+        if (found.id != info.id || found.key != info.key) throw ApiException(0, "The words don't work")
+        a.syncDevices(info.id, info.device).filter { isRecovery(it.id) && it.id != r.id }.forEach {
+            changeKey(a, s.data.sync ?: return, a.syncGet(info.id, info.device), it.id)
+        }
+    }
+
+    private fun newDevice(id: String, name: String, pub: String, key: String, space: String) = buildJsonObject {
+        put("id", id); put("name", name); put("public_key", pub); put("wrapped_key", syncWrapKey(pub, key, space))
+    }
+
+    /** The space and key that belong to [words]; its `device` is the words' own id. */
+    private suspend fun recoverKey(a: Api, words: String): SyncInfo {
+        val r = recoveryOpen(words)
+        val id = a.syncRecover(r.id)
+        val (w, epoch) = a.syncMyKey(id, r.id)
+        return SyncInfo(id, syncUnwrapKey(r.keys, w, id), epoch, r.id, r.keys, 0)
+    }
+
+    /** On a new device: makes a profile from the data that belongs to recovery [words]. */
+    suspend fun recover(words: String) {
+        val a = s.syncApi ?: throw ApiException(0, "Not connected")
+        val from = recoverKey(a, words)
+        val device = syncNewId()
+        val keys = syncDeviceKeys()
+        a.syncAddDevice(from.id, from.device, from.epoch, newDevice(device, deviceName(), syncDevicePublic(keys), from.key, from.id))
+        importSynced(a, from.copy(device = device, deviceKeys = keys))
+    }
+
     data class PendingLink(val code: String, val name: String, val publicKey: String, val verification: String)
 
     suspend fun lookUp(code: String): PendingLink {
@@ -301,3 +347,6 @@ class Sync(private val s: AppState) {
         status = "ok"
     }
 }
+
+/** Whether a synced device's id stands for recovery words (see recovery.rs in the vault). */
+fun isRecovery(id: String) = id.startsWith("0ec0e4ed")

@@ -32,6 +32,17 @@ export function read_data(profile: string, session: number): string;
 export function read_decoy(profile: string, session: number): string | undefined;
 
 /**
+ * `{ id, keys }` for recovery words: their id in the sync space, and keys as
+ * from `sync_device_keys`.
+ */
+export function recovery_open(words: string): string;
+
+/**
+ * 24 new recovery words.
+ */
+export function recovery_words(): string;
+
+/**
  * Whether `candidate` is newer than `current` (semver; betas sort before
  * their release).
  */
@@ -117,6 +128,8 @@ export interface InitOutput {
     readonly open_profile: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly read_data: (a: number, b: number, c: number) => [number, number, number, number];
     readonly read_decoy: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly recovery_open: (a: number, b: number) => [number, number, number, number];
+    readonly recovery_words: () => [number, number, number, number];
     readonly release_is_newer: (a: number, b: number, c: number, d: number) => number;
     readonly session_mode: (a: number) => [number, number, number, number];
     readonly set_decoy: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];

@@ -176,6 +176,50 @@ final class SyncEngine {
         app.showToast("Revoked a device and rotated sync keys")
     }
 
+    /// Makes `words` able to bring this profile's data back: they get the sync
+    /// key like a device does, also after it changes. Tries them out, and then
+    /// the words from before stop working.
+    func addRecovery(_ words: String) async throws {
+        await syncNow()
+        guard let a = app.syncApi, let info = app.data.sync else { throw ApiError(status: 0, message: "Sync is off") }
+        let r = try recoveryOpen(words: words)
+        do {
+            let new = try newDevice(r.id, name: "Recovery words", keys: r.keys, key: info.key, space: info.id)
+            try await a.syncAddDevice(info.id, device: info.device, epoch: info.epoch, newDevice: new)
+        } catch let e as ApiError where e.status == 409 {} // added on an earlier try
+        let found = try await recoverKey(a, words)
+        guard found.id == info.id, found.key == info.key else { throw ApiError(status: 0, message: "The words don't work") }
+        for d in try await a.syncDevices(info.id, device: info.device) where isRecovery(d.id) && d.id != r.id {
+            guard let now = app.data.sync else { return }
+            try await changeKey(a, now, try await a.syncGet(info.id, device: info.device), revoke: d.id)
+        }
+    }
+
+    private func newDevice(_ id: String, name: String, keys: String, key: String, space: String) throws -> [String: String] {
+        let pub = try syncDevicePublic(keys: keys)
+        return ["id": id, "name": name, "public_key": pub, "wrapped_key": try syncWrapKey(recipientPublic: pub, key: key, context: space)]
+    }
+
+    /// The space and key that belong to `words`; its `device` is the words' own id.
+    private func recoverKey(_ a: Api, _ words: String) async throws -> SyncInfo {
+        let r = try recoveryOpen(words: words)
+        let id = try await a.syncRecover(r.id)
+        let (w, epoch) = try await a.syncMyKey(id, device: r.id)
+        return SyncInfo(id: id, key: try syncUnwrapKey(keys: r.keys, wrapped: w, context: id), epoch: epoch, device: r.id, deviceKeys: r.keys, version: 0)
+    }
+
+    /// On a new device: makes a profile from the data that belongs to recovery `words`.
+    func recover(_ words: String) async throws {
+        guard let a = app.syncApi else { throw ApiError(status: 0, message: "Not connected") }
+        var info = try await recoverKey(a, words)
+        let id = try syncNewId(), keys = try syncDeviceKeys()
+        let new = try newDevice(id, name: deviceName, keys: keys, key: info.key, space: info.id)
+        try await a.syncAddDevice(info.id, device: info.device, epoch: info.epoch, newDevice: new)
+        info.device = id
+        info.deviceKeys = keys
+        try await importSynced(a, info)
+    }
+
     struct PendingLink { let code: String; let name: String; let publicKey: String; let verification: String }
 
     func lookUp(_ code: String) async throws -> PendingLink {
@@ -275,3 +319,6 @@ final class SyncEngine {
         try app.importProfile(name: sd.profile.name, color: sd.profile.color, photo: sd.profile.photo, data: d)
     }
 }
+
+/// Whether a synced device's id stands for recovery words (see recovery.rs in the vault).
+func isRecovery(_ id: String) -> Bool { id.hasPrefix("0ec0e4ed") }

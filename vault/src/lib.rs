@@ -12,6 +12,7 @@ pub mod backup;
 pub mod crypto;
 pub mod lock;
 pub mod profile;
+pub mod recovery;
 pub mod release;
 pub mod sync;
 #[cfg(feature = "wasm")]

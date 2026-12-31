@@ -305,6 +305,31 @@
     <string name="near_stopAsk">Stop syncing with “%1$s”? Everything stays on this device.</string>
     <string name="near_waiting">Waiting for “%1$s”</string>
     <string name="near_waitingWhy">It syncs when FluidMusic is open on both, on the same network.</string>
+    <string name="words_title">Recovery words</string>
+    <string name="words_sub">24 words on paper that bring your likes, playlists and settings back if you lose every device.</string>
+    <string name="words_has">You have a set of 24 words on paper. Lost it? Make new ones, and the old ones stop working.</string>
+    <string name="words_make">Make recovery words</string>
+    <string name="words_again">Make new words</string>
+    <string name="words_write">Write these 24 words down</string>
+    <string name="words_writeWhy">On paper, in this order. Don’t take a photo of them: with these words and access to your server, someone could read your data.</string>
+    <string name="words_written">I’ve written them down</string>
+    <string name="words_check">Check your paper</string>
+    <string name="words_checkWhy">Type these three words from it.</string>
+    <string name="words_nth">Word %1$d</string>
+    <string name="words_wrong">Word %1$d isn’t right. Look at your paper, or go back to see the words again.</string>
+    <string name="words_checkThem">Check</string>
+    <string name="words_testing">Testing…</string>
+    <string name="words_back">Back</string>
+    <string name="words_work">Your recovery words work</string>
+    <string name="words_keep">Keep the paper somewhere safe, away from your devices. If you lose every device and the words, nobody can bring your data back.</string>
+    <string name="words_use">Use my recovery words</string>
+    <string name="words_type">Type your 24 recovery words, with a space between them.</string>
+    <string name="words_count">%1$d of 24 words</string>
+    <string name="words_get">Get my profile back</string>
+    <string name="words_getting">Getting it back…</string>
+    <string name="words_mistyped">One of these words isn’t right, or they’re not in the right order. Compare them with your paper.</string>
+    <string name="words_nothing">This server has nothing for these words. Check that it’s the server you synced with, and that these are your newest words.</string>
+    <string name="words_failed">That didn’t work. Check that your server is on and up to date, and try again.</string>
     <string name="near_server">Use a FluidMusic server instead</string>
 
     <!-- Settings › Server for admins -->

@@ -16,6 +16,7 @@ use fluidmusic_vault::backup::{self, BackupError};
 use fluidmusic_vault::crypto::CryptoError;
 use fluidmusic_vault::lock::{self, LockError, LockKind, Secret};
 use fluidmusic_vault::profile::{self, Mode, Profile, ProfileError};
+use fluidmusic_vault::recovery;
 use fluidmusic_vault::release;
 use fluidmusic_vault::sync;
 
@@ -388,6 +389,29 @@ pub fn sync_new_key() -> R<String> {
 #[uniffi::export]
 pub fn sync_new_id() -> R<String> {
     Ok(sync::new_id()?)
+}
+
+/// 24 new recovery words.
+#[uniffi::export]
+pub fn recovery_words() -> R<String> {
+    Ok(recovery::new_words()?.to_string())
+}
+
+/// What recovery words stand for: an id in the sync space, and keys as from
+/// `sync_device_keys`.
+#[derive(uniffi::Record)]
+pub struct Recovery {
+    pub id: String,
+    pub keys: String,
+}
+
+#[uniffi::export]
+pub fn recovery_open(words: String) -> R<Recovery> {
+    let r = recovery::from_words(&words)?;
+    Ok(Recovery {
+        id: r.id,
+        keys: serde_json::to_string(&r.keys).expect("serializes"),
+    })
 }
 
 #[uniffi::export]

@@ -179,6 +179,10 @@ export const sync = {
   devicePublic: (keys: string) => call(() => V.sync_device_public(keys)),
   newKey: () => call(() => V.sync_new_key()),
   newId: () => call(() => V.sync_new_id()),
+  /** 24 new recovery words. */
+  recoveryWords: () => call(() => V.recovery_words()),
+  /** What recovery words stand for: an id in the sync space and its keys. Throws if they're mistyped. */
+  recovery: (words: string) => JSON.parse(call(() => V.recovery_open(words))) as { id: string; keys: string },
   wrap: (pub: string, key: string, ctx: string) => call(() => V.sync_wrap_key(pub, key, ctx)),
   unwrap: (keys: string, wrapped: string, ctx: string) => call(() => V.sync_unwrap_key(keys, wrapped, ctx)),
   verificationCode: (pub: string, pairing: string) => call(() => V.sync_verification_code(pub, pairing)),

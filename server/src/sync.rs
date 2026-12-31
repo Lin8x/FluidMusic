@@ -72,6 +72,12 @@ pub fn random_hex() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// Whether a synced device's id stands for recovery words (see
+/// `recovery.rs` in the vault).
+fn is_recovery(id: &str) -> bool {
+    id.starts_with("0ec0e4ed")
+}
+
 /// A 32-character lowercase hex id, as the apps generate.
 pub fn valid_id(s: &str) -> bool {
     s.len() == 32
@@ -205,9 +211,23 @@ impl SyncStore {
         Ok(1)
     }
 
+    /// The space that the recovery words with this id belong to.
+    pub fn find_recovery(&self, id: &str) -> Result<String> {
+        self.conn
+            .query_row(
+                "SELECT space_id FROM devices WHERE id = ?1 AND cut = 0",
+                [Some(id).filter(|i| is_recovery(i))],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(SyncError::NotFound)
+    }
+
     /// Checks `device` is linked to `space` and records that it was seen, and
     /// through which linked device (`link`).
     pub fn touch(&self, space: &str, device: &str, link: Option<&str>) -> Result<()> {
+        // Recovery words belong to a person, not to the device they're typed on.
+        let link = link.filter(|_| !is_recovery(device));
         let n = self.conn.execute(
             "UPDATE devices SET last_seen = ?3, link = COALESCE(?4, link)
              WHERE space_id = ?1 AND id = ?2 AND cut = 0",
