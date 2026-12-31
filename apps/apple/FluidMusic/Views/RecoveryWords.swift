@@ -1,3 +1,4 @@
+import FluidVault
 import SwiftUI
 
 // 24 words on paper that bring synced data back when every device is lost.
