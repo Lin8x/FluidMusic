@@ -6,6 +6,7 @@ import { Logo } from '../components/Icon';
 import { Api, normaliseUrl } from '../lib/api';
 import { conn, refreshLibrary } from '../lib/store';
 import { NearbyServers } from '../components/NearbyServers';
+import { SignIn } from './BrowserSignIns';
 import { LinkThisComputer } from './LinkedDevices';
 import { t } from '../lib/i18n';
 import { canLink } from '../lib/linking';
@@ -20,14 +21,19 @@ export function Connect() {
   const [err, setErr] = useState('');
   const [linking, setLinking] = useState(false);
   const [found, setFound] = useState<string | null>(null);
+  const [password, setPassword] = useState(false);
 
   // When the web app is served by the server itself, check it's there.
   useEffect(() => {
     if (!sameOrigin) return;
     new Api({ url: location.origin, token: '' })
       .health()
-      .then((h) => setFound(h.name))
-      .catch(() => undefined);
+      .then((h) => {
+        setFound(h.name);
+        setPassword(!!h.signin);
+      })
+      // Away from home the server doesn't say what it is; people sign in there.
+      .catch((ex) => setPassword((ex as { status?: number }).status === 401));
   }, []);
 
   const useThisComputer = async () => {
@@ -96,6 +102,7 @@ export function Connect() {
         <LinkThisComputer onBack={() => setLinking(false)} />
       </div>
     );
+  if (password) return <SignIn url={location.origin} name={found} onToken={() => setPassword(false)} />;
   return (
     <div class="setup scr">
       <form class="setup-card" onSubmit={submit}>
@@ -192,6 +199,11 @@ export function Connect() {
         <button class="b btn primary wide" type="submit" disabled={busy}>
           {busy ? 'Connecting…' : 'Connect'}
         </button>
+        {sameOrigin && !canLink && (
+          <button type="button" class="b btn wide" onClick={() => setPassword(true)}>
+            {t('signin.usePassword')}
+          </button>
+        )}
         <p class="fine">Your server address and token stay on this device. FluidMusic has no accounts with us.</p>
       </form>
     </div>

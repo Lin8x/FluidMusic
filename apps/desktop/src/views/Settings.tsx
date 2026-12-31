@@ -1,3 +1,4 @@
+import { BrowserSignIns } from './BrowserSignIns';
 import { plural } from '../lib/format';
 import { downloaded, removeAllDownloads } from '../lib/downloads';
 import { useEffect, useState } from 'preact/hooks';
@@ -418,7 +419,7 @@ function Devices() {
   const [list, setList] = useState<TokenInfo[] | null>(null);
   const [name, setName] = useState('');
   const [made, setMade] = useState<{ name: string; token: string } | null>(null);
-  const load = () => api.value?.listTokens().then(setList, () => setList([]));
+  const load = () => api.value?.listTokens().then((l) => setList(l.filter((x) => !x.expires_at)), () => setList([]));
   useEffect(() => void load(), []);
   const create = async (e: Event) => {
     e.preventDefault();
@@ -516,6 +517,7 @@ function Server() {
           <MusicFolders />
           <BackupCopies />
           {!conn.value?.local && !conn.value?.browser && <LinkedDevices />}
+          {!conn.value?.local && !conn.value?.browser && <BrowserSignIns />}
           <Devices />
         </Group>
       )}

@@ -97,6 +97,9 @@ a self-hosted app for that address only, and sign in with a passkey, or with
 GitHub, Google, Microsoft, Pocket ID or Authentik set to ask for one. Never use
 email codes alone. *Check:* a private browser window is stopped.
 
+Then add yourself in Settings › Server › **Signing in from a browser**. The web
+page asks for your password and a code from an authenticator app.
+
 ## Trusted proxies
 
 `FLUIDMUSIC_TRUSTED_PROXIES` lists the addresses whose forwarding headers

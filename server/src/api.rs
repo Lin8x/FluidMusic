@@ -98,11 +98,12 @@ impl FromRequestParts<AppState> for Auth {
         if token.len() != 67 || !token.starts_with("fm_") {
             return Err(fail());
         }
-        state
+        let info = state
             .with_tokens(move |t| t.check(&token))
             .await?
-            .map(Auth)
-            .ok_or_else(fail)
+            .ok_or_else(fail)?;
+        crate::signin::still_you(parts, &info)?;
+        Ok(Auth(info))
     }
 }
 
@@ -153,9 +154,12 @@ async fn health(State(s): State<AppState>, mut parts: Parts) -> ApiResult<Json<V
     if listener(&parts).is_remote() {
         Auth::from_request_parts(&mut parts, &s).await?;
     }
+    let signin = s.with_tokens(|t| t.has_people()).await?;
     let c = &s.inner.config;
     Ok(Json(json!({
         "ok": true,
+        // Whether the web page should ask for a password and code first.
+        "signin": signin,
         "id": s.inner.server_id(),
         "name": c.name,
         "version": env!("CARGO_PKG_VERSION"),

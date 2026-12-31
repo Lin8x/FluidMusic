@@ -38,6 +38,8 @@ pub struct Inner {
     pub scan_lock: tokio::sync::Mutex<()>,
     /// Failed sign-ins per address.
     pub auth_limiter: crate::ratelimit::Limiter,
+    /// Signing in from a browser (see `signin.rs`).
+    pub signin: crate::signin::Door,
     /// `trusted_proxies`, parsed (see `trust.rs`).
     pub proxies: crate::trust::ProxyList,
     /// The server's own updates.
@@ -130,6 +132,7 @@ impl AppState {
                 ffmpeg,
                 scan_lock: tokio::sync::Mutex::new(()),
                 auth_limiter,
+                signin: Default::default(),
                 proxies,
                 updates: Default::default(),
                 started: std::time::Instant::now(),
