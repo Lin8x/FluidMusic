@@ -424,49 +424,13 @@ pub fn valid_mbid(s: &str) -> bool {
 
 /// Announces the server on the local network (mDNS, `_fluidmusic._tcp`) so
 /// apps can find it without typing an address. Only when it listens beyond
-/// this computer. Returns the daemon, which must be kept alive.
-pub fn announce(s: &AppState) -> Option<mdns_sd::ServiceDaemon> {
-    let bind = s.inner.config.bind;
-    if bind.ip().is_loopback() || !s.inner.config.announce {
+/// this computer. It stops when the result is dropped.
+pub fn announce(s: &AppState) -> Option<crate::nearby::Announced> {
+    let c = &s.inner.config;
+    if c.bind.ip().is_loopback() || !c.announce {
         return None;
     }
-    let daemon = mdns_sd::ServiceDaemon::new()
-        .map_err(|e| tracing::warn!("can't announce on the network: {e}"))
-        .ok()?;
-    let server_id = s.inner.server_id();
-    let host = format!("fluidmusic-{}.local.", &server_id[..8]);
-    let name = s
-        .inner
-        .config
-        .name
-        .chars()
-        .filter(|c| c.is_alphanumeric() || " -".contains(*c))
-        .collect::<String>();
-    let props = [
-        ("id", server_id.as_str()),
-        ("name", name.as_str()),
-        ("version", env!("CARGO_PKG_VERSION")),
-    ];
-    let info = mdns_sd::ServiceInfo::new(
-        "_fluidmusic._tcp.local.",
-        &format!("{} {}", name.trim(), &server_id[..4]),
-        &host,
-        "",
-        bind.port(),
-        &props[..],
-    )
-    .ok()?
-    .enable_addr_auto();
-    match daemon.register(info) {
-        Ok(()) => {
-            tracing::info!("announcing on the local network as _fluidmusic._tcp");
-            Some(daemon)
-        }
-        Err(e) => {
-            tracing::warn!("can't announce on the network: {e}");
-            None
-        }
-    }
+    crate::nearby::announce(&s.inner.server_id(), &c.name, c.bind.port(), false)
 }
 
 #[cfg(test)]

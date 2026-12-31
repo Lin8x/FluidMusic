@@ -1,32 +1,52 @@
 import Foundation
+import FluidVault
 import Network
 import Observation
 
-/// Finds FluidMusic servers on the local network: they announce themselves
-/// with Bonjour as `_fluidmusic._tcp` (TXT: id, name, version), the same as
-/// the desktop app's search. Each one is resolved to an address with a short
-/// TCP connection. Needs NSBonjourServices and NSLocalNetworkUsageDescription.
+/// What this device heard announced on the network; the Rust code then checks it (server/src/nearby.rs).
+struct LanHint: Codable, Equatable {
+    var id: String
+    var name: String
+    var version: String
+    var app: Bool
+    var urls: [String]
+}
+
+/// A FluidMusic server or app on this network.
+struct NearbyDevice: Codable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let url: String
+    let version: String
+    /// Another FluidMusic app, not a server.
+    let app: Bool
+    /// False: it's there, but its firewall doesn't let this device in.
+    let reachable: Bool
+}
+
+/// Finds FluidMusic servers and apps on the local network: Bonjour hears them
+/// announce themselves as `_fluidmusic._tcp` (TXT: id, name, version, app),
+/// and as some networks drop that, the Rust code also asks around. Needs
+/// NSBonjourServices and NSLocalNetworkUsageDescription.
 @MainActor
 @Observable
 final class LanBrowser {
-    struct Found: Identifiable, Equatable {
-        var id: String
-        var name: String
-        var url: String
-        var version: String
-    }
-
     enum State: Equatable { case idle, searching, denied, failed }
 
-    var found: [Found] = []
+    /// How many times it looks before waiting for "Look again".
+    private static let rounds = 10
+
+    var found: [NearbyDevice] = []
     var state: State = .idle
 
+    @ObservationIgnored private var heard: [String: LanHint] = [:]
     @ObservationIgnored private var browser: NWBrowser?
+    @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var resolving: [String: NWConnection] = [:]
 
-    func start() {
+    /// `ownId`: this device's own library, which isn't listed.
+    func start(ownId: String = "") {
         stop()
-        found = []
         state = .searching
         let params = NWParameters()
         params.includePeerToPeer = false
@@ -39,15 +59,26 @@ final class LanBrowser {
         }
         browser = b
         b.start(queue: .main)
-        // Keep listening, but stop saying "looking" after a few seconds.
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
-            guard let self, self.browser === b, self.state == .searching else { return }
-            self.state = .idle
+        search = Task { [weak self] in
+            for _ in 0..<Self.rounds {
+                guard let hints = self?.heard.values.map({ $0 }) else { return }
+                let now = await Task.detached { () -> [NearbyDevice]? in
+                    guard let json = try? JSONEncoder().encode(hints),
+                          let r = try? findNearby(hints: String(decoding: json, as: UTF8.self), ownId: ownId) else { return nil }
+                    return try? JSONDecoder().decode([NearbyDevice].self, from: Data(r.utf8))
+                }.value
+                if Task.isCancelled { return }
+                if let now { self?.found = now }
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { return }
+            }
+            self?.stop()
         }
     }
 
     func stop() {
+        search?.cancel()
+        search = nil
         browser?.cancel()
         browser = nil
         for c in resolving.values {
@@ -55,6 +86,7 @@ final class LanBrowser {
             c.cancel()
         }
         resolving = [:]
+        heard = [:]
         if state == .searching { state = .idle }
     }
 
@@ -63,8 +95,8 @@ final class LanBrowser {
         case let .failed(e), let .waiting(e):
             // Local Network access was turned off for FluidMusic in Settings.
             if case let .dns(code) = e, code == -65570 { state = .denied } else { state = .failed }
-        case .cancelled:
-            if state == .searching { state = .idle }
+        case .ready:
+            if browser != nil { state = .searching }
         default:
             break
         }
@@ -75,37 +107,39 @@ final class LanBrowser {
             guard case let .service(name, _, _, _) = r.endpoint else { continue }
             var txt: [String: String] = [:]
             if case let .bonjour(record) = r.metadata { txt = record.dictionary }
-            let id = (txt["id"].flatMap { $0.isEmpty ? nil : $0 }) ?? name
-            if found.contains(where: { $0.id == id }) || resolving[id] != nil { continue }
-            let shown = (txt["name"].flatMap { $0.isEmpty ? nil : $0 }) ?? "FluidMusic"
-            resolve(r.endpoint, id: id, name: shown, version: txt["version"] ?? "", ipv4: true)
+            let h = Self.hint(txt, service: name)
+            if heard[h.id] != nil || resolving[h.id] != nil { continue }
+            resolve(r.endpoint, h, ipv4: true)
         }
     }
 
-    /// Connects briefly to learn the server's address and port, then hangs up.
-    private func resolve(_ endpoint: NWEndpoint, id: String, name: String, version: String, ipv4: Bool) {
+    nonisolated static func hint(_ txt: [String: String], service: String) -> LanHint {
+        func t(_ k: String) -> String? { txt[k].flatMap { $0.isEmpty ? nil : $0 } }
+        return LanHint(id: t("id") ?? service, name: t("name") ?? "FluidMusic", version: t("version") ?? "", app: t("app") == "1", urls: [])
+    }
+
+    /// Connects briefly to learn the address and port, then hangs up. One that
+    /// can't be reached is kept without an address: it's there, but blocked.
+    private func resolve(_ endpoint: NWEndpoint, _ hint: LanHint, ipv4: Bool) {
         let params = NWParameters.tcp
         if ipv4, let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
         let c = NWConnection(to: endpoint, using: params)
-        resolving[id] = c
+        resolving[hint.id] = c
         c.stateUpdateHandler = { [weak self] st in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 switch st {
                 case .ready:
-                    if let remote = c.currentPath?.remoteEndpoint, let url = Self.url(remote) {
-                        if !self.found.contains(where: { $0.id == id }) {
-                            self.found.append(Found(id: id, name: name, url: url, version: version))
-                            self.found.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-                        }
-                    }
-                    self.finish(c, id)
+                    var h = hint
+                    if let remote = c.currentPath?.remoteEndpoint, let url = Self.url(remote) { h.urls = [url] }
+                    self.heard[h.id] = h
+                    self.finish(c, h.id)
                 case .failed, .waiting:
-                    self.finish(c, id)
+                    self.finish(c, hint.id)
                     // No IPv4 address: try again with any address.
-                    if ipv4 && self.browser != nil { self.resolve(endpoint, id: id, name: name, version: version, ipv4: false) }
+                    if ipv4 && self.browser != nil { self.resolve(endpoint, hint, ipv4: false) } else { self.heard[hint.id] = hint }
                 case .cancelled:
-                    if self.resolving[id] === c { self.resolving[id] = nil }
+                    if self.resolving[hint.id] === c { self.resolving[hint.id] = nil }
                 default:
                     break
                 }
@@ -137,5 +171,31 @@ final class LanBrowser {
             return nil
         }
         return "http://\(h):\(port.rawValue)"
+    }
+}
+
+/// Lets other devices on the network find this one while Settings › Sync is
+/// open. NetService, because the port is the one the Rust code listens on.
+@MainActor
+final class LanAnnouncer {
+    private var service: NetService?
+    private var said: NearbyVisible?
+
+    func show(_ v: NearbyVisible, name: String, version: String) {
+        if let said, said.id == v.id, said.port == v.port { return }
+        stop()
+        let s = NetService(domain: "", type: "_fluidmusic._tcp.", name: "\(name) \(v.id.prefix(4))", port: Int32(v.port))
+        s.setTXTRecord(NetService.data(fromTXTRecord: [
+            "id": Data(v.id.utf8), "name": Data(name.utf8), "version": Data(version.utf8), "app": Data("1".utf8),
+        ]))
+        s.publish()
+        service = s
+        said = v
+    }
+
+    func stop() {
+        service?.stop()
+        service = nil
+        said = nil
     }
 }

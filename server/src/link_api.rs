@@ -38,7 +38,7 @@ use sha2::{Digest, Sha256};
 use crate::api::{Admin, Auth, listener};
 use crate::auth::{Role, TokenInfo};
 use crate::error::{ApiError, ApiResult};
-use crate::links::{By, Device, Event, LinkError, Links, Removed, Waiting, ip_kind, routes};
+use crate::links::{By, Device, Event, LinkError, Links, Removed, Waiting, ip_kind};
 use crate::state::AppState;
 use crate::trust::Listener;
 
@@ -108,7 +108,7 @@ struct Newcomer;
 
 // ---------- the channel ----------
 
-async fn channel_socket(
+pub(crate) async fn channel_socket(
     State(s): State<AppState>,
     parts: Parts,
     ws: WebSocketUpgrade,
@@ -263,7 +263,9 @@ fn allowed(p: Permission, method: &Method, path: &str) -> bool {
             .iter()
             .any(|r| under(r)),
         Permission::Sync => {
-            method != Method::DELETE && (under("sync") || under("pair") || under("backups"))
+            // "Play on" goes the same way as sync.
+            under("players")
+                || method != Method::DELETE && (under("sync") || under("pair") || under("backups"))
         }
         Permission::Backups => method == Method::GET && under("mirror"),
     }
@@ -478,10 +480,24 @@ impl FromRequestParts<AppState> for Asker {
 async fn ask(
     _: Asker,
     State(s): State<AppState>,
+    new: Option<Extension<Newcomer>>,
     from: Option<Extension<ConnectInfo<SocketAddr>>>,
     Json(a): Json<Ask>,
 ) -> ApiResult<Json<Asked>> {
     let l = s.links()?;
+    if a.code.is_empty() {
+        // Picked from the list of nearby devices: only straight from the home
+        // network, not passed on by another device or a proxy.
+        let ip = from
+            .as_ref()
+            .map(|Extension(ConnectInfo(a))| a.ip())
+            .filter(|ip| new.is_some() && !s.inner.proxies.contains(*ip))
+            .ok_or(LinkError::BadCode)?;
+        let (l, open) = (l.clone(), s.inner.nearby.visible());
+        blocking(move || l.may_ask_nearby(ip, open)).await?;
+    } else if s.inner.config.in_app {
+        return Err(LinkError::BadCode.into());
+    }
     let r = blocking(move || l.ask(&a)).await;
     // Guessing codes counts like guessing tokens.
     if r.is_err()
@@ -517,7 +533,7 @@ async fn standing(
     let until = tokio::time::Instant::now() + LONG_POLL;
     loop {
         let (l, id, s2) = (l.clone(), id.clone(), s.clone());
-        let st = blocking(move || l.standing(&id, &s2.inner.config)).await?;
+        let st = blocking(move || l.standing(&id, &s2.name(), s2.routes())).await?;
         if !matches!(st, Standing::Waiting) || tokio::time::Instant::now() >= until {
             return Ok(Json(st));
         }
@@ -541,14 +557,14 @@ async fn me(State(s): State<AppState>, p: Option<Extension<Peer>>) -> ApiResult<
         id: p.id,
         name: p.name,
         permission: p.permission,
-        server: s.inner.config.name.clone(),
+        server: s.name(),
     }))
 }
 
 /// Where this server is now. Devices remember it, so a new address or
 /// provider needs no new linking.
 async fn my_routes(_: Auth, State(s): State<AppState>) -> Json<Vec<Route>> {
-    Json(routes(&s.inner.config))
+    Json(s.routes())
 }
 
 /// The gate in front of the away-from-home address, if there is one, and the
@@ -584,7 +600,7 @@ async fn new_code(_: Keeper, State(s): State<AppState>) -> ApiResult<impl IntoRe
     let l = s.links()?;
     let server = l.server();
     let code = blocking(move || l.new_code()).await?;
-    let addresses: Vec<String> = routes(&s.inner.config).into_iter().map(|r| r.url).collect();
+    let addresses: Vec<String> = s.routes().into_iter().map(|r| r.url).collect();
     let invite = Invite {
         addresses: addresses.clone(),
         server: server.fingerprint(),
@@ -631,6 +647,9 @@ async fn approve(
     Json(b): Json<Approve>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let l = s.links()?;
+    if s.inner.config.in_app && b.permission != Permission::Sync {
+        return Err(ApiError::bad_request("devices can only sync with an app"));
+    }
     let device = blocking(move || {
         let by = match &k {
             Keeper::Here => By::Server,

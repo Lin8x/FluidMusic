@@ -32,6 +32,8 @@ crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   decoy mode), and "Mix from this song".
 - **Play on other FluidMusic devices**: the Play on sheet lists them next to
   AirPlay and Bluetooth; this device is also a target others can play on.
+- **Sync without a server**: Settings › Sync finds your other devices on the
+  same network.
 - **Sync and backups**: link with another device by code with a matching
   check code; likes, playlists and settings merge with the same rules as the
   desktop and Android apps; backups to your server with a dry-run restore.

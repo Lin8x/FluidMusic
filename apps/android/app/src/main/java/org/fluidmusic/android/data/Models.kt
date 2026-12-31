@@ -224,6 +224,10 @@ data class ServerConn(
     val linked: Boolean = false,
     /** What downloads and the kept library are filed under, when [url] changes each run. */
     val key: String? = null,
+    /** For sync: another device on the network, reached through the encrypted channel (see Nearby.kt). */
+    val nearby: Boolean = false,
+    /** For sync: the library in this app, which other devices sync through. */
+    val self: Boolean = false,
 ) {
     val filed: String get() = key ?: url
 }

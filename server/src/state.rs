@@ -65,6 +65,8 @@ pub struct Inner {
     pub links: Mutex<Option<Arc<crate::links::Links>>>,
     /// The ways in from outside (see `away.rs`).
     pub away: crate::away::Away,
+    /// Finding and being found by other devices (see `nearby.rs`).
+    pub nearby: crate::nearby::Nearby,
 }
 
 impl Inner {
@@ -142,8 +144,33 @@ impl AppState {
                 downloader,
                 links: Default::default(),
                 away: Default::default(),
+                nearby: Default::default(),
             }),
         }
+    }
+
+    /// What linked devices call this one.
+    pub fn name(&self) -> String {
+        let c = &self.inner.config;
+        let app = c.in_app.then(|| self.inner.nearby.name()).flatten();
+        app.unwrap_or_else(|| c.name.clone())
+    }
+
+    /// Every address this server can be reached at, best first. An app has
+    /// them only while it listens on the home network.
+    pub fn routes(&self) -> Vec<fluidmusic_link::routes::Route> {
+        let c = &self.inner.config;
+        if !c.in_app {
+            return crate::links::routes(c);
+        }
+        let Some(port) = self.inner.nearby.port() else {
+            return vec![];
+        };
+        crate::links::routes(&Config {
+            bind: ([0, 0, 0, 0], port).into(),
+            data_dir: c.data_dir.clone(),
+            ..Default::default()
+        })
     }
 
     /// Linked devices and servers.

@@ -72,12 +72,16 @@ final class AppModel {
     func chooseSyncServer(_ c: ServerConn?) {
         syncServer = c
         _ = Keychain.set("sync-server", c.flatMap { try? JSONEncoder().encode($0) })
+        if c != nil { onSyncServer.forEach { $0() } }
     }
+
+    /// There's a (new) way to where it syncs.
+    @ObservationIgnored var onSyncServer: [() -> Void] = []
 
     /// Where sync, server backups and Play on go: the music server, or the chosen sync server.
     var syncConn: ServerConn? {
         if let c = conn, c.local != true { return usingBackup ?? c }
-        return syncServer
+        return syncServer?.own == true ? conn : syncServer
     }
     var syncApi: Api? { syncConn.map(Api.init) }
 
@@ -123,6 +127,14 @@ final class AppModel {
             }
             if let c = started {
                 connect(c)
+                // The way to the device this one syncs with gets a new address each run too.
+                if var s = syncServer, c.local == true {
+                    if s.nearby == true, let way = try? await Api(conn: c).nearbyOpen() {
+                        s.url = way.url
+                        s.token = way.token
+                    }
+                    chooseSyncServer(s)
+                }
             } else {
                 status = .offline
             }

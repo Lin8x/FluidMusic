@@ -286,6 +286,10 @@ struct ServerConn: Codable, Equatable {
     var linked: Bool? = nil
     /// What downloads and the kept library are filed under, when `url` changes each run.
     var key: String? = nil
+    /// For sync: another device on the network, reached through the encrypted channel (see Nearby.swift).
+    var nearby: Bool? = nil
+    /// For sync: the library in this app, which other devices sync through.
+    var own: Bool? = nil
 
     var filed: String { key ?? url }
 }

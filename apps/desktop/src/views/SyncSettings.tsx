@@ -7,6 +7,7 @@ import {
   deviceName,
   disableSync,
   enableSync,
+  leaveSync,
   listDevices,
   lookUpLink,
   revokeDevice,
@@ -26,10 +27,14 @@ import {
   summarize,
   type Opened,
 } from '../lib/backups';
-import { backupServers, conn, health, isOnDevice, showToast, syncApi, syncServer, usingBackup } from '../lib/store';
+import { backupServers, conn, health, isOnDevice, refreshLibrary, showToast, syncApi, syncConn, syncServer, usingBackup } from '../lib/store';
 import { PASSWORD_MAX, PASSWORD_MIN, isVaultError } from '../lib/vault';
 import { Connect } from './Connect';
 import { NearbyServers } from '../components/NearbyServers';
+import { t } from '../lib/i18n';
+import { canUseThisComputer, startThisComputer } from '../lib/local';
+import { canSyncNearby, forgetNearby, leaveNearby } from '../lib/nearby';
+import { NearbySync } from './NearbySync';
 
 function ago(t?: number): string {
   if (!t) return 'never';
@@ -123,7 +128,7 @@ function LinkAnother() {
 }
 
 /** For music on this device: the server that carries sync, server backups and Play on. */
-function SyncServerPicker() {
+function SyncServerPicker({ quiet = false }: { quiet?: boolean }) {
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   const [err, setErr] = useState('');
@@ -131,7 +136,7 @@ function SyncServerPicker() {
   const cur = syncServer.value;
   return (
     <div class="set-block">
-      <div class="set-t">Sync server</div>
+      {!quiet && <div class="set-t">Sync server</div>}
       <div class="set-s">
         Your music lives on this device. To sync, back up to a server and use Play on, connect a FluidMusic server
         here. Your music stays where it is.
@@ -190,8 +195,11 @@ function SyncServerPicker() {
 export function SyncSection() {
   const info = data.value.sync;
   const onDevice = isOnDevice(conn.value);
+  const waiting = syncStatus.value === 'waiting';
   const [devices, setDevices] = useState<Awaited<ReturnType<typeof listDevices>> | null>(null);
   const [busy, setBusy] = useState(false);
+  const near = syncServer.value;
+  const nearby = canSyncNearby() && (near ? !!(near.self || near.nearby) : !info);
   const load = () => listDevices().then(setDevices, () => setDevices([]));
   useEffect(() => {
     if (info) void load();
@@ -199,8 +207,33 @@ export function SyncSection() {
 
   return (
     <>
-      {onDevice && <SyncServerPicker />}
-      <div class="set-row">
+      {nearby && !near?.nearby && <NearbySync onChange={load} />}
+      {near?.nearby && (
+        <div class="set-row">
+          <div class="set-l">
+            <div class="set-t">{t('near.with', { name: near.name ?? '' })}</div>
+            <div class="set-s">{t('near.withWhy')}</div>
+          </div>
+          <button
+            class="b btn danger"
+            onClick={async () => {
+              if (!confirm(t('near.stopAsk', { name: near.name ?? '' }))) return;
+              leaveSync();
+              await leaveNearby().catch(() => undefined);
+            }}
+          >
+            {t('near.stop')}
+          </button>
+        </div>
+      )}
+      {onDevice && !nearby && <SyncServerPicker />}
+      {nearby && !near && (
+        <details class="set-block">
+          <summary>{t('near.server')}</summary>
+          <SyncServerPicker quiet />
+        </details>
+      )}
+      {!(nearby && !info && !near) && !(near?.nearby && info) && <div class="set-row">
         <div class="set-l">
           <div class="set-t">Sync this profile</div>
           <div class="set-s">
@@ -218,6 +251,7 @@ export function SyncSection() {
               if (info) {
                 if (!confirm('Stop syncing? Your data stays on this device; the copy on the server is deleted.')) return;
                 await disableSync();
+                if (near?.self) syncServer.value = null;
               } else await enableSync();
             } catch (e) {
               showToast((e as Error).message || 'Couldn’t change sync');
@@ -226,22 +260,22 @@ export function SyncSection() {
             }
           }}
         />
-      </div>
+      </div>}
       {info && (
         <>
           <div class="set-row">
             <div class="set-l">
               <div class="set-t">
-                {syncStatus.value === 'syncing' ? 'Syncing…' : info.lastError ? 'Sync needs attention' : 'Synced'}
+                {syncStatus.value === 'syncing' ? 'Syncing…' : waiting ? t('near.waiting', { name: near?.name ?? '' }) : info.lastError ? 'Sync needs attention' : 'Synced'}
               </div>
-              <div class="set-s">{info.lastError ?? `Last synced ${ago(info.lastSynced)}`}</div>
+              <div class="set-s">{waiting ? `${t('near.waitingWhy')} Last synced ${ago(info.lastSynced)}.` : info.lastError ?? `Last synced ${ago(info.lastSynced)}`}</div>
             </div>
             <button class="b btn" disabled={busy || syncStatus.value === 'syncing'} onClick={() => void syncNow().then(load)}>
               <Icon name="refresh" size={15} /> Sync now
             </button>
           </div>
           <div class="set-block">
-            <div class="set-t">Linked devices</div>
+            {!!devices?.length && <div class="set-t">Linked devices</div>}
             {devices?.map((d) => (
               <div class="dev-row">
                 <span class="dev-n">
@@ -249,13 +283,14 @@ export function SyncSection() {
                   {d.id === info.device && <span class="tag">This device</span>}
                 </span>
                 <span class="muted dev-s">{d.last_seen ? `Seen ${ago(d.last_seen * 1000)}` : 'Not seen yet'}</span>
-                {d.id !== info.device && (
+                {d.id !== info.device && !near?.nearby && (
                   <button
                     class="b btn danger sm"
                     onClick={async () => {
                       if (!confirm(`Revoke ${d.name}? It stops syncing and your sync key is replaced.`)) return;
                       try {
                         await revokeDevice(d.id);
+                        await forgetNearby(d.id);
                         void load();
                       } catch (e) {
                         showToast((e as Error).message || 'Couldn’t revoke');
@@ -267,12 +302,17 @@ export function SyncSection() {
                 )}
               </div>
             ))}
-            <p class="set-s">Revoking a device stops it from syncing and rotates your sync keys.</p>
-            <div class="set-t">Link another device</div>
-            <div class="set-s">
-              On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.
-            </div>
-            <LinkAnother />
+            {!near?.nearby && <p class="set-s">Revoking a device stops it from syncing and rotates your sync keys.</p>}
+            {!near?.self && !near?.nearby && (
+              <>
+                <div class="set-t">Link another device</div>
+                <div class="set-s">
+                  On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it
+                  shows.
+                </div>
+                <LinkAnother />
+              </>
+            )}
           </div>
         </>
       )}
@@ -285,9 +325,22 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
   const [state, setState] = useState<{ code: string; verification: string } | null>(null);
   const [err, setErr] = useState('');
   const abort = useRef(new AbortController());
+  // The desktop app first looks for the other device itself.
+  const [manual, setManual] = useState(false);
+  const nearby = canUseThisComputer && !manual && (!conn.value || !!conn.value.local) && !syncServer.value;
+  useEffect(() => {
+    if (nearby && !conn.value)
+      void startThisComputer().then(
+        (c) => {
+          conn.value = c;
+          void refreshLibrary();
+        },
+        () => setManual(true),
+      );
+  }, [nearby]);
   useEffect(() => {
     const a = syncApi.value;
-    if (!a) return;
+    if (nearby || !a) return;
     let live = true;
     startLinking(a)
       .then(async (l) => {
@@ -300,7 +353,28 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
       live = false;
       abort.current.abort();
     };
-  }, [conn.value?.url]);
+  }, [syncConn.value?.url, nearby]);
+  if (nearby || (conn.value?.local && !syncApi.value))
+    return (
+      <div class="setup scr" role="dialog" aria-label="Get your profile from another device">
+        <div class="setup-card">
+          <h1>Get your profile from another device</h1>
+          {!nearby ? (
+            <SyncServerPicker quiet />
+          ) : (
+            <>
+              {conn.value && <NearbySync fresh />}
+              <button class="b btn wide" onClick={() => setManual(true)}>
+                {t('near.useServer')}
+              </button>
+            </>
+          )}
+          <button class="b btn wide" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
   if (!conn.value) return <Connect />;
   return (
     <div class="setup scr" role="dialog" aria-label="Get your profile from another device">

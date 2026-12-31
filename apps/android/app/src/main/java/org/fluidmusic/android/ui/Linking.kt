@@ -69,7 +69,7 @@ private fun ago(at: Long): String =
     DateUtils.getRelativeTimeSpanString(at * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
 @Composable
-private fun Digits(d: String) = T(d, 40.sp, FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), align = TextAlign.Center)
+internal fun Digits(d: String) = T(d, 40.sp, FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), align = TextAlign.Center)
 
 @Composable
 internal fun Problem(text: String) {
@@ -101,6 +101,24 @@ fun LinkThisDevice(onBack: () -> Unit) {
     var digits by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
+    fun go(to: String, withCode: String) {
+        if (busy) return
+        busy = true
+        err = ""
+        scope.launch {
+            try {
+                digits = askLink(ctx, to.trim(), withCode).digits
+                app.finishLink()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                digits = ""
+                err = linkError(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
     androidx.activity.compose.BackHandler(onBack = onBack)
     SetupBackdrop {
         if (digits.isNotEmpty()) {
@@ -112,29 +130,14 @@ fun LinkThisDevice(onBack: () -> Unit) {
         }
         T(stringResource(R.string.link_toServer), 26.sp, FontWeight.ExtraBold, align = TextAlign.Center)
         Muted(stringResource(R.string.link_toServerWhy), 14.sp, align = TextAlign.Center)
-        LanChoices(address) { address = it; err = "" }
+        // From the list there's no code: someone still has to approve it.
+        LanChoices(address, link = true) { address = it; go(it, "") }
         val where = stringResource(R.string.link_address)
         val what = stringResource(R.string.link_code)
         if (tv) TvTextField(address, { address = it }, where) else Field(address, { address = it }, where)
         if (tv) TvTextField(code, { code = it }, what) else Field(code, { code = it.uppercase() }, what)
         Problem(err)
-        Btn(stringResource(if (busy) R.string.link_connecting else R.string.link_continue), primary = true, enabled = !busy && address.isNotBlank() && code.isNotBlank()) {
-            busy = true
-            err = ""
-            scope.launch {
-                try {
-                    digits = askLink(ctx, address.trim(), code).digits
-                    app.finishLink()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    digits = ""
-                    err = linkError(e)
-                } finally {
-                    busy = false
-                }
-            }
-        }
+        Btn(stringResource(if (busy) R.string.link_connecting else R.string.link_continue), primary = true, enabled = !busy && address.isNotBlank() && code.isNotBlank()) { go(address, code) }
         Btn(stringResource(R.string.link_back), onClick = onBack)
     }
 }
@@ -303,6 +306,7 @@ private fun LinkADevice(onClose: () -> Unit, onLinked: () -> Unit) {
             Problem(err)
         }
         c != null -> Sheet(stringResource(R.string.link_typeThis), onClose, no = stringResource(R.string.btn_cancel) to onClose) {
+            Muted(stringResource(R.string.link_pick))
             val address = c.addresses.firstOrNull() ?: app.conn?.takeIf { !it.linked }?.url
             if (address != null) {
                 Muted(stringResource(R.string.link_address), 12.sp)

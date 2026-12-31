@@ -52,7 +52,7 @@ impl From<crate::links::LinkError> for ApiError {
         let status = match &e {
             L::NoDevice | L::Gone => StatusCode::NOT_FOUND,
             L::BadCode | L::Invalid(_) | L::TooMuch => StatusCode::BAD_REQUEST,
-            L::NeedsRoot => StatusCode::FORBIDDEN,
+            L::Closed | L::NeedsRoot => StatusCode::FORBIDDEN,
             L::RootSet => StatusCode::CONFLICT,
             _ => return Self::internal(e),
         };

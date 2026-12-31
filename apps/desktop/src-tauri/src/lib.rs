@@ -16,7 +16,23 @@ fn platform_info() -> serde_json::Value {
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "version": env!("CARGO_PKG_VERSION"),
+        "name": computer_name(),
     })
+}
+
+/// What the person or their system calls this computer.
+fn computer_name() -> Option<String> {
+    let name = if cfg!(target_os = "macos") {
+        let out = std::process::Command::new("scutil")
+            .args(["--get", "ComputerName"])
+            .output();
+        String::from_utf8(out.ok()?.stdout).ok()?
+    } else if cfg!(windows) {
+        std::env::var("COMPUTERNAME").ok()?
+    } else {
+        std::fs::read_to_string("/proc/sys/kernel/hostname").ok()?
+    };
+    Some(name.trim().to_owned()).filter(|n| !n.is_empty() && n != "localhost")
 }
 
 const KEYCHAIN_SERVICE: &str = "io.github.lin8x.fluidmusic";

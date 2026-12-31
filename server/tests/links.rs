@@ -519,13 +519,19 @@ async fn an_app_works_through_its_gateway() {
     assert!(gateway::start(dir.path().into()).is_err(), "not linked yet");
     let home = format!("http://{}", s.home);
     assert!(
-        gateway::begin(&home, "K7MQ-4XRD", "Mac", "computer")
+        gateway::begin(&home, "K7MQ-4XRD", "Mac", "computer", Permission::Full)
             .await
             .is_err()
     );
-    let p = gateway::begin(&home, &s.code().display(), "Mac", "computer")
-        .await
-        .unwrap();
+    let p = gateway::begin(
+        &home,
+        &s.code().display(),
+        "Mac",
+        "computer",
+        Permission::Full,
+    )
+    .await
+    .unwrap();
     let w = links.waiting().unwrap().pop().unwrap();
     assert_eq!((w.digits.as_str(), w.id.as_str()), (p.digits(), p.id()));
     links.approve(&w.id, Permission::Full, By::Server).unwrap();
@@ -640,4 +646,33 @@ async fn an_app_works_through_its_gateway() {
         .unwrap();
     let r = get("/api/me").send().await.unwrap();
     assert_eq!(r.status(), 401);
+}
+
+#[tokio::test]
+async fn a_nearby_device_may_ask_without_a_code_only_while_one_is_being_linked() {
+    let s = server("Main").await;
+    let ask = async |a| {
+        let c = Client::open(&at(Kind::Home, a), false, Expect::Unknown, None).await?;
+        Asking::start(c, keys(), None, "Phone", "phone", Permission::Full).await
+    };
+    assert!(matches!(ask(s.home).await, Err(Error::BadCode)));
+    let code = s.code();
+    let a = ask(s.home).await.unwrap();
+    let links = s.state.links().unwrap();
+    let w = links.waiting().unwrap();
+    assert_eq!(w.len(), 1, "asking links nothing");
+    assert_eq!(w[0].digits, a.digits);
+    // From away a stranger can't even ask.
+    assert!(ask(s.away).await.is_err());
+    // It doesn't use up the code, and one address can't ask forever.
+    for _ in 0..5 {
+        ask(s.home).await.unwrap();
+    }
+    assert!(ask(s.home).await.is_err());
+    let c = Client::open(&at(Kind::Home, s.home), false, Expect::Unknown, None)
+        .await
+        .unwrap();
+    Asking::start(c, keys(), &code, "Tablet", "tablet", Permission::Full)
+        .await
+        .unwrap();
 }

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
+use fluidmusic_server::Permission;
 use fluidmusic_server::embedded::Embedded;
 use fluidmusic_server::gateway;
 use fluidmusic_vault::backup::{self, BackupError};
@@ -515,7 +516,13 @@ fn link_runtime() -> R<&'static tokio::runtime::Runtime> {
 #[uniffi::export]
 pub fn link_begin(address: String, code: String, name: String, kind: String) -> R<LinkAsked> {
     let p = link_runtime()?
-        .block_on(gateway::begin(&address, &code, &name, &kind))
+        .block_on(gateway::begin(
+            &address,
+            &code,
+            &name,
+            &kind,
+            Permission::Full,
+        ))
         .map_err(other)?;
     let asked = LinkAsked {
         digits: p.digits().to_owned(),
@@ -523,6 +530,16 @@ pub fn link_begin(address: String, code: String, name: String, kind: String) -> 
     };
     *held(&LINK_PENDING) = Some(p);
     Ok(asked)
+}
+
+/// FluidMusic servers and apps on this network, as JSON. `hints` are the ones
+/// the system's own search (NsdManager, Bonjour) heard, as JSON; `own_id` is
+/// this device's own library. Asks the network, so it takes a few seconds.
+#[uniffi::export]
+pub fn find_nearby(hints: String, own_id: String) -> R<String> {
+    let hints = serde_json::from_str(&hints).map_err(other)?;
+    let found = link_runtime()?.block_on(fluidmusic_server::nearby::find(hints, &own_id));
+    serde_json::to_string(&found).map_err(other)
 }
 
 /// Blocks until the link is approved on the other screen, keeps it in

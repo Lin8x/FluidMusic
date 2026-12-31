@@ -1,4 +1,5 @@
 // Client for the fluidmusic-server HTTP API.
+import type { NearbyDevice } from "./nearby";
 import type { AwayLeft, AwayRows, AwayState, Guide, WayKind } from "./away";
 import { confirmItsYou } from './confirm';
 
@@ -830,6 +831,10 @@ export interface ServerConn {
   browser?: boolean;
   /** Linked: `url` is on this computer and leads to the server through the encrypted channel (see linking.ts). */
   linked?: boolean;
+  /** For sync: another device on the network, reached through the encrypted channel (see nearby.ts). */
+  nearby?: boolean;
+  /** For sync: the library in this app, which other devices sync through. */
+  self?: boolean;
   /** What downloads and the kept library are filed under, when `url` changes at each start. */
   key?: string;
 }
@@ -1034,6 +1039,17 @@ export class Api {
     this.req<{ more: boolean }>("POST", "/api/away/cloudflare/key", { domain, token, anyway });
   awayStart = (domain: string, host: string, gate: boolean) =>
     this.req<void>("POST", "/api/away/cloudflare/start", { domain, host, gate });
+  // Devices on the same network (only the library inside the app answers these).
+  nearbyVisible = (name: string) =>
+    this.req<{ requests: LinkRequest[] }>("POST", "/api/nearby/visible", { name });
+  nearbyFind = () => this.req<NearbyDevice[]>("POST", "/api/nearby/find", {});
+  nearbyLink = (address: string, name: string) =>
+    this.req<{ digits: string }>("POST", "/api/nearby/link", { address, name, kind: "computer" });
+  nearbyFinish = () => this.req<{ name: string }>("POST", "/api/nearby/finish", {});
+  nearbyOpen = () => this.req<{ url: string; token: string }>("POST", "/api/nearby/open", {});
+  nearbyForget = () => this.req<void>("DELETE", "/api/nearby/link");
+  nearbyPair = (device: string) =>
+    this.req<{ code: string; public_key: string } | null>("GET", `/api/nearby/pairs?device=${device}`);
   newLinkCode = () => this.req<LinkCode>("POST", "/api/link/code");
   linkRequests = () => this.req<LinkRequest[]>("GET", "/api/link/requests");
   approveLink = (id: string, permission: LinkPermission) =>

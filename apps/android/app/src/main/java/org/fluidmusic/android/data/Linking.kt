@@ -74,11 +74,18 @@ fun linkError(e: Throwable): String = (if (e is VaultException.Other) e.detail e
 
 data class LinkAsk(val digits: String, val id: String)
 
-/** Asks the server at [address] to link this device; both screens then show the same digits. */
+/** What other devices call this one. */
+fun modelName(): String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+
+fun deviceKind(ctx: Context): String = when {
+    ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) -> "tv"
+    ctx.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+    else -> "phone"
+}
+
+/** Asks the server at [address] to link this device (without a [code], only while it's linking); both screens then show the same digits. */
 suspend fun askLink(ctx: Context, address: String, code: String): LinkAsk = withContext(Dispatchers.IO) {
-    val tv = ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
-    val kind = if (tv) "tv" else if (ctx.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
-    val r = linkBegin(address, code, Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android", kind)
+    val r = linkBegin(address, code, modelName(), deviceKind(ctx))
     LinkAsk(r.digits, r.id)
 }
 

@@ -6,12 +6,15 @@ export interface FoundServer {
   name: string;
   url: string;
   version: string;
+  /** Another FluidMusic app, which only syncs. */
+  app: boolean;
 }
 
 export const canFindServers = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export async function findServers(ms = 2500): Promise<FoundServer[]> {
+/** Servers that answer on this network. */
+export async function findServers(): Promise<FoundServer[]> {
   if (!canFindServers()) return [];
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<FoundServer[]>('find_servers', { ms });
+  return (await invoke<FoundServer[]>('find_servers')).filter((s) => !s.app);
 }

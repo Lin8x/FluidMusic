@@ -43,7 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import org.fluidmusic.android.R
-import org.fluidmusic.android.data.LanFinder
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -366,11 +365,36 @@ fun Connect() {
 @Composable
 fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
     val app = LocalApp.current
+    // It looks for the other device itself first.
+    val none = remember { app.conn == null }
+    var manual by remember { mutableStateOf(app.syncServer != null || app.conn?.local == false) }
+    val ctx = LocalContext.current
+    if (!manual) {
+        LaunchedEffect(Unit) { if (app.conn == null) runCatching { app.useThisDevice() }.onFailure { manual = true } }
+        SetupBackdrop {
+            T("Get your profile from another device", 26.sp, FontWeight.ExtraBold, align = TextAlign.Center)
+            // The new profile's next step is where this device's music is.
+            if (app.conn != null) NearbySync(sync, fresh = true) { if (none) FolderStep.set(ctx, true) }
+            Btn(stringResource(R.string.near_useServer)) {
+                if (none) app.disconnect()
+                manual = true
+            }
+            Btn("Cancel") {
+                if (none) app.disconnect()
+                onCancel()
+            }
+        }
+        return
+    }
     if (app.conn == null) return Connect()
+    if (app.conn?.local == true && app.syncApi == null) return SetupBackdrop {
+        SyncServerPicker()
+        Btn("Cancel", onClick = onCancel)
+    }
     var code by remember { mutableStateOf<String?>(null) }
     var check by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf("") }
-    LaunchedEffect(app.conn?.url) {
+    LaunchedEffect(app.syncConn?.url) {
         try {
             val (c, v, wait) = sync.startLinking()
             code = c
@@ -397,33 +421,25 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
     }
 }
 
-/** FluidMusic servers announcing themselves on this network, as one-tap choices for the address. */
+/** FluidMusic servers on this network, as one-tap choices; with [link], a tap links to it. */
 @Composable
-internal fun LanChoices(current: String, pick: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val finder = remember { LanFinder(ctx.applicationContext) }
-    DisposableEffect(Unit) {
-        finder.start()
-        onDispose { finder.stop() }
-    }
-    val list = finder.found
-    if (list.isEmpty()) {
+internal fun LanChoices(current: String, link: Boolean = false, pick: (String) -> Unit) {
+    val (ok, allow) = rememberLocalNetwork()
+    val search = rememberLanSearch(ok)
+    val list = search.list.filter { !it.app && it.reachable }
+    if (ok && search.looking && list.isEmpty()) {
         Muted(stringResource(R.string.lan_looking), 12.sp, align = TextAlign.Center)
         return
     }
-    T(stringResource(R.string.lan_found), 15.sp, FontWeight.SemiBold)
+    LanHeading(ok, allow, search)
+    if (!ok) return
+    if (list.isEmpty()) return Muted(stringResource(R.string.lan_none), 12.sp, align = TextAlign.Center)
     list.forEach { s ->
-        val on = normaliseUrl(current) == s.url
-        Row(
-            Modifier.fillMaxWidth().tappable { pick(s.url) }.background(if (on) P.pal.ctl.color() else Color.Transparent).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                T(s.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
-                Muted(listOfNotNull(s.url.removePrefix("http://"), s.version.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.lan_version, it) }).joinToString(" · "), 12.sp, maxLines = 1)
-            }
-            if (on) T(stringResource(R.string.lan_chosen), 12.sp, FontWeight.SemiBold, P.pal.accentInk.color())
-        }
+        val sub = listOfNotNull(
+            s.url.removePrefix("http://"), s.version.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.lan_version, it) },
+            stringResource(R.string.lan_tapToLink).takeIf { link }, stringResource(R.string.lan_chosen).takeIf { !link && normaliseUrl(current) == s.url },
+        )
+        LanRow(s.name, sub.joinToString(" · "), true) { pick(s.url) }
     }
-    Muted(stringResource(R.string.lan_hint), 12.sp, align = TextAlign.Center)
+    if (!link) Muted(stringResource(R.string.lan_hint), 12.sp, align = TextAlign.Center)
 }

@@ -21,6 +21,7 @@ pub fn start(dir: PathBuf, first_folder: Option<PathBuf>, name: &str) -> Result<
         data_dir: dir.clone(),
         web_dir: None,
         announce: false,
+        in_app: true,
         ..Default::default()
     };
     config.updates.mode = crate::config::UpdateMode::Off;
@@ -65,6 +66,7 @@ pub fn start(dir: PathBuf, first_folder: Option<PathBuf>, name: &str) -> Result<
                 if crate::downloader::asset().is_some() {
                     tokio::spawn(crate::downloader::keep_updated(state.clone()));
                 }
+                crate::nearby::resume(&state).await;
                 let s = state.clone();
                 tokio::spawn(async move {
                     let _ = crate::api::run_scan(&s).await;

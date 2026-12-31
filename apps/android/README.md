@@ -23,6 +23,8 @@ backup crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   are sent, logged under Settings › Privacy, never in decoy mode).
 - **Play on other FluidMusic devices**: pick one in the Play on sheet, or let
   other devices play on this one.
+- **Sync without a server**: Settings › Sync finds your other devices on the
+  same network (Android 17 and later ask you to allow this).
 - **Sync and backups**: link with the desktop app using a link code and a
   matching check code; likes, playlists and settings merge both ways.
   Backups to your server with a dry-run restore.

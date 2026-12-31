@@ -135,7 +135,8 @@ export const isOnDevice = (c: ServerConn | null | undefined): boolean => !!c && 
 export const syncConn = computed<ServerConn | null>(() => {
   const c = conn.value;
   if (c && !isOnDevice(c)) return usingBackup.value ?? c;
-  return syncServer.value;
+  // Other devices sync through the library in this app.
+  return syncServer.value?.self ? (c?.local ? c : null) : syncServer.value;
 });
 export const syncApi = computed(() => (syncConn.value ? apiFor(syncConn.value) : null));
 

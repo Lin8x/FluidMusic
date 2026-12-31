@@ -33,6 +33,8 @@ use crate::config::Config;
 pub enum LinkError {
     #[error("the code is wrong, used or more than 10 minutes old; make a new one")]
     BadCode,
+    #[error("this isn't linking new devices right now")]
+    Closed,
     #[error("this request is gone or more than 10 minutes old; start again with a new code")]
     Gone,
     #[error("no linked device like that")]
@@ -117,6 +119,10 @@ const SCHEMA: &str = "
 
 /// How long a removal can be taken back.
 const UNDO_SECS: i64 = 7 * 24 * 60 * 60;
+
+/// Requests without a code in ten minutes, from one address and from all.
+const NEARBY_EACH: usize = 6;
+const NEARBY_ALL: usize = 20;
 
 const KINDS: [&str; 7] = [
     "phone", "tablet", "computer", "tv", "browser", "server", "script",
@@ -222,6 +228,8 @@ pub struct Links {
     host: Host,
     pub seen: Seen,
     live: Mutex<HashMap<String, Vec<CancellationToken>>>,
+    /// Who asked without a code, and when.
+    asked: Mutex<Vec<(i64, std::net::IpAddr)>>,
 }
 
 fn key_label(d: &DevicePublic) -> &'static str {
@@ -305,6 +313,7 @@ impl Links {
             host,
             seen: Seen::default(),
             live: Default::default(),
+            asked: Default::default(),
         })
     }
 
@@ -345,19 +354,25 @@ impl Links {
             return Err(LinkError::Invalid("kind of device"));
         }
         allowed_for(&a.kind, a.wants)?;
-        let code = LinkCode::parse(&a.code).map_err(|_| LinkError::BadCode)?;
+        // Without a code, `may_ask_nearby` has already decided.
+        let code = match a.code.as_str() {
+            "" => None,
+            c => Some(LinkCode::parse(c).map_err(|_| LinkError::BadCode)?),
+        };
         let asked = Asked {
             id: crate::sync::random_hex(),
             nonce: new_nonce()?,
         };
         let db = self.db();
         // Deleting it is what makes it work once, even for two at a time.
-        let used = db.execute(
-            "DELETE FROM codes WHERE hash = ?1 AND expires_at > ?2",
-            params![code.hash(), now],
-        )?;
-        if used == 0 {
-            return Err(LinkError::BadCode);
+        if let Some(code) = code {
+            let used = db.execute(
+                "DELETE FROM codes WHERE hash = ?1 AND expires_at > ?2",
+                params![code.hash(), now],
+            )?;
+            if used == 0 {
+                return Err(LinkError::BadCode);
+            }
         }
         db.execute("DELETE FROM requests WHERE expires_at <= ?1", [now])?;
         db.execute(
@@ -375,6 +390,30 @@ impl Links {
             ],
         )?;
         Ok(asked)
+    }
+
+    /// Whether a device at `from` on the home network may ask without a code:
+    /// only while someone here is linking a device (`open`, or a code is
+    /// waiting to be used), and not too often. It's still nothing more than a
+    /// question: both screens show the digits and someone approves.
+    pub fn may_ask_nearby(&self, from: std::net::IpAddr, open: bool) -> Result<()> {
+        let now = now();
+        let code: bool = self.db().query_row(
+            "SELECT EXISTS(SELECT 1 FROM codes WHERE expires_at > ?1)",
+            [now],
+            |r| r.get(0),
+        )?;
+        if !open && !code {
+            return Err(LinkError::Closed);
+        }
+        let mut asked = self.asked.lock().unwrap_or_else(|p| p.into_inner());
+        asked.retain(|(at, _)| *at > now - CODE_SECS);
+        let same = asked.iter().filter(|(_, ip)| *ip == from).count();
+        if same >= NEARBY_EACH || asked.len() >= NEARBY_ALL {
+            return Err(LinkError::Closed);
+        }
+        asked.push((now, from));
+        Ok(())
     }
 
     /// The device shows the number it had locked in; from here both screens
@@ -503,7 +542,7 @@ impl Links {
     }
 
     /// Where a request stands, for the device that made it.
-    pub fn standing(&self, id: &str, config: &Config) -> Result<Standing> {
+    pub fn standing(&self, id: &str, name: &str, routes: Vec<Route>) -> Result<Standing> {
         let (status, device) = self
             .db()
             .query_row(
@@ -525,8 +564,8 @@ impl Links {
                 Standing::Approved {
                     approval: from_json(&approval)?,
                     root: self.root()?,
-                    name: config.name.clone(),
-                    routes: routes(config),
+                    name: name.to_owned(),
+                    routes,
                 }
             }
             _ => Standing::Denied,
@@ -1072,15 +1111,11 @@ pub fn routes(config: &Config) -> Vec<Route> {
         // A container only knows its own inside address, which nobody can
         // reach, so there `addresses` has to say.
         for i in if_addrs::get_if_addrs().unwrap_or_default() {
-            let virtual_net = ["docker", "br-", "veth", "virbr", "cni"]
-                .iter()
-                .any(|p| i.name.starts_with(p));
-            if i.is_loopback() || i.is_link_local() || virtual_net || i.ip().is_ipv6() {
+            let inside = crate::nearby::is_inside(&i.name);
+            if i.is_loopback() || i.is_link_local() || inside || i.ip().is_ipv6() {
                 continue;
             }
-            let vpn = ["tailscale", "wg", "zt", "utun", "tun"]
-                .iter()
-                .any(|p| i.name.starts_with(p));
+            let vpn = crate::nearby::is_vpn(&i.name);
             add(if vpn { Kind::Vpn } else { ip_kind(i.ip()) }, i.ip());
         }
     }
