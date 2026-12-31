@@ -822,6 +822,19 @@ impl Links {
 
     // ---------- secrets kept for this server ----------
 
+    /// Gives this server a new key, signed by the current one, so everything
+    /// linked goes on trusting it. A running server uses it after a restart.
+    pub fn new_key(&self) -> Result<Public> {
+        let mut s = read_secrets(&self.keys_file)?;
+        let (old, new) = (Identity::from_secret(&s.identity)?, Identity::generate()?);
+        s.chain.push(Successor::new(&old, &new)?);
+        s.identity = new.to_secret().to_string();
+        write_private(&self.keys_file, &json(&s), false)
+            .map_err(|e| LinkError::File(self.keys_file.clone(), e))?;
+        self.record("this server", "made a new server key")?;
+        Ok(new.public())
+    }
+
     /// The key that encrypts provider keys, made the first time.
     pub fn store_key(&self) -> Result<[u8; 32]> {
         let read = |s: &Secrets| -> Option<[u8; 32]> {

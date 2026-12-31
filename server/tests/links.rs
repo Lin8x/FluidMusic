@@ -457,7 +457,7 @@ async fn two_servers_link_from_the_command_line() {
             .unwrap();
     }
 
-    let _main = cmd(&da, pa, &[]).spawn().unwrap();
+    let mut main = cmd(&da, pa, &[]).spawn().unwrap();
     for _ in 0..100 {
         if tokio::net::TcpStream::connect(pa).await.is_ok() {
             break;
@@ -499,6 +499,21 @@ async fn two_servers_link_from_the_command_line() {
     assert!(t.contains("Connected through: Home network"), "{t}");
     let d = out(&da, pa, &["devices"]).await;
     assert!(d.contains("Store backups"), "{d}");
+    // A new server key is followed, with nothing to do on the other end.
+    let mut k = cmd(&da, pa, &["new-key"]).spawn().unwrap();
+    say(&mut k, "y\n").await;
+    until(&mut k, "Restart the server").await;
+    main.kill().await.unwrap();
+    let _main = cmd(&da, pa, &[]).spawn().unwrap();
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(pa).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let t = out(&db, pb, &["test"]).await;
+    assert!(t.contains("✓ This is your server"), "{t}");
+    assert!(t.contains("✓ This device is approved"), "{t}");
     // The code is never an argument.
     let bad = out(&db, pb, &["link", "127.0.0.1", &code]).await;
     assert!(bad.contains("unexpected argument"), "{bad}");
