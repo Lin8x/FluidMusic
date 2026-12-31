@@ -261,6 +261,9 @@ pub struct AlbumSummary {
     pub duration_ms: u64,
     /// A track whose cover stands for the album.
     pub cover_track_id: Option<i64>,
+    /// Its songs have covers of their own (it was made from a playlist). The
+    /// server fills this in; here it's always false.
+    pub song_covers: bool,
 }
 
 /// An artist with totals.
@@ -395,6 +398,7 @@ fn album_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AlbumSummary> {
         track_count: r.get(5)?,
         duration_ms: r.get::<_, i64>(6)?.try_into().unwrap_or(0),
         cover_track_id: r.get(7)?,
+        song_covers: false,
     })
 }
 

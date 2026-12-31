@@ -297,7 +297,7 @@ fun AlbumScreen(id: Long) {
             )
             Spacer(Modifier.height(20.dp))
         }
-        itemsIndexed(a.tracks) { i, _ -> TrackRow(a.tracks, i, numbered = true) }
+        itemsIndexed(a.tracks) { i, _ -> TrackRow(a.tracks, i, numbered = true, covers = a.album.song_covers) }
     }
 }
 

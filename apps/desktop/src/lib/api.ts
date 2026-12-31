@@ -724,6 +724,8 @@ export interface Album {
   track_count: number;
   duration_ms: number;
   cover_track_id: number | null;
+  /** Made from a playlist, so its songs have covers of their own. Missing from older servers. */
+  song_covers?: boolean;
 }
 
 export interface Artist {

@@ -289,6 +289,8 @@ struct TrackRow: View {
     let list: [Track]
     let i: Int
     var numbered = false
+    /// Shows the song's cover next to its number too; a list without numbers always has them.
+    var covers = false
     /// Shown after the artist, instead of the file's format.
     var detail: String? = nil
     /// What a tap does, when it isn't playing this list from here.
@@ -303,9 +305,8 @@ struct TrackRow: View {
         HStack(spacing: 12) {
             if numbered {
                 Text(cur && player.playing ? "▶︎" : "\(t.track_no ?? i + 1)").foregroundStyle(cur ? pal.accentInk : pal.muted).frame(width: 28)
-            } else {
-                TrackCoverView(t: t, size: 44)
             }
+            if covers || !numbered { TrackCoverView(t: t, size: 44) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.displayTitle).font(.body.weight(.semibold)).foregroundStyle(cur ? pal.accentInk : pal.ink).lineLimit(1)
                 SongLine(instrumental: t.instrumental) {
