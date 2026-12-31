@@ -152,6 +152,7 @@ struct MainView: View {
             // Servers from before this, and devices without the full app, have none.
             if app.conn?.linked == true { app.linkNews += (try? await app.api?.linkNews()) ?? [] }
         }
+        .background { YoutubeHost() }
         .sheet(isPresented: Binding(get: { !app.linkNews.isEmpty }, set: { if !$0 { app.linkNews = [] } })) { NavigationStack { LinkNewsView() } }
         .task(id: "\(app.status == .offline)-\(Net.shared.internet)-\(phase == .active)") {
             guard app.status == .offline, phase == .active else { return }
@@ -176,6 +177,14 @@ struct MainView: View {
         switch place {
         case let .dest(d):
             if tabs { paths[tab, default: NavigationPath()].append(d) } else { path.append(d) }
+        case .home:
+            if tabs {
+                paths[.home] = NavigationPath()
+                tab = .home
+            } else {
+                path = NavigationPath()
+                section = .home
+            }
         case let .search(text):
             app.searchText = text
             if tabs {
@@ -510,6 +519,8 @@ struct Hero<Extra: View>: View {
     let cover: AnyView
     let play: () -> Void
     let shuffle: () -> Void
+    /// Off for a playlist that only plays in a service's own player.
+    var playable = true
     @ViewBuilder var extra: Extra
 
     var body: some View {
@@ -527,8 +538,10 @@ struct Hero<Extra: View>: View {
             if !by.isEmpty { ArtistLine(parts: by, color: pal.accentInk).font(.title3.bold()) }
             Text(meta).foregroundStyle(pal.muted)
             HStack {
-                FMButton(title: "Play", primary: true, action: play)
-                FMButton(title: "Shuffle", action: shuffle)
+                if playable {
+                    FMButton(title: "Play", primary: true, action: play)
+                    FMButton(title: "Shuffle", action: shuffle)
+                }
                 extra
             }
         }
@@ -874,24 +887,36 @@ struct PlaylistView: View {
     @State private var deleting = false
     /// Held on to here: once converted, the playlist is gone from the list.
     @State private var converting: Playlist?
+    @State private var picking: PickedSong?
 
     var body: some View {
         ScrollView {
             if let p = app.viewData.playlists.first(where: { $0.id == id }) {
-                let list = app.resolve(p.tracks)
+                let mine = app.resolve(p.tracks)
+                let rows = app.rows(p, mine: mine)
+                let list = rows.map(\.t)
+                let own = playerOf(p)
+                let readOnly = app.active?.preview == true
                 VStack(alignment: .leading, spacing: 16) {
-                    Hero(eyebrow: "Playlist", title: p.name, sub: nil, meta: "\(list.count) songs",
-                         cover: AnyView(CoverView(trackId: list.first?.id, seed: p.name, radius: 10)),
-                         play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) {
-                        DownloadButton(list: list)
-                        if app.active?.preview != true, app.canManage, !list.isEmpty { FMButton(title: "Convert to album") { converting = p } }
-                        if app.active?.preview != true { FMButton(title: "Delete…", danger: true) { deleting = true } }
+                    Hero(eyebrow: "Playlist", title: p.name, sub: nil, meta: own.map { "From \(externalNames[$0.service] ?? "")" } ?? "\(list.count) songs",
+                         cover: AnyView(CoverView(trackId: mine.first?.id, seed: p.name, radius: 10)),
+                         play: { app.playList(list, at: 0, with: player) }, shuffle: { app.playList(list, at: nil, with: player) }, playable: own == nil) {
+                        if own == nil { DownloadButton(list: mine) }
+                        if !readOnly, app.canManage, !mine.isEmpty { FMButton(title: "Convert to album") { converting = p } }
+                        if !readOnly { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
                     if p.online != nil { StillComing(list: p) }
+                    if p.online != nil, !readOnly, !app.inDecoy { ImportedSongs(list: p) { picking = PickedSong(song: $0) } }
+                    if let own {
+                        EmbedWeb(src: own.src).frame(maxWidth: .infinity).frame(height: 460).clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
                     if list.isEmpty && p.online == nil { Text("Add songs from any list with the ••• button.").foregroundStyle(pal.muted) }
                     LazyVStack {
                         ForEach(list.indices, id: \.self) { i in
-                            TrackRow(list: list, i: i, onRemove: app.active?.preview == true ? nil : { app.removeFromPlaylist(id, at: i) })
+                            let r = rows[i]
+                            TrackRow(list: list, i: i, onPlay: { app.playList(list, at: i, with: player) },
+                                     onFix: readOnly ? nil : fix(r),
+                                     onRemove: readOnly ? nil : { remove(r) })
                         }
                     }
                 }
@@ -902,6 +927,8 @@ struct PlaylistView: View {
         }
         // Back from the album it became: there's no playlist here any more.
         .onAppear { if !app.viewData.playlists.contains(where: { $0.id == id }) { dismiss() } }
+        .sheet(item: $picking) { x in PickSong(id: id, song: x.song) }
+        .task { if app.ytReady == nil { await app.checkDownloader() } }
         .sheet(item: $converting) { p in PlaylistToAlbumSheet(playlist: p, songs: app.resolve(p.tracks)) }
         .alert("Delete \(app.viewData.playlists.first { $0.id == id }?.name ?? "this playlist")?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}
@@ -912,6 +939,15 @@ struct PlaylistView: View {
         } message: {
             Text("The songs stay in your library.")
         }
+    }
+
+    private func fix(_ r: PlaylistRow) -> (() -> Void)? {
+        guard let s = r.song else { return nil }
+        return { picking = PickedSong(song: s) }
+    }
+
+    private func remove(_ r: PlaylistRow) {
+        if let at = r.at { app.removeFromPlaylist(id, at: at) } else { app.changeSongs(id) { $0 == r.song ? nil : $0 } }
     }
 }
 

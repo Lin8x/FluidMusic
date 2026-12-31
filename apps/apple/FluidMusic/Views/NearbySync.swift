@@ -38,7 +38,10 @@ struct NearbySync: View {
             } else if hub {
                 Text("To add another device, open Settings › Sync on it and choose “\(near.me)”.").foregroundStyle(.secondary)
             } else {
-                Text("Open Settings › Sync on your other device too, on the same network. Then choose it here, or choose this one there. No server needed.").foregroundStyle(.secondary)
+                Text("Get the same likes and playlists on your phone and computer.").foregroundStyle(.secondary)
+                Step(n: 1, text: "Open FluidMusic on your other device, on the same Wi-Fi.")
+                Step(n: 2, text: "There, open Settings › Sync.")
+                Step(n: 3, text: "Tap its name when it shows up here.")
             }
             if !hub { list }
             if !err.isEmpty { Text(err).foregroundStyle(.red) }
@@ -90,7 +93,7 @@ struct NearbySync: View {
             if lan.state == .searching {
                 Text("Devices show up here in a few seconds.").foregroundStyle(.secondary)
             } else {
-                Text("Nothing found. Check that both devices are on the same Wi-Fi, that it isn’t a guest network, and that Settings › Sync is open on the other one.").foregroundStyle(.secondary)
+                Text("Nothing found yet. Check that both devices are on the same Wi-Fi, not a guest network, and that Settings › Sync is open on the other one.").foregroundStyle(.secondary)
             }
         }
         Text("This one shows up as “\(near.me)”.").font(.caption).foregroundStyle(.secondary)
@@ -165,7 +168,7 @@ private struct NearbyApprove: View {
                 Section {
                     Text("Check that it shows this number.")
                     Digits(digits: request.digits)
-                    Text("Likes, playlists and settings become the same on both, and nothing you have is lost. They’re kept encrypted on “\(near.me)”, in your profile “\(app.activeProfile?.name ?? "")”, and sync while FluidMusic is open on both.")
+                    Text("Your likes, playlists and settings become the same on both. Nothing you have is lost.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if !err.isEmpty { Text(err).foregroundStyle(.red) }
                     Button(busy ? "Linking…" : "Yes, it’s the same") { yes() }.disabled(busy)

@@ -327,18 +327,7 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(plainLines("One\r\n\r\nTwo "), ["One", "", "Two"])
     }
 
-    // MARK: - Imports and other helpers
-
-    func testImportPlanSkipsMissingAndKnownLikes() {
-        let r = ImportResult(format: "M3U", playlists: [
-            ImportPlaylist(name: "Road trip", items: [ImportItem(title: "A", track_id: 1), ImportItem(title: "B", track_id: nil)]),
-            ImportPlaylist(name: "Nothing here", items: [ImportItem(title: "C", track_id: nil)]),
-        ], likes: [ImportItem(title: "A", track_id: 1), ImportItem(title: "D", track_id: 4), ImportItem(title: "D again", track_id: 4)])
-        let p = importPlan(r, serverKey: "S", existingLikes: ["S|1"], playlists: [0, 1], likes: true)
-        XCTAssertEqual(p.playlists.map { $0.0 }, ["Road trip"])
-        XCTAssertEqual(p.playlists.first?.1, ["S|1"])
-        XCTAssertEqual(p.likes, ["S|4"])
-    }
+    // MARK: - Other helpers
 
     func testFeedLinksAndIds() {
         XCTAssertTrue(looksLikeUrl("https://feeds.example/show.xml"))

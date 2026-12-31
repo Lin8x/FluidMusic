@@ -30,6 +30,8 @@ func saveWay(_ t: Track) -> SaveWay? {
 
 /// The same page however its address is written: a YouTube video's id, or host and path.
 func sourceKey(_ url: String?) -> String? {
+    // A song or playlist from an import that has no page of its own (Bring.swift).
+    if let url, let kind = ["find:", "none:", "import:"].first(where: { url.hasPrefix($0) }) { return url.dropFirst(kind.count).lowercased() }
     guard let url, let u = URLComponents(string: url.trimmingCharacters(in: .whitespaces)), var host = u.host?.lowercased() else { return nil }
     for p in ["www.", "m.", "music."] where host.hasPrefix(p) {
         host = String(host.dropFirst(p.count))

@@ -235,6 +235,7 @@ struct SongMenu: View {
     @Environment(DiscoveryEngine.self) private var discovery
     @Environment(\.pal) private var pal
     let t: Track
+    var onFix: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
     @State private var deleting: DeleteAsk?
     @State private var hiding = false
@@ -260,6 +261,7 @@ struct SongMenu: View {
                 Button { app.openArtist(a) } label: { Label("Go to \(plainName(a.name))", systemImage: "person") }
             }
             NavigationLink(value: t.isLibrary ? Dest.songInfo(t.id) : Dest.foundInfo(t)) { Label(t.isLibrary ? "Song info and edit details" : "Song info", systemImage: "info.circle") }
+            if let onFix { Button("Wrong song? Choose another", action: onFix) }
             if let onRemove { Button("Remove from this playlist", role: .destructive, action: onRemove) }
             if app.canManage && t.isLibrary {
                 Divider()
@@ -289,6 +291,10 @@ struct TrackRow: View {
     var numbered = false
     /// Shown after the artist, instead of the file's format.
     var detail: String? = nil
+    /// What a tap does, when it isn't playing this list from here.
+    var onPlay: (() -> Void)? = nil
+    /// Chooses another song from YouTube for this one.
+    var onFix: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
 
     var body: some View {
@@ -312,10 +318,10 @@ struct TrackRow: View {
             Text(formatTime(t.duration_ms / 1000)).font(.footnote).foregroundStyle(pal.muted).monospacedDigit()
             LikeButton(track: t)
             SaveIcon(track: t)
-            SongMenu(t: t, onRemove: onRemove)
+            SongMenu(t: t, onFix: onFix, onRemove: onRemove)
         }
         .contentShape(Rectangle())
-        .onTapGesture { player.play(list, start: i) }
+        .onTapGesture { if let onPlay { onPlay() } else { player.play(list, start: i) } }
         .accessibilityAddTraits(.isButton)
     }
 }

@@ -333,12 +333,14 @@ struct Settings: Codable, Equatable {
     var nextLoop = true
     /// Back starts the song over when it's more than 3 s in, instead of going to the previous one.
     var backRestarts = false
+    /// The text about risks shown before the first import, once accepted (see Bring.swift).
+    var importAccepted: RisksAccepted?
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case theme, themeCustom, appear, streamQ, volume, normalize, visual, calm, discover, gapless, crossfade, podcastSpeed, lyricsOnline, services
-        case autoplay, nextDownload, nextLoop, backRestarts, blockDeleted
+        case autoplay, nextDownload, nextLoop, backRestarts, blockDeleted, importAccepted
     }
 
     init(from decoder: Decoder) throws {
@@ -364,6 +366,7 @@ struct Settings: Codable, Equatable {
         nextDownload = c.value(.nextDownload, d.nextDownload)
         nextLoop = c.value(.nextLoop, d.nextLoop)
         backRestarts = c.value(.backRestarts, d.backRestarts)
+        importAccepted = try? c.decodeIfPresent(RisksAccepted.self, forKey: .importAccepted)
     }
 }
 

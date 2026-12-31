@@ -415,7 +415,7 @@ struct LinkFromDeviceView: View {
         } else {
             Backdrop {
                 Text("Get your profile from another device").font(.title.bold()).multilineTextAlignment(.center)
-                Text("On a device where you already use FluidMusic, open Settings › Sync, turn on sync, and type this code under “Link another device”.")
+                Text("On a device where you already use FluidMusic, open Settings › Sync, turn on sync, and type this code under “Add another device”.")
                     .multilineTextAlignment(.center).foregroundStyle(pal.muted)
                 if let code {
                     Text(code).font(.system(size: 34, weight: .bold, design: .monospaced))

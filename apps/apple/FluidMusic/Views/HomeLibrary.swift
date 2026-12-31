@@ -205,6 +205,8 @@ struct HomeView: View {
             Text("Add some music to get started.").foregroundStyle(pal.muted)
         } else {
             NoSongsView()
+            let lists = app.libraryItemsNow.filter { $0.kind == .playlist }
+            if !lists.isEmpty { Shelf(title: "Your playlists", items: lists) }
         }
     }
 
