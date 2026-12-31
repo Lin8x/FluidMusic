@@ -403,7 +403,10 @@ struct StillComing: View {
                 if at.live {
                     Text("\(paused == true ? "Downloads are stopped" : "Downloading"): \(at.have) of \(total) songs are here.").foregroundStyle(pal.muted)
                     if app.canManage, let paused {
-                        FMButton(title: paused ? "Continue" : "Stop", primary: paused) { Task { await app.saves.pause(app, !paused) } }
+                        HStack(spacing: 10) {
+                            FMButton(title: paused ? "Continue" : "Stop", primary: paused) { Task { await app.saves.pause(app, !paused) } }
+                            if paused { FMButton(title: "Cancel the rest", danger: true) { Task { await app.saves.cancelRest(app) } } }
+                        }
                     }
                 } else if !brought {
                     Text(at.have > 0 ? "\(left) \(left == 1 ? "song" : "songs") didn't download." : "These songs play from YouTube.")

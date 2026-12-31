@@ -93,6 +93,21 @@ describe('TrackList', () => {
     expect(root.querySelector('[aria-label="Play Static Bloom"]')).not.toBeNull();
   });
 
+  it('has a search over a longer list, and plays what it finds from the whole list', () => {
+    const list = Array.from({ length: 12 }, (_, i) => track(i + 1, i === 7 ? 'Café Lights' : `Tide ${i}`));
+    expect(mount(<TrackList find list={list.slice(0, 5)} />).querySelector('input')).toBeNull();
+    const play: number[] = [];
+    const root = mount(<TrackList find list={list} play={(i) => play.push(i)} />);
+    const box = root.querySelector('input')!;
+    act(() => {
+      box.value = 'cafe';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect([...root.querySelectorAll('.tn')].map((x) => x.textContent)).toEqual(['Café Lights']);
+    act(() => root.querySelector<HTMLButtonElement>('.rp')!.click());
+    expect(play).toEqual([7]);
+  });
+
   it('shows an empty state', () => {
     const root = mount(<TrackList list={[]} />);
     expect(root.textContent).toContain('No songs here yet.');

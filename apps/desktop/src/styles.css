@@ -8767,6 +8767,28 @@ kbd {
   font: inherit;
   font-size: 13px;
 }
+.list-find,
+.missing .as-bar,
+.lib-dl .as-bar {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.list-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 16px;
+}
+.list-find .as-find {
+  flex: 0 1 340px;
+}
+.list-find + .tracks {
+  scroll-margin-top: 60px;
+}
 .as-have {
   display: inline-flex;
   align-items: center;
@@ -9042,6 +9064,42 @@ kbd {
 .choose {
   width: 100%;
 }
+.choose h1 {
+  margin: 0 0 6px;
+}
+.choose-top {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 8px;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.choose-top > .lnk {
+  min-height: 44px;
+}
+.choose-top h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choose-top .as-find {
+  flex: 1 0 100%;
+  max-width: none;
+  height: 44px;
+  border-radius: 22px;
+}
+.choose-top .as-find input {
+  font-size: 16px;
+}
 .choose > :is(.big, .lnk, p) {
   margin: 0 0 14px;
 }
@@ -9116,6 +9174,10 @@ kbd {
   background: var(--card);
 }
 .find-box p {
+  margin: 0;
+}
+.find-box .row-btns {
+  align-items: center;
   margin: 0;
 }
 .find-box .keep-bar {

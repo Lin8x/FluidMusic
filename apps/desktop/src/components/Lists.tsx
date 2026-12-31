@@ -2,7 +2,7 @@ import { openArtist, trackTargets } from '../lib/artistPages';
 import { TrackArtists } from './ArtistLink';
 import { InstrumentalTag } from './Instrumental';
 import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
 import { kindOf } from '../lib/fileKinds';
@@ -10,9 +10,10 @@ import { askDeleteSong } from '../lib/deleteSong';
 import { KIND_GROUPS, canHideFiles, hideAsk, moveOutOfMusic, putBackSong } from '../lib/hidden';
 import { ArtistCover, Cover, TrackCover } from './Cover';
 import { isLibraryTrack, type Album, type Artist, type Track } from '../lib/api';
-import { fmtFormat, fmtTime, trackArtist, trackTitle } from '../lib/format';
+import { fmtFormat, fmtTime, plural, trackArtist, trackTitle } from '../lib/format';
 import { addNext, addToQueue, nowPlaying, playTracks, playing } from '../lib/player';
 import { api, go, showToast } from '../lib/store';
+import { fold } from '../lib/searchFilters';
 import { songMix } from '../lib/discovery';
 import { addToPlaylist, createPlaylist, isLiked, toggleLike, viewData, active } from '../lib/profiles';
 import { downloading, songProgress } from '../lib/downloads';
@@ -240,6 +241,20 @@ export function useRows(total: number): { rows: number; end: RefObject<HTMLDivEl
   return { rows, end: more ? end : null };
 }
 
+/** How long a list has to be to get a search. */
+const FIND_FROM = 10;
+
+/** The places of the songs with these words in their name, artist or album. */
+export function songsWith(list: Track[], words: string): number[] {
+  const want = fold(words).split(/\s+/).filter(Boolean);
+  const out: number[] = [];
+  list.forEach((t, i) => {
+    const hay = want.length ? fold(`${trackTitle(t)} ${t.artist ?? ''} ${t.album ?? ''}`) : '';
+    if (want.every((w) => hay.includes(w))) out.push(i);
+  });
+  return out;
+}
+
 export function TrackList({
   list,
   showAlbum = false,
@@ -248,8 +263,11 @@ export function TrackList({
   onRemove,
   onFix,
   play = (i) => playTracks(list, i),
+  find = false,
 }: {
   list: Track[];
+  /** Has a search over a longer list, which stays in view while you scroll. */
+  find?: boolean;
   showAlbum?: boolean;
   showCover?: boolean;
   numbered?: boolean;
@@ -261,10 +279,13 @@ export function TrackList({
   play?: (index: number) => void;
 }) {
   // A big library draws as you scroll; playing still queues the whole list.
-  const { rows, end } = useRows(list.length);
+  const [words, setWords] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useMemo(() => songsWith(list, words), [list, words]);
+  const { rows, end } = useRows(shown.length);
   const cur = nowPlaying.value;
   if (!list.length) return <div class="empty-s">No songs here yet.</div>;
-  return (
+  const table = (
     <div class={`tracks${showAlbum ? ' with-album' : ''}`} role="table" aria-label="Songs">
       <div class="tr head" role="row">
         <span role="columnheader">#</span>
@@ -274,7 +295,8 @@ export function TrackList({
         <span role="columnheader" class="c-time">Time</span>
         <span />
       </div>
-      {(end ? list.slice(0, rows) : list).map((t, i) => {
+      {(end ? shown.slice(0, rows) : shown).map((i) => {
+        const t = list[i];
         const isCur = cur?.id === t.id;
         return (
           <div
@@ -333,6 +355,35 @@ export function TrackList({
       })}
       {end && <div ref={end} aria-hidden="true" />}
     </div>
+  );
+  if (!find || list.length <= FIND_FROM) return table;
+  return (
+    <>
+      <div class="list-find" ref={box}>
+        <label class="as-find">
+          <Icon name="search" size={14} />
+          <input
+            type="search"
+            placeholder={tr('bring.missingFind')}
+            aria-label={tr('bring.missingFind')}
+            value={words}
+            onInput={(e) => {
+              setWords(e.currentTarget.value);
+              // Far down the list, what's found starts under the search.
+              const page = box.current?.closest('.content');
+              const top = box.current?.nextElementSibling;
+              if (page && top && top.getBoundingClientRect().top < page.getBoundingClientRect().top) top.scrollIntoView({ block: 'start' });
+            }}
+          />
+        </label>
+        {words.trim() && (
+          <span class="sec-s" aria-live="polite">
+            {shown.length ? `${shown.length.toLocaleString()} of ${plural(list.length, 'song')}` : 'No songs match.'}
+          </span>
+        )}
+      </div>
+      {table}
+    </>
   );
 }
 

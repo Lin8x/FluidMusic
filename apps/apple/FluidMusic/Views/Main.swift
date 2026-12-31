@@ -565,7 +565,7 @@ struct AlbumView: View {
                          meta: [d.album.year.map(String.init), d.tracks.first(where: { $0.genre != nil })?.genre, "\(d.tracks.count) songs"].compactMap { $0 }.joined(separator: " · "),
                          cover: AnyView(CoverView(trackId: d.album.cover_track_id, seed: d.album.title, radius: 10)),
                          play: { player.play(d.tracks) }, shuffle: { player.shufflePlay(d.tracks) }) { DownloadButton(list: d.tracks) }
-                    LazyVStack { ForEach(d.tracks.indices, id: \.self) { i in TrackRow(list: d.tracks, i: i, numbered: true, covers: d.album.song_covers == true) } }
+                    SongRows(list: d.tracks) { i in TrackRow(list: d.tracks, i: i, numbered: true, covers: d.album.song_covers == true) }
                 }
                 .padding()
             } else if missing {
@@ -919,7 +919,7 @@ struct LikedView: View {
                      cover: AnyView(RoundedRectangle(cornerRadius: 10).fill(pal.accent).overlay(Image(systemName: "heart.fill").font(.system(size: 64)).foregroundStyle(.white))),
                      play: { player.play(list) }, shuffle: { player.shufflePlay(list) }) { DownloadButton(list: list) }
                 if list.isEmpty { Text("Songs you like show up here. Press the heart next to any song.").foregroundStyle(pal.muted) }
-                LazyVStack { ForEach(list.indices, id: \.self) { i in TrackRow(list: list, i: i) } }
+                SongRows(list: list) { i in TrackRow(list: list, i: i) }
             }
             .padding()
         }
@@ -971,8 +971,8 @@ struct PlaylistView: View {
                         .pickerStyle(.segmented)
                     }
                     if showMissing { MissingSongsView(list: p) { picking = PickedSong(song: $0) } }
-                    LazyVStack {
-                        ForEach(showMissing ? 0..<0 : list.indices, id: \.self) { i in
+                    if !showMissing {
+                        SongRows(list: list) { i in
                             let r = rows[i]
                             TrackRow(list: list, i: i, onPlay: { app.playList(list, at: i, with: player) },
                                      onFix: readOnly ? nil : fix(r),

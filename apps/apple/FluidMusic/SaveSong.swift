@@ -178,6 +178,17 @@ final class SongSaves {
         }
     }
 
+    /// Takes every download still to come off the list.
+    func cancelRest(_ app: AppModel) async {
+        do {
+            try await app.api?.removeSiteDownloads(failed: false)
+            jobs.removeAll(where: \.live)
+            app.showToast("Took them off the list")
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+    }
+
     /// Follows the server's downloads, unless that's already happening.
     func watch(_ app: AppModel) { Task { await follow(app) } }
 

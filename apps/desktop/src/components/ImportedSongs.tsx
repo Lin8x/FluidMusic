@@ -29,9 +29,23 @@ export function ImportedSongs({ p }: { p: Playlist }) {
   return (
     <div class={`find-box${paused || error ? ' off' : ''}`}>
       <p aria-live="polite">{paused ? t('bring.paused', at) : error ? t('bring.stopped', { n: plural(waiting, 'song') }) : t('bring.finding', at)}</p>
-      <button class={`b btn${paused || error ? ' primary' : ''}`} onClick={() => (error ? setAgain(again + 1) : pauseFinding(p.id, !paused))}>
-        {error ? t('bring.again') : paused ? t('bring.continue') : t('bring.stop')}
-      </button>
+      <div class="row-btns">
+        {(paused || error) && (
+          <button
+            class="b lnk bad"
+            onClick={() => {
+              const rest = p.online!.songs.filter(isWaiting);
+              const undo = dropSongs(p.id, rest);
+              showToast(t('bring.canceled', { n: plural(rest.length, 'song') }), { label: t('bring.undo'), run: undo });
+            }}
+          >
+            {t('bring.cancelRest')}
+          </button>
+        )}
+        <button class={`b btn${paused || error ? ' primary' : ''}`} onClick={() => (error ? setAgain(again + 1) : pauseFinding(p.id, !paused))}>
+          {error ? t('bring.again') : paused ? t('bring.continue') : t('bring.stop')}
+        </button>
+      </div>
       <span class="keep-bar" role="progressbar" aria-label={t('bring.finding', at)} aria-valuemin={0} aria-valuemax={total} aria-valuenow={total - waiting}>
         <span style={{ width: `${((total - waiting) / total) * 100}%` }} />
       </span>

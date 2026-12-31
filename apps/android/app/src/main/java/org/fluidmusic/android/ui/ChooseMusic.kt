@@ -85,6 +85,8 @@ internal fun ChooseMusic(r: ImportResult, title: String, onBack: () -> Unit, onB
     val about = stringResource(R.string.choose_about, sizeLine(each.sumOf(::sizeOf)))
     val n = countOf(picked)
     val set = { keys: List<String>, on: Boolean -> c = c.copy(off = if (on) c.off - keys.toSet() else c.off + keys) }
+    // The playlists come back where you left them.
+    val place = androidx.compose.foundation.lazy.rememberLazyListState()
     lists.firstOrNull { it.key == open }?.let { return Songs(it, c, set) { open = null } }
     val back = { if (choosing) choosing = false else onBack() }
     BackHandler(onBack = back)
@@ -99,10 +101,9 @@ internal fun ChooseMusic(r: ImportResult, title: String, onBack: () -> Unit, onB
         ) { onBring(if (choosing) picked else r) }
     }
     val bar: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(12.dp)) { go() } }
-    Page(bar = if (choosing) bar else null) {
+    Page(place, bar = if (choosing) bar else null, top = { BackRow(back) }) {
         item {
             Column(Wide, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BackRow(back)
                 T(title, 28.sp, FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
                 T(stringResource(if (choosing) R.string.choose_open else R.string.choose_ready), 18.sp, FontWeight.Bold)
                 Muted("${lists.size} ${if (lists.size == 1) "playlist" else "playlists"}, ${songCount(countOf(r))}" + if (choosing) "" else ". $about", 15.sp)
@@ -192,20 +193,22 @@ private fun Songs(l: ChoiceList, c: Choice, set: (List<String>, Boolean) -> Unit
     var words by remember(l.key) { mutableStateOf("") }
     val shown = remember(l, words) { searchItems(l.items, words) }
     BackHandler(onBack = done)
-    Page(bar = { Box(Modifier.fillMaxWidth().padding(12.dp)) { BigButton(stringResource(R.string.choose_done), onClick = done) } }) {
-        item {
-            Column(Wide, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Page(bar = { Box(Modifier.fillMaxWidth().padding(12.dp)) { BigButton(stringResource(R.string.choose_done), onClick = done) } }, top = {
+        Column(Wide, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BackRow(done)
-                T(l.name, 22.sp, FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
-                Muted(stringResource(R.string.choose_songsSub), 15.sp)
-                if (LocalTv.current) TvTextField(words, { words = it }, stringResource(R.string.bring_missingFind))
-                else Field(words, { words = it }, stringResource(R.string.bring_missingFind))
-                if (shown.isEmpty()) Muted("No songs match.")
-                else {
+                T(l.name, 18.sp, FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f).semantics { heading() })
+                if (shown.isNotEmpty()) {
                     val all = shown.none { "${l.key}:$it" in c.off }
                     QuietLink(stringResource(if (all) R.string.choose_pickNone else R.string.choose_pickAll)) { set(shown.map { "${l.key}:$it" }, !all) }
                 }
             }
+            if (LocalTv.current) TvTextField(words, { words = it }, stringResource(R.string.bring_missingFind))
+            else Field(words, { words = it }, stringResource(R.string.bring_missingFind))
+        }
+    }) {
+        item {
+            if (shown.isEmpty()) Muted("No songs match.") else Muted(stringResource(R.string.choose_songsSub), 15.sp)
         }
         items(shown) { i ->
             val s = l.items[i]
