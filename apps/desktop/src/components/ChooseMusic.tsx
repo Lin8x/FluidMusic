@@ -1,6 +1,7 @@
 // After an import file is read: one button brings everything. Whoever wants
 // less can choose playlists and songs, a period, an order and a maximum.
-import { useMemo, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ImportResult } from '../lib/api';
 import { MOST, ORDERS, PERIODS, SIZES, choose, chosenAll, countOf, everything, flip, listsOf, searchItems, sizeOf, yearsOf, type Choice, type List } from '../lib/choose';
 import { plural } from '../lib/format';
@@ -10,7 +11,19 @@ import { useRows } from './Lists';
 
 const fmtSize = (bytes: number) => (bytes >= 1e9 ? `${+(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
-export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: ImportResult) => void }) {
+const page = () => document.querySelector('.content');
+
+/** What stays at the top while you scroll: Back, and what's next to it. */
+const Top = ({ onBack, children }: { onBack: () => void; children?: ComponentChildren }) => (
+  <div class="choose-top">
+    <button class="b lnk" onClick={onBack}>
+      <Icon name="back" size={15} /> {t('bring.back')}
+    </button>
+    {children}
+  </div>
+);
+
+export function ChooseMusic({ r, onBring, onBack }: { r: ImportResult; onBring: (r: ImportResult) => void; onBack: () => void }) {
   const [c, setC] = useState<Choice>(() => everything(r));
   const [choosing, setChoosing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -29,10 +42,19 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
     </button>
   );
   const one = lists.find((l) => l.key === open);
+  // Each part starts at its top, and the playlists come back where you left them.
+  const left = useRef(0);
+  useLayoutEffect(() => {
+    if (page()) page()!.scrollTop = open === null && choosing ? left.current : 0;
+  }, [open, choosing]);
+  const openList = (key: string) => {
+    left.current = page()?.scrollTop ?? 0;
+    setOpen(key);
+  };
   if (one)
     return (
       <>
-        <Songs l={one} c={c} set={set} />
+        <Songs l={one} c={c} set={set} onBack={() => setOpen(null)} />
         <div class="choose-go">
           <button class="b btn primary big" onClick={() => setOpen(null)}>
             {t('choose.done')}
@@ -43,12 +65,19 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
   if (!choosing)
     return (
       <>
-        <h2>{t('choose.ready')}</h2>
+        <Top onBack={onBack} />
+        <h1>{t('choose.ready')}</h1>
         <p class="muted">
           {total}. {t('choose.about', { size })}
         </p>
         {go}
-        <button class="b lnk" onClick={() => setChoosing(true)}>
+        <button
+          class="b lnk"
+          onClick={() => {
+            left.current = 0;
+            setChoosing(true);
+          }}
+        >
           {t('choose.open')}
         </button>
       </>
@@ -69,7 +98,8 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
   const allOn = lists.every((l) => !c.off.has(l.key));
   return (
     <>
-      <h2>{t('choose.open')}</h2>
+      <Top onBack={() => setChoosing(false)} />
+      <h1>{t('choose.open')}</h1>
       <p class="muted">{total}</p>
       {years && (
         <>
@@ -107,7 +137,7 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
               </span>
             </label>
             {on && (
-              <button class="b btn sm" onClick={() => setOpen(l.key)} aria-label={`${t('choose.songs')}: ${l.name}`}>
+              <button class="b btn sm" onClick={() => openList(l.key)} aria-label={`${t('choose.songs')}: ${l.name}`}>
                 {t('choose.songs')}
               </button>
             )}
@@ -120,7 +150,7 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
 }
 
 /** One playlist's songs, with a box on each. */
-function Songs({ l, c, set }: { l: List; c: Choice; set: (keys: string[], on: boolean) => void }) {
+function Songs({ l, c, set, onBack }: { l: List; c: Choice; set: (keys: string[], on: boolean) => void; onBack: () => void }) {
   const [words, setWords] = useState('');
   const shown = useMemo(() => searchItems(l.items, words), [l, words]);
   const { rows, end } = useRows(shown.length);
@@ -128,19 +158,24 @@ function Songs({ l, c, set }: { l: List; c: Choice; set: (keys: string[], on: bo
   const allOn = shown.every((i) => !c.off.has(key(i)));
   return (
     <>
-      <h2>{l.name}</h2>
-      <p class="muted">{t('choose.songsSub')}</p>
-      <div class="as-bar">
-        <label class="as-find">
-          <Icon name="search" size={14} />
-          <input type="search" placeholder={t('bring.missingFind')} aria-label={t('bring.missingFind')} value={words} onInput={(e) => setWords(e.currentTarget.value)} />
-        </label>
+      <Top onBack={onBack}>
+        <h1>{l.name}</h1>
         {shown.length > 0 && (
           <button class="b lnk" onClick={() => set(shown.map(key), !allOn)}>
             {t(allOn ? 'choose.pickNone' : 'choose.pickAll')}
           </button>
         )}
-      </div>
+        <label class="as-find">
+          <Icon name="search" size={14} />
+          <input type="search" placeholder={t('bring.missingFind')} aria-label={t('bring.missingFind')} value={words}
+            onInput={(e) => {
+              setWords(e.currentTarget.value);
+              if (page()) page()!.scrollTop = 0;
+            }}
+          />
+        </label>
+      </Top>
+      <p class="muted">{t('choose.songsSub')}</p>
       {!shown.length && <p class="muted">No songs match.</p>}
       {shown.slice(0, rows).map((i) => {
         const s = l.items[i];

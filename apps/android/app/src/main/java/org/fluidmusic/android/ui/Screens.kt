@@ -146,12 +146,13 @@ import org.fluidmusic.android.playback.Playback
 import java.util.Calendar
 
 @Composable
-fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), bar: (@Composable () -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), bar: (@Composable () -> Unit)? = null, top: (@Composable () -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val tv = LocalTv.current
-    // [bar] stays under the list, whatever part of it is on screen.
-    if (bar != null) return Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) { Page(state, null, content) }
-        bar()
+    // [top] and [bar] stay above and under the list, whatever part of it is on screen.
+    if (bar != null || top != null) return Column(Modifier.fillMaxSize()) {
+        if (top != null) Box(Modifier.fillMaxWidth().padding(start = if (tv) 48.dp else 16.dp, end = if (tv) 48.dp else 16.dp, top = if (tv) 24.dp else 8.dp)) { top() }
+        Box(Modifier.weight(1f)) { Page(state, content = content) }
+        bar?.invoke()
     }
     LazyColumn(
         Modifier.fillMaxSize(),

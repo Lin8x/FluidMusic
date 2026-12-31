@@ -197,14 +197,14 @@ export function Bring({ from }: { from?: From }) {
     );
   return (
     <div class="page bring-in" aria-busy={busy}>
-      <button
-        class="b lnk bring-back"
-        disabled={busy}
-        onClick={() => (ready ? setReady(null) : go({ name: 'bring' }))}
-      >
-        <Icon name="back" size={15} /> {t('bring.back')}
-      </button>
-      <h1>{t(`bring.${from}`)}</h1>
+      {!ready && (
+        <>
+          <button class="b lnk bring-back" disabled={busy} onClick={() => go({ name: 'bring' })}>
+            <Icon name="back" size={15} /> {t('bring.back')}
+          </button>
+          <h1>{t(`bring.${from}`)}</h1>
+        </>
+      )}
       {err && (
         <p class="err" role="alert">
           {err}
@@ -217,7 +217,7 @@ export function Bring({ from }: { from?: From }) {
       )}
       {ready && (
         <div class="choose">
-          <ChooseMusic r={ready} onBring={(r) => void run(async () => r, null)} />
+          <ChooseMusic r={ready} onBring={(r) => void run(async () => r, null)} onBack={() => !busy && setReady(null)} />
         </div>
       )}
       {!ready && from === 'spotify' && (

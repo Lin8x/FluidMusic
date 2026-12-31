@@ -19,7 +19,7 @@ const PICS = ['neon', 'salt', 'glass', 'juniper', 'quiet', 'paper'];
 const song = (i) => ({ id: i, t: `${A1[i % 8]} ${A2[(i * 3 + (i >> 3)) % 7]}`, a: WHO[(i * 2) % 5], pic: PICS[(i * 5 + 1) % 6], day: 2019 + (i * 7) % 6 });
 const LISTS = [['Liked songs', 120], ['Road trip', 48], ['Rainy days', 36], ['Gym', 36]].map(([n, c], l) => ({ n, songs: Array.from({ length: c }, (_, i) => song(i + l * 11)) }));
 const TOTAL = LISTS.reduce((n, l) => n + l.songs.length, 0);
-const fresh = () => ({ found: 0, run: true, tab: 'songs', gone: [], again: 0, words: '', sort: 'Playlist order', dl: 0, dlRun: true, failed: [5, 11], choosing: false, open: -1, period: 'any', order: 'same', most: 0, size: 0, dlWords: '', dlGone: [], off: new Set(), toast: null, picking: null });
+const fresh = () => ({ found: 0, run: true, tab: 'songs', gone: [], again: 0, words: '', sort: 'Playlist order', dl: 0, dlRun: true, failed: [5, 11], choosing: false, open: -1, period: 'any', order: 'same', most: 0, size: 0, dlWords: '', listWords: '', dlGone: [], off: new Set(), toast: null, picking: null });
 const S = { dev: innerWidth < 720 ? 'phone' : 'computer', at: 'get', ...fresh() };
 const N = 120, DL = 24;
 const miss = () => LISTS[0].songs.map((s, i) => ({ ...s, i })).filter((s) => s.i % 9 === 4 && s.i < S.found && !S.gone.includes(s.i));
@@ -46,13 +46,17 @@ const V = {
     const n = S.size ? Math.min(all, Math.floor(S.size / MB)) : all;
     if (S.open >= 0) {
       const l = LISTS[S.open], li = S.open;
-      return `<div class="w"><button class="lnk" data-a="closeList">‹ Back</button><h2 class="t">${l.n}</h2><p class="m">Untick the songs you don’t want.</p>
-        ${l.songs.slice(0, 40).map((s, i) => `<div class="li"><label><input type="checkbox" data-off="${li}:${i}"${S.off.has(`${li}:${i}`) ? '' : ' checked'}><span class="tx"><b>${s.t}</b><small>${s.a} · added ${s.day}</small></span></label></div>`).join('')}</div>
+      const w = S.listWords.toLowerCase().trim(), shown = l.songs.map((s, i) => ({ s, i })).filter(({ s }) => `${s.t} ${s.a}`.toLowerCase().includes(w));
+      const every = shown.every(({ i }) => !S.off.has(`${li}:${i}`));
+      return `<div class="w"><div class="top"><div class="row"><button class="lnk" data-a="closeList">‹ Back</button><b class="nm">${l.n}</b>${shown.length ? `<button class="lnk" data-a="tickAll">${every ? 'Untick all' : 'Tick all'}</button>` : ''}</div>
+        <input class="find" id="listWords" type="search" placeholder="Find a song or artist" aria-label="Find a song or artist" value="${esc(S.listWords)}"></div>
+        <p class="m">${shown.length ? 'Untick the songs you don’t want.' : 'No songs match.'}</p>
+        ${shown.map(({ s, i }) => `<div class="li"><label><input type="checkbox" data-off="${li}:${i}"${S.off.has(`${li}:${i}`) ? '' : ' checked'}><span class="tx"><b>${s.t}</b><small>${s.a} · added ${s.day}</small></span></label></div>`).join('')}</div>
         <div class="go w"><button class="big" data-a="closeList">Done</button></div>`;
     }
     if (!S.choosing) return `<div class="w"><h2 class="t">Your music is ready</h2><p class="m">${LISTS.length} playlists, ${songs(TOTAL)}, about ${mb(TOTAL)} if you download them</p>
       <button class="big" data-a="bring">Bring everything</button><br><button class="lnk" data-a="choose" style="margin-top:10px">Choose what to bring</button></div>`;
-    return `<div class="w"><button class="lnk" data-a="unchoose">‹ Back</button><h2 class="t">Choose what to bring</h2>
+    return `<div class="w"><div class="top"><button class="lnk" data-a="unchoose">‹ Back</button></div><h2 class="t">Choose what to bring</h2>
       <div class="set"><label for="period">Songs you added</label>${sel('period', [['any', 'Any time'], ['month', 'In the past month'], ['year', 'In the past year'], ['years5', 'In the past 5 years']])}</div>
       <div class="set"><label for="order">Order</label>${sel('order', [['same', 'Same as now'], ['newest', 'Newest first'], ['oldest', 'Oldest first']])}</div>
       <div class="set"><label for="most">From each playlist</label>${sel('most', [[0, 'All songs'], [25, 'The first 25 songs'], [50, 'The first 50 songs'], [100, 'The first 100 songs']])}</div>
@@ -127,7 +131,8 @@ const A = {
   exportify() { toast('Your browser didn’t open.', 'Copy the link', () => toast('Link copied')); },
   file() { go('ready'); },
   choose() { S.choosing = true; }, unchoose() { S.choosing = false; },
-  openList(i) { S.open = i; }, closeList() { S.open = -1; },
+  openList(i) { S.open = i; S.listWords = ''; },
+  tickAll() { const li = S.open, w = S.listWords.toLowerCase().trim(), k = LISTS[li].songs.flatMap((s, i) => (`${s.t} ${s.a}`.toLowerCase().includes(w) ? [`${li}:${i}`] : [])), on = k.every((x) => !S.off.has(x)); k.forEach((x) => (on ? S.off.add(x) : S.off.delete(x))); }, closeList() { S.open = -1; },
   bring() { go('find'); S.found = 0; S.run = true; S.gone = []; toast('Added your playlists', 'Undo', () => go('ready')); },
   stop() { S.run = false; }, go() { S.run = true; },
   tabSongs() { S.at = 'find'; }, tabMissing() { S.at = 'missing'; },

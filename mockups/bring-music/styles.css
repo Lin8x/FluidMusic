@@ -53,6 +53,10 @@ h3{font-size:18px;margin:18px 0 6px}
 .tx b{font-weight:600}.tx small{color:#A6A6AD;font-size:14px}
 .go{position:sticky;bottom:-26px;background:#131316;padding:12px 0 16px;margin-top:auto}
 .phone .go{bottom:-20px}
+.top{position:sticky;top:-26px;z-index:2;background:#131316;padding:10px 0;margin-top:-10px}
+.phone .top{top:-34px;padding-top:18px}
+.top .find{max-width:none}
+.nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
 .hero{display:flex;gap:22px;align-items:flex-end;margin-bottom:18px}
 .hero>img,.hero>.art{flex:none;width:150px;aspect-ratio:1;border-radius:12px;object-fit:cover}
 .phone .hero>img,.phone .hero>.art{width:92px}
