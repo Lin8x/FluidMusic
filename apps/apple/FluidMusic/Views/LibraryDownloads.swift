@@ -37,6 +37,10 @@ struct LibraryDownloads: View {
                         Button(open ? "Show fewer" : "Show all \(jobs.count)") { open.toggle() }
                             .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
                     }
+                    if jobs.count > 1 {
+                        Button(live > 0 ? "Stop all" : "Clear all") { Task { await downloads.removeAll(app, failed: live == 0) } }
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
+                    }
                 }
                 ForEach(open ? jobs : Array(jobs.prefix(first))) { j in row(j) }
             }

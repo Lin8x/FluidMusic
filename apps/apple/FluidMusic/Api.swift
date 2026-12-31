@@ -556,6 +556,13 @@ extension Api {
         return r.album
     }
     func removeSiteDownload(_ id: String) async throws { _ = try await request("DELETE", "/api/downloads/\(q(id))") }
+    /// Stops every download still to come, or takes the failed ones off the list.
+    func removeSiteDownloads(failed: Bool) async throws { _ = try await request("DELETE", "/api/downloads?failed=\(failed)") }
+    /// Several songs at once (up to `songsMax`); ones you have, or that are on their way, are skipped.
+    func startSongsDownload(_ songs: [SongToGet]) async throws -> SongsStart {
+        let (_, data, _) = try await request("POST", "/api/downloads/songs", body: try JSONEncoder().encode(SongsRequest(songs: songs)), headers: jsonHeader, timeout: 100)
+        return try JSONDecoder().decode(SongsStart.self, from: data)
+    }
 
     func plugins() async throws -> PluginList { try await get("/api/plugins") }
     func installPlugin(_ id: String) async throws { _ = try await request("POST", "/api/plugins/\(q(id))") }

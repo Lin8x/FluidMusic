@@ -92,6 +92,7 @@ private struct ArtistOnlineView: View {
     let name: String
     @State private var profile: ArtistProfile?
     @State private var merging = false
+    @State private var pick = SongPicker()
 
     var body: some View {
         ScrollView {
@@ -100,11 +101,12 @@ private struct ArtistOnlineView: View {
                     HStack(alignment: .bottom, spacing: 24) { photo(220); info }
                     VStack(alignment: .leading, spacing: 16) { photo(200); info }
                 }
-                if !app.inDecoy { ArtistSongsView(name: name, owned: []) }
+                if !app.inDecoy { ArtistSongsView(name: name, owned: [], pick: pick) }
                 if let albums = profile?.albums, !albums.isEmpty { releases(albums) }
             }
             .padding()
         }
+        .pickBar(pick)
         .environment(\.onArtist, .artistNamed(name))
         .sheet(isPresented: $merging) { MergeArtistsView(name: name, id: nil) }
         .task(id: "\(name)-\(app.inDecoy)") { await loadProfile() }

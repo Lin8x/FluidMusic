@@ -18,13 +18,15 @@ struct SiteJob: Codable, Identifiable, Equatable {
     var error: String?
     /// You already had the song, so it wasn't downloaded again. Older servers don't say.
     var duplicate: Bool?
+    /// The song asked for by name; `url` is empty until it's found.
+    var wanted: SongToGet?
 
-    var name: String { title ?? url }
+    var name: String { title ?? wanted?.title ?? url }
     var live: Bool { state == "queued" || state == "running" }
     var line: String {
         switch state {
         case "queued": "Waiting…"
-        case "running": progress > 0 ? "\(Int(progress))%" : "Starting…"
+        case "running": url.isEmpty ? "Finding it…" : progress > 0 ? "\(Int(progress))%" : "Starting…"
         case "done": "Saved"
         default: error ?? "Didn't work"
         }
@@ -32,6 +34,72 @@ struct SiteJob: Codable, Identifiable, Equatable {
 }
 
 struct SiteJobs: Codable { var jobs: [SiteJob] }
+
+/// A song to download with others: from its page, or found by its name.
+struct SongToGet: Codable, Equatable {
+    var title: String
+    var artist: String?
+    var ms: Int64?
+    /// Its page on YouTube or SoundCloud, when that's known.
+    var url: String?
+    /// Its page in an artist's catalogue.
+    var page: String?
+}
+
+struct SongsRequest: Codable { var songs: [SongToGet] }
+
+/// Several downloads started on your server.
+struct SongsStart: Codable {
+    var count: Int
+    var already: Int
+    var jobs: [SiteJob]
+    var lookups: [Lookup]
+}
+
+/// The most songs one press downloads (server downloader.rs, SONGS_MAX).
+let songsMax = 1000
+
+/// What the message says when several songs start downloading.
+func songsLine(_ count: Int, already: Int) -> String {
+    if count == 0 { return already == 0 ? "Those songs are already downloading" : "You already have those songs" }
+    let skipped = already > 0 ? " (\(already) you already have \(already == 1 ? "is" : "are") skipped)" : ""
+    return "Downloading \(songCount(count))\(skipped)…"
+}
+
+extension ExternalHit {
+    /// Whether your server can download it.
+    var canSave: Bool { service == ServiceIds.youtube || service == ServiceIds.soundcloud }
+    var pickKey: String { "\(service):\(id)" }
+    var toGet: SongToGet? { canSave ? SongToGet(title: title, artist: artist, ms: duration_ms, url: url) : nil }
+}
+
+extension AppModel {
+    /// Whether songs can be downloaded from here at all; turning the downloader on may still be needed.
+    var canDownload: Bool { canManage && ytReady != nil }
+
+    /// False, and says where to turn it on, when the downloader is off.
+    func downloaderOn() -> Bool {
+        if ytReady == true { return true }
+        showToast("Turn on the YouTube downloader on your server first (Settings › Services on your computer).")
+        return false
+    }
+
+    /// Downloads several songs, one after the other. The ones without a page are found by name when their turn comes. True when they started.
+    func downloadSongs(_ songs: [SongToGet]) async -> Bool {
+        guard let api, !songs.isEmpty else { return false }
+        do {
+            let r = try await api.startSongsDownload(Array(songs.prefix(songsMax)))
+            logLookups(r.lookups)
+            showToast(songsLine(r.count, already: r.already))
+            saves.watch(self)
+            return true
+        } catch {
+            let status = (error as? ApiError)?.status
+            showToast(status == 404 || status == 405 ? "Your server needs an update before it can download several songs at once." : error.localizedDescription)
+            return false
+        }
+    }
+}
 
 /// A playlist download started on your server: each song is its own download.
 struct PlaylistStart: Codable, Equatable {
@@ -101,10 +169,25 @@ final class SiteDownloads {
         }
     }
 
+    /// Stops every download still to come, or clears the failed ones.
+    func removeAll(_ app: AppModel, failed: Bool) async {
+        do {
+            try await app.api?.removeSiteDownloads(failed: failed)
+            if !failed { app.showToast("Downloads stopped") }
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+        await load(app)
+    }
+
     /// Starts a failed download again, in place of the failed one.
     func retry(_ app: AppModel, _ j: SiteJob) async {
         do {
-            try await app.api?.startSiteDownload(j.url, video: j.video)
+            if let w = j.wanted, j.url.isEmpty {
+                guard await app.downloadSongs([w]) else { return }
+            } else {
+                try await app.api?.startSiteDownload(j.url, video: j.video)
+            }
             try await app.api?.removeSiteDownload(j.id)
         } catch {
             app.showToast(error.localizedDescription)
