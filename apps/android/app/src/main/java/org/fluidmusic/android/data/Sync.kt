@@ -4,12 +4,14 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,6 +36,7 @@ import org.fluidmusic.vault.syncWrapKey
  * key wrapped for each linked device (X25519 + ML-KEM-768).
  */
 class Sync(private val s: AppState) {
+    /** "off", "syncing", "ok", "error", or "waiting": the device this one syncs with is off or away, which is normal. */
     var status by mutableStateOf("off")
         private set
     private val lock = Mutex()
@@ -50,6 +53,8 @@ class Sync(private val s: AppState) {
             }
         }
         s.onActivated += { s.scope.launch { syncNow() } }
+        // As soon as there's a (new) way to where it syncs.
+        s.scope.launch { snapshotFlow { s.syncConn?.url }.collect { syncNow() } }
         s.scope.launch {
             while (isActive) {
                 delay(60_000)
@@ -80,7 +85,8 @@ class Sync(private val s: AppState) {
 
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
 
-    suspend fun enable() {
+    /** Turns sync on for the active profile. [name] is what the others see. */
+    suspend fun enable(name: String = deviceName()) {
         val a = s.syncApi ?: return
         if (s.active?.mode != "normal") return
         val id = syncNewId()
@@ -90,7 +96,7 @@ class Sync(private val s: AppState) {
         val pub = syncDevicePublic(keys)
         val sealed = syncSeal(key, id, 1u, json.encodeToString(SyncedData.serializer(), toSynced(s.data)))
         a.syncCreate(id, sealed, buildJsonObject {
-            put("id", device); put("name", deviceName()); put("public_key", pub); put("wrapped_key", syncWrapKey(pub, key, id))
+            put("id", device); put("name", name); put("public_key", pub); put("wrapped_key", syncWrapKey(pub, key, id))
         })
         s.replace(s.data.copy(sync = SyncInfo(id, key, 1, device, keys, 1, s.now())))
         status = "ok"
@@ -149,6 +155,11 @@ class Sync(private val s: AppState) {
                 }
                 throw ApiException(0, "Too many changes at once; will try again")
             } catch (e: Exception) {
+                if (s.syncServer?.nearby == true && (e as? ApiException)?.status in listOf(0, 502)) {
+                    setInfo { it.copy(lastError = null) }
+                    status = "waiting"
+                    return@withLock
+                }
                 val msg = when ((e as? ApiException)?.status) {
                     403 -> "This device was removed from sync"
                     0 -> e.message ?: "Can't reach the server"
@@ -199,10 +210,11 @@ class Sync(private val s: AppState) {
         return d.take(16).joinToString("") { "%02x".format(it) }
     }
 
-    suspend fun approve(link: PendingLink) {
+    /** Adds the new device, and returns its id in the sync space. */
+    suspend fun approve(link: PendingLink): String {
         syncNow()
-        val a = s.syncApi ?: return
-        val info = s.data.sync ?: return
+        val a = s.syncApi ?: throw ApiException(0, "Can't reach the server")
+        val info = s.data.sync ?: throw ApiException(0, "Sync is off")
         val id = linkDeviceId(link.code, link.publicKey)
         try {
             a.syncAddDevice(info.id, info.device, info.epoch, buildJsonObject {
@@ -213,6 +225,7 @@ class Sync(private val s: AppState) {
             if (e.status != 409) throw e
         }
         a.pairAnswer(link.code, buildJsonObject { put("sync", info.id); put("device", id) }.toString())
+        return id
     }
 
     /** On a new device: returns the code to show and a function that waits for approval. */
@@ -221,32 +234,55 @@ class Sync(private val s: AppState) {
         val keys = syncDeviceKeys()
         val pub = syncDevicePublic(keys)
         val code = a.pairStart(pub, deviceName())
-        val wait: suspend () -> Unit = {
-            while (true) {
-                val answer = a.pairTake(code)
-                if (answer != null) {
-                    val o = json.parseToJsonElement(answer).jsonObject
-                    val id = o["sync"]!!.jsonPrimitive.content
-                    val device = o["device"]!!.jsonPrimitive.content
-                    val (w, _) = a.syncMyKey(id, device)
-                    val key = syncUnwrapKey(keys, w, id)
-                    val remote = a.syncGet(id, device)
-                    val sd = json.decodeFromString(SyncedData.serializer(), syncOpen(key, id, remote.epoch.toUInt(), remote.data))
-                    s.importProfile(
-                        sd.profile.name, sd.profile.color, sd.profile.photo,
-                        ProfileData(
-                            settings = sd.settings, likes = sd.likes, playlists = sd.playlists, clock = sd.clock, profileT = sd.profile.t,
-                            stations = sd.stations, podcasts = sd.podcasts, episodes = sd.episodes,
-                            history = sd.history, history_cleared_at = sd.history_cleared_at,
-                            sync = SyncInfo(id, key, remote.epoch, device, keys, remote.version, s.now()),
-                        ),
-                    )
-                    status = "ok"
-                    break
-                }
-                delay(2000)
+        return Triple(code, syncVerificationCode(pub, code)) { importSynced(a, takeKey(a, code, keys)) }
+    }
+
+    /** Asks for a sync space's key through [a], and waits until a device there gives it. */
+    private suspend fun takeKey(a: Api, code: String, keys: String): SyncInfo {
+        while (true) {
+            val answer = a.pairTake(code)
+            if (answer != null) {
+                val o = json.parseToJsonElement(answer).jsonObject
+                val id = o["sync"]!!.jsonPrimitive.content
+                val device = o["device"]!!.jsonPrimitive.content
+                val (w, epoch) = a.syncMyKey(id, device)
+                return SyncInfo(id, syncUnwrapKey(keys, w, id), epoch, device, keys, 0)
             }
+            delay(2000)
         }
-        return Triple(code, syncVerificationCode(pub, code), wait)
+    }
+
+    /**
+     * Joins the sync of a device that just approved this one, which shows it as
+     * [name]. The active profile keeps everything it had: the next sync merges
+     * both. [fresh] makes a new profile instead.
+     */
+    suspend fun join(a: Api, name: String, fresh: Boolean) {
+        val keys = syncDeviceKeys()
+        val code = a.pairStart(syncDevicePublic(keys), name)
+        val info = withTimeoutOrNull(120_000) { takeKey(a, code, keys) } ?: throw ApiException(0, "The other device stopped answering. Try again.")
+        if (fresh) importSynced(a, info) else s.replace(s.data.copy(sync = info))
+    }
+
+    /** Stops syncing this profile here. The other devices go on. */
+    fun leave() {
+        s.replace(s.data.copy(sync = null))
+        status = "off"
+    }
+
+    /** Makes a profile from what's in a sync space. */
+    private suspend fun importSynced(a: Api, info: SyncInfo) {
+        val remote = a.syncGet(info.id, info.device)
+        val sd = json.decodeFromString(SyncedData.serializer(), syncOpen(info.key, info.id, remote.epoch.toUInt(), remote.data))
+        s.importProfile(
+            sd.profile.name, sd.profile.color, sd.profile.photo,
+            ProfileData(
+                settings = sd.settings, likes = sd.likes, playlists = sd.playlists, clock = sd.clock, profileT = sd.profile.t,
+                stations = sd.stations, podcasts = sd.podcasts, episodes = sd.episodes,
+                history = sd.history, history_cleared_at = sd.history_cleared_at,
+                sync = info.copy(epoch = remote.epoch, version = remote.version, lastSynced = s.now()),
+            ),
+        )
+        status = "ok"
     }
 }

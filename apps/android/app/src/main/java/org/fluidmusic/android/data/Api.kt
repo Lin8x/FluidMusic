@@ -230,6 +230,7 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
             .build()
         /** For answers that come only once the server has fetched a whole song. */
         private val patient: OkHttpClient = defaultClient.newBuilder().readTimeout(5, TimeUnit.MINUTES).build()
+        private val waiting: OkHttpClient = defaultClient.newBuilder().readTimeout(12, TimeUnit.MINUTES).build()
         internal val JSON = "application/json".toMediaType()
         private val OCTET = "application/octet-stream".toMediaType()
     }
@@ -684,8 +685,10 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
 
     suspend fun newLinkCode(): LinkCode = json.decodeFromString(call("POST", "/api/link/code").second.decodeToString())
     suspend fun linkRequests(): List<LinkRequest> = get("/api/link/requests")
-    suspend fun approveLink(id: String, permission: String) {
-        call("POST", "/api/link/requests/${enc(id)}/approve", buildJsonObject { put("permission", permission) }.toString().toRequestBody(JSON))
+    /** Returns the linked device's id. */
+    suspend fun approveLink(id: String, permission: String): String {
+        val r = call("POST", "/api/link/requests/${enc(id)}/approve", buildJsonObject { put("permission", permission) }.toString().toRequestBody(JSON))
+        return text(r, "device")
     }
     suspend fun denyLink(id: String) {
         call("POST", "/api/link/requests/${enc(id)}/deny")
@@ -822,6 +825,31 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         ).jsonObject
         return o["version"]!!.jsonPrimitive.content.toLong() to o["epoch"]!!.jsonPrimitive.content.toInt()
     }
+
+    // ---------- devices on the same network (only the library inside the app answers these) ----------
+
+    private fun text(r: Pair<Int, ByteArray>, field: String): String =
+        json.parseToJsonElement(r.second.decodeToString()).jsonObject[field]?.jsonPrimitive?.content ?: ""
+
+    /** Lets other devices find this one for a few seconds more; says who's asking. */
+    suspend fun nearbyVisible(name: String): NearbyVisible =
+        json.decodeFromString(call("POST", "/api/nearby/visible", buildJsonObject { put("name", name) }.toString().toRequestBody(JSON)).second.decodeToString())
+
+    /** Asks the device at [address] to sync; returns the digits both screens show. */
+    suspend fun nearbyLink(address: String, name: String, kind: String): String {
+        val body = buildJsonObject { put("address", address); put("name", name); put("kind", kind) }
+        return text(call("POST", "/api/nearby/link", body.toString().toRequestBody(JSON)), "digits")
+    }
+
+    /** Waits for the yes on the other device, as long as it takes; returns its name. */
+    suspend fun nearbyFinish(): String = text(Api(conn, waiting).call("POST", "/api/nearby/finish"), "name")
+    suspend fun nearbyOpen(): NearbyWay = json.decodeFromString(call("POST", "/api/nearby/open").second.decodeToString())
+    suspend fun nearbyForget() {
+        call("DELETE", "/api/nearby/link")
+    }
+
+    /** The sync key a newly linked [device] asks for, once it does. */
+    suspend fun nearbyPair(device: String): NearbyPair? = get("/api/nearby/pairs?device=${enc(device)}")
 
     suspend fun pairStart(publicKey: String, name: String): String {
         val body = buildJsonObject { put("public_key", publicKey); put("name", name) }

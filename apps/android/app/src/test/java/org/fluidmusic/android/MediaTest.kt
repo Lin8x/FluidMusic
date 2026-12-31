@@ -25,8 +25,8 @@ import org.fluidmusic.android.data.fadeGains
 import org.fluidmusic.android.data.fadeLength
 import org.fluidmusic.android.data.gainFactor
 import org.fluidmusic.android.data.json
-import org.fluidmusic.android.data.lanServer
-import org.fluidmusic.android.data.LanServer
+import org.fluidmusic.android.data.lanHint
+import org.fluidmusic.android.data.LanHint
 import org.fluidmusic.android.data.matched
 import org.fluidmusic.android.data.merge
 import org.fluidmusic.android.data.mergeEpisodes
@@ -415,9 +415,14 @@ class MediaTest {
     @Test
     fun readsTheServersTxtRecord() {
         val txt = mapOf("id" to "abc123".encodeToByteArray(), "name" to "Den Shelf".encodeToByteArray(), "version" to "0.9.0".encodeToByteArray())
-        assertEquals(LanServer("abc123", "Den Shelf", "0.9.0", "http://192.168.1.20:8920"), lanServer(txt, "Den Shelf abc1", "192.168.1.20", 8920))
-        assertEquals("http://[fe80::1]:8920", lanServer(emptyMap(), "x", "fe80::1%wlan0", 8920)!!.url)
-        assertEquals("x", lanServer(mapOf("name" to null), "x", "10.0.0.2", 1)!!.name)
-        assertNull(lanServer(txt, "x", "", 8920))
+        // Every address, because the first one can be a container's that nobody else reaches.
+        assertEquals(
+            LanHint("abc123", "Den Shelf", "0.9.0", false, listOf("http://172.17.0.1:8920", "http://192.168.1.20:8920")),
+            lanHint(txt, "Den Shelf abc1", listOf("172.17.0.1", "192.168.1.20"), 8920),
+        )
+        assertEquals(listOf("http://[fe80::1]:8920"), lanHint(emptyMap(), "x", listOf("fe80::1%wlan0"), 8920)!!.urls)
+        assertEquals("x", lanHint(mapOf("name" to null), "x", listOf("10.0.0.2"), 1)!!.name)
+        assertTrue(lanHint(mapOf("app" to "1".encodeToByteArray()), "x", listOf("10.0.0.2"), 1)!!.app)
+        assertNull(lanHint(txt, "x", listOf(""), 8920))
     }
 }

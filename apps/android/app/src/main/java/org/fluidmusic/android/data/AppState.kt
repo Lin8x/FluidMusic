@@ -114,7 +114,9 @@ class AppState(private val ctx: Context) {
     }
 
     /** Where sync, server backups and Play on go: the music server, or the chosen sync server. */
-    val syncConn by derivedStateOf { conn?.takeIf { !it.local }?.let { usingBackup ?: it } ?: syncServer }
+    val syncConn by derivedStateOf {
+        conn?.takeIf { !it.local }?.let { usingBackup ?: it } ?: if (syncServer?.self == true) conn else syncServer
+    }
     val syncApi by derivedStateOf { syncConn?.let { Api(it) } }
 
     fun connect(c: ServerConn) {
@@ -167,6 +169,10 @@ class AppState(private val ctx: Context) {
             conn = c
             writeSecret("conn", json.encodeToString(ServerConn.serializer(), c))
             refreshLibrary()
+            // The way to the device this one syncs with gets a new address each run too.
+            syncServer?.takeIf { it.nearby && c.local }?.let { s ->
+                runCatching { Api(c).nearbyOpen() }.onSuccess { chooseSyncServer(s.copy(url = it.url, token = it.token)) }
+            }
         } catch (e: Exception) {
             status = ServerStatus.Offline
         }

@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,7 @@ import org.fluidmusic.android.data.ApiException
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.BackupPayload
 import org.fluidmusic.android.data.ServerConn
+import org.fluidmusic.android.data.Nearby
 import org.fluidmusic.android.data.Sync
 import org.fluidmusic.android.data.THEMES
 import org.fluidmusic.android.data.THEME_PARTS
@@ -443,7 +445,7 @@ private fun LockSection() {
 
 /** For music on this device: the server that carries sync, server backups and Play on. */
 @Composable
-private fun SyncServerPicker() {
+internal fun SyncServerPicker() {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
@@ -499,8 +501,33 @@ private fun SyncSection(sync: Sync) {
     var pending by remember { mutableStateOf<Sync.PendingLink?>(null) }
     var err by remember { mutableStateOf("") }
     LaunchedEffect(info?.id, info?.epoch) { devices = runCatching { sync.devices() }.getOrDefault(emptyList()) }
-    if (app.conn?.local == true) SyncServerPicker()
-    SetRow(
+    val ctx = LocalContext.current
+    val near = app.syncServer
+    val nearby = app.conn?.local == true && app.active?.mode == "normal" && (if (near == null) info == null else near.self || near.nearby)
+    var rev by remember { mutableIntStateOf(0) }
+    LaunchedEffect(rev) { if (rev > 0) devices = runCatching { sync.devices() }.getOrDefault(devices) }
+    var server by remember { mutableStateOf(false) }
+    if (nearby && near?.nearby != true) NearbySync(sync) { rev++ }
+    if (near?.nearby == true) {
+        var stopping by remember { mutableStateOf(false) }
+        SetRow(stringResource(R.string.near_with, near.name ?: ""), stringResource(R.string.near_withWhy)) {
+            Btn(stringResource(R.string.near_stop), danger = true) { stopping = true }
+        }
+        if (stopping) Sheet(
+            stringResource(R.string.near_stop), onClose = { stopping = false },
+            yes = stringResource(R.string.near_stop) to {
+                stopping = false
+                app.scope.launch { Nearby(ctx.applicationContext, app, sync).leave() }
+            },
+            no = stringResource(R.string.btn_cancel) to { stopping = false },
+        ) { Muted(stringResource(R.string.near_stopAsk, near.name ?: "")) }
+    }
+    if (app.conn?.local == true && !nearby) SyncServerPicker()
+    if (nearby && near == null) {
+        if (server) SyncServerPicker() else Btn(stringResource(R.string.near_server)) { server = true }
+        return
+    }
+    if (near?.nearby != true || info == null) SetRow(
         "Sync this profile",
         "Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.",
     ) {
@@ -510,28 +537,44 @@ private fun SyncSection(sync: Sync) {
                 return@Toggle
             }
             scope.launch {
-                runCatching { if (info != null) sync.disable() else sync.enable() }.onFailure { app.showToast(it.message ?: "Couldn't change sync") }
+                runCatching {
+                    if (info == null) return@runCatching sync.enable()
+                    sync.disable()
+                    if (near?.self == true) app.chooseSyncServer(null)
+                }.onFailure { app.showToast(it.message ?: "Couldn't change sync") }
             }
         }
     }
     if (info == null) return
-    SetRow(if (sync.status == "syncing") "Syncing…" else if (info.lastError != null) "Sync needs attention" else "Synced", info.lastError) {
+    val waiting = sync.status == "waiting"
+    SetRow(
+        when {
+            sync.status == "syncing" -> "Syncing…"
+            waiting -> stringResource(R.string.near_waiting, near?.name ?: "")
+            info.lastError != null -> "Sync needs attention"
+            else -> "Synced"
+        },
+        if (waiting) stringResource(R.string.near_waitingWhy) else info.lastError,
+    ) {
         Btn("Sync now") { scope.launch { sync.syncNow(); devices = runCatching { sync.devices() }.getOrDefault(devices) } }
     }
     Spacer(Modifier.height(10.dp))
-    T("Linked devices", 15.sp, FontWeight.SemiBold)
+    if (devices.isNotEmpty()) T("Linked devices", 15.sp, FontWeight.SemiBold)
     devices.forEach { d ->
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(d.name + if (d.id == info.device) " · This device" else "", 14.sp, modifier = Modifier.weight(1f))
-            if (d.id != info.device) Btn("Revoke", danger = true) {
+            if (d.id != info.device && near?.nearby != true) Btn("Revoke", danger = true) {
                 scope.launch {
-                    runCatching { sync.revoke(d.id) }.onFailure { app.showToast(it.message ?: "Couldn't revoke") }
+                    runCatching { sync.revoke(d.id); Nearby(ctx.applicationContext, app, sync).forget(d.id) }.onFailure { app.showToast(it.message ?: "Couldn't revoke") }
                     devices = runCatching { sync.devices() }.getOrDefault(devices)
                 }
             }
         }
     }
+    // The one the others sync through decides who's in, and adds devices above.
+    if (near?.nearby == true) return
     Muted("Revoking a device stops it from syncing and rotates your sync keys.")
+    if (near?.self == true) return
     Spacer(Modifier.height(12.dp))
     T("Link another device", 15.sp, FontWeight.SemiBold)
     Muted("On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.")

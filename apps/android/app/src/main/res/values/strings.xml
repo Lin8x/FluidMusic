@@ -271,11 +271,41 @@
     <string name="fp_stale">Your PIN or password changed, so fingerprint unlock was turned off. Type it to unlock.</string>
 
     <!-- Find servers on the network (Connect) -->
-    <string name="lan_looking">Looking for FluidMusic servers on this network…</string>
+    <string name="lan_looking">Looking for FluidMusic on this network…</string>
     <string name="lan_found">On this network</string>
+    <string name="lan_none">No FluidMusic servers found on this network. Type the address instead.</string>
+    <string name="lan_again">Look again</string>
     <string name="lan_version">version %1$s</string>
     <string name="lan_chosen">Chosen</string>
     <string name="lan_hint">Pick one to fill in its address, then add a token from it.</string>
+    <string name="lan_tapToLink">Tap to link</string>
+    <string name="lan_ask">Android needs your OK before FluidMusic can reach your other devices on this network.</string>
+    <string name="lan_allow">Allow</string>
+    <string name="near_title">Sync with your other devices</string>
+    <string name="near_how">Open Settings › Sync on your other device too, on the same network. Then choose it here, or choose this one there. No server needed.</string>
+    <string name="near_more">To add another device, open Settings › Sync on it and choose “%1$s”.</string>
+    <string name="near_fresh">On the device where you already use FluidMusic, open Settings › Sync, on the same network. Then choose it here.</string>
+    <string name="near_useServer">My profile is on a server</string>
+    <string name="near_me">This one shows up as “%1$s”.</string>
+    <string name="near_tap">Tap to sync</string>
+    <string name="near_asking">Asking…</string>
+    <string name="near_wait">Devices show up here in a few seconds.</string>
+    <string name="near_none">Nothing found. Check that both devices are on the same Wi-Fi, that it isn’t a guest network, and that Settings › Sync is open on the other one.</string>
+    <string name="near_blocked">A firewall on “%1$s” blocks this device. Choose “%2$s” on “%1$s” instead.</string>
+    <string name="near_same">Does “%1$s” show this number?</string>
+    <string name="near_sameWhy">If it does, choose “Yes, it’s the same” on “%1$s”. This one goes on by itself.</string>
+    <string name="near_ask">Sync with “%1$s”?</string>
+    <string name="near_check">Check that it shows this number.</string>
+    <string name="near_what">Likes, playlists and settings become the same on both, and nothing you have is lost. They’re kept encrypted on “%2$s”, in your profile “%1$s”, and sync while FluidMusic is open on both.</string>
+    <string name="near_linking">Linking…</string>
+    <string name="near_syncing">Syncing with “%1$s”</string>
+    <string name="near_with">Syncs with “%1$s”</string>
+    <string name="near_withWhy">While FluidMusic is open on both, on the same network. Changes wait until then.</string>
+    <string name="near_stop">Stop syncing</string>
+    <string name="near_stopAsk">Stop syncing with “%1$s”? Everything stays on this device.</string>
+    <string name="near_waiting">Waiting for “%1$s”</string>
+    <string name="near_waitingWhy">It syncs when FluidMusic is open on both, on the same network.</string>
+    <string name="near_server">Use a FluidMusic server instead</string>
 
     <!-- Settings › Server for admins -->
     <string name="server_folders">Music folders</string>
@@ -481,6 +511,7 @@
     <string name="link_openThere">Open FluidMusic on the new device</string>
     <string name="link_openThereWhy">Choose “Link to a server” there. Then show it this code.</string>
     <string name="link_showCode">Show the code</string>
+    <string name="link_pick">At home, choose this server in its list. If it isn’t there, type this:</string>
     <string name="link_typeThis">Type this on the new device</string>
     <string name="link_address">Address</string>
     <string name="link_code">Code</string>
