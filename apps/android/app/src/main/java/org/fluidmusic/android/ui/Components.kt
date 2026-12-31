@@ -340,7 +340,7 @@ fun VocalsChips(any: Boolean, value: Vocals?, change: (Vocals?) -> Unit) {
 }
 
 @Composable
-fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: String? = null, play: () -> Unit = { Playback.playTracks(list, i) }, onFix: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
+fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, covers: Boolean = !numbered, detail: String? = null, play: () -> Unit = { Playback.playTracks(list, i) }, onFix: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
     val app = LocalApp.current
     val t = list[i]
     val cur = Playback.current?.id == t.id
@@ -354,9 +354,8 @@ fun TrackRow(list: List<Track>, i: Int, numbered: Boolean = false, detail: Strin
                 if (cur && Playback.playing) Icon(Icons.Filled.PlayArrow, null, tint = P.pal.accentInk.color())
                 else Muted("${t.track_no ?: (i + 1)}")
             }
-        } else {
-            TrackCover(t, 44.dp)
         }
+        if (covers) TrackCover(t, 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(t.displayTitle, 15.sp, FontWeight.SemiBold, if (cur) P.pal.accentInk.color() else P.pal.ink.color(), maxLines = 1)

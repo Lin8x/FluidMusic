@@ -176,7 +176,7 @@ export function AlbumPage({ id }: { id: number }) {
           </div>
         </div>
       </div>
-      <TrackList list={d.tracks} numbered showCover={false} />
+      <TrackList list={d.tracks} numbered showCover={!!a.song_covers} />
     </div>
   );
 }

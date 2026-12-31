@@ -75,6 +75,14 @@ describe('Cover', () => {
 });
 
 describe('TrackList', () => {
+  it('shows covers next to the numbers only for an album made from a playlist', () => {
+    const list = [{ ...track(1, 'Low Tide Letters'), track_no: 4 }];
+    const rows = (covers: boolean) => mount(<TrackList list={list} numbered showCover={covers} />).querySelector('.tr.row')!;
+    expect(rows(false).querySelector('.cover')).toBeNull();
+    expect(rows(true).querySelector('.cover')).not.toBeNull();
+    expect(rows(true).querySelector('.rn')?.textContent).toBe('4');
+  });
+
   it('renders rows with titles, formats and times', () => {
     const root = mount(<TrackList list={[track(1, 'Low Tide Letters'), track(2, 'Static Bloom')]} showAlbum />);
     const rows = root.querySelectorAll('.tr.row');

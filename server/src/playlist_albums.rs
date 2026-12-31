@@ -12,7 +12,7 @@ use axum::Json;
 use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::routing::{get, post};
-use fluidmusic_core::db::{Library, TrackRow};
+use fluidmusic_core::db::{AlbumSummary, Library, TrackRow};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -184,6 +184,40 @@ pub(crate) fn place(links: &Links, library: &[TrackRow], page: &str) -> Option<P
             no: p.no,
         })
     })
+}
+
+/// Notes which of `albums` were made from a playlist, so the apps show each
+/// song's own cover there.
+pub(crate) fn mark(l: &Library, albums: &mut [AlbumSummary]) -> fluidmusic_core::Result<()> {
+    let mut left = Vec::new();
+    for link in load(l)? {
+        let mut found = false;
+        for a in albums.iter_mut().filter(|a| {
+            a.title == link.title && a.album_artist.as_deref() == Some(link.artist.as_str())
+        }) {
+            a.song_covers = true;
+            found = true;
+        }
+        if !found {
+            left.push(link);
+        }
+    }
+    if left.is_empty() || albums.iter().all(|a| a.song_covers) {
+        return Ok(());
+    }
+    // The rest were renamed since (or aren't among these): their songs tell.
+    let library = l.tracks(u32::MAX, 0)?;
+    for link in left {
+        let (title, artist) = link.album(&library);
+        let id = library
+            .iter()
+            .find(|t| on_album(t, &title, &artist))
+            .and_then(|t| t.album_id);
+        for a in albums.iter_mut().filter(|a| Some(a.id) == id) {
+            a.song_covers = true;
+        }
+    }
+    Ok(())
 }
 
 /// The albums made from playlists, read once.

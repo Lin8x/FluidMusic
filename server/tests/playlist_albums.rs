@@ -164,6 +164,22 @@ impl Lib {
         out
     }
 
+    /// The albums whose songs have covers of their own, in the list and on their page.
+    async fn with_song_covers(&self) -> Vec<String> {
+        let v = self.ok("GET", "/api/albums", Value::Null).await;
+        let mut out = Vec::new();
+        for a in v.as_array().unwrap() {
+            let d = self
+                .ok("GET", &format!("/api/albums/{}", a["id"]), Value::Null)
+                .await;
+            assert_eq!(a["song_covers"], d["album"]["song_covers"]);
+            if a["song_covers"] == true {
+                out.push(a["title"].as_str().unwrap().to_owned());
+            }
+        }
+        out
+    }
+
     /// Makes Cedar, Amber and Birch the album "Evening Drive"; Dune is still to come.
     async fn convert(&self) -> Value {
         let ids = [
@@ -224,6 +240,9 @@ async fn a_playlist_becomes_one_album_and_undo_puts_it_back() {
     assert_eq!(file.album_artist.as_deref(), Some("Various Artists"));
     assert_eq!(file.artist.as_deref(), Some("Mira Vale"));
 
+    // Only its songs have covers of their own.
+    assert_eq!(l.with_song_covers().await, ["Evening Drive"]);
+
     let id = r["album"]["id"].as_str().unwrap();
     l.ok(
         "POST",
@@ -232,6 +251,7 @@ async fn a_playlist_becomes_one_album_and_undo_puts_it_back() {
     )
     .await;
     assert_eq!(l.albums().await, before);
+    assert!(l.with_song_covers().await.is_empty());
     let v = l
         .ok(
             "GET",
@@ -311,6 +331,7 @@ async fn a_renamed_album_still_gets_the_playlists_songs() {
         l.albums().await[1],
         album("Night Drive", &["1 Cedar", "2 Amber", "3 Birch", "4 Dune"])
     );
+    assert_eq!(l.with_song_covers().await, ["Night Drive"]);
 }
 
 #[tokio::test]

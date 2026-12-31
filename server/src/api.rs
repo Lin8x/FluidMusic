@@ -273,7 +273,14 @@ async fn cover(_: Auth, State(s): State<AppState>, Path(id): Path<i64>) -> ApiRe
 }
 
 async fn albums(_: Auth, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
-    Ok(Json(s.with_library(|l| l.albums()).await?))
+    Ok(Json(
+        s.with_library(|l| {
+            let mut albums = l.albums()?;
+            crate::playlist_albums::mark(l, &mut albums)?;
+            Ok(albums)
+        })
+        .await?,
+    ))
 }
 
 async fn album(
@@ -281,10 +288,16 @@ async fn album(
     State(s): State<AppState>,
     Path(id): Path<i64>,
 ) -> ApiResult<impl IntoResponse> {
-    s.with_library(move |l| l.album(id))
-        .await?
-        .map(Json)
-        .ok_or_else(|| ApiError::not_found("album"))
+    s.with_library(move |l| {
+        let mut d = l.album(id)?;
+        if let Some(d) = &mut d {
+            crate::playlist_albums::mark(l, std::slice::from_mut(&mut d.album))?;
+        }
+        Ok(d)
+    })
+    .await?
+    .map(Json)
+    .ok_or_else(|| ApiError::not_found("album"))
 }
 
 async fn artists(_: Auth, State(s): State<AppState>) -> ApiResult<impl IntoResponse> {

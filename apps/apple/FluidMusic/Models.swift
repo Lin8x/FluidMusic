@@ -156,6 +156,8 @@ struct Album: Codable, Identifiable, Hashable {
     var track_count: Int
     var duration_ms: Int64
     var cover_track_id: Int64?
+    /// Made from a playlist, so its songs have covers of their own. Missing from older servers.
+    var song_covers: Bool? = nil
 }
 
 struct Artist: Codable, Identifiable, Hashable {
