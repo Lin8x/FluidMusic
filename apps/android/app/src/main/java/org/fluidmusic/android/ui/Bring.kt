@@ -74,6 +74,8 @@ import org.fluidmusic.android.data.importRequest
 import org.fluidmusic.android.data.isLink
 import org.fluidmusic.android.data.MissingSort
 import org.fluidmusic.android.data.countOf
+import org.fluidmusic.android.data.dropSongs
+import org.fluidmusic.android.data.pauseFinding
 import org.fluidmusic.android.data.dropSong
 import org.fluidmusic.android.data.lookAgain
 import org.fluidmusic.android.data.risksAccepted
@@ -335,18 +337,26 @@ internal fun ImportedSongs(p: Playlist) {
     val left = songs.count { it.waiting }
     var again by remember(p.id) { mutableIntStateOf(0) }
     val youtube = app.settings.usable(ServiceIds.YOUTUBE)
-    LaunchedEffect(p.id, again, left > 0, youtube, app.api) { if (left > 0) Finder.run(app, p.id) }
-    val stopped = Finder.stopped == p.id
+    LaunchedEffect(p.id, again, left > 0, youtube, app.api, p.online.paused) { if (left > 0 && !p.online.paused) Finder.run(app, p.id) }
+    val total = songs.size
+    val paused = p.online.paused
+    val stopped = !paused && Finder.stopped == p.id
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (left > 0) {
             Muted(
                 when {
                     !youtube -> stringResource(R.string.bring_ytOff)
                     stopped -> stringResource(R.string.bring_stopped, songCount(left))
-                    else -> stringResource(R.string.bring_finding, "$left")
+                    else -> stringResource(if (paused) R.string.bring_paused else R.string.bring_finding, "${total - left}", "$total")
                 },
             )
-            if (stopped && youtube) Btn(stringResource(R.string.bring_again)) { again++ }
+            if (youtube) {
+                ProgressLine((total - left) / total.toFloat())
+                val off = paused || stopped
+                Btn(stringResource(if (stopped) R.string.bring_again else if (paused) R.string.bring_continue else R.string.bring_stop), primary = off) {
+                    if (stopped) again++ else app.pauseFinding(p.id, !paused)
+                }
+            }
         }
     }
 }
@@ -368,7 +378,17 @@ internal fun LazyListScope.missingSongs(id: String, s: MissingState, total: Int,
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MissingSort.entries.forEach { x -> FilterChipB(x.label, s.sort == x) { s.sort = x } }
             }
-            if (app.settings.usable(ServiceIds.YOUTUBE)) Btn(stringResource(R.string.bring_missingAgain)) { app.changeSongs(id, ::lookAgain) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (app.settings.usable(ServiceIds.YOUTUBE)) Btn(stringResource(R.string.bring_missingAgain), primary = true) {
+                    app.changeSongs(id, ::lookAgain)
+                    app.pauseFinding(id, false)
+                }
+                if (shown.isNotEmpty()) Btn(if (s.words.isBlank()) stringResource(R.string.bring_removeAll) else stringResource(R.string.bring_removeSome, "${shown.size}"), danger = true) {
+                    val undo = app.dropSongs(id, shown)
+                    s.words = ""
+                    app.showToast("Removed ${songCount(shown.size)}", undo)
+                }
+            }
             if (s.words.isNotBlank()) Muted("${shown.size} of ${songCount(total)}")
         }
     }

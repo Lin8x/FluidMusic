@@ -206,6 +206,33 @@ fun AppState.dropSong(id: String, song: OnlineSong): () -> Unit {
     return { if (at >= 0) edit { l -> l.take(at) + song + l.drop(at) } }
 }
 
+/** Takes songs out of a playlist, and returns what puts them back in their places. */
+fun AppState.dropSongs(id: String, songs: List<OnlineSong>): () -> Unit {
+    val gone = songs.toSet()
+    val old = viewData.playlists.firstOrNull { it.id == id }?.online?.songs.orEmpty()
+    changeSongs(id) { s -> s.takeIf { it !in gone } }
+    return {
+        update { d ->
+            d.copy(playlists = d.playlists.map { p -> if (p.id == id && p.online != null) p.copy(online = p.online.copy(songs = putBack(old, gone, p.online.songs))) else p })
+        }
+    }
+}
+
+/** [gone] back where they were in [old], among the songs there are [now]; those may have changed meanwhile. */
+fun putBack(old: List<OnlineSong>, gone: Set<OnlineSong>, now: List<OnlineSong>): List<OnlineSong> {
+    val rest = ArrayDeque(now)
+    return old.mapNotNull { if (it in gone) it else rest.removeFirstOrNull() } + rest
+}
+
+/** Stops finding a playlist's songs for now, or goes on where it stopped. */
+fun AppState.pauseFinding(id: String, paused: Boolean) = update { d ->
+    d.copy(playlists = d.playlists.map { p -> if (p.id == id && p.online != null) p.copy(online = p.online.copy(paused = paused)) else p })
+}
+
+/** Its songs that play from YouTube, to save in your library. */
+fun toSave(p: Playlist): List<SongToGet> = p.online?.songs.orEmpty().filter { it.key == null && !it.title.isNullOrEmpty() && videoId(it.url) != null }
+    .map { SongToGet(it.title.orEmpty(), it.artist, it.ms, it.url) }
+
 /** Changes songs of a playlist, wherever they are in it by now. Null takes one out. */
 fun AppState.changeSongs(id: String, f: (OnlineSong) -> OnlineSong?) = update { d ->
     d.copy(playlists = d.playlists.map { p -> if (p.id == id && p.online != null) p.copy(online = p.online.copy(songs = p.online.songs.mapNotNull(f))) else p })
@@ -227,7 +254,7 @@ object Finder {
             while (true) {
                 val api = app.api ?: return
                 if (!app.settings.usable(ServiceIds.YOUTUBE)) return
-                val todo = app.viewData.playlists.firstOrNull { it.id == id }?.online?.songs?.filter { it.waiting }?.distinctBy { it.url }?.take(BATCH).orEmpty()
+                val todo = app.viewData.playlists.firstOrNull { it.id == id }?.online?.takeIf { !it.paused }?.songs?.filter { it.waiting }?.distinctBy { it.url }?.take(BATCH).orEmpty()
                 if (todo.isEmpty()) return
                 val r = api.findSongs(todo.map { s -> WantedSong(s.title ?: "", s.artist, s.ms, s.url.takeIf { videoId(it) != null }) })
                 org.fluidmusic.android.playback.Playback.discovery?.log(r.lookups)

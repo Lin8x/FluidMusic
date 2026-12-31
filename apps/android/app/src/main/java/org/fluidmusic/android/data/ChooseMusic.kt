@@ -13,6 +13,19 @@ enum class ImportOrder { Same, Newest, Oldest }
 /** The most songs from each playlist; 0 is all of them. */
 val MOST_SONGS = listOf(0, 25, 50, 100, 250, 500, 1000)
 
+/** The most all songs take together once they're downloaded, in MB; 0 is no limit. */
+val SIZE_LIMITS = listOf(0, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000)
+
+/** About what songs take: sound from YouTube is around 128 kbit a second. One you already have takes nothing. */
+fun sizeOf(items: List<ImportItem>): Long = items.sumOf { if (it.track_id != null) 0L else (it.ms?.takeIf { ms -> ms > 0 } ?: 210_000L) * 16 }
+
+/** A size for people: "850 MB", "3.4 GB". */
+fun sizeLine(bytes: Long): String = if (bytes >= 1_000_000_000) {
+    String.format(java.util.Locale.US, "%.1f", bytes / 1e9).removeSuffix(".0") + " GB"
+} else {
+    "${Math.round(bytes / 1e6)} MB"
+}
+
 /**
  * [from] and [to] are the years of [Period.Between], both included. [off] is
  * what's left out: lists by their key ("2"), and songs in them ("2:15").
@@ -23,6 +36,8 @@ data class Choice(
     val to: Int = 0,
     val order: ImportOrder = ImportOrder.Same,
     val most: Int = 0,
+    /** One of [SIZE_LIMITS]. */
+    val size: Int = 0,
     val off: Set<String> = emptySet(),
 )
 
@@ -68,11 +83,27 @@ fun chosen(l: ChoiceList, c: Choice, today: LocalDate = LocalDate.now()): List<I
     return if (c.most > 0) sorted.take(c.most) else sorted
 }
 
+/** The songs of every list that come along, by list, up to the size limit. */
+fun chosenAll(lists: List<ChoiceList>, c: Choice, today: LocalDate = LocalDate.now()): List<List<ImportItem>> {
+    var left = if (c.size > 0) c.size * 1_000_000L else Long.MAX_VALUE
+    return lists.map { l ->
+        // The first that doesn't fit ends it.
+        chosen(l, c, today).takeWhile { s ->
+            if (left >= 0) left -= sizeOf(listOf(s))
+            left >= 0
+        }
+    }
+}
+
 /** The file with only what was chosen. */
-fun choose(r: ImportResult, c: Choice, today: LocalDate = LocalDate.now()): ImportResult = r.copy(
-    likes = chosen(ChoiceList("likes", "", r.likes), c, today),
-    playlists = r.playlists.mapIndexed { i, p -> p.copy(items = chosen(ChoiceList("$i", "", p.items), c, today)) }.filter { it.items.isNotEmpty() },
-)
+fun choose(r: ImportResult, c: Choice, today: LocalDate = LocalDate.now()): ImportResult {
+    val lists = listsOf(r, "")
+    val got = lists.map { it.key }.zip(chosenAll(lists, c, today)).toMap()
+    return r.copy(
+        likes = got["likes"].orEmpty(),
+        playlists = r.playlists.mapIndexed { i, p -> p.copy(items = got["$i"].orEmpty()) }.filter { it.items.isNotEmpty() },
+    )
+}
 
 fun countOf(r: ImportResult): Int = r.likes.size + r.playlists.sumOf { it.items.size }
 

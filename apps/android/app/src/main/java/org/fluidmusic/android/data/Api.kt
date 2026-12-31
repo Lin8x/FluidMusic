@@ -71,7 +71,12 @@ data class DownloadTool(
 )
 
 @Serializable
-data class SiteDownloads(val tool: DownloadTool, val jobs: List<PhoneJob> = emptyList())
+data class SiteDownloads(
+    val tool: DownloadTool,
+    val jobs: List<PhoneJob> = emptyList(),
+    /** They're stopped for now. Null on a server that can't do that. */
+    val paused: Boolean? = null,
+)
 
 @Serializable
 data class LibraryFolder(val path: String, val from_config: Boolean = false, val songs: Int = 0, val exists: Boolean = true, val writable: Boolean = false, val readable: Boolean = true)
@@ -364,6 +369,14 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
 
     /** Stops every download still to come, or takes the failed ones off the list. */
     suspend fun removeSiteDownloads(failed: Boolean) { call("DELETE", "/api/downloads?failed=$failed") }
+
+    /** Stops the downloads for now, or goes on with them. The server remembers it, and the songs still to come. */
+    suspend fun pauseSiteDownloads(paused: Boolean) {
+        call("POST", "/api/downloads/pause", buildJsonObject { put("paused", paused) }.toString().toRequestBody(JSON))
+    }
+
+    /** Starts every failed download again. */
+    suspend fun retrySiteDownloads() { call("POST", "/api/downloads/retry", "{}".toRequestBody(JSON)) }
 
     /** Several songs at once (up to [SONGS_MAX]); ones you have, or that are on their way, are skipped. */
     suspend fun startSongsDownload(songs: List<SongToGet>): SongsStart {

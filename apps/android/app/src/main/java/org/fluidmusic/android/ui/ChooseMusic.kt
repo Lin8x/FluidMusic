@@ -47,6 +47,10 @@ import org.fluidmusic.android.data.Period
 import org.fluidmusic.android.data.choose
 import org.fluidmusic.android.data.chosen
 import org.fluidmusic.android.data.countOf
+import org.fluidmusic.android.data.SIZE_LIMITS
+import org.fluidmusic.android.data.chosenAll
+import org.fluidmusic.android.data.sizeLine
+import org.fluidmusic.android.data.sizeOf
 import org.fluidmusic.android.data.everything
 import org.fluidmusic.android.data.listsOf
 import org.fluidmusic.android.data.searchItems
@@ -77,6 +81,8 @@ internal fun ChooseMusic(r: ImportResult, title: String, onBack: () -> Unit, onB
     val lists = remember(r) { listsOf(r, likes) }
     val years = remember(r) { yearsOf(r) }
     val picked = remember(r, c) { choose(r, c) }
+    val each = remember(lists, c) { chosenAll(lists, c) }
+    val about = stringResource(R.string.choose_about, sizeLine(each.sumOf(::sizeOf)))
     val n = countOf(picked)
     val set = { keys: List<String>, on: Boolean -> c = c.copy(off = if (on) c.off - keys.toSet() else c.off + keys) }
     lists.firstOrNull { it.key == open }?.let { return Songs(it, c, set) { open = null } }
@@ -99,7 +105,7 @@ internal fun ChooseMusic(r: ImportResult, title: String, onBack: () -> Unit, onB
                 BackRow(back)
                 T(title, 28.sp, FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
                 T(stringResource(if (choosing) R.string.choose_open else R.string.choose_ready), 18.sp, FontWeight.Bold)
-                Muted("${lists.size} ${if (lists.size == 1) "playlist" else "playlists"}, ${songCount(countOf(r))}", 15.sp)
+                Muted("${lists.size} ${if (lists.size == 1) "playlist" else "playlists"}, ${songCount(countOf(r))}" + if (choosing) "" else ". $about", 15.sp)
                 if (!choosing) {
                     go()
                     QuietLink(stringResource(R.string.choose_open)) { choosing = true }
@@ -117,6 +123,10 @@ internal fun ChooseMusic(r: ImportResult, title: String, onBack: () -> Unit, onB
                 Pick(stringResource(R.string.choose_most), MOST_SONGS.map { it to it }, c.most, {
                     if (it == 0) stringResource(R.string.choose_noMost) else stringResource(R.string.choose_upTo, "$it")
                 }) { c = c.copy(most = it) }
+                Pick(stringResource(R.string.choose_size), SIZE_LIMITS.map { it to it }, c.size, {
+                    if (it == 0) stringResource(R.string.choose_noSize) else sizeLine(it * 1_000_000L)
+                }) { c = c.copy(size = it) }
+                Muted(about)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     T(stringResource(R.string.choose_lists), 16.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
                     val all = lists.none { it.key in c.off }

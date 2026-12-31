@@ -7,7 +7,18 @@ import org.fluidmusic.android.data.ImportOrder
 import org.fluidmusic.android.data.ImportPlaylist
 import org.fluidmusic.android.data.ImportResult
 import org.fluidmusic.android.data.MissingSort
+import org.fluidmusic.android.data.OnlineList
 import org.fluidmusic.android.data.OnlineSong
+import org.fluidmusic.android.data.PhoneJob
+import org.fluidmusic.android.data.Playlist
+import org.fluidmusic.android.data.SongToGet
+import org.fluidmusic.android.data.againJobs
+import org.fluidmusic.android.data.keptJobs
+import org.fluidmusic.android.data.putBack
+import org.fluidmusic.android.data.sizeLine
+import org.fluidmusic.android.data.sizeOf
+import org.fluidmusic.android.data.toSave
+import org.fluidmusic.android.data.trimJobs
 import org.fluidmusic.android.data.Period
 import org.fluidmusic.android.data.choose
 import org.fluidmusic.android.data.countOf
@@ -57,6 +68,36 @@ class ChooseMusicTest {
         val c = all.copy(period = Period.Between, from = 2022, to = 2019)
         assertEquals(listOf("Glass", "Café"), road(c))
         assertEquals(listOf("Road"), choose(r, c).playlists.map { it.name })
+    }
+
+    @Test
+    fun stopsAtTheSizeLimit() {
+        // About 3.4 MB a song when its length isn't known.
+        val c = choose(r, all.copy(size = 12))
+        assertEquals(1, c.likes.size)
+        assertEquals(listOf(listOf("Glass", "Tide")), c.playlists.map { p -> p.items.map { it.title } })
+        assertEquals(960_000L, sizeOf(listOf(song("A").copy(ms = 60_000), song("B").copy(track_id = 1))))
+        assertEquals(listOf("250 MB", "1 GB", "3.4 GB"), listOf(250_000_000L, 1_000_000_000L, 3_400_000_000L).map(::sizeLine))
+    }
+
+    @Test
+    fun putsRemovedSongsBackInTheirPlaces() {
+        val (a, b, c, d) = listOf("a", "b", "c", "d").map { OnlineSong("none:$it", title = it) }
+        val found = b.copy(url = "https://www.youtube.com/watch?v=abc_DEF-123")
+        assertEquals(listOf(a, found, c, d), putBack(listOf(a, b, c, d), setOf(a, c), listOf(found, d)))
+        assertEquals(
+            listOf(SongToGet("b", null, null, found.url)),
+            toSave(Playlist("1", "P", online = OnlineList("import:1", "s", listOf(a, found, OnlineSong(found.url), found.copy(key = "k"))))),
+        )
+    }
+
+    @Test
+    fun keepsAndRetriesDownloads() {
+        val jobs = listOf("queued", "running", "failed", "done").map { PhoneJob(it, "u", false, state = it, progress = 40f, error = "no") }
+        assertEquals(listOf("queued", "queued", "failed"), keptJobs(jobs).map { it.state })
+        assertEquals(listOf("queued", "running", "queued", "done"), againJobs(jobs).map { it.state })
+        assertEquals(30, trimJobs(List(40) { jobs[3] }).size)
+        assertEquals(40, trimJobs(List(40) { jobs[2] }).size)
     }
 
     @Test
