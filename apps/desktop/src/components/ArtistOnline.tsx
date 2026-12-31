@@ -2,7 +2,7 @@
 // play or save, and what they released. It turns into their page in your
 // library as soon as you save one.
 import { useEffect, useState } from 'preact/hooks';
-import type { ArtistProfile } from '../lib/api';
+import type { ArtistProfile, Track } from '../lib/api';
 import { discoveryAllowed, logLookups } from '../lib/discovery';
 import { artistPictureIds } from '../lib/following';
 import { internet } from '../lib/net';
@@ -11,13 +11,15 @@ import { externalRequest } from '../lib/services';
 import { api, go, settings } from '../lib/store';
 import { canManage } from './ArtistAdd';
 import { MergeInto } from './ArtistEdit';
-import { ArtistSongs } from './ArtistSongs';
+import { ArtistSongs, DownloadArtist } from './ArtistSongs';
 import { Cover, pictures } from './Cover';
 import { FollowButton } from './Follow';
 import { Icon } from './Icon';
 
 /** Answers from this session, so going back to an artist doesn't ask again. */
 const seen = new Map<string, ArtistProfile>();
+/** You have no songs by them; the same list each time, so nothing is worked out again. */
+const NONE: Track[] = [];
 const KIND: Record<string, string> = { single: 'Single', ep: 'EP', album: 'Album' };
 
 export function ArtistOnline({ name }: { name: string }) {
@@ -56,6 +58,7 @@ export function ArtistOnline({ name }: { name: string }) {
           <h1 class="hero-t">{name}</h1>
           <div class="hero-m">No songs in your library</div>
           <div class="row-btns">
+            {canFind && <DownloadArtist name={name} owned={NONE} cls="btn primary" />}
             <FollowButton name={name} />
             {canFind && (
               <button class="b btn" onClick={() => go({ name: 'search', q: name })}>
@@ -85,7 +88,7 @@ export function ArtistOnline({ name }: { name: string }) {
           )}
         </section>
       )}
-      <ArtistSongs name={name} owned={[]} />
+      <ArtistSongs name={name} owned={NONE} />
       {albums.length > 0 && (
         <section>
           <div class="sec-h">

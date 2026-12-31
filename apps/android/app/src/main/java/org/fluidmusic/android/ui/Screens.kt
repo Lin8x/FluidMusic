@@ -144,8 +144,13 @@ import org.fluidmusic.android.playback.Playback
 import java.util.Calendar
 
 @Composable
-fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), bar: (@Composable () -> Unit)? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val tv = LocalTv.current
+    // [bar] stays under the list, whatever part of it is on screen.
+    if (bar != null) return Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { Page(state, null, content) }
+        bar()
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         state,
@@ -331,7 +336,8 @@ fun ArtistScreen(id: Long) {
     val a = d ?: here ?: return Muted("Loading…", modifier = Modifier.padding(32.dp))
     if (a.tracks.isEmpty() && a.albums.isEmpty()) return Muted("Artist not found", 18.sp, Modifier.padding(32.dp))
     val songs = rememberArtistSongs(a.artist.name, a.tracks)
-    Page {
+    val downloads = rememberDownloads()
+    Page(bar = songs.pickBar(downloads)) {
         item {
             Hero(
                 "Artist", a.artist.name, null, "${a.albums.size} albums · ${a.tracks.size} songs",
@@ -356,7 +362,7 @@ fun ArtistScreen(id: Long) {
             }
         }
         // Everything they released, to play or save.
-        if (!app.inDecoy) allSongs(a.artist.name, songs)
+        if (!app.inDecoy) allSongs(a.artist.name, songs, downloads)
         if (a.albums.isNotEmpty()) item { Section("Albums") { AlbumGrid(a.albums) } }
     }
 }
@@ -573,7 +579,24 @@ fun Search(page: SearchPage) {
     }
     val scope = rememberCoroutineScope()
     val downloads = rememberDownloads()
-    Page(page.list) {
+    val pick = page.pick
+    // Everything that can be picked to download.
+    val pickable = if (pick.on) (artistNew + extSongs).filter { it.service in DOWNLOADABLE && owned.copyOf(it) == null }.map { it.pickKey() to it.toGet() } else emptyList()
+    val canPick = canDownload(downloads) && !pick.on
+    val select = {
+        if (downloaderOn(downloads)) {
+            // Every song that can be picked is there to see.
+            openArtist = true
+            openSongs = true
+            pick.start()
+        }
+    }
+    @Composable
+    fun Online(h: ExternalHit) {
+        if (pick.on && h.service in DOWNLOADABLE && owned.copyOf(h) == null) PickRow(pick, h.pickKey(), h.toGet(), h.image, listOfNotNull(h.artist, EXTERNAL_NAMES[h.service]).joinToString(" · "))
+        else ExtRow(h)
+    }
+    Page(page.list, if (pick.on) ({ PickBar(pick, downloads, pickable) }) else null) {
         item {
             T("Search", 28.sp, FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
@@ -623,21 +646,26 @@ fun Search(page: SearchPage) {
         if (artistName != null && artistNew.isNotEmpty()) {
             item {
                 Section("More by $artistName", "Songs you don't have yet") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         FollowButton(artistName)
                         Btn("Artist page") { openArtist(app, ArtistTarget(artistName, libArtist?.id)) }
+                        DownloadArtistButton(artistName, downloads) {
+                            val mine = remember(libArtist?.id, app.visibleTracks) { libArtist?.let { a -> app.artistHere(a.id)?.tracks }.orEmpty() }
+                            rememberArtistSongs(artistName, mine)
+                        }
+                        if (canPick) Btn("Select songs", onClick = select)
                     }
                 }
             }
             val list = if (openArtist) artistNew else artistNew.take(10)
-            items(list.size) { i -> ExtRow(list[i]) }
+            items(list.size) { i -> Online(list[i]) }
             if (artistNew.size > 10) item { SeeMore(openArtist, artistNew.size - 10) { openArtist = !openArtist } }
         }
         if (libFirst) librarySongs()
         if (extSongs.isNotEmpty()) {
-            item { Section("Songs", "From ${extSongs.map { EXTERNAL_NAMES[it.service] ?: it.service }.distinct().joinToString(" and ")}. Save one to keep it in your library") {} }
+            item { Section("Songs", "From ${extSongs.map { EXTERNAL_NAMES[it.service] ?: it.service }.distinct().joinToString(" and ")}. Save one to keep it in your library") { if (canPick && artistNew.isEmpty()) Btn("Select songs", onClick = select) } }
             val list = if (openSongs) extSongs else extSongs.take(8)
-            items(list.size) { i -> ExtRow(list[i]) }
+            items(list.size) { i -> Online(list[i]) }
             if (extSongs.size > 8) item { SeeMore(openSongs, extSongs.size - 8) { openSongs = !openSongs } }
         }
         if (looseCount > 0 && q.trim().length >= 2) item {

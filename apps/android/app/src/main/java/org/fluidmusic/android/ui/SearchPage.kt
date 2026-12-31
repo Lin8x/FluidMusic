@@ -50,12 +50,16 @@ class SearchPage(typed: String, within: Within) {
     var openFree by mutableStateOf(false)
     var openLists by mutableStateOf(false)
 
+    /** Songs picked to download together. */
+    val pick = Picker()
+
     /** How far down the page is. */
     val list = LazyListState()
 
     fun type(v: String) {
         if (v == q) return
         q = v
+        pick.stop()
         filters = Filters()
         allSongs = false
         loose = false

@@ -204,6 +204,21 @@ func artistSongs(_ catalogue: [CatalogueSong], owned: [Track], hits: [ExternalHi
     return list
 }
 
+extension ArtistSong {
+    /// How to download this one, or nil when you have it or it's only on a free music site.
+    var toGet: SongToGet? {
+        if mine != nil { return nil }
+        let page = hit.flatMap { $0.canSave ? $0.url : nil }
+        if page == nil && song == nil { return nil }
+        return SongToGet(title: title, artist: artist, ms: duration_ms, url: page, page: song?.url)
+    }
+}
+
+/// Everything on the list you don't have, newest first; `originals` leaves out remixes, live recordings and the like.
+func allToGet(_ list: [ArtistSong], originals: Bool) -> [SongToGet] {
+    pickSongs(list, SongFilter(originals: originals)).compactMap(\.toGet)
+}
+
 /// The songs that pass the filter, in the order picked. Ones without a date (or plays) go last.
 func pickSongs(_ list: [ArtistSong], _ f: SongFilter) -> [ArtistSong] {
     let words = fold(f.words).lowercased().split(whereSeparator: \.isWhitespace).map(String.init)

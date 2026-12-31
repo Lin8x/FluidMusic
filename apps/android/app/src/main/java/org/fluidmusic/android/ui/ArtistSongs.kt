@@ -59,6 +59,7 @@ import org.fluidmusic.android.data.matchHit
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.pick
 import org.fluidmusic.android.data.plainTitle
+import org.fluidmusic.android.data.toGet
 import org.fluidmusic.android.playback.Playback
 
 /** What's been read of an artist's catalogue; [next] is where to go on, null when that's all. */
@@ -87,6 +88,9 @@ class ArtistSongsState {
     /** No service is on, so there's nowhere to look. */
     internal var off by mutableStateOf(false)
     internal var again by mutableStateOf(0)
+    internal val pick = Picker()
+    /** Every song on show that can be picked to download. */
+    internal val pickable get() = shown.mapNotNull { x -> x.toGet()?.let { x.key to it } }
 
     internal fun change(f: SongFilter) {
         filter = f
@@ -145,7 +149,7 @@ fun rememberArtistSongs(name: String, owned: List<Track>): ArtistSongsState {
 }
 
 /** The heading, the filters and the songs, as rows of the page. */
-fun LazyListScope.allSongs(name: String, s: ArtistSongsState) {
+internal fun LazyListScope.allSongs(name: String, s: ArtistSongsState, d: Downloads) {
     item(key = "all-songs-head") {
         val f = s.filter
         val total = s.list.size
@@ -166,6 +170,10 @@ fun LazyListScope.allSongs(name: String, s: ArtistSongsState) {
                 if (s.off) {
                     Muted("Turn on Free music, YouTube or SoundCloud in Settings › Sources to look for $name's songs online. Only the artist's name is sent.")
                     Btn("Open Sources") { Nav.go(Route.Settings("Services")) }
+                }
+                if (canDownload(d) && s.list.any { it.toGet() != null }) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DownloadArtistButton(name, d) { s }
+                    if (!s.pick.on) Btn("Select songs") { if (downloaderOn(d)) s.pick.start() }
                 }
                 if (total > 0) {
                     Field(f.words, { s.change(f.copy(words = it)) }, "Find a song, album or year")
@@ -193,7 +201,10 @@ fun LazyListScope.allSongs(name: String, s: ArtistSongsState) {
             }
         }
     }
-    items(s.shown.take(s.rows), key = { "song-${it.key}" }) { SongOf(it) }
+    items(s.shown.take(s.rows), key = { "song-${it.key}" }) { x ->
+        val get = if (s.pick.on) x.toGet() else null
+        if (get == null) SongOf(x) else PickRow(s.pick, x.key, get, x.image, listOfNotNull(x.artist, cameOut(x.date).ifEmpty { null }).joinToString(" · "))
+    }
     if (s.shown.size > s.rows) item(key = "all-songs-more") {
         Box(Modifier.tappable { s.rows += 2 * ROWS }.padding(10.dp)) {
             T("Show more (${s.shown.size - s.rows} left)", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color())

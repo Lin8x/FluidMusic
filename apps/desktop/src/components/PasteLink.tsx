@@ -3,7 +3,8 @@
 // When downloads are off it says so, with a way to turn them on.
 import { useEffect, useState } from 'preact/hooks';
 import { downloadPlaylist } from '../lib/playlistDownload';
-import { DOWNLOADABLE, dlJobs, dlTool, jobFor, jobLine, loadSiteDownloads, looksLikeLink, looksLikePlaylist, startPlaylistDownload, startSiteDownload } from '../lib/siteDownloads';
+import type { DownloadJob } from '../lib/api';
+import { DOWNLOADABLE, dlJobs, dlTool, jobFor, jobForPage, jobLine, loadSiteDownloads, looksLikeLink, looksLikePlaylist, startPlaylistDownload, startSiteDownload } from '../lib/siteDownloads';
 import { api, conn, go, me, overlay } from '../lib/store';
 import { Icon } from './Icon';
 
@@ -154,16 +155,21 @@ export function SaveButtons({ service, url }: { service: string; url: string }) 
   );
 }
 
+/** How saving a song is going. */
+export function Saving({ j }: { j: DownloadJob }) {
+  const text = j.state === 'done' ? (j.duplicate ? 'Already in your library' : 'Saved') : j.state === 'running' && j.progress > 0 ? `Saving ${Math.round(j.progress)}%` : 'Saving…';
+  return (
+    <span class="b lnk saving" aria-live="polite">
+      {text}
+    </span>
+  );
+}
+
 /** Save song, then how it's going: Saving 40%, Saved, or already yours. */
-export function SaveSong({ url }: { url: string }) {
-  const j = jobFor(url);
+export function SaveSong({ url, page }: { url: string; page?: string }) {
+  const j = jobFor(url) ?? (page ? jobForPage(page) : undefined);
   if (j && !j.video && j.state !== 'failed') {
-    const text = j.state === 'done' ? (j.duplicate ? 'Already in your library' : 'Saved') : j.state === 'running' && j.progress > 0 ? `Saving ${Math.round(j.progress)}%` : 'Saving…';
-    return (
-      <span class="b lnk saving" aria-live="polite">
-        {text}
-      </span>
-    );
+    return <Saving j={j} />;
   }
   return (
     <button class="b lnk" onClick={() => void startSiteDownload(api.value!, url, false)}>

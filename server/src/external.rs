@@ -2566,6 +2566,10 @@ mod tests {
         );
         assert_eq!(found(want("Low Tide", None)).as_deref(), Some("long"));
         assert_eq!(found(want("High Tide", None)), None);
+        assert_eq!(
+            found(want("Low Tide (feat. Okon)", Some(200_000))).as_deref(),
+            Some("right")
+        );
         // Several artists, and guests in the name.
         let many = |title: &str, artist: &str| {
             found(Wanted {

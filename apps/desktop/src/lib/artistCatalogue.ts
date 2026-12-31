@@ -3,7 +3,7 @@
 // found on your services, as one list to sort and filter. Kept free of the UI
 // so it can be tested; the same rules as Android's ArtistCatalogue.kt and the
 // iPhone app's ArtistCatalogue.swift.
-import type { CatalogueSong, ExternalHit, Track } from './api';
+import type { CatalogueSong, ExternalHit, SongToGet, Track } from './api';
 import { eachOnce } from './artistSongs';
 import { matchHit, plainTitle } from './following';
 import { songKey, songOf } from './owned';
@@ -167,6 +167,22 @@ export function artistSongs(
     by.set(key, { key, title: h.title, artist: h.artist, release: null, date: '', duration_ms: h.duration_ms, rank: 0, image: h.image, hit: h });
   }
   return [...by.values()];
+}
+
+/** Services a download can come from; songs found elsewhere are looked up by name. */
+const SAVABLE = new Set(['youtube', 'soundcloud']);
+
+/** How to download a song on the list, or null when you have it or it's only on a free music site. */
+export function toGet(x: ArtistSong): SongToGet | null {
+  if (x.mine) return null;
+  const url = x.hit && SAVABLE.has(x.hit.service) ? x.hit.url : undefined;
+  if (!url && !x.song) return null;
+  return { title: x.title, artist: x.artist, ms: x.duration_ms, url, page: x.song?.url };
+}
+
+/** Everything on the list you don't have, newest first; `originals` leaves out remixes, live recordings and the like. */
+export function allToGet(list: ArtistSong[], originals: boolean): SongToGet[] {
+  return pickSongs(list, { ...ALL_SONGS, originals }).flatMap((x) => toGet(x) ?? []);
 }
 
 /** Whether it's an instrumental, by its name on the list or your copy's details. */

@@ -611,6 +611,7 @@ struct ArtistView: View {
     @State private var detail: ArtistDetail?
     @State private var merging = false
     @State private var deleting: DeleteAsk?
+    @State private var pick = SongPicker()
     /// The artist was deleted, so this page closes with the sheet.
     @State private var leaving = false
 
@@ -631,7 +632,7 @@ struct ArtistView: View {
                         Text("In your library").font(.title2.bold())
                         ForEach(Array(d.tracks.prefix(10).indices), id: \.self) { i in TrackRow(list: d.tracks, i: i) }
                     }
-                    if !app.inDecoy { ArtistSongsView(name: d.artist.name, owned: d.tracks) }
+                    if !app.inDecoy { ArtistSongsView(name: d.artist.name, owned: d.tracks, pick: pick) }
                     if !d.albums.isEmpty {
                         Text("Albums").font(.title2.bold())
                         AlbumGrid(albums: d.albums)
@@ -644,6 +645,7 @@ struct ArtistView: View {
                 ProgressView().padding(40)
             }
         }
+        .pickBar(pick)
         .environment(\.onArtist, .artist(id))
         .sheet(isPresented: $merging) { MergeArtistsView(name: (detail ?? app.artistHere(id))?.artist.name ?? "", id: id) }
         .sheet(item: $deleting, onDismiss: { if leaving { dismiss() } else { Task { await load() } } }) { ask in
@@ -705,6 +707,8 @@ struct SearchView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(\.pal) private var pal
+    @State private var pick = SongPicker()
+    @State private var downloading: ArtistToGet?
     /// Kept in the app model, so what you typed survives the layout changing with the window.
     private var q: String {
         get { app.searchText }
@@ -724,6 +728,39 @@ struct SearchView: View {
 
     private var myLists: [Playlist] { app.viewData.playlists.filter { nameMatches($0.name, q) } }
     private var foundLists: [ExternalPlaylist] { ext?.playlists ?? [] }
+
+    /// Everything by the artist you searched for, or several of the songs found.
+    private func downloadButtons(_ hits: [ExternalHit]) -> some View {
+        HStack(spacing: 10) {
+            if let a = searchedArtist(hits) {
+                FMButton(title: "Download all songs") { if app.downloaderOn() { downloading = a } }
+                    .accessibilityLabel("Download all songs by \(a.name)")
+            }
+            if !pick.on {
+                FMButton(title: "Select songs") {
+                    guard app.downloaderOn() else { return }
+                    let kept = self.kept
+                    pick.start {
+                        (kept.ext?.results ?? []).filter { kept.vocals.fits($0.instrumental) }
+                            .compactMap { h in h.toGet.map { SongPick(key: h.pickKey, song: $0) } }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The artist whose name you typed, when there is one: in your library, or with songs among the ones found.
+    private func searchedArtist(_ hits: [ExternalHit]) -> ArtistToGet? {
+        if let a = app.libraryArtist(q) { return ArtistToGet(name: a.name, owned: app.artistHere(a.id)?.tracks ?? []) }
+        let want = artistNameKey(q)
+        guard !want.isEmpty else { return nil }
+        for h in hits {
+            if let name = nameParts(h.artist, known: app.knownArtists).compactMap(\.to).first(where: { artistNameKey(plainName($0.name)) == want })?.name {
+                return ArtistToGet(name: plainName(name), owned: [])
+            }
+        }
+        return nil
+    }
 
     /// Your playlists with that name, then the ones on YouTube and other services.
     @ViewBuilder private var playlists: some View {
@@ -793,7 +830,14 @@ struct SearchView: View {
                     let hits = x.results.filter { kept.vocals.fits($0.instrumental) }
                     if !onlyLists && !hits.isEmpty {
                         Text("On other services").font(.title2.bold()).padding(.top, 6)
-                        ForEach(hits) { h in ExternalSongRow(hit: h) }
+                        if app.canDownload && hits.contains(where: \.canSave) { downloadButtons(hits) }
+                        ForEach(hits) { h in
+                            if pick.on, let s = h.toGet {
+                                PickRow(pick: pick, key: h.pickKey, song: s, image: h.image, detail: externalNames[h.service])
+                            } else {
+                                ExternalSongRow(hit: h)
+                            }
+                        }
                     }
                     ForEach(x.sources.filter { $0.error != nil }, id: \.service) { s in
                         Text("\(externalNames[s.service] ?? s.service): \(s.error ?? "")").font(.footnote).foregroundStyle(pal.muted)
@@ -802,7 +846,10 @@ struct SearchView: View {
             }
             .padding()
         }
-        .onChange(of: q) { kept.allLists = false }
+        .pickBar(pick)
+        .sheet(item: $downloading) { a in DownloadArtistSheet(name: a.name, owned: a.owned) }
+        // Other words, other songs.
+        .onChange(of: q) { kept.allLists = false; pick.stop() }
         .task(id: app.canManage) { await app.checkDownloader() }
         .task(id: "ext-\(q)-\(app.inDecoy)") {
             guard !app.inDecoy, let req = app.settings.externalRequest(q), let api = app.api else { kept.ext = nil; kept.extFor = nil; return }

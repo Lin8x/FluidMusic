@@ -178,6 +178,19 @@ export interface DownloadJob {
   error: string | null;
   path: string | null;
   duplicate: boolean;
+  /** A song asked for by name; `url` is empty until the server finds it. */
+  wanted?: { title: string; artist: string | null; ms: number | null; page: string | null };
+}
+
+/** A song to download with others: from its page, or found by its name. */
+export interface SongToGet {
+  title: string;
+  artist: string | null;
+  ms: number | null;
+  /** Its page on YouTube or SoundCloud, when that's known. */
+  url?: string;
+  /** Its page in an artist's catalogue. */
+  page?: string;
 }
 
 /** One of a song's artists. */
@@ -1384,6 +1397,11 @@ export class Api {
     this.req<DownloadJob>("POST", "/api/downloads", { url, video });
   /** Stops a download, or takes a finished or failed one off the list. */
   removeSiteDownload = (id: string) => this.req<{ removed: boolean }>("DELETE", `/api/downloads/${encodeURIComponent(id)}`);
+  /** Stops every download still to come, or takes the failed ones off the list. */
+  removeSiteDownloads = (failed: boolean) => this.req<{ removed: number }>('DELETE', `/api/downloads?failed=${failed}`);
+  /** Several songs at once (up to 1000); ones you have, or that are on their way, are skipped. */
+  startSongsDownload = (songs: SongToGet[]) =>
+    this.req<{ count: number; already: number; jobs: DownloadJob[]; lookups: Lookup[] }>('POST', '/api/downloads/songs', { songs });
   /** Every song of a playlist, each its own download; songs you have are skipped. */
   startPlaylistDownload = (url: string, video: boolean) =>
     this.req<PlaylistStart>(

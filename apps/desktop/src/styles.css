@@ -8140,8 +8140,61 @@ kbd {
   font-weight: 600;
   font-size: 13px;
 }
+/* Picking several songs to download together */
+.pick-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.found-main .pick-box {
+  margin-left: 8px;
+}
+.pick-b {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.found-row.picked,
+.tr.row.picked,
+.tr.row.picked:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+}
+.pick-bar {
+  position: sticky;
+  z-index: 5;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--side);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+}
+.pick-count {
+  flex: 1 0 auto;
+  font-weight: 700;
+}
+/* The count and Select all on one line, the two buttons sharing the next. */
+:root[data-w='compact'] .pick-bar {
+  padding: 12px;
+}
+:root[data-w='compact'] .pick-count {
+  flex-basis: 60%;
+}
+:root[data-w='compact'] .pick-bar .btn {
+  flex: 1;
+  justify-content: center;
+}
 .sec-acts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-left: auto;

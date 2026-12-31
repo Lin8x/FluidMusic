@@ -397,3 +397,46 @@ async fn downloading_the_playlist_again_adds_to_the_album() {
         ]
     );
 }
+
+/// Several songs at once: ones you have, or that are already on the list, are
+/// skipped, and one that can't be looked up by name is refused.
+#[cfg(unix)]
+#[tokio::test]
+async fn downloading_several_songs_skips_the_ones_you_have() {
+    let l = Lib::new().await;
+    let songs = json!([
+        // The same page, and the same name by the same artist.
+        { "title": "Amber", "artist": "Mira Vale", "url": page("a") },
+        { "title": "Birch (Official Video)", "artist": "Low Tide - Topic", "url": page("x") },
+        { "title": "Dune", "artist": "Mira Vale", "url": page("d") },
+        { "title": "Dune", "artist": "Mira Vale", "url": page("d") },
+        { "title": " " },
+    ]);
+    let r = l
+        .ok("POST", "/api/downloads/songs", json!({ "songs": songs }))
+        .await;
+    assert_eq!((&r["count"], &r["already"]), (&json!(1), &json!(2)), "{r}");
+    assert_eq!(r["jobs"][0]["title"], "Dune");
+    assert_eq!(r["lookups"], json!([]));
+    for _ in 0..200 {
+        let (_, v) = l.call("GET", "/api/downloads", "").await;
+        if v["jobs"][0]["state"] == "done" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    l.track("Dune").await;
+    let many: Vec<Value> = (0..1001)
+        .map(|i| json!({ "title": i.to_string() }))
+        .collect();
+    let (st, _) = l
+        .call(
+            "POST",
+            "/api/downloads/songs",
+            json!({ "songs": many }).to_string(),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let r = l.ok("DELETE", "/api/downloads", json!({})).await;
+    assert_eq!(r["removed"], 0);
+}

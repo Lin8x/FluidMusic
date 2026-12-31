@@ -35,6 +35,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.fluidmusic.android.FluidApp
+import org.fluidmusic.android.playback.Playback
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -155,7 +156,49 @@ data class PhoneJob(
     val error: String? = null,
     val path: String? = null,
     val duplicate: Boolean = false,
+    /** The song asked for by name; [url] is empty until it's found. */
+    val wanted: SongToGet? = null,
+) {
+    val name: String get() = title ?: url
+}
+
+/** A song to download with others: from its page, or found by its name. */
+@Serializable
+data class SongToGet(
+    val title: String,
+    val artist: String? = null,
+    val ms: Long? = null,
+    /** Its page on YouTube or SoundCloud, when that's known. */
+    val url: String? = null,
+    /** Its page in an artist's catalogue. */
+    val page: String? = null,
 )
+
+@Serializable
+data class SongsRequest(val songs: List<SongToGet>)
+
+/** Several downloads started on your server. */
+@Serializable
+data class SongsStart(val count: Int = 0, val already: Int = 0, val jobs: List<PhoneJob> = emptyList(), val lookups: List<Lookup> = emptyList())
+
+/** The most songs one press downloads (server downloader.rs, SONGS_MAX). */
+const val SONGS_MAX = 1000
+
+/** What the message says when several songs start downloading. */
+fun songsLine(count: Int, already: Int): String = when {
+    count == 0 && already == 0 -> "Those songs are already downloading"
+    count == 0 -> "You already have those songs"
+    else -> "Downloading $count ${if (count == 1) "song" else "songs"}" +
+        (if (already > 0) " ($already you already have ${if (already == 1) "is" else "are"} skipped)" else "") + "…"
+}
+
+/** The songs of [list] to start: each once, without the ones that are on their way in [jobs]. */
+fun newSongs(list: List<SongToGet>, jobs: List<PhoneJob>): List<SongToGet> {
+    fun key(url: String?, s: SongToGet?) = sourceKey(url?.ifBlank { null }) ?: s?.let { "${artistKey(it.artist)}:${songKey(it.title)}:${(it.ms ?: 0) / 5000}" }
+    val coming = jobs.filter { !it.video && (it.state == "queued" || it.state == "running") }
+        .flatMap { listOfNotNull(key(it.url, it.wanted), it.wanted?.let { w -> key(null, w) }) }.toMutableSet()
+    return list.filter { s -> key(s.url, s)?.let(coming::add) ?: false }
+}
 
 /**
  * What Your Library shows above your songs: the download running now, the
@@ -285,8 +328,8 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
     }
 
     /** Downloads `url` here, then adds it to the library on this phone. */
-    fun start(url: String, video: Boolean, title: String? = null): PhoneJob {
-        val job = PhoneJob(id = java.util.UUID.randomUUID().toString().take(12), url = url.trim(), video = video, title = title)
+    fun start(url: String, video: Boolean, title: String? = null, wanted: SongToGet? = null): PhoneJob {
+        val job = PhoneJob(id = java.util.UUID.randomUUID().toString().take(12), url = url.trim(), video = video, title = title, wanted = wanted)
         jobs.add(0, job)
         // Forget old ones, but never one that's still to come.
         while (jobs.size > 30) jobs.removeAt(jobs.indexOfLast { it.state == "done" || it.state == "failed" }.takeIf { it >= 0 } ?: break)
@@ -294,7 +337,7 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
             running.withLock {
                 if (stopping.remove(job.id)) return@withLock
                 update(job.id) { it.copy(state = "running") }
-                val r = runCatching { run(job) }
+                val r = runCatching { run(if (job.url.isEmpty() && wanted != null) job.copy(url = locate(job.id, wanted)) else job) }
                 stopping.remove(job.id)
                 update(job.id) { j ->
                     r.fold(
@@ -312,6 +355,25 @@ class PhoneDownloader(private val ctx: Context, private val state: AppState) {
     fun remove(job: PhoneJob) {
         if (job.state == "queued" || job.state == "running") stopping.add(job.id)
         jobs.removeAll { it.id == job.id }
+    }
+
+    /** Finds the page of a song asked for by name. YouTube being busy is waited out for a bit. */
+    private suspend fun locate(id: String, w: SongToGet): String {
+        val api = state.api ?: throw IllegalStateException("Open your library first")
+        val req = ExternalRequest("${w.artist.orEmpty()} ${plainTitle(w.title)}".trim(), youtube = true)
+        for (wait in listOf(5_000L, 30_000L, null)) {
+            if (id in stopping) throw IllegalStateException("stopped")
+            val r = runCatching { api.externalSearch(req) }.getOrNull()
+            if (r != null) withContext(Dispatchers.Main) { Playback.discovery?.log(r.lookups) }
+            if (r != null && (r.results.isNotEmpty() || r.sources.none { it.error != null })) {
+                val hit = matchHit(NewSong(artist = w.artist.orEmpty(), title = w.title, date = "", duration_ms = w.ms, url = ""), r.results)
+                    ?: throw IllegalStateException("Couldn't find it on YouTube")
+                update(id) { it.copy(url = hit.url) }
+                return hit.url
+            }
+            if (wait != null) delay(wait)
+        }
+        throw IllegalStateException("YouTube didn't answer; try again in a while")
     }
 
     private suspend fun run(job: PhoneJob): Pair<String, Boolean> {

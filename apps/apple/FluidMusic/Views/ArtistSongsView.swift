@@ -117,7 +117,10 @@ struct ArtistSongsView: View {
     @Environment(\.pal) private var pal
     let name: String
     let owned: [Track]
+    /// The songs being picked to download; the page shows its bar.
+    let pick: SongPicker
     @State private var model = ArtistSongsModel()
+    @State private var asking = false
     @State private var again = 0
 
     var body: some View {
@@ -126,6 +129,12 @@ struct ArtistSongsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("All songs").font(.title2.bold())
                 Text(status(shown.count)).font(.footnote).foregroundStyle(pal.muted)
+            }
+            if app.canDownload && model.list.contains(where: { $0.toGet != nil }) {
+                HStack(spacing: 10) {
+                    FMButton(title: "Download all songs") { if app.downloaderOn() { asking = true } }
+                    if !pick.on { FMButton(title: "Select songs") { select() } }
+                }
             }
             if !model.list.isEmpty { filters }
             ForEach(model.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(pal.muted) }
@@ -138,7 +147,13 @@ struct ArtistSongsView: View {
                 FMButton(title: "Clear filters") { model.filter = SongFilter(sort: model.filter.sort) }
             }
             LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(shown.prefix(model.rows)) { x in ArtistSongRow(x: x) }
+                ForEach(shown.prefix(model.rows)) { x in
+                    if pick.on, let s = x.toGet {
+                        PickRow(pick: pick, key: x.id, song: s, image: x.image, detail: x.date.isEmpty ? nil : cameOut(x.date))
+                    } else {
+                        ArtistSongRow(x: x)
+                    }
+                }
             }
             if shown.count > model.rows {
                 Button("Show more (\(shown.count - model.rows) left)") { model.rows += 2 * ArtistSongsModel.first }
@@ -147,6 +162,13 @@ struct ArtistSongsView: View {
         }
         .task(id: "\(name)-\(app.inDecoy)-\(owned.count)-\(again)") { await model.load(name, owned: owned, app: app) }
         .task(id: app.canManage) { await app.checkDownloader() }
+        .sheet(isPresented: $asking) { DownloadArtistSheet(name: name, model: model) }
+    }
+
+    private func select() {
+        guard app.downloaderOn() else { return }
+        let model = self.model
+        pick.start { pickSongs(model.list, model.filter).compactMap { x in x.toGet.map { SongPick(key: x.id, song: $0) } } }
     }
 
     private func status(_ shown: Int) -> String {
