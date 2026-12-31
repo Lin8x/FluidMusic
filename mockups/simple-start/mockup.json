@@ -1,0 +1,22 @@
+{
+  "name": "simple-start",
+  "title": "FluidMusic simple start",
+  "artifact": "https://claude.ai/artifact/JLaHVJgcpuEcADmYjrsYfy",
+  "status": "draft",
+  "real_source_files": [
+    "apps/desktop/src/views/Intro.tsx",
+    "apps/desktop/src/views/Connect.tsx",
+    "apps/desktop/src/views/FolderSetup.tsx",
+    "apps/desktop/src/views/Profiles.tsx",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/Intro.kt",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/Gates.kt",
+    "apps/android/app/src/main/java/org/fluidmusic/android/ui/MusicSources.kt",
+    "apps/apple/FluidMusic/Views/Intro.swift",
+    "apps/apple/FluidMusic/Views/Gates.swift"
+  ],
+  "files": ["index.html", "styles.css", "app.js"],
+  "notes": [
+    "First start is one welcome screen with one big button. The tour, the name, the PIN and the folder step are no longer part of it.",
+    "Everything shown is made up."
+  ]
+}

@@ -1,0 +1,70 @@
+/* FluidMusic's own look: near-black, white text, indigo #5E5CE6. Sizes inside the device are in em so the TV scales. */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#0B0B0D;color:#F5F5F7;font:16px/1.5 Inter,-apple-system,system-ui,sans-serif;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid #A9A7FF;outline-offset:3px}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px 16px;background:#141416}
+header h1{font-size:16px;margin:0}
+#devs,#cases{display:flex;flex-wrap:wrap;gap:4px}
+#cases{margin-left:auto}
+header button{min-height:44px;padding:0 13px;border-radius:10px;font-weight:600;font-size:14px;color:#C7C7CC}
+header button[aria-pressed=true]{background:#F5F5F7;color:#141416}
+#cases button[aria-pressed=true]{background:#2B2A55;color:#DAD9FF}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:16px}
+footer{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:center;padding:8px 16px 12px;background:#141416}
+footer p{margin:0;font-size:15px;color:#D1D1D6}footer b{color:#fff}
+footer button{min-height:44px;font-weight:600;color:#C9C8FF;padding:0 10px}
+#dev{position:relative;overflow:hidden;background:#101013;display:flex;flex-direction:column;box-shadow:0 0 0 1px #2C2C31}
+#dev.computer,#dev.web{width:100%;max-width:1060px;height:100%;min-height:520px;max-height:700px;border-radius:12px}
+#dev.phone,#dev.iphone{width:370px;max-width:100%;height:100%;min-height:600px;max-height:760px;border-radius:44px;border:9px solid #26262B}
+#dev.tv{width:100%;max-width:1060px;aspect-ratio:16/9;min-height:400px;border:8px solid #1D1D21;border-radius:8px;font-size:clamp(14px,1.7vw,20px)}
+.bar{flex:none;display:flex;align-items:center;justify-content:center;height:38px;background:#1C1C20;font-size:13px;color:#A6A6AD}
+.stat{flex:none;display:flex;justify-content:space-between;padding:12px 26px 6px;font-size:14px;font-weight:600;position:relative;z-index:2}
+.view{flex:1;min-height:0;overflow:auto;position:relative;display:flex;flex-direction:column}
+.big{border-radius:99em;min-height:3.5em;padding:.6em 2.2em;font-weight:700;font-size:1.15em;background:#fff;color:#0B0B0D;width:100%;max-width:19em}
+.big:hover{background:#E4E3FF}
+.big.v{background:#5E5CE6;color:#fff}.big.v:hover{background:#6E6CF0}
+.lnk{min-height:44px;padding:.4em 1em;font-weight:600;color:#D9D8FF}
+.lnk:hover{text-decoration:underline}
+.tv .big:focus,.tv .lnk:focus,.tv .opt:focus{outline:.2em solid #A9A7FF;outline-offset:.2em}
+.wel{align-items:center;text-align:center;padding:1.6em;background:radial-gradient(circle at 18% 22%,#5E5CE6cc,transparent 48%),radial-gradient(circle at 85% 28%,#C2244Fbb,transparent 46%),radial-gradient(circle at 55% 105%,#0A5FC8bb,transparent 52%),#07070C}
+.phone .wel,.iphone .wel{margin-top:-42px;padding-top:58px}
+.wel .in,.ask .in{margin:auto;width:100%;display:flex;flex-direction:column;align-items:center;gap:.55em}
+.ring{position:relative;width:clamp(120px,30%,190px);aspect-ratio:1;margin-bottom:.6em}
+.phone .ring,.iphone .ring{width:190px}
+.ring i{position:absolute;left:50%;top:0;height:50%;width:3px;margin-left:-1.5px;transform-origin:50% 100%}
+.ring i::before{content:"";position:absolute;inset:6% 0 auto;height:var(--h);border-radius:3px;background:linear-gradient(#fff,#fff3)}
+.ring img{position:absolute;inset:27%;width:46%;border-radius:22%}
+.word{font-size:clamp(2.6em,7vw,4.6em);font-weight:900;letter-spacing:-.045em;line-height:1;margin:0}
+.phone .word,.iphone .word{font-size:3.1em}
+.tag{margin:0 0 1em;font-size:1.12em;color:#F0F0F5}
+.ask .in{max-width:27em;padding:1.6em;align-items:stretch;gap:.7em}
+.ask h2{font-size:1.7em;line-height:1.15;margin:0 0 .3em;font-weight:800;text-wrap:balance}
+.ask .big{max-width:none}
+.opt{display:block;text-align:left;width:100%;background:#1F1F23;border-radius:1em;padding:1em 1.2em}
+.opt:hover{background:#2A2A2F}
+.opt b,.opt small{display:block}.opt b{font-size:1.08em}.opt small{color:#B7B7BE;font-size:.94em}
+.opt.v{background:#5E5CE6}.opt.v:hover{background:#6E6CF0}.opt.v small{color:#fff}
+.sys{position:absolute;inset:0;z-index:5;background:#0009;display:flex;align-items:center;justify-content:center;padding:24px}
+.sys div{background:#E9E9EE;color:#141416;border-radius:20px;padding:22px;width:min(330px,100%);text-align:center}
+.sys p{margin:0 0 16px;font-weight:600;font-size:16px}
+.sys button{display:block;width:100%;min-height:48px;border-radius:12px;background:#D5D5DC;font-weight:600;margin-top:8px}
+.home{padding:1.5em clamp(1.1em,3vw,2.2em)}
+.home h2{font-size:1.9em;margin:0 0 .7em;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.home h3{font-size:1.1em;margin:1.4em 0 .6em}
+.play{display:flex;align-items:center;gap:1em;padding:1.1em;border-radius:1.2em;background:linear-gradient(110deg,#5E5CE6,#8A3B8F);text-align:left;width:100%;font-weight:700;font-size:1.1em}
+.play:hover{filter:brightness(1.1)}
+.play svg{flex:none;width:3em}.play small{display:block;font-weight:500;color:#EDEDFF;font-size:.86em}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1em}
+.phone .grid,.iphone .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.8em}
+.grid img{width:100%;aspect-ratio:1;border-radius:.6em;display:block}
+.grid span{display:block;font-size:.88em;font-weight:600;margin-top:.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{background:#1B1B20;border-radius:1.3em;padding:1.5em;display:flex;flex-direction:column;align-items:flex-start;gap:.4em;max-width:36em}
+.card h3{margin:0;font-size:1.35em}.card p{margin:0 0 .7em;color:#D1D1D6}
+.card .lnk{padding-left:.4em}
+.now{flex:none;display:flex;align-items:center;gap:.9em;background:#1F1F25;padding:.7em 1.2em}
+.now img{width:3em;border-radius:.5em}.now b,.now small{display:block}.now small{color:#B7B7BE}
+@media(max-width:700px){#cases{margin-left:0}.computer .grid,.web .grid,.tv .grid{grid-template-columns:repeat(3,minmax(0,1fr))}#dev.tv{aspect-ratio:auto}}
+.ask input{font:inherit;font-size:max(16px,1em);color:inherit;background:#1B1B1F;border:1px solid #55555E;border-radius:.8em;min-height:3.2em;padding:0 1em;width:100%}
