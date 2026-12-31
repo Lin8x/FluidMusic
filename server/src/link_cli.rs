@@ -53,6 +53,8 @@ pub enum Command {
         #[arg(long)]
         undo: bool,
     },
+    /// Give this server a new key. Linked devices follow by themselves.
+    NewKey,
 }
 
 pub async fn run(config: Config, c: Command) -> Res<()> {
@@ -65,6 +67,7 @@ pub async fn run(config: Config, c: Command) -> Res<()> {
         Command::Away { what } => crate::away_cli::run(&config, &links, what).await,
         Command::Devices => devices(&links),
         Command::Revoke { name, undo } => revoke(&links, &name, undo),
+        Command::NewKey => new_key(&links),
     }
 }
 
@@ -293,6 +296,21 @@ fn status(config: &Config, links: &Links) -> Res<()> {
             },
         );
     }
+    Ok(())
+}
+
+fn new_key(links: &Links) -> Res<()> {
+    println!("Linked devices keep working: the old key vouches for the new one.");
+    println!(
+        "If someone may have a copy of the old key, remove and link your devices again too.\n"
+    );
+    if !yes("Make a new key for this server? (y/n) ") {
+        return Err("Nothing was changed.".into());
+    }
+    let key = links.new_key()?;
+    println!("✓ New key made.");
+    println!("{:<18}{}", "Key fingerprint", key.short());
+    println!("Restart the server to use it.");
     Ok(())
 }
 

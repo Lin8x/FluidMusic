@@ -184,6 +184,8 @@ struct Api {
     func nearbyPair(_ device: String) async throws -> NearbyPair? { try await get("/api/nearby/pairs?device=\(q(device))") }
 
     func denyLink(_ id: String) async throws { _ = try await request("POST", "/api/link/requests/\(q(id))/deny") }
+    /// What other linked devices did away from home, told to this one once.
+    func linkNews() async throws -> [LinkEvent] { try await post("/api/link/news", [:]) }
     func linkedDevices() async throws -> [LinkedDevice] { try await get("/api/link/devices") }
     func renameLinked(_ id: String, name: String) async throws {
         _ = try await request("PUT", "/api/link/devices/\(q(id))", body: json(["name": name]), headers: jsonHeader)

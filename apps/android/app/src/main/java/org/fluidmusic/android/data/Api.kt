@@ -693,6 +693,8 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     suspend fun denyLink(id: String) {
         call("POST", "/api/link/requests/${enc(id)}/deny")
     }
+    /** What other linked devices did away from home, told to this one once. */
+    suspend fun linkNews(): List<LinkEvent> = json.decodeFromString(call("POST", "/api/link/news").second.decodeToString())
     suspend fun linkedDevices(): List<LinkedDevice> = get("/api/link/devices")
     suspend fun renameLinked(id: String, name: String) {
         call("PUT", "/api/link/devices/${enc(id)}", buildJsonObject { put("name", name) }.toString().toRequestBody(JSON))

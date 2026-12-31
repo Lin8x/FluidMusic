@@ -130,6 +130,9 @@ at home or over your VPN; after that it also works through the main server's
 away-from-home address, if it's in `addresses`. Use the same `--data-dir` as
 the running server for these commands.
 
+`fluidmusic-server new-key` gives a server a new key, for example once a year.
+Restart it afterwards; everything linked to it follows by itself.
+
 `[[mirror]]` in the config keeps working, but needs an admin token of the other
 server.
 

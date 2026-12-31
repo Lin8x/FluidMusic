@@ -5,7 +5,7 @@ import { ConfirmYou } from '../components/ConfirmYou';
 import { Api, connKey, type LinkRequest, type LinkedDevice } from '../lib/api';
 import { confirmItsYou, confirming } from '../lib/confirm';
 import { api, conn } from '../lib/store';
-import { LinkADevice, LinkedDevices, Qr } from './LinkedDevices';
+import { LinkADevice, LinkNews, LinkedDevices, Qr } from './LinkedDevices';
 
 let root: HTMLElement | null = null;
 const mount = async (ui: preact.ComponentChild) => {
@@ -84,6 +84,22 @@ it('cuts off a lost device, and can undo it', async () => {
   expect(text()).toContain('is cut off');
   await tap('Undo');
   expect(a.restoreLinked).toHaveBeenCalledWith('d1');
+});
+
+it('says once what another device did away from home', async () => {
+  const was = conn.value;
+  conn.value = { url: 'http://127.0.0.1:1', token: 'fm_x', linked: true };
+  const a = api.value!;
+  a.linkNews = vi.fn().mockResolvedValueOnce([{ at: 1, who: 'Test phone', what: 'deleted songs', away: true }]).mockResolvedValue([]);
+  await mount(<LinkNews />);
+  await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+  expect(text()).toContain('Test phone deleted songs');
+  await tap('Done');
+  window.dispatchEvent(new Event('focus'));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+  expect(a.linkNews).toHaveBeenCalledTimes(2);
+  expect(text()).not.toContain('deleted songs');
+  conn.value = was;
 });
 
 describe('Confirm it’s you', () => {

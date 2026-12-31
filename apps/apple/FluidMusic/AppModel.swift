@@ -537,6 +537,22 @@ final class AppModel {
         if profiles.first(where: { $0.id == a.id })?.lock != nil { unlocking = a.id }
     }
 
+    /// After how many minutes away from the app it asks for the PIN or password again; 0 is never. On this device only.
+    var lockAfter = UserDefaults.standard.object(forKey: "lockAfter") as? Int ?? 5 {
+        didSet { UserDefaults.standard.set(lockAfter, forKey: "lockAfter") }
+    }
+    @ObservationIgnored private var leftAt: ContinuousClock.Instant?
+
+    /// The app went out of sight. Sync and playback go on.
+    func left() { leftAt = ContinuousClock.now }
+
+    /// It's back: locks if it was away for too long.
+    func cameBack() {
+        defer { leftAt = nil }
+        guard let leftAt, asksAgain(away: ContinuousClock.now - leftAt, minutes: lockAfter), activeProfile?.lock != nil else { return }
+        lockNow()
+    }
+
     func switchProfile() {
         lockNow()
         unlocking = nil
@@ -772,6 +788,8 @@ final class AppModel {
 
     // MARK: toasts
 
+    /// What other devices did away from home, until it's read.
+    var linkNews: [LinkEvent] = []
     var toast: String?
     /// Set when what the toast says can be undone.
     private(set) var toastUndo: (() -> Void)?
@@ -801,3 +819,6 @@ final class AppModel {
         undo?()
     }
 }
+
+/// Whether `away` is long enough to ask for the PIN or password again.
+func asksAgain(away: Duration, minutes: Int) -> Bool { minutes > 0 && away >= .seconds(minutes * 60) }

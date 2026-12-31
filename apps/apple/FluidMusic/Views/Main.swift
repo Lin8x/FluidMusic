@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(Player.self) private var player
     @Environment(\.colorScheme) private var scheme
     @State private var adding = false
+    @Environment(\.scenePhase) private var phase
     @State private var intro = !IntroState.seen
 
     var body: some View {
@@ -30,6 +31,9 @@ struct RootView: View {
         .tint(pal.accent)
         .preferredColorScheme(light ? .light : .dark)
         .onAppear { app.autoOpen() }
+        .onChange(of: phase) { _, p in
+            if p == .background { app.left() } else { app.cameBack() }
+        }
         .onChange(of: app.profiles.count) { _, _ in if !adding { app.autoOpen() } }
         .onChange(of: app.active?.id) { _, id in if id != nil { adding = false } }
         // Decoy mode (real or preview) only keeps decoy songs in the queue.
@@ -146,8 +150,12 @@ struct MainView: View {
         .foregroundStyle(pal.ink)
         // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
         .task(id: "link-\(Net.shared.internet)-\(phase == .active)") {
-            if phase == .active { await app.wakeLink() }
+            guard phase == .active else { return }
+            await app.wakeLink()
+            // Servers from before this, and devices without the full app, have none.
+            if app.conn?.linked == true { app.linkNews += (try? await app.api?.linkNews()) ?? [] }
         }
+        .sheet(isPresented: Binding(get: { !app.linkNews.isEmpty }, set: { if !$0 { app.linkNews = [] } })) { NavigationStack { LinkNewsView() } }
         .task(id: "\(app.status == .offline)-\(Net.shared.internet)-\(phase == .active)") {
             guard app.status == .offline, phase == .active else { return }
             var tries = 0

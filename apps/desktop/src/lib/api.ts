@@ -852,6 +852,13 @@ export interface LinkedDevice {
   last_seen: number | null;
   route: "home" | "vpn" | "public" | null;
 }
+/** Something a linked device or the server did. */
+export interface LinkEvent {
+  at: number;
+  who: string;
+  what: string;
+  away: boolean;
+}
 export type LinkPermission = "full" | "listen" | "sync" | "backups";
 
 /** A device waiting for approval. */
@@ -1064,6 +1071,9 @@ export class Api {
     this.req<void>("POST", `/api/link/devices/${id}/restore`);
   removedLinked = () =>
     this.req<{ id: string; name: string; removed_at: number }[]>("GET", "/api/link/removed");
+
+  /** What other linked devices did away from home, told to this one once. */
+  linkNews = () => this.req<LinkEvent[]>("POST", "/api/link/news", {});
 
   revokeToken = (id: number) => this.req<void>("DELETE", `/api/tokens/${id}`);
 

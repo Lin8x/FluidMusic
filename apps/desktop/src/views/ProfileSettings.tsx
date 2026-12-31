@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover } from '../components/Cover';
+import { Seg } from '../components/SettingsUi';
 import { Avatar, KindSeg, PhotoButton, SecretField, ruleText } from './Profiles';
 import {
   PROFILE_COLORS,
@@ -9,6 +10,7 @@ import {
   data,
   decoyOn,
   inDecoy,
+  lockAfter,
   lockNow,
   profiles,
   readDecoyData,
@@ -16,6 +18,7 @@ import {
   serverKey,
   setDecoy,
   setLock,
+  setLockAfter,
   setPublic,
   startPreview,
   switchProfile,
@@ -32,6 +35,8 @@ function Toggle({ on, onFlip, label }: { on: boolean; onFlip: () => void; label:
     </button>
   );
 }
+
+const LOCK_AFTER: Record<number, string> = { 1: '1 min', 5: '5 min', 60: '1 hour', 0: 'Never' };
 
 /** Runs a vault action after a frame so busy text can paint (Argon2 takes a moment). */
 function later(f: () => void) {
@@ -319,6 +324,20 @@ export function LockSection() {
           </div>
         )}
         {p.lock && <p class="set-s">Playback keeps going while locked.</p>}
+        {p.lock && (
+          <div class="set-row">
+            <div class="set-l">
+              <div class="set-t">Ask again after</div>
+              <div class="set-s">How long FluidMusic stays open while its window is hidden.</div>
+            </div>
+            <Seg
+              label="Ask again after"
+              value={LOCK_AFTER[lockAfter.value] ?? LOCK_AFTER[5]}
+              options={Object.values(LOCK_AFTER)}
+              onPick={(v) => setLockAfter(+Object.keys(LOCK_AFTER).find((k) => LOCK_AFTER[+k] === v)!)}
+            />
+          </div>
+        )}
       </div>
 
       <div class="set-block">

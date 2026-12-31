@@ -10,6 +10,12 @@ final class LinkingTests: XCTestCase {
         XCTAssertEqual(newRequest(before: ["old"], now: [request("old"), request("new")])?.id, "new")
     }
 
+    func testAsksForThePinAgainOnlyAfterTheTimeSet() {
+        XCTAssertFalse(asksAgain(away: .seconds(299), minutes: 5))
+        XCTAssertTrue(asksAgain(away: .seconds(300), minutes: 5))
+        XCTAssertFalse(asksAgain(away: .seconds(1_000_000), minutes: 0))
+    }
+
     func testDownloadsStayFiledWhenTheAddressChanges() {
         let c = ServerConn(url: "http://127.0.0.1:5000", token: "t", linked: true, key: "http://192.168.1.20:8920")
         XCTAssertEqual(KeptLibrary.key(c), "http://192.168.1.20:8920")

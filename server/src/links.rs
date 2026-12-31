@@ -107,6 +107,16 @@ const SCHEMA: &str = "
         who  TEXT NOT NULL,
         what TEXT NOT NULL
     );
+    -- Events that a device caused away from home, which the others are told.
+    CREATE TABLE IF NOT EXISTS from_away (
+        event  INTEGER PRIMARY KEY,
+        device TEXT NOT NULL
+    );
+    -- The last event each device was told about.
+    CREATE TABLE IF NOT EXISTS told (
+        device TEXT PRIMARY KEY,
+        event  INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS passes (
         cert    TEXT PRIMARY KEY,
         device  TEXT NOT NULL,
@@ -211,6 +221,8 @@ pub struct Event {
     pub at: i64,
     pub who: String,
     pub what: String,
+    /// Done away from home.
+    pub away: bool,
 }
 
 /// Who approves.
@@ -822,6 +834,19 @@ impl Links {
 
     // ---------- secrets kept for this server ----------
 
+    /// Gives this server a new key, signed by the current one, so everything
+    /// linked goes on trusting it. A running server uses it after a restart.
+    pub fn new_key(&self) -> Result<Public> {
+        let mut s = read_secrets(&self.keys_file)?;
+        let (old, new) = (Identity::from_secret(&s.identity)?, Identity::generate()?);
+        s.chain.push(Successor::new(&old, &new)?);
+        s.identity = new.to_secret().to_string();
+        write_private(&self.keys_file, &json(&s), false)
+            .map_err(|e| LinkError::File(self.keys_file.clone(), e))?;
+        self.record("this server", "made a new server key")?;
+        Ok(new.public())
+    }
+
     /// The key that encrypts provider keys, made the first time.
     pub fn store_key(&self) -> Result<[u8; 32]> {
         let read = |s: &Secrets| -> Option<[u8; 32]> {
@@ -876,15 +901,71 @@ impl Links {
     /// Newest first.
     pub fn events(&self) -> Result<Vec<Event>> {
         let db = self.db();
-        let mut q = db.prepare("SELECT at, who, what FROM events ORDER BY id DESC LIMIT 100")?;
+        let mut q = db.prepare(
+            "SELECT at, who, what, event IS NOT NULL FROM events
+             LEFT JOIN from_away ON event = id ORDER BY id DESC LIMIT 100",
+        )?;
         let rows = q.query_map([], |r| {
             Ok(Event {
                 at: r.get(0)?,
                 who: r.get(1)?,
                 what: r.get(2)?,
+                away: r.get(3)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn last_event(&self) -> Result<i64> {
+        let sql = "SELECT COALESCE(MAX(id), 0) FROM events";
+        Ok(self.db().query_row(sql, [], |r| r.get(0))?)
+    }
+
+    /// Everything `name` did since event `since` was done away from home.
+    pub fn was_away(&self, device: &str, name: &str, since: i64) -> Result<()> {
+        let db = self.db();
+        db.execute(
+            "INSERT OR IGNORE INTO from_away(event, device)
+             SELECT id, ?1 FROM events WHERE id > ?3 AND who = ?2",
+            params![device, name, since],
+        )?;
+        db.execute(
+            "DELETE FROM from_away WHERE event NOT IN (SELECT id FROM events)",
+            [],
+        )?;
+        Ok(())
+    }
+
+    /// What other devices did away from home since `device` last asked. Each
+    /// is told once, oldest first. A new device isn't told about the past.
+    pub fn news(&self, device: &str) -> Result<Vec<Event>> {
+        let last = self.last_event()?;
+        let db = self.db();
+        let told: Option<i64> = db
+            .query_row("SELECT event FROM told WHERE device = ?1", [device], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let mut q = db.prepare(
+            "SELECT at, who, what FROM events JOIN from_away ON event = id
+             WHERE id > ?1 AND id <= ?2 AND device <> ?3 ORDER BY id",
+        )?;
+        let rows = q.query_map(params![told.unwrap_or(last), last, device], |r| {
+            Ok(Event {
+                at: r.get(0)?,
+                who: r.get(1)?,
+                what: r.get(2)?,
+                away: true,
+            })
+        })?;
+        let news = rows.collect::<rusqlite::Result<_>>()?;
+        if told != Some(last) {
+            db.execute(
+                "INSERT OR REPLACE INTO told(device, event) VALUES (?1, ?2)",
+                params![device, last],
+            )?;
+        }
+        Ok(news)
     }
 
     // ---------- servers this one is linked to ----------

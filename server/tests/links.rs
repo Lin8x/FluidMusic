@@ -177,7 +177,8 @@ async fn risky_things_need_the_person() {
     );
     let _: Value = c.json(Method::POST, path, Some(&new), true).await.unwrap();
     let e: Value = c.get("/api/link/events").await.unwrap();
-    assert_eq!(e[0]["what"], "away from home: POST /api/tokens");
+    assert_eq!(e[0]["what"], "gave someone access");
+    assert_eq!(e[0]["away"], true);
     // A device without a presence key can't confirm at all.
     let plain = Arc::new(DeviceKeys {
         presence: None,
@@ -187,6 +188,40 @@ async fn risky_things_need_the_person() {
         s.open(s.away, &plain).await.is_err(),
         "that's another device"
     );
+}
+
+/// The others are told once about risky things done away from home.
+#[tokio::test]
+async fn other_devices_hear_what_was_done_away() {
+    let s = server("Studio").await;
+    let (a, _) = s.linked("phone", Permission::Full).await;
+    let (b, _) = s.linked("computer", Permission::Full).await;
+    let (away, home) = (
+        s.open(s.away, &a).await.unwrap(),
+        s.open(s.home, &b).await.unwrap(),
+    );
+    let news = async |c: &Client| -> Vec<Value> {
+        c.json(Method::POST, "/api/link/news", None::<&()>, false)
+            .await
+            .unwrap()
+    };
+    assert!(news(&away).await.is_empty() && news(&home).await.is_empty());
+    let post = async |c: &Client, path: &str, body: Value| {
+        let _: Value = c.json(Method::POST, path, Some(&body), true).await.unwrap();
+    };
+    let new = json!({"name": "x", "role": "listener"});
+    post(&home, "/api/tokens", new.clone()).await;
+    assert!(news(&away).await.is_empty(), "not what's done at home");
+    post(&away, "/api/tokens", new).await;
+    post(&away, "/api/link/code", json!({})).await;
+    assert!(news(&away).await.is_empty(), "not its own");
+    let n = news(&home).await;
+    let what: Vec<_> = n.iter().map(|e| e["what"].as_str().unwrap()).collect();
+    assert_eq!(
+        what,
+        ["gave someone access", "made a code to link a device"]
+    );
+    assert!(news(&home).await.is_empty(), "only once");
 }
 
 #[tokio::test]
@@ -457,7 +492,7 @@ async fn two_servers_link_from_the_command_line() {
             .unwrap();
     }
 
-    let _main = cmd(&da, pa, &[]).spawn().unwrap();
+    let mut main = cmd(&da, pa, &[]).spawn().unwrap();
     for _ in 0..100 {
         if tokio::net::TcpStream::connect(pa).await.is_ok() {
             break;
@@ -499,6 +534,21 @@ async fn two_servers_link_from_the_command_line() {
     assert!(t.contains("Connected through: Home network"), "{t}");
     let d = out(&da, pa, &["devices"]).await;
     assert!(d.contains("Store backups"), "{d}");
+    // A new server key is followed, with nothing to do on the other end.
+    let mut k = cmd(&da, pa, &["new-key"]).spawn().unwrap();
+    say(&mut k, "y\n").await;
+    until(&mut k, "Restart the server").await;
+    main.kill().await.unwrap();
+    let _main = cmd(&da, pa, &[]).spawn().unwrap();
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(pa).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let t = out(&db, pb, &["test"]).await;
+    assert!(t.contains("✓ This is your server"), "{t}");
+    assert!(t.contains("✓ This device is approved"), "{t}");
     // The code is never an argument.
     let bad = out(&db, pb, &["link", "127.0.0.1", &code]).await;
     assert!(bad.contains("unexpected argument"), "{bad}");

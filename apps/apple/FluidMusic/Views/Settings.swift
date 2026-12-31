@@ -190,6 +190,13 @@ struct LockSettings: View {
                             app.showToast("Lock off. Decoy mode is off too, because it needs a lock.")
                         }
                         Text("Playback keeps going while locked.").font(.footnote).foregroundStyle(.secondary)
+                        Picker("Ask again after", selection: Binding(get: { app.lockAfter }, set: { app.lockAfter = $0 })) {
+                            Text("1 minute").tag(1)
+                            Text("5 minutes").tag(5)
+                            Text("1 hour").tag(60)
+                            Text("Never").tag(0)
+                        }
+                        Text("How long FluidMusic stays open after you leave it.").font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: { Text(kind == "pin" ? "Your PIN" : "Your password") }
                 if p.lock != nil && Biometrics.available {

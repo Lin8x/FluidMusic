@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.Backups
 import org.fluidmusic.android.data.CoverVersions
@@ -69,6 +70,10 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     var intro by remember { mutableStateOf(!introSeen(ctx)) }
     remember(ctx) { FolderStep.load(ctx) }
     LaunchedEffect(app.profiles.size, app.active, adding) { if (!adding) app.autoOpen() }
+    LifecycleStartEffect(app) {
+        app.cameBack()
+        onStopOrDispose { app.left() }
+    }
     LaunchedEffect(app.active?.id) { if (app.active != null) adding = false }
     // Decoy mode (real or preview) only keeps decoy songs in the queue.
     LaunchedEffect(app.inDecoy, app.viewData.show, app.serverKey) {
