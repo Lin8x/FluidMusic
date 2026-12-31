@@ -425,7 +425,7 @@ the approved mockup and the plan:
 - [ ] Rewind (your year in music) and full play history
 - [ ] Gapless playback, crossfade, loudness normalisation, playback speed (some are settings that don't do anything yet)
 - [x] Now playing visuals that draw the instruments in each song, in the colours of its cover (iPhone: the cover's colours, on a steady beat)
-- [ ] Importing playlists and likes from Spotify, Apple Music, YouTube Music, Tidal and Deezer
+- [x] Importing playlists and likes from Spotify, SoundCloud, YouTube, YouTube Music and other apps, by link or file
 - [ ] More sources: Jamendo, Bandcamp, Internet Archive, Free Music Archive, Navidrome/Subsonic, ListenBrainz
 - [ ] Music videos
 

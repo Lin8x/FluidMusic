@@ -24,7 +24,7 @@ import { playsOf } from '../lib/discovery';
 import { playTracks, shufflePlay } from '../lib/player';
 import { feeds, loadFeed, podcastsAllowed, subscriptions } from '../lib/podcasts';
 import { favourites, loadStationImages, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
-import { activeProfile, inDecoy } from '../lib/profiles';
+import { activeProfile, inDecoy, viewData } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
 import { conn, go, libraryLoaded, me, overlay, refreshLibrary, serverStatus, synced } from '../lib/store';
 import { NET_TEXT, netState } from '../lib/net';
@@ -311,10 +311,11 @@ function NoSongs({ station }: { station?: Station }) {
   const looking = !s.err && (!s.rows || s.scanning || !!s.busy);
   // A browser asks again by itself. On a Mac, choosing the folder is what allows it.
   const find = () => (s.kind === 'browser' ? void s.rescan() : canPick ? void s.add() : addMusic());
+  const more = viewData.value.playlists.some((p) => p.online);
   const say = looking ? 'looking' : blocked ? 'blocked' : 'none';
   return (
     <section class="start-card" role="status">
-      <h2>{t(`empty.${say}`)}</h2>
+      <h2>{t(say === 'none' && more ? 'empty.more' : `empty.${say}`)}</h2>
       <p class="muted">{(looking && s.busy) || t(blocked && !looking && s.kind !== 'browser' ? 'empty.pickSub' : `empty.${say}Sub`)}</p>
       {!looking && (
         <>

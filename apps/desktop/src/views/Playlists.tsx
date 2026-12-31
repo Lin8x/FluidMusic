@@ -61,7 +61,7 @@ function StillComing({ p }: { p: Playlist }) {
   const left = at.total - at.have;
   return (
     <p class="muted" aria-live="polite">
-      {at.live ? `Downloading: ${at.have} of ${at.total} songs are here.` : `${plural(left, 'song')} didn’t download.`}{' '}
+      {at.live ? `Downloading: ${at.have} of ${at.total} songs are here.` : at.have ? `${plural(left, 'song')} didn’t download.` : 'These songs play from YouTube.'}{' '}
       {!at.live && a && canManage() && dlTool.value?.ready && (
         <button
           class="b lnk"
@@ -71,7 +71,7 @@ function StillComing({ p }: { p: Playlist }) {
             void downloadPlaylist(a, { url: p.online!.url }).finally(() => setBusy(false));
           }}
         >
-          {busy ? 'Reading the playlist…' : 'Try again'}
+          {busy ? 'Reading the playlist…' : at.have ? 'Try again' : 'Download them'}
         </button>
       )}
     </p>

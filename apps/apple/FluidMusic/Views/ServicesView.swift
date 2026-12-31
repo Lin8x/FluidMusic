@@ -395,10 +395,11 @@ struct StillComing: View {
         if app.active?.preview != true, !brought, let at = listProgress(list, server: app.serverKey, jobs: app.saves.jobs), at.have < at.total {
             let left = at.total - at.have
             VStack(alignment: .leading, spacing: 8) {
-                Text(at.live ? "Downloading: \(at.have) of \(at.total) songs are here." : "\(left) \(left == 1 ? "song" : "songs") didn't download.")
+                Text(at.live ? "Downloading: \(at.have) of \(at.total) songs are here."
+                    : at.have > 0 ? "\(left) \(left == 1 ? "song" : "songs") didn't download." : "These songs play from YouTube.")
                     .foregroundStyle(pal.muted)
                 if !at.live, app.canManage, app.ytReady == true, let url = list.online?.url {
-                    FMButton(title: busy ? "Reading…" : "Try again", enabled: !busy) {
+                    FMButton(title: busy ? "Reading…" : at.have > 0 ? "Try again" : "Download them", enabled: !busy) {
                         busy = true
                         Task {
                             await app.downloadPlaylist(url)
