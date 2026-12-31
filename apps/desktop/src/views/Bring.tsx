@@ -18,7 +18,7 @@ const MAX_BYTES = 60 * 1024 * 1024;
 
 function Risks() {
   return (
-    <div class="bring-in">
+    <div class="page bring-in">
       <h1>{t('bring.risk')}</h1>
       <ul class="bring-risks">
         <li>{t('bring.risk1')}</li>
@@ -40,8 +40,8 @@ export function Bring({ from }: { from?: From }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const field = useRef<HTMLInputElement>(null);
-  if (inDecoy.value) return <p class="muted">{t('bring.decoy')}</p>;
-  if (!api.value || conn.value?.browser) return <p class="muted">{t('bring.here')}</p>;
+  if (inDecoy.value) return <div class="page"><p class="muted">{t("bring.decoy")}</p></div>;
+  if (!api.value || conn.value?.browser) return <div class="page"><p class="muted">{t("bring.here")}</p></div>;
   if (!risksAccepted()) return <Risks />;
 
   const run = async (read: () => Promise<ImportResult>, url: string | null) => {
@@ -162,7 +162,7 @@ export function Bring({ from }: { from?: From }) {
 
   if (!from)
     return (
-      <div class="bring-in">
+      <div class="page bring-in">
         <h1>{t('bring.page')}</h1>
         <p class="muted">{t('bring.where')}</p>
         <div class="bring-apps">
@@ -178,7 +178,7 @@ export function Bring({ from }: { from?: From }) {
       </div>
     );
   return (
-    <div class="bring-in" aria-busy={busy}>
+    <div class="page bring-in" aria-busy={busy}>
       <button
         class="b lnk bring-back"
         disabled={busy}
