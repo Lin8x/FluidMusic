@@ -36,6 +36,7 @@ A free music player for the music you own, served from your own computer or serv
 
 # What is FluidMusic?
 
+
 You used to buy an album and that was the end of it. It was yours, and you could play it on anything. Now most of us rent music by the month, and when a song's license runs out it goes grey in the playlist. The albums you did buy are still on a drive somewhere, but playing them on your phone feels like going back fifteen years.
 
 FluidMusic is a music app for **the music you already own**, made to feel as good as the ones you rent from. You point it at your folders and get your covers, mixes, lyrics and playlists on all your devices.
@@ -45,16 +46,42 @@ FluidMusic is a music app for **the music you already own**, made to feel as goo
   <br><sub>The same library on a computer and at phone size.</sub>
 </p>
 
+<br>
+
+# Features
+
+
+<p align="center">
+  <img src="docs/images/how-it-works.svg" width="600" alt="Song files slide from a folder into a player. The cover shows up, the bars start to dance and the words of the song appear.">
+</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><h3>🎵 Play your own songs</h3>MP3, FLAC and most other kinds.</td>
+<td width="50%" valign="top"><h3>🎤 Sing along</h3>The words follow the song.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>✨ Get fresh mixes</h3>Made from the music you already have.</td>
+<td width="50%" valign="top"><h3>👪 Share it at home</h3>Everyone gets their own likes and playlists.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🔊 Play in another room</h3>Pick a device and control it from your hand.</td>
+<td width="50%" valign="top"><h3>🔒 Keep it private</h3>Lock your profile with a PIN.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🔄 Pick up anywhere</h3>Likes and playlists follow you.</td>
+<td width="50%" valign="top"><h3>💾 Never lose a playlist</h3>Backups run on their own.</td>
+</tr>
+</table>
+
+<details>
+<summary><b>See every feature</b></summary>
+<br>
+
 - **Your files, your server.** Point FluidMusic at your music folders. It runs on your own computer, home server or NAS, and streams to your devices. Nothing is uploaded anywhere else.
 - **Every device.** Desktop (Windows, macOS, Linux), the browser, Android phones, tablets and TV, and iPhone and iPad.
 - **Everyone gets their own profile.** Each with its own likes, playlists and settings, locked with a PIN or a password if they want, and a decoy mode that shows only what you choose.
 - **Private by design.** Sync and backups are end-to-end encrypted: your server stores them but can't read them. No accounts with us, no analytics, no ads.
-
-The design follows the [approved mockup](mockups/fluidmusic) (open its `index.html` to click through it).
-
-<br>
-
-# Features
 
 ### Your library
 - Scans your music folders: FLAC, ALAC and AAC (`.m4a`), MP3, Ogg Vorbis,
@@ -130,6 +157,8 @@ The design follows the [approved mockup](mockups/fluidmusic) (open its `index.ht
 - Desktop: command palette (Ctrl/⌘ K) and keyboard shortcuts. Layouts for
   tablets, narrow windows and short windows. Android TV: remote-friendly
   focus and an on-screen QWERTY keyboard.
+
+</details>
 
 <br>
 

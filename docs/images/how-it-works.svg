@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450" role="img" aria-label="Song files slide from a folder into a player. The cover shows up, the bars start to dance and the words of the song appear.">
+<defs><filter id="sh" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#000" flood-opacity=".13"/></filter>
+<style>text{font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif}.c{transform-box:fill-box;transform-origin:center}
+.a1{animation:a1 9s ease-in-out infinite;}@keyframes a1{0%,4%{opacity:0;transform:none}7%{opacity:1}15%{opacity:1;transform:translateX(150px)}17%,100%{opacity:0;transform:translateX(170px)}}
+.a2{animation:a2 9s ease-in-out infinite;}@keyframes a2{0%,9%{opacity:0;transform:none}12%{opacity:1}20%{opacity:1;transform:translateX(150px)}22%,100%{opacity:0;transform:translateX(170px)}}
+.a3{animation:a3 9s ease-in-out infinite;}@keyframes a3{0%,14%{opacity:0;transform:none}17%{opacity:1}25%{opacity:1;transform:translateX(150px)}27%,100%{opacity:0;transform:translateX(170px)}}
+.a4{animation:a4 9s ease-out infinite;}@keyframes a4{0%,24%{opacity:0;transform:scale(.4)}27%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a5{animation:a5 9s ease-out infinite;}@keyframes a5{0%,28%{opacity:0;transform:translateY(10px)}32%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.b0{animation:b 0.70s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b1{animation:b 0.96s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b2{animation:b 1.22s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b3{animation:b 0.83s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b4{animation:b 1.09s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b5{animation:b 0.70s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b6{animation:b 0.96s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b7{animation:b 1.22s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+.b8{animation:b 0.83s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom}
+@keyframes b{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+.a6{animation:a6 9s ease-out infinite;}@keyframes a6{0%,32%{opacity:0;transform:translateY(10px)}36%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a7{animation:a7 9s ease-out infinite;}@keyframes a7{0%,42%{opacity:0;transform:translateY(10px)}46%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a8{animation:a8 9s ease-out infinite;}@keyframes a8{0%,54%{opacity:0;transform:translateY(10px)}58%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a9{animation:a9 9s ease-in-out infinite;transform-box:fill-box;transform-origin:left;}@keyframes a9{0%,32%{transform:scaleX(0)}94%,94%{transform:none}98%,100%{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.a1{opacity:0!important}.a2{opacity:0!important}.a3{opacity:0!important}}</style></defs>
+<rect width="720" height="450" rx="32" fill="#f2f4f8"/>
+<text x="360" y="62" fill="#141820" font-size="35" font-weight="800" text-anchor="middle">Your folder is now a jukebox</text>
+<text x="360" y="98" fill="#5b6070" font-size="22" text-anchor="middle">Point it at your songs. It finds the covers and the words.</text>
+<path d="M50 202q0-12 12-12h42.0l12 14h62.0q12 0 12 12v74.8q0 12-12 12h-116q-12 0-12-12Z" fill="#f0705c"/><rect x="50" y="216" width="140" height="86.8" rx="12" fill="#ff9c8d" />
+<text x="120" y="330" fill="#5b6070" font-size="20" font-weight="600" text-anchor="middle">Your songs</text>
+<rect x="270" y="132" width="400" height="272" rx="26" fill="#1b1824" filter="url(#sh)"/>
+<g class="a1"><rect x="140" y="205" width="96" height="28" rx="8" fill="#fff" filter="url(#sh)"/><text x="188" y="225" fill="#141820" font-size="16" font-weight="600" text-anchor="middle">♪ song 1</text></g>
+<g class="a2"><rect x="140" y="237" width="96" height="28" rx="8" fill="#fff" filter="url(#sh)"/><text x="188" y="257" fill="#141820" font-size="16" font-weight="600" text-anchor="middle">♪ song 2</text></g>
+<g class="a3"><rect x="140" y="269" width="96" height="28" rx="8" fill="#fff" filter="url(#sh)"/><text x="188" y="289" fill="#141820" font-size="16" font-weight="600" text-anchor="middle">♪ song 3</text></g>
+<g class="a4 c"><svg x="296" y="158" width="130" height="130" viewBox="0 0 100 100"><rect width="100" height="100" rx="12" fill="#1f4e79"/><circle cx="50" cy="42" r="22" fill="#f7b955"/><path d="M0 72Q25 60 50 72T100 72V88Q100 100 88 100H12Q0 100 0 88Z" fill="#0d2b47"/></svg></g>
+<g class="a5"><text x="450" y="190" fill="#fff" font-size="25" font-weight="800" text-anchor="start">Salt &amp; Static</text><text x="450" y="220" fill="#b9b3c9" font-size="19" font-weight="500" text-anchor="start">Harbor Lights</text></g>
+<g class="a6"><rect class="b0" x="450" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b1" x="471" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b2" x="492" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b3" x="513" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b4" x="534" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b5" x="555" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b6" x="576" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b7" x="597" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/><rect class="b8" x="618" y="240" width="13" height="48" rx="6" fill="#ff8a7a"/></g>
+<g class="a7"><text x="296" y="330" fill="#fff" font-size="21" font-weight="700" text-anchor="start">Leave the porch light on</text></g>
+<g class="a8"><text x="296" y="362" fill="#fff" font-size="21" font-weight="700" text-anchor="start">I am only a song away</text></g>
+<rect x="296" y="380" width="348" height="6" rx="3" fill="#3a3547" />
+<g class="a9"><rect x="296" y="380" width="348" height="6" rx="3" fill="#ff8a7a" /></g>
+</svg>
