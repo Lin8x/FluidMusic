@@ -77,7 +77,7 @@ export function PickBar({ p, all }: { p: Picker; all: [string, SongToGet][] }) {
   };
   return (
     <div class="pick-bar" role="toolbar" aria-label="Selected songs">
-      <span class="pick-n" aria-live="polite">
+      <span class="pick-count" aria-live="polite">
         {n ? `${plural(n, 'song')} selected` : 'Pick the songs to download'}
       </span>
       <button class="b lnk" onClick={() => p.set(every ? [] : all)}>

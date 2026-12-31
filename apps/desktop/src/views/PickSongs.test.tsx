@@ -82,9 +82,9 @@ describe('downloading several songs', () => {
     await press('Select Undertow');
     await press('Select Lanterns');
     await press('Select Lanterns');
-    expect(document.querySelector('.pick-n')!.textContent).toBe('2 songs selected');
+    expect(document.querySelector('.pick-count')!.textContent).toBe('2 songs selected');
     await press('Select all 3');
-    expect(document.querySelector('.pick-n')!.textContent).toBe('3 songs selected');
+    expect(document.querySelector('.pick-count')!.textContent).toBe('3 songs selected');
     await press('Select Lanterns');
     await press('Download');
     expect(sent.map((l) => l.map((s) => s.url))).toEqual([[hit('aaaaaaaaaaa', '').url, hit('ccccccccccc', '').url]]);

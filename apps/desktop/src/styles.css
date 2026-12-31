@@ -8177,9 +8177,20 @@ kbd {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   font-size: 13px;
 }
-.pick-n {
+.pick-count {
   flex: 1 0 auto;
   font-weight: 700;
+}
+/* The count and Select all on one line, the two buttons sharing the next. */
+:root[data-w='compact'] .pick-bar {
+  padding: 12px;
+}
+:root[data-w='compact'] .pick-count {
+  flex-basis: 60%;
+}
+:root[data-w='compact'] .pick-bar .btn {
+  flex: 1;
+  justify-content: center;
 }
 .sec-acts {
   display: flex;
