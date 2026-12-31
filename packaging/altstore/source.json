@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.38.0",
+          "buildVersion": "38000",
+          "date": "2026-12-31",
+          "localizedDescription": "### Added\n- After choosing a file with your playlists, bring everything with one button, or choose what to bring: leave out playlists or songs, keep a time period, put the newest or oldest first, set a maximum for each playlist, or set a size limit for everything. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)\n- A playlist you brought over lists every song that wasn't found under Not found, with a search and sorting, and you can find or remove each one, try all of them again, or remove them all. On the desktop app, web, Android, iPhone and iPad (#134)\n- Stop bringing a playlist over or downloading songs, and continue later where it stopped, also after closing the app or restarting the server. Or cancel the rest and keep what you have. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)\n- A Downloads page lists every song still to come and the ones that didn't download. Search it, take a song out, or try the failed ones again. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)\n- Download all the songs of a playlist you brought over from another app with one button (#134)\n- Search inside an album, a playlist and Liked songs. The search stays in view while you scroll. On the desktop app, web, Android, iPhone and iPad (#136)\n\n### Fixed\n- Open Exportify, and every other link to a website, opens your browser from the desktop app (#133)\n- An album made from a playlist shows each song's own cover in its list. On the desktop app, web, Android, iPhone and iPad. Update your server too (#132)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.38.0/FluidMusic-iOS.ipa",
+          "size": 27497783,
+          "minOSVersion": "17.0",
+          "sha256": "f74b74ce3c1e2cc159c80a2bed4dbdbc6c1ad1077274926c78a98e4cfd568019"
+        },
+        {
           "version": "0.37.0",
           "buildVersion": "37000",
           "date": "2026-12-31",
@@ -213,16 +223,6 @@
           "size": 12009621,
           "minOSVersion": "17.0",
           "sha256": "f294d6f5f55643233e8546e31803f26753e808e386a5528fdb09660ca160f580"
-        },
-        {
-          "version": "0.14.1",
-          "buildVersion": "14001",
-          "date": "2026-12-13",
-          "localizedDescription": "### Added\n- **icons:** New app icon, a vinyl record with a note, plus iOS dark and tinted icons",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.14.1/FluidMusic-iOS.ipa",
-          "size": 12008306,
-          "minOSVersion": "17.0",
-          "sha256": "9dfe8a41e84268e0e5efa3af41d0c1dec400cf6d7e40d6bce76d72babf023b9e"
         }
       ]
     }
