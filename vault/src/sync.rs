@@ -58,6 +58,14 @@ impl DeviceKeys {
         })
     }
 
+    /// Keys that are always the same for the same seeds (see [`crate::recovery`]).
+    pub(crate) fn from_seeds(x25519: &[u8; 32], mlkem: &[u8; 64]) -> Self {
+        Self {
+            x25519: B64.encode(x25519),
+            mlkem_seed: B64.encode(mlkem),
+        }
+    }
+
     fn x(&self) -> Result<StaticSecret, CryptoError> {
         let b: [u8; 32] = decode_arr(&self.x25519)?;
         Ok(StaticSecret::from(b))

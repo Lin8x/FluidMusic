@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
     let sync_limit = DefaultBodyLimit::max(sync::MAX_BLOB * 2);
     Router::new()
         .route("/sync", post(create).layer(sync_limit))
+        .route("/sync/recover", get(recover))
         .route(
             "/sync/{id}",
             get(get_blob)
@@ -197,6 +198,15 @@ async fn create(
         Json(json!({ "version": v, "epoch": 1 })),
     )
         .into_response())
+}
+
+/// Finds the sync space for recovery words, by the id they give (in
+/// `X-Device`, so it's in no address). Everything in it stays sealed; only the
+/// words open it.
+async fn recover(_: Auth, State(s): State<AppState>, h: Caller) -> ApiResult<impl IntoResponse> {
+    let id = device_header(&h)?;
+    let space = with_sync(&s, move |st| st.find_recovery(&id)).await?;
+    Ok(Json(json!({ "sync": space })))
 }
 
 async fn get_blob(

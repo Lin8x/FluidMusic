@@ -391,6 +391,8 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
         SyncServerPicker()
         Btn("Cancel", onClick = onCancel)
     }
+    var words by remember { mutableStateOf(false) }
+    if (words) return UseWords(sync) { words = false }
     var code by remember { mutableStateOf<String?>(null) }
     var check by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf("") }
@@ -416,6 +418,7 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
             Muted("Waiting for the other device… The code works for 10 minutes.", 12.sp)
         } else if (err.isEmpty()) Muted("Getting a code from your server…")
         if (err.isNotEmpty()) T(err, color = Color(0xFFFF6961))
+        Btn(stringResource(R.string.words_use)) { words = true }
         Btn("Cancel", onClick = onCancel)
         Muted("Shown as “${sync.deviceName()}” on your other devices.", 12.sp)
     }

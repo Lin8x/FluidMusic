@@ -1,5 +1,6 @@
 package org.fluidmusic.android.ui
 
+import org.fluidmusic.android.data.isRecovery
 import org.fluidmusic.android.data.AppIcons
 import org.fluidmusic.android.data.AppIcon
 import androidx.compose.ui.semantics.semantics
@@ -580,6 +581,8 @@ private fun SyncSection(sync: Sync) {
     if (near?.nearby == true) return
     Muted("Revoking a device stops it from syncing and rotates your sync keys.")
     if (near?.self == true) return
+    // The words need a server that's still there when every device is gone.
+    if (devices.isNotEmpty()) RecoveryWords(sync, devices.any { isRecovery(it.id) }) { rev++ }
     Spacer(Modifier.height(12.dp))
     T("Link another device", 15.sp, FontWeight.SemiBold)
     Muted("On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.")

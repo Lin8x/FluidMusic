@@ -370,6 +370,7 @@ struct LinkFromDeviceView: View {
     @State private var manual: Bool?
     /// This device had no library or server yet.
     @State private var blank = false
+    @State private var words = false
 
     var body: some View {
         if !(manual ?? (app.syncServer != nil || app.conn.map { $0.local != true } ?? false)) {
@@ -395,6 +396,8 @@ struct LinkFromDeviceView: View {
                 Form { SyncServerPicker() }
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } }
             }
+        } else if words {
+            UseWords { words = false }
         } else {
             Backdrop {
                 Text("Get your profile from another device").font(.title.bold()).multilineTextAlignment(.center)
@@ -410,6 +413,7 @@ struct LinkFromDeviceView: View {
                     Text("Getting a code from your server…").foregroundStyle(pal.muted)
                 }
                 if !err.isEmpty { Text(err).foregroundStyle(.red) }
+                FMButton(title: "Use my recovery words") { words = true }
                 FMButton(title: "Cancel", action: onCancel)
                 Text("Shown as “\(sync.deviceName)” on your other devices.").font(.caption).foregroundStyle(pal.muted)
             }

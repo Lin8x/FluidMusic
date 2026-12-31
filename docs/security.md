@@ -26,6 +26,7 @@ tables below mark what's done.
 | Changing the server's key | `fluidmusic-server new-key` makes a new one, signed by the old one, so linked devices and servers follow it by themselves. If the old key may have been copied, link the devices again too |
 | Risky actions away from home | Deleting, approving or removing devices, access, plugins and settings done away from home are listed on every other linked device with the full app, the next time it's opened |
 | Opening the app again | With a PIN or password, the app asks for it again after 5 minutes away (1 minute, 1 hour and never are choices in Settings › Lock). Playback goes on, and so does syncing until you come back: pausing that sooner is for messages and finances, not for music |
+| Recovery words | 24 words (BIP-39) made in Settings › Sync. They give one more pair of sync keys, so the sync key is wrapped for them like for a device, also after it changes. The server never sees the words. New words replace the old ones |
 | Permissions | Full app, Listen only, Sync only or Store backups. Servers and scripts can never have the full app. Deleting, approving, tokens, updates and other risky calls also need a second signature from a key made for confirming it's you |
 | Removing a device | Its key stops working at once and open connections are cut. The next of your other devices to sync gives the rest a new sync key, so the one it had opens nothing newer. It can be undone for 7 days |
 | Separate listeners | `bind` for the home network, `remote_bind` (8921) for the tunnel or proxy. Everything on the remote listener is treated as remote, whatever its headers say, and `/metrics` isn't served there. Without a token or a linked device's key it says nothing about what the app is: no version, no name, no web page (unless `remote_web` is on) |
@@ -45,7 +46,7 @@ tables below mark what's done.
 | Planned | Status |
 |---|---|
 | The apps using the channel | The server, its command line, server-to-server copying and linked computer, Android, iPhone and iPad apps use it. The web page and apps that haven't been linked still connect with a token, so for them the provider can read traffic as described below. On a computer the app's keys are in a file only its user can read. "Confirm it's you" asks for a fingerprint or face if the profile uses one, or its PIN or password (just a yes, without any) |
-| Personal root key (SLH-DSA + Ed25519) and recovery words | Built and tested in `link/`, and the server checks it; no app makes one yet |
+| Personal root key (SLH-DSA + Ed25519) that approves devices | Built and tested in `link/`, and the server checks it, but no app uses one. Devices are approved with the server's own key, after someone says yes on a linked device or on the server. The recovery words below don't approve devices |
 | Presence keys in hardware, and hardware keys on computers (TPM, Secure Enclave) | The key behind "Confirm it's you" isn't tied to the phone's own fingerprint check yet; it's in the encrypted link file. Computers and servers use a key file only their own user can read, shown as "Software key" |
 | Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
 | "Connect away from home" on a TV | A TV uses what is set up, but the setup itself is on the desktop app, the web page, Android phones and tablets, iPhone and iPad, and `fluidmusic-server away` |
@@ -102,6 +103,16 @@ yourself (and your VPS host, who sees traffic pass).
 
 ## Recovery
 
-Lost recovery words and all devices means lost data. Nobody can reset this.
-(Recovery words arrive with the personal root key; until then, keep backup
-passwords safe, and test a restore now and then.)
+With sync on a server, Settings › Sync › Make recovery words gives you 24 words
+to write down. FluidMusic checks that you wrote them down, and tries them out.
+If you lose every device, connect a new one to the server, choose "Get it from
+another device", then "Use my recovery words". That brings back your likes,
+playlists, history and settings. Connecting it still needs someone at the
+server, or a token.
+
+The words can't bring back what was only on a lost device: a profile that
+doesn't sync, or devices that sync with each other without a server. Keep
+backups for those.
+
+If you lose every device and the words, that data is lost. Nobody can reset
+this.

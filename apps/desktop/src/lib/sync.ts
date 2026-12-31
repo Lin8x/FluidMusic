@@ -214,6 +214,49 @@ export async function revokeDevice(id: string): Promise<void> {
   showToast('Revoked a device and rotated sync keys');
 }
 
+// ---------- recovery words ----------
+
+/** Whether a synced device's id stands for recovery words (see recovery.rs in the vault). */
+export const isRecovery = (id: string) => id.startsWith('0ec0e4ed');
+
+/**
+ * Makes `words` able to bring this profile's data back: they get the sync key
+ * like a device does, also after it changes. Tries them out, and then the
+ * words from before stop working.
+ */
+export async function addRecovery(words: string): Promise<void> {
+  await syncNow();
+  const { a, info } = need();
+  const r = S.recovery(words);
+  const pub = S.devicePublic(r.keys);
+  const add = { id: r.id, name: 'Recovery words', public_key: pub, wrapped_key: S.wrap(pub, info.key, info.id) };
+  await a.syncAddDevice(info.id, info.device, info.epoch, add).catch((e) => {
+    if ((e as ApiError).status !== 409) throw e; // 409: added on an earlier try
+  });
+  const found = await recoverKey(a, words);
+  if (found.id !== info.id || found.key !== info.key) throw new Error('The words don’t work');
+  for (const d of await a.syncDevices(info.id, info.device)) {
+    if (isRecovery(d.id) && d.id !== r.id) await changeKey(a, need().info, await a.syncGet(info.id, info.device), d.id);
+  }
+}
+
+async function recoverKey(a: Api, words: string) {
+  const r = S.recovery(words);
+  const { sync: id } = await a.syncRecover(r.id);
+  const k = await a.syncMyKey(id, r.id);
+  return { id, words: r.id, key: S.unwrap(r.keys, k.wrapped_key, id), epoch: k.epoch };
+}
+
+/** On a new device: makes a profile from the data that belongs to recovery words. */
+export async function recover(a: Api, words: string): Promise<void> {
+  const { id, words: from, key, epoch } = await recoverKey(a, words);
+  const device = S.newId();
+  const deviceKeys = S.deviceKeys();
+  const pub = S.devicePublic(deviceKeys);
+  await a.syncAddDevice(id, from, epoch, { id: device, name: deviceName(), public_key: pub, wrapped_key: S.wrap(pub, key, id) });
+  await importSynced(a, { id, key, epoch, device, deviceKeys, version: 0, lastSynced: 0 });
+}
+
 // ---------- linking a new device ----------
 
 export interface PendingLink {

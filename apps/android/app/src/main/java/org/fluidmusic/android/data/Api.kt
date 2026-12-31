@@ -812,6 +812,9 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
         return o["wrapped_key"]!!.jsonPrimitive.content to o["epoch"]!!.jsonPrimitive.content.toInt()
     }
 
+    /** Finds the sync space for recovery words, by the id they give. */
+    suspend fun syncRecover(id: String): String = text(call("GET", "/api/sync/recover", headers = mapOf("X-Device" to id)), "sync")
+
     suspend fun syncAddDevice(id: String, device: String, epoch: Int, newDevice: JsonObject) {
         val body = buildJsonObject {
             put("epoch", epoch)

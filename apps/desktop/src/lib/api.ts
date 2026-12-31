@@ -1176,6 +1176,11 @@ export class Api {
     this.jsonOrThrow<{ wrapped_key: string; epoch: number }>(
       await this.raw("GET", `/api/sync/${id}/key`, { "X-Device": device }),
     );
+  /** Finds the sync space for recovery words, by the id they give. */
+  syncRecover = async (id: string) =>
+    this.jsonOrThrow<{ sync: string }>(
+      await this.raw("GET", "/api/sync/recover", { "X-Device": id }),
+    );
   syncAddDevice = async (
     id: string,
     device: string,

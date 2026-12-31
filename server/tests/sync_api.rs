@@ -176,6 +176,29 @@ async fn sync_round_trip_with_conflicts() {
 }
 
 #[tokio::test]
+async fn recovery_words_find_their_data() {
+    let f = fixture();
+    let find =
+        async |id: &str| jcall(&f, "GET", "/api/sync/recover", &f.user, Some(id), None).await;
+    let (sync, first) = ("a".repeat(32), "b".repeat(32));
+    let body = json!({"id": sync, "data": "AAAA", "device": device(&first, "Laptop")});
+    let r = jcall(&f, "POST", "/api/sync", &f.user, None, Some(body)).await;
+    assert_eq!(r.0, StatusCode::CREATED);
+    let words = format!("0ec0e4ed{}", "c".repeat(24));
+    assert_eq!(find(&words).await.0, StatusCode::NOT_FOUND);
+    let body = json!({"epoch": 1, "device": device(&words, "Recovery words")});
+    let uri = format!("/api/sync/{sync}/devices");
+    let r = jcall(&f, "POST", &uri, &f.user, Some(&first), Some(body)).await;
+    assert_eq!(r.0, StatusCode::CREATED);
+    assert_eq!(
+        find(&words).await,
+        (StatusCode::OK, json!({ "sync": sync }))
+    );
+    // A device's id finds nothing: only recovery words do.
+    assert_eq!(find(&first).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn link_a_device_then_revoke_it() {
     let f = fixture();
     let t = f.user.clone();

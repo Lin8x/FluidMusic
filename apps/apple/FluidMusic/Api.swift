@@ -289,6 +289,12 @@ struct Api {
         return (o["wrapped_key"] as? String ?? "", (o["epoch"] as? NSNumber)?.intValue ?? 0)
     }
 
+    /// Finds the sync space for recovery words, by the id they give.
+    func syncRecover(_ id: String) async throws -> String {
+        let (_, d, _) = try await request("GET", "/api/sync/recover", headers: ["X-Device": id])
+        return obj(d)["sync"] as? String ?? ""
+    }
+
     func syncAddDevice(_ id: String, device: String, epoch: Int, newDevice: [String: String]) async throws {
         var h = jsonHeader
         h["X-Device"] = device

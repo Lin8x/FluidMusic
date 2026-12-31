@@ -329,6 +329,23 @@ pub fn sync_new_id() -> Result<String, JsValue> {
     crate::sync::new_id().map_err(crypto_err)
 }
 
+/// 24 new recovery words.
+#[wasm_bindgen]
+pub fn recovery_words() -> Result<String, JsValue> {
+    Ok(crate::recovery::new_words()
+        .map_err(crypto_err)?
+        .to_string())
+}
+
+/// `{ id, keys }` for recovery words: their id in the sync space, and keys as
+/// from `sync_device_keys`.
+#[wasm_bindgen]
+pub fn recovery_open(words: &str) -> Result<String, JsValue> {
+    let r = crate::recovery::from_words(words).map_err(crypto_err)?;
+    let keys = serde_json::to_string(&r.keys).expect("serializes");
+    Ok(serde_json::json!({ "id": r.id, "keys": keys }).to_string())
+}
+
 #[wasm_bindgen]
 pub fn sync_wrap_key(recipient_public: &str, key: &str, context: &str) -> Result<String, JsValue> {
     crate::sync::wrap_key(recipient_public, &b64key(key)?, context).map_err(crypto_err)
