@@ -164,6 +164,8 @@ data class Album(
     val track_count: Int = 0,
     val duration_ms: Long = 0,
     val cover_track_id: Long? = null,
+    /** Made from a playlist, so its songs have covers of their own. Missing from older servers. */
+    val song_covers: Boolean = false,
 )
 
 @Serializable
