@@ -6,6 +6,7 @@ mod app_icon;
 mod lan;
 mod link;
 mod local;
+mod outside;
 mod update;
 
 /// Returns basic facts about the platform, so the front end can adapt (for
@@ -88,6 +89,7 @@ pub fn run() {
     update::cleanup();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(outside::main_window)
         .manage(update::Staged::default())
         .manage(link::Links::default())
         .invoke_handler(tauri::generate_handler![
