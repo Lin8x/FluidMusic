@@ -14,7 +14,7 @@ struct AboutUpdatesView: View {
                 Text("Installed: \(updates.source.rawValue)").font(.footnote).foregroundStyle(.secondary)
                 Text("A local-first, self-hostable music app. Free software under the Apache License 2.0. Your library, your servers, no accounts with us.")
                     .font(.footnote).foregroundStyle(.secondary)
-                Button("Watch the intro again") { intro = true }
+                Button("Watch the tour") { intro = true }
             }
             Section("Updates") {
                 HStack {

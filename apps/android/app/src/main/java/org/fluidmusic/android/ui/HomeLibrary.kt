@@ -260,7 +260,7 @@ internal fun <C> CardShelf(title: String, sub: String?, onAll: (() -> Unit)?, ca
 
 @Composable
 private fun Hello(app: AppState) {
-    val name = app.activeProfile?.name?.let { ", $it" } ?: ""
+    val name = greetedName(app.activeProfile?.name, androidx.compose.ui.res.stringResource(org.fluidmusic.android.R.string.start_me))
     // Greeting, then Add music, then (in the phone layout) your profile picture.
     val phone = org.fluidmusic.android.ui.adaptive.LocalWindowShape.current.compact && !LocalTv.current
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -320,30 +320,23 @@ fun Home() {
                         T("Nothing here yet", 20.sp, FontWeight.Bold)
                         Muted("Add some music to get started.")
                     } else {
-                        Column(
-                            Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(20.dp)).padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            T("Let's find your music", 22.sp, FontWeight.ExtraBold)
-                            Muted("FluidMusic plays the songs in these folders. Add the folder you keep music in, or copy songs into one of them. New songs show up on their own.", 14.sp)
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        MusicSources("empty")
+                        NoSongs()
                     }
                 }
                 // One song or thousands: the same tiles and shelves; each shelf shows up once it has a card.
                 LibSize.One, LibSize.Few, LibSize.Many -> {
                     item {
+                        if (!app.inDecoy) BringMusicCard()
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Muted("${songs.size} ${if (songs.size == 1) "song" else "songs"}", 13.sp, Modifier.weight(1f))
                             Row(
-                                Modifier.tappable(RoundedCornerShape(16.dp)) { Playback.shufflePlay(songs) }.background(P.pal.ctl.color()).padding(horizontal = 12.dp, vertical = 7.dp),
+                                Modifier.tappable(RoundedCornerShape(16.dp)) { Playback.shufflePlay(songs) }.background(P.pal.accent.color()).padding(horizontal = 14.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Filled.Shuffle, null, tint = P.pal.ink.color(), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Shuffle, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                T("Shuffle all", 13.sp, FontWeight.SemiBold)
+                                T("Shuffle all", 14.sp, FontWeight.SemiBold, Color.White)
                             }
                         }
                         Spacer(Modifier.height(12.dp))

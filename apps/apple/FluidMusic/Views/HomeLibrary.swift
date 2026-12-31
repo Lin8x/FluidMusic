@@ -5,7 +5,7 @@ import SwiftUI
 // collection), and Your Library has filter chips, search, sort and three views.
 
 @MainActor private func greetingText(_ app: AppModel) -> String {
-    greeting(Calendar.current.component(.hour, from: Date())) + (app.activeProfile.map { ", \($0.name)" } ?? "")
+    greeting(Calendar.current.component(.hour, from: Date())) + greetedName(app.activeProfile?.name)
 }
 
 /// Says when there's no internet or no server, and that it comes back on its own.
@@ -178,6 +178,7 @@ struct HomeView: View {
                         Text(greetingText(app)).font(.largeTitle.bold())
                         NetBanner()
                     }
+                    if !app.inDecoy && !songs.isEmpty { BringMusicCard() }
                     switch libSize(songs.count) {
                     case .empty: empty
                     case .one: one(songs[0])
@@ -188,7 +189,7 @@ struct HomeView: View {
                     if !app.inDecoy && !songs.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Where your music comes from").font(.title2.bold())
-                            MusicSourcesView(variant: .compact)
+                            MusicSourcesView()
                         }
                     }
                 }
@@ -203,13 +204,7 @@ struct HomeView: View {
             Text("Nothing here yet").font(.title2.bold())
             Text("Add some music to get started.").foregroundStyle(pal.muted)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("No music yet").font(.title2.bold())
-                Text("FluidMusic shows the songs in the folders below. Add a folder, or drop music into the FluidMusic folder in the Files app.").foregroundStyle(pal.muted)
-                MusicSourcesView(variant: .empty)
-            }
-            .padding(20)
-            .background(pal.card, in: RoundedRectangle(cornerRadius: 20))
+            NoSongsView()
         }
     }
 

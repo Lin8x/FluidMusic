@@ -92,8 +92,7 @@ extension UIImage {
 struct SetupView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
-    let first: Bool
-    var onCancel: (() -> Void)? = nil
+    let onCancel: () -> Void
     @State private var step = "name"
     @State private var name = ""
     @State private var color = PROFILE_COLORS[0]
@@ -110,7 +109,7 @@ struct SetupView: View {
         } else {
             Backdrop {
                 AvatarView(name: name.isEmpty ? "?" : name, color: color, photo: photo, size: 84)
-                Text(first ? "Welcome to FluidMusic" : "Add a profile").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                Text("Add a profile").font(.largeTitle.bold()).multilineTextAlignment(.center)
                 if step == "name" {
                     Text("What should we call you? Each person who uses this \(device) gets their own profile, with their own likes, settings and PIN.")
                         .multilineTextAlignment(.center).foregroundStyle(pal.muted)
@@ -123,7 +122,7 @@ struct SetupView: View {
                     PhotoButton(photo: $photo)
                     if !err.isEmpty { Text(err).foregroundStyle(.red) }
                     HStack {
-                        if let onCancel { FMButton(title: "Cancel", action: onCancel) }
+                        FMButton(title: "Cancel", action: onCancel)
                         FMButton(title: "Continue", primary: true) {
                             let n = name.trimmingCharacters(in: .whitespaces)
                             if n.isEmpty { err = "Type a name first" } else if app.profiles.contains(where: { $0.name.lowercased() == n.lowercased() }) {
@@ -287,7 +286,11 @@ func waitText(_ secs: Int64) -> String {
     return "\(secs) second\(secs == 1 ? "" : "s")"
 }
 
+/// Shown when nothing is connected: play this device's music, or (behind a
+/// link, or straight away with `server`) connect to a server.
 struct ConnectView: View {
+    var server = false
+    var onBack: (() -> Void)?
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @State private var url = ""
@@ -295,27 +298,39 @@ struct ConnectView: View {
     @State private var err = ""
     @State private var busy = false
     @State private var lan = LanBrowser()
-    @State private var linking = false
+    @State private var toServer = false
+    @State private var typed = false
 
     var body: some View {
-        if linking { LinkThisDevice { linking = false } } else { choices }
+        if !server && !toServer {
+            here
+        } else if !typed {
+            LinkThisDevice(onBack: { if let onBack { onBack() } else { toServer = false } }, onToken: { typed = true })
+        } else {
+            tokenForm
+        }
     }
 
-    private var choices: some View {
+    private var here: some View {
         Backdrop {
-            Text("Welcome").font(.largeTitle.bold()).multilineTextAlignment(.center)
-            FMButton(title: "Use music on this device", primary: true, enabled: !busy) {
+            Text("Welcome to FluidMusic").font(.largeTitle.bold()).multilineTextAlignment(.center)
+            BigButton(title: busy ? "Opening…" : "Start listening", enabled: !busy) {
                 busy = true
                 Task {
-                    do { try await app.useThisDevice() } catch { err = "Couldn't start the library on this device." }
+                    do { try await app.useThisDevice() } catch { err = "That didn’t work. Press Start listening to try again." }
                     busy = false
                 }
             }
-            Text("No server needed and nothing to allow: FluidMusic reads its own folder in the Files app, On My iPhone › FluidMusic. Copy music there and it shows up on its own. Add a server later to sync between devices.")
-                .font(.footnote).multilineTextAlignment(.center).foregroundStyle(pal.muted)
-            Text("Or connect to your FluidMusic server").font(.title3.bold()).multilineTextAlignment(.center)
-            FMButton(title: "Link to a server", enabled: !busy) { linking = true }
-            Text("Or, with a token from an older server:").font(.footnote).foregroundStyle(pal.muted)
+            if !err.isEmpty { Text(err).foregroundStyle(.red) }
+            QuietLink(title: "Connect to a server") { err = ""; toServer = true }
+        }
+    }
+
+    private var tokenForm: some View {
+        Backdrop {
+            Text("Connect to a server").font(.title.bold()).multilineTextAlignment(.center)
+            Text("Type the address and token you got from the person who set it up.")
+                .multilineTextAlignment(.center).foregroundStyle(pal.muted)
             LanList(lan: lan, url: $url)
             TextField("fluid.home.lan:8920", text: $url)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -326,9 +341,8 @@ struct ConnectView: View {
             Text("On a new server, the first token is in the file admin-token in the server's data folder. Make a separate token for each device in Settings › Server.")
                 .font(.caption).foregroundStyle(pal.muted)
             if !err.isEmpty { Text(err).foregroundStyle(.red) }
-            FMButton(title: busy ? "Connecting…" : "Connect", enabled: !busy) { connect() }
-            Text("Your server address and token stay on this device. FluidMusic has no accounts with us.")
-                .font(.caption).foregroundStyle(pal.muted).multilineTextAlignment(.center)
+            FMButton(title: busy ? "Connecting…" : "Connect", primary: true, enabled: !busy) { connect() }
+            QuietLink(title: "Back") { err = ""; typed = false }
         }
         .onAppear { lan.start() }
         .onDisappear { lan.stop() }
@@ -390,7 +404,7 @@ struct LinkFromDeviceView: View {
                 do { try await app.useThisDevice() } catch { useServer() }
             }
         } else if app.conn == nil {
-            ConnectView()
+            ConnectView(server: true, onBack: onCancel)
         } else if app.conn?.local == true && app.syncApi == nil {
             NavigationStack {
                 Form { SyncServerPicker() }

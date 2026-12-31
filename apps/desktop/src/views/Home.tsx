@@ -36,7 +36,7 @@ type Chip = 'all' | 'music' | 'podcasts' | 'radio';
 function Hello() {
   // A linked computer signs in as itself ("Linux computer"), so the person's own name is greeted.
   const who = conn.value?.linked ? activeProfile.value?.name : me.value?.name;
-  const name = who && who !== 'admin' ? `, ${who}` : '';
+  const name = who && who !== 'admin' && who !== t('start.me') ? `, ${who}` : '';
   return (
     <h1 class="hello">
       {greeting(new Date().getHours())}

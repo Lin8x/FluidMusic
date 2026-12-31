@@ -29,10 +29,9 @@ const V = {
 };
 const full = () => `<button class="play" data-a="play"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#fff"/><path d="M19 14l16 10-16 10z" fill="#5E5CE6"/></svg><span>Play my music<small>214 songs found</small></span></button>
   <h3>Your albums</h3><div class="grid">${SONGS.map(([f, n]) => `<div><img src="images/${f}.jpg" alt=""><span>${n}</span></div>`).join('')}</div>`;
-const thing = () => ({ tv: 'TV', web: 'folder', computer: 'computer' }[S.dev] || 'phone');
 const empty = () => S.kase === 'no' && S.dev !== 'iphone'
-  ? `<div class="card"><h3>FluidMusic can’t see your songs yet</h3><p>It needs your OK first. It only plays them. Nothing is changed or sent anywhere.</p><button class="big v" data-a="retry">Find my songs</button><button class="lnk" data-a="radio">Play the radio instead</button></div>`
-  : `<div class="card"><h3>No songs on this ${thing()} yet</h3><p>You can listen to free radio right now.</p><button class="big v" data-a="radio">Play the radio</button><button class="lnk" data-a="add">Add my own songs</button></div>`;
+  ? `<div class="card"><h3>Let’s find your songs</h3><p>Press the button, then choose Allow.</p><button class="big v" data-a="retry">Find my songs</button><button class="lnk" data-a="add">Bring my music</button><button class="lnk" data-a="radio">Play the radio</button></div>`
+  : `<div class="card"><h3>No songs here yet</h3><p>Bring your music over from Spotify, YouTube Music and other apps.</p><button class="big v" data-a="add">Bring my music</button><button class="lnk" data-a="add">Add songs from this device</button><button class="lnk" data-a="radio">Play the radio</button></div>`;
 
 function draw(focus) {
   const pick = (o, cur, a) => Object.entries(o).map(([k, n]) => `<button type="button" data-${a}="${k}" aria-pressed="${k === cur}">${n}</button>`).join('');

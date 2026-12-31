@@ -1,7 +1,8 @@
 import SwiftUI
 
-// The first-run intro: six short animated scenes, story-style. Everything is
-// drawn here, with made-up songs and no real artwork. It plays once.
+// The tour, opened from About: short animated scenes, story-style. Everything is
+// drawn here, with made-up songs and no real artwork. The welcome screen
+// (Welcome.swift) shares its background and ring.
 
 private let sceneSeconds: Double = 6
 private let sceneCount = 12
@@ -27,12 +28,7 @@ private extension Color {
     }
 }
 
-enum IntroState {
-    static var seen: Bool {
-        get { UserDefaults.standard.bool(forKey: "fm.introSeen") }
-        set { UserDefaults.standard.set(newValue, forKey: "fm.introSeen") }
-    }
-}
+let heroColors = palettes[0]
 
 /// A steady pseudo-random number in 0..1 for animation timing.
 private func rnd(_ i: Int) -> Double {
@@ -45,10 +41,7 @@ struct IntroView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var at = 0
 
-    private func finish() {
-        IntroState.seen = true
-        onDone()
-    }
+    private func finish() { onDone() }
 
     private func go(_ i: Int) {
         let n = max(0, min(sceneCount - 1, i))
@@ -97,7 +90,7 @@ struct IntroView: View {
                     HStack {
                         if at > 0 { navButton("Back", icon: "arrow.left", primary: false) { go(at - 1) } }
                         Spacer()
-                        navButton(at == sceneCount - 1 ? "Get started" : at == 0 ? "Take the tour" : "Next", icon: "arrow.right", primary: true) { next() }
+                        navButton(at == sceneCount - 1 ? "Done" : at == 0 ? "Take the tour" : "Next", icon: "arrow.right", primary: true) { next() }
                     }
                     // Not on the first page, where the wider "Take the tour" button needs the room.
                     Text("\(at + 1) / \(sceneCount)").font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
@@ -157,7 +150,7 @@ struct IntroView: View {
 
 // MARK: background
 
-private struct LiquidBackground: View {
+struct LiquidBackground: View {
     let palette: [Color]
     let still: Bool
     @State private var shown: [Color] = palettes[0]
@@ -255,36 +248,44 @@ private struct Split<Visual: View>: View {
 
 // MARK: scenes
 
-private struct HeroScene: View {
+/// The pulsing ring around the glow.
+struct IntroRing: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        VStack(spacing: 14) {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { tl in
-                let t = tl.date.timeIntervalSinceReferenceDate
-                ZStack {
-                    Canvas { ctx, size in
-                        let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                        let r = min(size.width, size.height) / 2
-                        let spin = t * 2 * .pi / 40
-                        for i in 0..<72 {
-                            let k = 0.25 + 0.75 * (sin(t * 4 * (1 + rnd(i) * 0.8) + rnd(i + 99) * 6) + 1) / 2
-                            let a = Double(i) * 5 * .pi / 180 + spin
-                            let p0 = CGPoint(x: c.x + sin(a) * r * 0.94, y: c.y - cos(a) * r * 0.94)
-                            let p1 = CGPoint(x: c.x + sin(a) * r * (0.94 - 0.26 * k), y: c.y - cos(a) * r * (0.94 - 0.26 * k))
-                            var path = Path()
-                            path.move(to: p0)
-                            path.addLine(to: p1)
-                            ctx.stroke(path, with: .color(.white.opacity(0.4 + 0.6 * k)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        }
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            ZStack {
+                Canvas { ctx, size in
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let r = min(size.width, size.height) / 2
+                    let spin = t * 2 * .pi / 40
+                    for i in 0..<72 {
+                        let k = 0.25 + 0.75 * (sin(t * 4 * (1 + rnd(i) * 0.8) + rnd(i + 99) * 6) + 1) / 2
+                        let a = Double(i) * 5 * .pi / 180 + spin
+                        let p0 = CGPoint(x: c.x + sin(a) * r * 0.94, y: c.y - cos(a) * r * 0.94)
+                        let p1 = CGPoint(x: c.x + sin(a) * r * (0.94 - 0.26 * k), y: c.y - cos(a) * r * (0.94 - 0.26 * k))
+                        var path = Path()
+                        path.move(to: p0)
+                        path.addLine(to: p1)
+                        ctx.stroke(path, with: .color(.white.opacity(0.4 + 0.6 * k)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     }
-                    Circle()
-                        .fill(RadialGradient(colors: [.white, .white.opacity(0.15), .clear], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 50))
-                        .frame(width: 84, height: 84)
-                        .scaleEffect(1 + 0.04 * sin(t * 3.5))
-                        .shadow(color: .white.opacity(0.4), radius: 30)
                 }
+                Circle()
+                    .fill(RadialGradient(colors: [.white, .white.opacity(0.15), .clear], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 50))
+                    .frame(width: 84, height: 84)
+                    .scaleEffect(1 + 0.04 * sin(t * 3.5))
+                    .shadow(color: .white.opacity(0.4), radius: 30)
             }
-            .frame(width: 200, height: 200)
+        }
+        .frame(width: 200, height: 200)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HeroScene: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            IntroRing()
 
             HStack(spacing: 0) {
                 ForEach(Array("FluidMusic".enumerated()), id: \.offset) { i, ch in
@@ -879,10 +880,10 @@ private struct ReadyScene: View {
                 }
                 VStack(spacing: 12) {
                     Rise(delay: 0) { Text("Let’s make it yours.").font(.system(size: 44, weight: .heavy)).multilineTextAlignment(.center) }
-                    Rise(delay: 0.15) { Text("Set up a profile in under a minute.").opacity(0.82) }
+                    Rise(delay: 0.15) { Text("Colours, folders, profiles and more are in Settings.").opacity(0.82) }
                     Rise(delay: 0.3) {
                         Button(action: onDone) {
-                            Text("Get started").font(.title3.weight(.heavy)).foregroundStyle(Color(red: 0.03, green: 0.03, blue: 0.05))
+                            Text("Done").font(.title3.weight(.heavy)).foregroundStyle(Color(red: 0.03, green: 0.03, blue: 0.05))
                                 .padding(.horizontal, 40).padding(.vertical, 16)
                                 .background(.white, in: Capsule())
                                 .shadow(color: .white.opacity(glow ? 0 : 0.6), radius: glow ? 24 : 0)

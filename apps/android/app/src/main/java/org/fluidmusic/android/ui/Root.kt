@@ -66,9 +66,6 @@ fun Root(app: AppState, tv: Boolean, sync: Sync, backups: Backups) {
 @Composable
 private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     var adding by remember { mutableStateOf(false) }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var intro by remember { mutableStateOf(!introSeen(ctx)) }
-    remember(ctx) { FolderStep.load(ctx) }
     LaunchedEffect(app.profiles.size, app.active, adding) { if (!adding) app.autoOpen() }
     LifecycleStartEffect(app) {
         app.cameBack()
@@ -84,12 +81,10 @@ private fun Gate(app: AppState, sync: Sync, backups: Backups) {
     // Even out volume, gapless, crossfade and podcast speed follow the open profile.
     LaunchedEffect(app.settings.normalize, app.settings.gapless, app.settings.crossfade, app.settings.podcastSpeed) { Playback.applySettings() }
     when {
-        app.profiles.isEmpty() && intro -> Intro { intro = false }
-        app.profiles.isEmpty() -> Setup(first = true, sync = sync, onCancel = null)
-        adding -> Setup(first = false, sync = sync) { adding = false }
+        app.profiles.isEmpty() -> Welcome(sync)
+        adding -> Setup(sync) { adding = false }
         app.unlocking != null -> LockScreen(app.unlocking!!)
         app.active == null -> if (app.profiles.size == 1) Box(Modifier) else Picker { adding = true }
-        FolderStep.pending -> FolderSetup()
         app.conn == null -> Connect()
         else -> Shell(sync, backups)
     }

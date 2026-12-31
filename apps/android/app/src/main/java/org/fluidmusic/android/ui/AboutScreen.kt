@@ -82,7 +82,7 @@ fun AboutSection() {
         stringResource(R.string.about_version, BuildConfig.VERSION_NAME, sourceText) + "\n" + stringResource(R.string.about_blurb),
     )
     var intro by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    SetRow("Intro", "The animated tour from the first time you opened FluidMusic.") { Btn("Watch again") { intro = true } }
+    SetRow("Tour", "A short animated look at what FluidMusic can do.") { Btn("Watch") { intro = true } }
     if (intro) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { intro = false },

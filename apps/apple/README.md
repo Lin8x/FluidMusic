@@ -15,8 +15,8 @@ crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
   Podcasts; Settings behind the gear) with a mini player and a Now playing
   sheet.
 - **iPad**: a sidebar like the desktop app (`NavigationSplitView`).
-- **Profiles**: first-run setup with name, colour and photo; "Who's
-  listening?"; lock screen with the same rules and wait times as the other
+- **Profiles**: a one-button first start (the name, photo and PIN wait in
+  Settings); "Who's listening?"; lock screen with the same rules and wait times as the other
   apps; decoy mode with preview and choosing what it shows.
 - **Keychain**: the device secret mixed into profile keys and server tokens
   are stored with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and never

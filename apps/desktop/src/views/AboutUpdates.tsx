@@ -69,7 +69,7 @@ export function AboutUpdates() {
       <div class="set-t">FluidMusic {VERSION}</div>
       <p class="set-s">{t('about.tagline')}</p>
       <button class="b lnk" onClick={() => setIntro(true)}>
-        Watch the intro again
+        Watch the tour
       </button>
       {info && <p class="set-s">{t('about.version', { version: VERSION, label: info.label })}</p>}
 

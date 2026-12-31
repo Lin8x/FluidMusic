@@ -95,7 +95,7 @@ internal fun Sheet(title: String, onClose: () -> Unit, yes: Pair<String, () -> U
 
 /** Address and code, then the number to compare. */
 @Composable
-fun LinkThisDevice(onBack: () -> Unit) {
+fun LinkThisDevice(onToken: (() -> Unit)? = null, onBack: () -> Unit) {
     val app = LocalApp.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -156,6 +156,7 @@ fun LinkThisDevice(onBack: () -> Unit) {
         Problem(err)
         Btn(stringResource(if (busy) R.string.link_connecting else R.string.link_continue), primary = true, enabled = !busy && address.isNotBlank() && code.isNotBlank()) { go(address, code) }
         Btn(stringResource(R.string.link_back), onClick = onBack)
+        if (onToken != null) QuietLink(stringResource(R.string.link_orToken), onClick = onToken)
     }
 }
 
