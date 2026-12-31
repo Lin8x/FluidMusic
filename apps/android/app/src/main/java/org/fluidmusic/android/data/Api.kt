@@ -362,6 +362,15 @@ class Api(val conn: ServerConn, private val http: OkHttpClient = defaultClient) 
     /** Stops a download, or takes a finished or failed one off the list. */
     suspend fun removeSiteDownload(id: String) { call("DELETE", "/api/downloads/${enc(id)}") }
 
+    /** Stops every download still to come, or takes the failed ones off the list. */
+    suspend fun removeSiteDownloads(failed: Boolean) { call("DELETE", "/api/downloads?failed=$failed") }
+
+    /** Several songs at once (up to [SONGS_MAX]); ones you have, or that are on their way, are skipped. */
+    suspend fun startSongsDownload(songs: List<SongToGet>): SongsStart {
+        val body = json.encodeToString(SongsRequest.serializer(), SongsRequest(songs)).toRequestBody(JSON)
+        return json.decodeFromString(Api(conn, slow).call("POST", "/api/downloads/songs", body).second.decodeToString())
+    }
+
     /** Every song of a playlist, each its own download; songs you have are skipped. */
     suspend fun startPlaylistDownload(url: String, video: Boolean): PlaylistStart {
         val body = buildJsonObject {

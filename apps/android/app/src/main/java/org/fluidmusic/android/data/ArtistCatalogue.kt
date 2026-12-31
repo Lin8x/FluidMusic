@@ -144,6 +144,17 @@ fun artistSongs(catalogue: List<CatalogueSong>, owned: List<Track>, hits: List<E
 /** This as the question [matchHit] answers. */
 fun CatalogueSong.asNew() = NewSong(artist = artist, title = title, release = release, kind = kind, date = date, duration_ms = duration_ms, image = image, url = url)
 
+/** How to download a song on the list, or null when you have it or it's only on a free music site. */
+fun ArtistSong.toGet(): SongToGet? {
+    if (mine != null) return null
+    val page = hit?.takeIf { it.service == ServiceIds.YOUTUBE || it.service == ServiceIds.SOUNDCLOUD }?.url
+    if (page == null && song == null) return null
+    return SongToGet(title, artist, duration_ms, page, song?.url)
+}
+
+/** Everything on the list you don't have, newest first; [originals] leaves out remixes, live recordings and the like. */
+fun List<ArtistSong>.allToGet(originals: Boolean): List<SongToGet> = pick(SongFilter(originals = originals)).mapNotNull { it.toGet() }
+
 /** By its name on the list, or your copy's details. */
 val ArtistSong.isInstrumental: Boolean
     get() = isInstrumental(title, artist, release) || mine?.isInstrumental == true

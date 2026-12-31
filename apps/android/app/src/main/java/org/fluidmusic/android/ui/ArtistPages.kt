@@ -143,7 +143,8 @@ private fun ArtistOnline(name: String) {
     }
     val albums = p?.albums.orEmpty()
     val songs = rememberArtistSongs(name, emptyList())
-    Page {
+    val d = rememberDownloads()
+    Page(bar = songs.pickBar(d)) {
         item {
             Hero(
                 "Artist", name, null, "No songs in your library",
@@ -157,7 +158,7 @@ private fun ArtistOnline(name: String) {
             )
             if (merging) MergeArtistsDialog(name, null) { merging = false }
         }
-        if (!app.inDecoy) allSongs(name, songs)
+        if (!app.inDecoy) allSongs(name, songs, d)
         if (albums.isNotEmpty()) item(key = "albums-$name") {
             CardShelf("Albums and singles", "From Deezer. Tap one to search for it", null, albums) { x ->
                 Column(Modifier.fillMaxWidth().tappable { Nav.go(Route.Search("$name ${x.title}")) }.padding(6.dp)) {

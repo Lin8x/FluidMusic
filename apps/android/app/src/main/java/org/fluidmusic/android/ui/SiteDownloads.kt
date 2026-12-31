@@ -50,11 +50,16 @@ import org.fluidmusic.android.data.AppState
 import org.fluidmusic.android.data.DownloadTool
 import org.fluidmusic.android.data.ExternalHit
 import org.fluidmusic.android.data.PhoneDownloader
+import org.fluidmusic.android.data.SONGS_MAX
+import org.fluidmusic.android.data.SongToGet
+import org.fluidmusic.android.data.newSongs
+import org.fluidmusic.android.data.songsLine
 import org.fluidmusic.android.data.songsToGet
 import org.fluidmusic.android.data.startedLine
 import org.fluidmusic.android.data.PhoneJob
 import org.fluidmusic.android.data.YtDlp
 import org.fluidmusic.android.data.pendingJobs
+import org.fluidmusic.android.playback.Playback
 
 // Downloads from YouTube, SoundCloud and other sites, the same on every
 // screen: run by your server when it can (it runs yt-dlp itself), or on this
@@ -131,10 +136,46 @@ class Downloads(val app: AppState, val phone: PhoneDownloader) {
         if (j.state != "failed") app.showToast("Download stopped")
     }
 
+    /** Stops every download still to come, or clears the failed ones. */
+    suspend fun removeAll(failed: Boolean) {
+        // The next in line is last on the list, so it doesn't start meanwhile.
+        val gone = jobs.filter { if (failed) it.state == "failed" else it.state == "queued" || it.state == "running" }
+        if (local) {
+            gone.forEach(phone::remove)
+        } else {
+            app.api!!.removeSiteDownloads(failed)
+            val ids = gone.map { it.id }.toSet()
+            ServerDownloads.jobs.removeAll { it.id in ids }
+        }
+        if (!failed) app.showToast("Downloads stopped")
+    }
+
     /** Starts a failed download again, in place of the failed one. */
     suspend fun retry(j: PhoneJob) {
-        start(j.url, j.video)
+        val w = j.wanted
+        if (w != null && j.url.isEmpty()) startSongs(listOf(w)) else start(j.url, j.video)
         remove(j)
+    }
+
+    /** Downloads several songs, one after the other. The ones without a page are found by name when their turn comes. */
+    suspend fun startSongs(songs: List<SongToGet>) {
+        val some = songs.take(SONGS_MAX)
+        if (local) {
+            val new = some.filter { app.owned.copyOf(it.url, it.title, it.artist, it.ms) == null }
+            val go = newSongs(new, phone.jobs)
+            go.forEach { s -> phone.start(s.url.orEmpty(), false, s.title, s.takeIf { it.url == null }) }
+            return app.showToast(songsLine(go.size, some.size - new.size))
+        }
+        val r = try {
+            app.api!!.startSongsDownload(some)
+        } catch (e: ApiException) {
+            if (e.status == 404 || e.status == 405) throw IllegalStateException("Your server needs an update before it can download several songs at once.")
+            throw e
+        }
+        Playback.discovery?.log(r.lookups)
+        // The newest first, as the server lists them.
+        ServerDownloads.jobs.addAll(0, r.jobs.asReversed())
+        app.showToast(songsLine(r.count, r.already))
     }
 
     /**
@@ -188,7 +229,7 @@ fun rememberDownloads(): Downloads {
 
 private fun jobLine(j: PhoneJob): String = when (j.state) {
     "queued" -> "Waiting…"
-    "running" -> if (j.progress > 0) "${j.progress.toInt()}%" else "Starting…"
+    "running" -> if (j.url.isEmpty()) "Finding it…" else if (j.progress > 0) "${j.progress.toInt()}%" else "Starting…"
     "done" -> if (j.duplicate) "Already in your library" else "Saved to ${j.path ?: "your music"}"
     else -> j.error ?: "Didn't work"
 }
@@ -202,7 +243,7 @@ fun DownloadList(d: Downloads) {
                     Icon(if (j.video) Icons.Filled.Movie else Icons.Filled.Download, null, Modifier.size(18.dp), tint = P.pal.ink2.color())
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        T(j.title ?: j.url, 14.sp, FontWeight.SemiBold, maxLines = 1)
+                        T(j.name, 14.sp, FontWeight.SemiBold, maxLines = 1)
                         val c = when (j.state) {
                             "done" -> Color(0xFF30D158)
                             "failed" -> Color(0xFFFF6961)
@@ -232,6 +273,7 @@ private const val FIRST_JOBS = 4
 fun LibDownloads() {
     val app = LocalApp.current
     val d = rememberDownloads()
+    val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     // Decoy mode never shows what's really being downloaded.
     if (app.inDecoy || !d.admin) return
@@ -247,6 +289,17 @@ fun LibDownloads() {
             if (jobs.size > FIRST_JOBS) Box(Modifier.tappable { open = !open }.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Muted(if (open) "Show fewer" else "Show all ${jobs.size}", 13.sp)
             }
+            if (jobs.size > 1) Box(
+                Modifier.tappable {
+                    scope.launch {
+                        try {
+                            d.removeAll(failed = live == 0)
+                        } catch (e: Exception) {
+                            app.showToast(e.message ?: "That didn't work")
+                        }
+                    }
+                }.padding(horizontal = 8.dp, vertical = 6.dp),
+            ) { T(if (live > 0) "Stop all" else "Clear all", 13.sp, FontWeight.SemiBold, P.pal.accentInk.color()) }
         }
         (if (open) jobs else jobs.take(FIRST_JOBS)).forEach { j -> key(j.id) { LibJob(d, j) } }
     }
@@ -274,12 +327,12 @@ private fun LibJob(d: Downloads, j: PhoneJob) {
         Icon(if (j.video) Icons.Filled.Movie else Icons.Filled.Download, null, Modifier.size(20.dp), tint = P.pal.ink2.color())
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            T(j.title ?: j.url, 14.sp, FontWeight.SemiBold, maxLines = 1)
+            T(j.name, 14.sp, FontWeight.SemiBold, maxLines = 1)
             T(jobLine(j), 12.sp, color = if (live) P.pal.muted.color() else Color(0xFFFF6961), maxLines = 2)
             if (live) ProgressLine(if (j.state == "running") j.progress / 100f else 0f, Modifier.padding(top = 6.dp))
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${j.title ?: j.url}", tint = P.pal.muted.color()) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${j.name}", tint = P.pal.muted.color()) }
             DropdownMenu(menu, { menu = false }) {
                 if (!live) DropdownMenuItem({ Text("Try again") }, { act { d.retry(j) } })
                 DropdownMenuItem({ Text(if (live) "Stop and remove" else "Remove", color = Color(0xFFFF6961)) }, { act { d.remove(j) } })
