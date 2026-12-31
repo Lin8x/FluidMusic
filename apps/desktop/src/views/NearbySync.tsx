@@ -80,6 +80,13 @@ export function NearbySync({ onChange, fresh = false }: { onChange?: () => void;
     <div class="set-block">
       {!fresh && <div class="set-t">{t('near.title')}</div>}
       <div class="set-s">{fresh ? t('near.fresh') : hub ? t('near.more', { me }) : t('near.how')}</div>
+      {!fresh && !hub && (
+        <ol class="near-steps">
+          <li>{t('near.step1')}</li>
+          <li>{t('near.step2')}</li>
+          <li>{t('near.step3')}</li>
+        </ol>
+      )}
       {!hub && (
         <div class="nearby" aria-live="polite">
           <div class="nearby-h">

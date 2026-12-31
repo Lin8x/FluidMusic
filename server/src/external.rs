@@ -1207,6 +1207,133 @@ pub async fn playlist(
     Ok(p)
 }
 
+/// A song from another app, to find on YouTube.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Wanted {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub artist: Option<String>,
+    #[serde(default)]
+    pub ms: Option<u64>,
+    /// Its video, when only its name is missing (Google Takeout).
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+/// The most songs looked for in one request.
+pub const MAX_WANTED: usize = 10;
+
+/// Finds each song on YouTube Music. None where nothing fits well enough:
+/// it has to be the same song by the same artist, at about the same length.
+pub async fn find_songs(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    catalog: &Catalog,
+    songs: &[Wanted],
+) -> Result<Vec<Option<Hit>>, String> {
+    let all = futures_join_all(
+        songs
+            .iter()
+            .take(MAX_WANTED)
+            .map(|w| find_song(http, ep, catalog, w)),
+    )
+    .await;
+    // YouTube not answering isn't the same as not having the songs.
+    if !all.is_empty() && all.iter().all(Result::is_err) {
+        return Err(all.into_iter().find_map(Result::err).unwrap_or_default());
+    }
+    all.into_iter().collect()
+}
+
+async fn find_song(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    catalog: &Catalog,
+    w: &Wanted,
+) -> Result<Option<Hit>, String> {
+    if let Some(id) = w.url.as_deref().and_then(crate::source::youtube_id_of) {
+        return youtube_named(http, ep, &id).await;
+    }
+    let artist = w.artist.as_deref().unwrap_or("");
+    let q = format!("{artist} {}", w.title);
+    if w.title.trim().is_empty() || q.len() > 400 {
+        return Ok(None);
+    }
+    let (hits, _) = youtube_music(http, ep, q.trim(), catalog, 8).await?;
+    Ok(best_match(hits, w))
+}
+
+/// The first result that's the same song.
+pub fn best_match(hits: Vec<Hit>, w: &Wanted) -> Option<Hit> {
+    let name = crate::owned::song_key(&w.title);
+    let artist = w.artist.as_deref().unwrap_or("").trim();
+    hits.into_iter().find(|h| {
+        let theirs = crate::owned::song_key(&h.title);
+        let close = match (w.ms.filter(|m| *m > 0), h.duration_ms.filter(|m| *m > 0)) {
+            (Some(a), Some(b)) => a.abs_diff(b) <= 20_000,
+            _ => true,
+        };
+        !name.is_empty()
+            && close
+            && theirs == name
+            && (artist.is_empty()
+                || h.artist
+                    .as_deref()
+                    .is_some_and(|a| crate::owned::same_artist(a, artist)))
+    })
+}
+
+/// A video's name, from YouTube's public oEmbed address.
+async fn youtube_named(
+    http: &reqwest::Client,
+    ep: &Endpoints,
+    id: &str,
+) -> Result<Option<Hit>, String> {
+    let page = format!("https://www.youtube.com/watch?v={id}");
+    let url = reqwest::Url::parse_with_params(
+        &format!("{}/oembed", ep.youtube),
+        &[("format", "json"), ("url", &page)],
+    )
+    .map_err(|_| "bad address".to_owned())?;
+    let r = http
+        .get(url)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|_| "didn't answer".to_owned())?;
+    // Private or gone.
+    if r.status().is_client_error() && r.status() != reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Ok(None);
+    }
+    if !r.status().is_success() {
+        return Err(format!("answered {}", r.status().as_u16()));
+    }
+    let v: Value = r
+        .json()
+        .await
+        .map_err(|_| "sent something unexpected".to_owned())?;
+    let get = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+    let Some(title) = get("title") else {
+        return Ok(None);
+    };
+    Ok(Some(Hit {
+        service: "youtube",
+        id: id.to_owned(),
+        title,
+        artist: get("author_name").map(yt_artist),
+        duration_ms: None,
+        image: None,
+        url: page,
+        embed: Some(format!(
+            "https://www.youtube-nocookie.com/embed/{id}?autoplay=1"
+        )),
+        song: false,
+        plays: None,
+        score: 100,
+    }))
+}
+
 /// The songs in one part of a YouTube Music playlist, and the token for the next.
 fn ytm_part(items: &Value, catalog: &Catalog) -> (Vec<Hit>, Option<String>) {
     let items = items.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -2399,6 +2526,42 @@ mod tests {
             ]}},
             {"continuationItemRenderer": {}}
         ]}}}}})
+    }
+
+    #[test]
+    fn a_song_from_another_app_is_found_only_when_it_fits() {
+        let hit = |id: &str, title: &str, artist: &str, secs: u64| Hit {
+            service: "youtube",
+            id: id.into(),
+            title: title.into(),
+            artist: Some(artist.into()),
+            duration_ms: Some(secs * 1000),
+            image: None,
+            url: String::new(),
+            embed: None,
+            song: true,
+            plays: None,
+            score: 0,
+        };
+        let hits = vec![
+            hit("live", "Low Tide (Live)", "Harbor Lights", 200),
+            hit("cover", "Low Tide", "Someone Else", 200),
+            hit("long", "Low Tide", "Harbor Lights", 600),
+            hit("right", "Low Tide (2011 Remaster)", "Harbor Lights", 204),
+        ];
+        let want = |title: &str, ms: Option<u64>| Wanted {
+            title: title.into(),
+            artist: Some("Harbor Lights".into()),
+            ms,
+            url: None,
+        };
+        let found = |w: Wanted| best_match(hits.clone(), &w).map(|h| h.id);
+        assert_eq!(
+            found(want("Low Tide", Some(200_000))).as_deref(),
+            Some("right")
+        );
+        assert_eq!(found(want("Low Tide", None)).as_deref(), Some("long"));
+        assert_eq!(found(want("High Tide", None)), None);
     }
 
     #[test]

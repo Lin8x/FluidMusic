@@ -567,11 +567,15 @@ export interface ImportItem {
   track_id: number | null;
   /** How it matched: "exact", "good" or "title" (null when it didn't). */
   how: string | null;
+  /** Its page (YouTube) and length, when the link or file has them. */
+  url?: string | null;
+  ms?: number | null;
 }
 
 export interface ImportResult {
   format: string;
-  playlists: { name: string; items: ImportItem[] }[];
+  /** `player`: the service's own player, when only that can play it. */
+  playlists: { name: string; items: ImportItem[]; player?: string | null }[];
   likes: ImportItem[];
 }
 
@@ -1333,6 +1337,16 @@ export class Api {
   externalPlaylist = (r: import("./services").PlaylistRequest) =>
     this.req<OnlinePlaylist>("POST", "/api/external/playlist", r);
 
+  /** Finds songs from another app on YouTube, at most 10 at once; null where nothing fits. */
+  findOnline = (
+    songs: { title: string; artist: string | null; ms: number | null; url: string | null }[],
+  ) =>
+    this.req<{ songs: (ExternalHit | null)[]; lookups: Lookup[] }>(
+      "POST",
+      "/api/external/find",
+      { songs },
+    );
+
   /** Artists that sound like yours (Deezer, through your server), leaving out `skip`. */
   externalSimilar = (artists: string[], skip: string[] = []) =>
     this.req<{ artists: { name: string; like: string }[]; lookups: Lookup[] }>(
@@ -1636,8 +1650,17 @@ export class Api {
 
   // ---------- imports, ListenBrainz, videos ----------
 
-  importFile = (name: string, text: string) =>
-    this.req<ImportResult>("POST", "/api/import", { name, text });
+  /** A playlist file or a zip full of them, matched to this library. */
+  async importFile(file: Blob, name: string): Promise<ImportResult> {
+    return this.jsonOrThrow<ImportResult>(
+      await this.raw(
+        "POST",
+        `/api/import/file?name=${encodeURIComponent(name)}`,
+        { "Content-Type": "application/octet-stream" },
+        file,
+      ),
+    );
+  }
   listenbrainzCheck = (token: string) =>
     this.req<{ valid: boolean; user: string | null; lookups: Lookup[] }>(
       "POST",

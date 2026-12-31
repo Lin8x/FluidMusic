@@ -10,6 +10,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { BrowserAccess } from './components/BrowserLibrary';
 import { AddMusic } from './views/AddMusic';
 import { AlbumPage, Albums, ArtistPage, Artists, NamedArtistPage, QueuePage, Search, Songs } from './views/Library';
+import { Bring } from './views/Bring';
 import { Home } from './views/Home';
 import { YourLibrary } from './views/YourLibrary';
 import { HiddenPage } from './views/Hidden';
@@ -74,6 +75,8 @@ function View() {
       return <HiddenPage />;
     case 'queue':
       return <QueuePage />;
+    case 'bring':
+      return <Bring key={r.from ?? ''} from={r.from} />;
     case 'liked':
       return <LikedPage />;
     case 'playlist':

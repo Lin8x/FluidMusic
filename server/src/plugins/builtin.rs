@@ -54,7 +54,7 @@ pub fn catalog() -> Vec<Manifest> {
             "links",
             "Playlist links",
             Kind::Import,
-            "Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Copies the song list only and matches it to your music. Spotify and SoundCloud links use the keys in Settings › Services.",
+            "Paste a playlist link from YouTube, Spotify, Deezer, Apple Music or SoundCloud. Copies the song list only and matches it to your music. Without a key in Settings › Services, Spotify and SoundCloud playlists play in their own player.",
             &[
                 "youtube.com",
                 "deezer.com",
@@ -840,6 +840,8 @@ pub enum Link {
         id: String,
     },
     SoundCloud(String),
+    /// What SoundCloud's Share button copies on a phone.
+    SoundCloudShort(String),
     /// Any other page (Apple Music): its schema.org track list.
     Page(String),
 }
@@ -902,6 +904,11 @@ pub fn parse_link(raw: &str) -> Option<Link> {
         }
         "soundcloud.com" => (segs.len() >= 2)
             .then(|| Link::SoundCloud(format!("https://soundcloud.com{}", u.path()))),
+        "on.soundcloud.com" => segs
+            .first()
+            .map(|s| (*s).to_owned())
+            .filter(token)
+            .map(|s| Link::SoundCloudShort(format!("https://on.soundcloud.com/{s}"))),
         "music.apple.com" => Some(Link::Page(raw.trim().to_owned())),
         _ => None,
     }
@@ -914,6 +921,7 @@ fn item(title: &str, artist: Option<&str>, album: Option<&str>) -> fluidmusic_co
             .map(|a| a.trim().to_owned())
             .filter(|a| !a.is_empty()),
         album: album.map(|a| a.trim().to_owned()).filter(|a| !a.is_empty()),
+        ..Default::default()
     }
 }
 
@@ -1078,11 +1086,15 @@ pub async fn import(
     if m.id != "links" {
         return Ok((None, vec![]));
     }
-    let Some(link) = parse_link(url) else {
+    let Some(mut link) = parse_link(url) else {
         return Ok((None, vec![]));
     };
     let http = &s.inner.open_http;
     let mut lookups = Vec::new();
+    if let Link::SoundCloudShort(short) = &link {
+        lookups.push(lookup("on.soundcloud.com", "where a shared link goes"));
+        link = follow_soundcloud(http, short).await?;
+    }
     let p = match link {
         Link::Deezer { kind, id } => {
             lookups.push(lookup("api.deezer.com", format!("{kind} {id}")));
@@ -1120,27 +1132,79 @@ pub async fn import(
                 name,
                 source: "Deezer".into(),
                 items,
+                player: None,
             }
         }
         Link::YouTube(list) => {
             lookups.push(lookup("www.youtube.com", format!("playlist {list}")));
-            let html = get_page(
-                http,
-                &format!("{}/playlist?list={list}", crate::external::YOUTUBE),
-            )
-            .await
-            .map_err(|e| format!("YouTube {e}"))?;
-            let data = crate::external::yt_initial_data(&html)
-                .ok_or("YouTube sent a page FluidMusic can't read")?;
-            let items = youtube_items(&data);
-            Playlist {
-                name: youtube_title(&data).unwrap_or_else(|| "YouTube playlist".into()),
-                source: "YouTube".into(),
-                items,
+            // YouTube Music has each song's own name and artist; the plain
+            // page is for a playlist it doesn't list.
+            let req = crate::external::PlaylistRequest {
+                service: "youtube".into(),
+                id: list.clone(),
+                key: None,
+            };
+            let ep = crate::external::Endpoints::default();
+            match crate::external::playlist(http, &ep, &s.inner.media_catalog, &req).await {
+                Ok(p) if !p.songs.is_empty() => Playlist {
+                    name: p.title.unwrap_or_else(|| "YouTube playlist".into()),
+                    source: "YouTube".into(),
+                    items: p
+                        .songs
+                        .into_iter()
+                        .map(|h| fluidmusic_core::import::Item {
+                            url: Some(h.url),
+                            ms: h.duration_ms,
+                            ..item(&h.title, h.artist.as_deref(), None)
+                        })
+                        .collect(),
+                    player: None,
+                },
+                _ => {
+                    let html = get_page(
+                        http,
+                        &format!("{}/playlist?list={list}", crate::external::YOUTUBE),
+                    )
+                    .await
+                    .map_err(|e| format!("YouTube {e}"))?;
+                    let data = crate::external::yt_initial_data(&html)
+                        .ok_or("YouTube sent a page FluidMusic can't read")?;
+                    Playlist {
+                        name: youtube_title(&data).unwrap_or_else(|| "YouTube playlist".into()),
+                        source: "YouTube".into(),
+                        items: youtube_items(&data),
+                        player: None,
+                    }
+                }
             }
         }
+        Link::Spotify { kind, id } if spotify.is_none() => {
+            let page = format!("https://open.spotify.com/{kind}/{id}");
+            lookups.push(lookup("open.spotify.com", format!("name of {kind} {id}")));
+            Playlist {
+                name: oembed_title(http, "https://open.spotify.com/oembed", &page)
+                    .await
+                    .map_err(|e| format!("Spotify {e}"))?,
+                source: "Spotify".into(),
+                items: vec![],
+                player: Some(format!("https://open.spotify.com/embed/{kind}/{id}")),
+            }
+        }
+        Link::SoundCloud(page) if soundcloud.is_none() => {
+            lookups.push(lookup("soundcloud.com", "name of a playlist"));
+            Playlist {
+                name: oembed_title(http, "https://soundcloud.com/oembed", &page)
+                    .await
+                    .map_err(|e| format!("SoundCloud {e}"))?,
+                source: "SoundCloud".into(),
+                items: vec![],
+                player: soundcloud_player(&page),
+            }
+        }
+        // Turned into the page's own address above.
+        Link::SoundCloudShort(_) => return Ok((None, vec![])),
         Link::Spotify { kind, id } => {
-            let key = spotify.ok_or("Spotify links need your Spotify client ID and secret. Add them in Settings › Services › Spotify")?;
+            let key = spotify.ok_or("Spotify needs a key")?;
             lookups.push(lookup("api.spotify.com", format!("{kind} {id}")));
             let t = crate::external::token(
                 http,
@@ -1189,10 +1253,11 @@ pub async fn import(
                 name,
                 source: "Spotify".into(),
                 items,
+                player: None,
             }
         }
         Link::SoundCloud(page) => {
-            let key = soundcloud.ok_or("SoundCloud links need your SoundCloud client ID and secret. Add them in Settings › Services › SoundCloud")?;
+            let key = soundcloud.ok_or("SoundCloud needs a key")?;
             lookups.push(lookup("api.soundcloud.com", "playlist link"));
             let t = crate::external::token(
                 http,
@@ -1231,6 +1296,7 @@ pub async fn import(
                 name,
                 source: "SoundCloud".into(),
                 items,
+                player: None,
             }
         }
         Link::Page(page) => {
@@ -1249,13 +1315,58 @@ pub async fn import(
                 name,
                 source: "Apple Music".into(),
                 items,
+                player: None,
             }
         }
     };
-    if p.items.is_empty() {
+    if p.items.is_empty() && p.player.is_none() {
         return Err(format!("{} sent an empty playlist", p.source));
     }
     Ok((Some(p), lookups))
+}
+
+/// The name of a playlist, from the service's public oEmbed address: the
+/// official way to show its player elsewhere, with no account or key.
+async fn oembed_title(http: &reqwest::Client, base: &str, page: &str) -> Result<String, String> {
+    let url = reqwest::Url::parse_with_params(base, &[("format", "json"), ("url", page)])
+        .map_err(|_| "bad link".to_owned())?;
+    let v = get_json(http, url.as_str()).await.map_err(|e| {
+        // They answer 401, 403 or 404 for a playlist that isn't public.
+        if ["401", "403", "404"].iter().any(|c| e.ends_with(c)) {
+            "can't show that playlist. Make sure it's public".to_owned()
+        } else {
+            e
+        }
+    })?;
+    v.get("title")
+        .and_then(Value::as_str)
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| "sent something unexpected".into())
+}
+
+/// SoundCloud's own player for a page.
+pub fn soundcloud_player(page: &str) -> Option<String> {
+    reqwest::Url::parse_with_params(
+        "https://w.soundcloud.com/player/",
+        &[("url", page), ("show_comments", "false")],
+    )
+    .ok()
+    .map(String::from)
+}
+
+/// Where a link from SoundCloud's Share button goes.
+async fn follow_soundcloud(http: &reqwest::Client, short: &str) -> Result<Link, String> {
+    let r = http
+        .get(short)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|_| "SoundCloud didn't answer".to_owned())?;
+    match parse_link(r.url().as_str()) {
+        Some(l @ Link::SoundCloud(_)) => Ok(l),
+        _ => Err("SoundCloud doesn't know that link".into()),
+    }
 }
 
 async fn auth_json(http: &reqwest::Client, url: &str, auth: &str) -> Result<Value, String> {
@@ -1374,6 +1485,15 @@ mod tests {
             Some(Link::SoundCloud(
                 "https://soundcloud.com/mira-vale/sets/tidal".into()
             ))
+        );
+        assert!(matches!(
+            parse_link("https://on.soundcloud.com/AbC123"),
+            Some(Link::SoundCloudShort(_))
+        ));
+        assert!(
+            soundcloud_player("https://soundcloud.com/a/sets/b")
+                .unwrap()
+                .contains("url=https%3A%2F%2Fsoundcloud.com%2Fa%2Fsets%2Fb")
         );
         assert!(matches!(
             parse_link("https://music.apple.com/us/playlist/x/pl.123"),

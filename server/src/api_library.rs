@@ -42,6 +42,11 @@ pub fn router() -> Router<AppState> {
             axum::routing::post(import)
                 .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
+        .route(
+            "/import/file",
+            axum::routing::post(import_file)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
 }
 
 async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
@@ -612,6 +617,29 @@ struct ImportBody {
     text: String,
 }
 
+/// The songs of an import, each with the library's copy when there is one.
+pub(crate) fn matched_rows(
+    items: &[fluidmusic_core::import::Item],
+    lib: &[fluidmusic_core::db::TrackRow],
+) -> Vec<Value> {
+    let matches = fluidmusic_core::import::match_items(items, lib);
+    items
+        .iter()
+        .zip(matches)
+        .map(|(i, m)| {
+            json!({
+                "title": i.title,
+                "artist": i.artist,
+                "album": i.album,
+                "url": i.url,
+                "ms": i.ms,
+                "track_id": m.track_id,
+                "how": m.how,
+            })
+        })
+        .collect()
+}
+
 /// Reads an export from another service and matches it to this library.
 /// Anyone signed in can use it; nothing is stored here: the app saves the
 /// playlists and likes in the profile.
@@ -622,23 +650,86 @@ async fn import(
 ) -> ApiResult<Json<Value>> {
     let imported =
         fluidmusic_core::import::parse(&b.name, &b.text).map_err(ApiError::bad_request)?;
+    answer_import(&s, imported).await
+}
+
+#[derive(Deserialize)]
+struct ImportFile {
+    name: String,
+}
+
+/// The same for the file itself, which may be a zip with many playlists.
+async fn import_file(
+    _: crate::api::Auth,
+    State(s): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<ImportFile>,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<Value>> {
+    let imported = tokio::task::spawn_blocking(move || {
+        if body.starts_with(b"PK") {
+            fluidmusic_core::import::parse_all(&zip_texts(&body)?)
+        } else {
+            fluidmusic_core::import::parse(&q.name, &String::from_utf8_lossy(&body))
+        }
+    })
+    .await
+    .map_err(|_| ApiError::bad_request("that file can't be read"))?
+    .map_err(ApiError::bad_request)?;
+    answer_import(&s, imported).await
+}
+
+/// The most text read from one zip, unpacked.
+const MAX_UNZIPPED: u64 = 128 * 1024 * 1024;
+/// The most files looked at in one zip.
+const MAX_ZIP_FILES: usize = 5_000;
+
+/// The playlist files in a zip: name and text. Nothing is written to disk.
+fn zip_texts(zip: &[u8]) -> Result<Vec<(String, String)>, String> {
+    use std::io::Read as _;
+    let mut a = zip::ZipArchive::new(std::io::Cursor::new(zip))
+        .map_err(|_| "that zip file can't be opened".to_owned())?;
+    let mut left = MAX_UNZIPPED;
+    let mut out = Vec::new();
+    for i in 0..a.len().min(MAX_ZIP_FILES) {
+        // One that's locked or damaged is skipped.
+        let Ok(f) = a.by_index(i) else { continue };
+        let Ok(name) = f.name().map(|n| n.into_owned()) else {
+            continue;
+        };
+        let low = name.to_lowercase();
+        if f.is_dir()
+            || low.starts_with("__macosx/")
+            || ![".csv", ".json", ".xml", ".m3u", ".m3u8", ".xspf"]
+                .iter()
+                .any(|e| low.ends_with(e))
+        {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        if f.take(left + 1).read_to_end(&mut bytes).is_err() {
+            continue;
+        }
+        left = left
+            .checked_sub(bytes.len() as u64)
+            .ok_or("that zip file is too big")?;
+        out.push((name, String::from_utf8_lossy(&bytes).into_owned()));
+    }
+    Ok(out)
+}
+
+async fn answer_import(
+    s: &AppState,
+    imported: fluidmusic_core::import::Imported,
+) -> ApiResult<Json<Value>> {
     let out = s
         .with_library(move |l| {
             let lib = l.tracks(u32::MAX, 0)?;
-            let annotate = |items: &[fluidmusic_core::import::Item]| -> Vec<Value> {
-                let matches = fluidmusic_core::import::match_items(items, &lib);
-                items
-                    .iter()
-                    .zip(matches)
-                    .map(|(i, m)| json!({ "title": i.title, "artist": i.artist, "album": i.album, "track_id": m.track_id, "how": m.how }))
-                    .collect()
-            };
             let playlists: Vec<Value> = imported
                 .playlists
                 .iter()
-                .map(|p| json!({ "name": p.name, "items": annotate(&p.items) }))
+                .map(|p| json!({ "name": p.name, "items": matched_rows(&p.items, &lib) }))
                 .collect();
-            Ok(json!({ "format": imported.format, "playlists": playlists, "likes": annotate(&imported.likes) }))
+            Ok(json!({ "format": imported.format, "playlists": playlists, "likes": matched_rows(&imported.likes, &lib) }))
         })
         .await?;
     Ok(Json(out))

@@ -4,12 +4,13 @@
 // library. Spotify and SoundCloud play in the service's own player here.
 import { ArtistNames } from './ArtistLink';
 import { signal } from '@preact/signals';
+import { videoId } from '../lib/bring';
 import { createPortal } from 'preact/compat';
 import { suggestionTrack, type ExternalHit, type Track } from '../lib/api';
 import { playTracks, playing, toggle } from '../lib/player';
 import { EXTERNAL_NAMES, copyQuery } from '../lib/services';
 import { dlTool } from '../lib/siteDownloads';
-import { go, showToast } from '../lib/store';
+import { conn, go, showToast } from '../lib/store';
 
 export const embedOpen = signal<ExternalHit | null>(null);
 
@@ -37,11 +38,39 @@ export const isYoutubeTrack = (t: Track | null | undefined) => !!t?.external?.id
 
 const HOSTS = ['https://open.spotify.com/embed/', 'https://w.soundcloud.com/player/'];
 
-/** Says so when a list can't start because YouTube needs the downloader and it's off. */
-export function needsDownloader(list: Track[]): boolean {
+/** Songs playing one after the other in YouTube's own player. */
+const youtubeOpen = signal<{ title: string; src: string } | null>(null);
+
+/**
+ * YouTube's own player for these videos, or null where it can't be shown. It
+ * only plays inside a page with a web address: the web app has one, and in the
+ * desktop app the library on this computer gives it one.
+ */
+export function youtubePlayer(ids: string[]): string | null {
+  const web = /^https?:$/.test(location.protocol) && location.hostname !== 'tauri.localhost';
+  if (web) return `https://www.youtube-nocookie.com/embed/${ids[0]}?autoplay=1${ids.length > 1 ? `&playlist=${ids.slice(1).join(',')}` : ''}`;
+  const here = conn.value?.url;
+  return here?.startsWith('http://127.0.0.1:') ? `${here}/player/youtube?v=${ids.join(',')}` : null;
+}
+
+/**
+ * Plays a list with songs from YouTube when the downloader is off: from the
+ * song at `at`, in YouTube's own player. False when FluidMusic can play it all.
+ */
+export function playsOnYoutube(list: Track[], at = 0): boolean {
   const tool = dlTool.value;
   if (!tool || tool.ready || !list.some(isYoutubeTrack)) return false;
-  showToast('To listen to YouTube here, turn on the YouTube downloader in Settings › Services.');
+  // Your own song plays here, with the rest of your own.
+  if (!isYoutubeTrack(list[at])) {
+    playTracks(list.filter((t) => !isYoutubeTrack(t)), list.slice(0, at).filter((t) => !isYoutubeTrack(t)).length);
+    return true;
+  }
+  const ids = list.slice(at).filter(isYoutubeTrack).flatMap((t) => videoId(t.external!.page ?? '') ?? []).slice(0, 100);
+  if (!ids.length) return true;
+  const src = youtubePlayer(ids);
+  if (playing.value) toggle();
+  if (src) youtubeOpen.value = { title: list[at].title ?? 'YouTube', src };
+  else window.open(list[at].external!.page!, '_blank', 'noopener');
   return true;
 }
 
@@ -49,7 +78,7 @@ export function needsDownloader(list: Track[]): boolean {
 export function playExternal(h: ExternalHit): void {
   if (h.service === 'youtube') {
     const list = [youtubeTrack(h)];
-    if (needsDownloader(list)) return;
+    if (playsOnYoutube(list)) return;
     playTracks(list);
     showToast('Getting it from YouTube. This takes a few seconds.');
     return;
@@ -64,6 +93,30 @@ export function playExternal(h: ExternalHit): void {
 
 export function EmbedPlayer() {
   const h = embedOpen.value;
+  const yt = youtubeOpen.value;
+  if (yt)
+    return createPortal(
+      <>
+        <div class="scrim" onClick={() => (youtubeOpen.value = null)} />
+        <div class="modal embed-modal" role="dialog" aria-modal="true" aria-label="YouTube">
+          <div class="modal-h">
+            <h2>Playing on YouTube</h2>
+            <button class="b btn sm" onClick={() => (youtubeOpen.value = null)}>
+              Close
+            </button>
+          </div>
+          <iframe
+            class="embed-frame"
+            src={yt.src}
+            title="YouTube player"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        </div>
+      </>,
+      document.body,
+    );
   if (!h?.embed || h.service === 'youtube') return null;
   const name = EXTERNAL_NAMES[h.service] ?? h.service;
   const close = () => (embedOpen.value = null);

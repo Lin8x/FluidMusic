@@ -267,7 +267,7 @@ export function CommandPalette() {
               icon: 'eye' as IconName,
               run: () => (privateSession.value = !privateSession.value),
             },
-            { id: 'import', label: t('palette.import'), icon: 'upload' as IconName, run: () => go({ name: 'settings', section: 'library' }) },
+            { id: 'import', label: t('palette.import'), icon: 'upload' as IconName, run: () => go({ name: 'bring' }) },
             ...(history.value.length
               ? [{ id: 'rewind', label: t('palette.rewind'), icon: 'sparkle' as IconName, run: () => setTimeout(() => (overlay.value = 'rewind')) }]
               : []),

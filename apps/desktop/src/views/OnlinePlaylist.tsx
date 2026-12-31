@@ -4,7 +4,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { Cover } from '../components/Cover';
-import { needsDownloader, playExternal, youtubeTrack } from '../components/EmbedPlayer';
+import { playExternal, playsOnYoutube, youtubeTrack } from '../components/EmbedPlayer';
 import { FoundRow, useOwned } from '../components/Found';
 import { Icon } from '../components/Icon';
 import { ApiError, type Api, type ExternalPlaylist, type OnlinePlaylist, type PlaylistAlbum } from '../lib/api';
@@ -124,7 +124,7 @@ export function OnlinePlaylistPage({ p }: { p: ExternalPlaylist }) {
   const queue = () => songs.map((h) => owned(h) ?? youtubeTrack(h));
   const play = (at: number | null) => {
     const list = queue();
-    if (needsDownloader(list)) return;
+    if (playsOnYoutube(list, at ?? 0)) return;
     if (at === null) shufflePlay(list);
     else playTracks(list, at);
     if (at !== null && !owned(songs[at])) showToast('Getting it from YouTube. This takes a few seconds.');

@@ -36,7 +36,7 @@ export function LikeButton({ t, size = 16 }: { t: Track; size?: number }) {
 }
 
 /** The three dots on a song, and the menu they open. */
-export function SongMore({ t, cls = 'ra', size = 18, onRemove }: { t: Track; cls?: string; size?: number; onRemove?: () => void }) {
+export function SongMore({ t, cls = 'ra', size = 18, onRemove, onFix }: { t: Track; cls?: string; size?: number; onRemove?: () => void; onFix?: () => void }) {
   // The button, while its menu is open beside it.
   const [from, setFrom] = useState<HTMLElement | null>(null);
   return (
@@ -53,12 +53,12 @@ export function SongMore({ t, cls = 'ra', size = 18, onRemove }: { t: Track; cls
       >
         <Icon name="more" size={size} stroke={3} />
       </button>
-      {from && <RowMenu t={t} from={from} onClose={() => setFrom(null)} onRemove={onRemove} />}
+      {from && <RowMenu t={t} from={from} onClose={() => setFrom(null)} onRemove={onRemove} onFix={onFix} />}
     </>
   );
 }
 
-function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; onClose: () => void; onRemove?: () => void }) {
+function RowMenu({ t, from, onClose, onRemove, onFix }: { t: Track; from: HTMLElement; onClose: () => void; onRemove?: () => void; onFix?: () => void }) {
   // One level at a time: the menu, the playlists, or "Move out of music".
   const [sub, setSub] = useState<'menu' | 'playlist' | 'hide'>('menu');
   const act = (f: () => void) => () => {
@@ -139,6 +139,9 @@ function RowMenu({ t, from, onClose, onRemove }: { t: Track; from: HTMLElement; 
           >
             Start a mix from this song
           </button>
+          {onFix && (
+            <button role="menuitem" class="b hv menu-i" onClick={act(onFix)}>{tr('bring.wrong')}</button>
+          )}
           {onRemove && (
             <button role="menuitem" class="b hv menu-i" onClick={act(onRemove)}>Remove from this playlist</button>
           )}
@@ -228,6 +231,8 @@ export function TrackList({
   showCover = true,
   numbered = false,
   onRemove,
+  onFix,
+  play = (i) => playTracks(list, i),
 }: {
   list: Track[];
   showAlbum?: boolean;
@@ -235,6 +240,10 @@ export function TrackList({
   numbered?: boolean;
   /** Shows "Remove from this playlist" in each row's menu. */
   onRemove?: (index: number) => void;
+  /** "Wrong song?" in a row's menu, where there is one to choose. */
+  onFix?: (index: number) => (() => void) | undefined;
+  /** What pressing a song does, when it isn't playing the list from there. */
+  play?: (index: number) => void;
 }) {
   // A big library draws as you scroll; playing still queues the whole list.
   const [rows, setRows] = useState(typeof IntersectionObserver === 'undefined' ? Infinity : ROWS);
@@ -264,8 +273,8 @@ export function TrackList({
           <div
             class={`tr row${isCur ? ' cur' : ''}`}
             role="row"
-            onDblClick={() => playTracks(list, i)}
-            onKeyDown={(e) => e.key === 'Enter' && playTracks(list, i)}
+            onDblClick={() => play(i)}
+            onKeyDown={(e) => e.key === 'Enter' && play(i)}
           >
             <span class="c-n" role="cell">
               {isCur && playing.value ? (
@@ -277,7 +286,7 @@ export function TrackList({
               ) : (
                 <span class="rn">{numbered ? (t.track_no ?? i + 1) : i + 1}</span>
               )}
-              <button class="b rp" aria-label={`Play ${trackTitle(t)}`} onClick={() => playTracks(list, i)}>
+              <button class="b rp" aria-label={`Play ${trackTitle(t)}`} onClick={() => play(i)}>
                 <Icon name="play" size={13} fill />
               </button>
             </span>
@@ -310,7 +319,7 @@ export function TrackList({
             </span>
             <span class="c-time" role="cell">{fmtTime(t.duration_ms / 1000)}</span>
             <span class="c-more" role="cell">
-              <SongMore t={t} onRemove={onRemove ? () => onRemove(i) : undefined} />
+              <SongMore t={t} onRemove={onRemove ? () => onRemove(i) : undefined} onFix={onFix?.(i)} />
             </span>
           </div>
         );

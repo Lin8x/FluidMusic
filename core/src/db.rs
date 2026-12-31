@@ -593,6 +593,7 @@ impl Library {
                     title: v.title.clone(),
                     artist: v.artist.clone(),
                     album: None,
+                    ..Default::default()
                 })
                 .collect();
             let lib = self.tracks(u32::MAX, 0)?;

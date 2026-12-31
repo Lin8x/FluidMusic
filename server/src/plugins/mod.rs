@@ -778,6 +778,8 @@ pub struct Playlist {
     pub name: String,
     pub source: String,
     pub items: Vec<fluidmusic_core::import::Item>,
+    /// The service's own player, when only that can play it.
+    pub player: Option<String>,
 }
 
 async fn import(
@@ -813,6 +815,7 @@ async fn import(
                                 title: x.get("title")?.as_str()?.to_owned(),
                                 artist: x.get("artist").and_then(Value::as_str).map(str::to_owned),
                                 album: x.get("album").and_then(Value::as_str).map(str::to_owned),
+                                ..Default::default()
                             })
                         })
                         .take(5000)
@@ -827,6 +830,7 @@ async fn import(
                             name,
                             source: m.name.clone(),
                             items,
+                            player: None,
                         }),
                         l,
                     )
@@ -855,17 +859,13 @@ async fn import(
         name,
         source,
         items,
+        player,
     } = p;
     let out = s
         .with_library(move |l| {
             let lib = l.tracks(u32::MAX, 0)?;
-            let matches = fluidmusic_core::import::match_items(&items, &lib);
-            let rows: Vec<Value> = items
-                .iter()
-                .zip(matches)
-                .map(|(i, m)| json!({ "title": i.title, "artist": i.artist, "album": i.album, "track_id": m.track_id, "how": m.how }))
-                .collect();
-            Ok(json!({ "format": source, "playlists": [{ "name": name, "items": rows }], "likes": [] }))
+            let rows = crate::api_library::matched_rows(&items, &lib);
+            Ok(json!({ "format": source, "playlists": [{ "name": name, "items": rows, "player": player }], "likes": [] }))
         })
         .await?;
     let mut out = out;

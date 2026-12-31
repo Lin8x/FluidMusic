@@ -14,7 +14,7 @@ import { BackupServers, BackupsSection, SyncSection } from './SyncSettings';
 import { clearLog, discoveryAllowed, loadSuggestions, logLookups } from '../lib/discovery';
 import { activeProfile, data, viewData } from '../lib/profiles';
 import { BackupCopies, MusicFolders } from './ServerAdmin';
-import { ImportSection } from './Import';
+import { openImport } from '../components/BringMusic';
 import { canHideFiles, hiddenCount } from '../lib/hidden';
 import { MusicSources } from '../components/MusicSources';
 import { LibraryFileSection } from '../components/LibraryFile';
@@ -900,7 +900,15 @@ export function SettingsPage({ section }: { section?: string }) {
                 )}
                 {!inDecoy.value && <LibraryFileSection />}
                 {!inDecoy.value && <NotMusic />}
-                <ImportSection />
+                <div class="set-row">
+                  <div class="set-l">
+                    <div class="set-t">{t('bring.title')}</div>
+                    <div class="set-s">{t('bring.sub')}</div>
+                  </div>
+                  <button class="b btn" onClick={openImport}>
+                    {t('bring.go')}
+                  </button>
+                </div>
               </>
             )}
             {cur === 'server' && <Server />}

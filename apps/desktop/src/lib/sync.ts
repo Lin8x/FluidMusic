@@ -211,7 +211,7 @@ export async function revokeDevice(id: string): Promise<void> {
   await syncNow();
   const { a, info } = need();
   await changeKey(a, info, await a.syncGet(info.id, info.device), id);
-  showToast('Revoked a device and rotated sync keys');
+  showToast('Removed the device');
 }
 
 // ---------- recovery words ----------

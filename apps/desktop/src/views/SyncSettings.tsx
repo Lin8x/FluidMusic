@@ -70,7 +70,7 @@ function LinkAnother() {
         </div>
         <div class="verify-code">{link.verification}</div>
         <div class="set-s">
-          If the codes match, the other device gets your sync key. If they don't, cancel: someone may be in the way.
+          If the codes are different, press Cancel.
         </div>
         <div class="row-btns">
           <button
@@ -138,10 +138,9 @@ function SyncServerPicker({ quiet = false }: { quiet?: boolean }) {
   const cur = syncServer.value;
   return (
     <div class="set-block">
-      {!quiet && <div class="set-t">Sync server</div>}
+      {!quiet && <div class="set-t">{t('sync.server')}</div>}
       <div class="set-s">
-        Your music lives on this device. To sync, back up to a server and use Play on, connect a FluidMusic server
-        here. Your music stays where it is.
+        {t('sync.serverWhy')}
       </div>
       {cur ? (
         <div class="dev-row">
@@ -237,11 +236,8 @@ export function SyncSection() {
       )}
       {!(nearby && !info && !near) && !(near?.nearby && info) && <div class="set-row">
         <div class="set-l">
-          <div class="set-t">Sync this profile</div>
-          <div class="set-s">
-            Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and
-            ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.
-          </div>
+          <div class="set-t">{t('sync.this')}</div>
+          <div class="set-s">{t('sync.thisWhy')}</div>
         </div>
         <Toggle
           label="Sync this profile"
@@ -289,29 +285,25 @@ export function SyncSection() {
                   <button
                     class="b btn danger sm"
                     onClick={async () => {
-                      if (!confirm(`Revoke ${d.name}? It stops syncing and your sync key is replaced.`)) return;
+                      if (!confirm(t('sync.removeAsk', { name: d.name }))) return;
                       try {
                         await revokeDevice(d.id);
                         await forgetNearby(d.id);
                         void load();
                       } catch (e) {
-                        showToast((e as Error).message || 'Couldn’t revoke');
+                        showToast((e as Error).message || 'Couldn’t remove it');
                       }
                     }}
                   >
-                    Revoke
+                    {t('sync.remove')}
                   </button>
                 )}
               </div>
             ))}
-            {!near?.nearby && <p class="set-s">Revoking a device stops it from syncing and rotates your sync keys.</p>}
             {!near?.self && !near?.nearby && (
               <>
-                <div class="set-t">Link another device</div>
-                <div class="set-s">
-                  On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it
-                  shows.
-                </div>
+                <div class="set-t">{t('sync.another')}</div>
+                <div class="set-s">{t('sync.anotherWhy')}</div>
                 <LinkAnother />
               </>
             )}
@@ -396,7 +388,7 @@ export function LinkFromDevice({ onCancel }: { onCancel: () => void }) {
         <h1>Get your profile from another device</h1>
         <p class="muted">
           On a device where you already use FluidMusic, open Settings › Sync, turn on sync, and type this code under
-          “Link another device”.
+          “Add another device”.
         </p>
         {state ? (
           <>

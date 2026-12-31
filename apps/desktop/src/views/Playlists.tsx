@@ -2,9 +2,13 @@ import { DownloadButton } from '../components/DownloadButton';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
+import { ImportedSongs, PickSong } from '../components/ImportedSongs';
+import { playsOnYoutube, youtubeTrack } from '../components/EmbedPlayer';
+import { changeSongs, isMissing, isWaiting, playerOf, rowsOf } from '../lib/bring';
+import { EXTERNAL_NAMES } from '../lib/services';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
-import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active, type Playlist } from '../lib/profiles';
+import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlaylist, active, type OnlineSong, type Playlist } from '../lib/profiles';
 import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
 import { albumAsk } from '../lib/playlistAlbum';
 import { canManage } from '../lib/saveSong';
@@ -52,7 +56,8 @@ function StillComing({ p }: { p: Playlist }) {
     if (p.online && canManage()) void loadSiteDownloads(a);
   }, [a, p.id]);
   const at = listProgress(p);
-  if (!at || at.have === at.total) return null;
+  // One brought over from another app says how it's going itself, and its songs play from YouTube.
+  if (!at || at.have === at.total || p.online!.url.startsWith('import:') || p.online!.songs.some((s) => isWaiting(s) || isMissing(s))) return null;
   const left = at.total - at.have;
   return (
     <p class="muted" aria-live="polite">
@@ -75,6 +80,7 @@ function StillComing({ p }: { p: Playlist }) {
 
 export function PlaylistPage({ id }: { id: string }) {
   const p = viewData.value.playlists.find((x) => x.id === id);
+  const [picking, setPicking] = useState<OnlineSong | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(p?.name ?? '');
   if (!p) {
@@ -84,7 +90,20 @@ export function PlaylistPage({ id }: { id: string }) {
       </div>
     );
   }
-  const list = resolveKeys(p.tracks, visibleTracks.value);
+  const mine = resolveKeys(p.tracks, visibleTracks.value);
+  const rows = rowsOf(p, mine, (s, v) => youtubeTrack({ id: v, title: s.title!, artist: s.artist ?? null, duration_ms: s.ms ?? null, url: s.url }));
+  const list = rows.map((r) => r.t);
+  const player = playerOf(p);
+  const play = (at: number | null) => {
+    if (at !== null) return void (playsOnYoutube(list, at) || playTracks(list, at));
+    const mixed = list.map((t) => [Math.random(), t] as const).sort((a, b) => a[0] - b[0]).map(([, t]) => t);
+    if (!playsOnYoutube(mixed)) shufflePlay(list);
+  };
+  const remove = (i: number) => {
+    const r = rows[i];
+    if (r.at !== undefined) removeFromPlaylist(id, r.at);
+    else changeSongs(id, (s) => (s === r.song ? null : s));
+  };
   const readOnly = !!active.value?.preview;
   return (
     <div class="page">
@@ -111,15 +130,15 @@ export function PlaylistPage({ id }: { id: string }) {
           ) : (
             <h1 class="hero-t">{p.name}</h1>
           )}
-          <div class="hero-m">{plural(list.length, 'song')}</div>
+          <div class="hero-m">{player ? `From ${EXTERNAL_NAMES[player.service]}` : plural(list.length, 'song')}</div>
           <div class="row-btns">
-            <button class="b btn primary" disabled={!list.length} onClick={() => playTracks(list)}>
+            {!player && <button class="b btn primary" disabled={!list.length} onClick={() => play(0)}>
               <Icon name="play" size={15} fill /> Play
-            </button>
-            <button class="b btn" disabled={!list.length} onClick={() => shufflePlay(list)}>
+            </button>}
+            {!player && <button class="b btn" disabled={!list.length} onClick={() => play(null)}>
               Shuffle
-            </button>
-            <DownloadButton list={list} />
+            </button>}
+            <DownloadButton list={mine} />
             {!readOnly && (
               <>
                 <button class="b btn" onClick={() => setRenaming(true)}>
@@ -127,7 +146,7 @@ export function PlaylistPage({ id }: { id: string }) {
                 </button>
                 {/* The library in this browser only reads its files. */}
                 {canManage() && !conn.value?.browser && (
-                  <button class="b btn" disabled={!list.length} onClick={() => (albumAsk.value = p)}>
+                  <button class="b btn" disabled={!mine.length} onClick={() => (albumAsk.value = p)}>
                     Convert to album
                   </button>
                 )}
@@ -148,10 +167,26 @@ export function PlaylistPage({ id }: { id: string }) {
         </div>
       </div>
       {!readOnly && <StillComing p={p} />}
-      {!list.length && !p.online ? (
+      {!readOnly && p.online && <ImportedSongs p={p} onPick={setPicking} />}
+      {picking && <PickSong id={id} song={picking} onClose={() => setPicking(null)} />}
+      {player ? (
+        <iframe
+          class={`embed-frame whole ${player.service}`}
+          src={player.src}
+          title={`${EXTERNAL_NAMES[player.service]} player`}
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+          referrerpolicy="strict-origin-when-cross-origin"
+        />
+      ) : !list.length && p.online ? null : !list.length ? (
         <p class="muted">Add songs from any list with the ••• button, then Add to playlist.</p>
       ) : (
-        <TrackList list={list} showAlbum onRemove={readOnly ? undefined : (i) => removeFromPlaylist(id, i)} />
+        <TrackList
+          list={list}
+          showAlbum
+          play={play}
+          onRemove={readOnly ? undefined : remove}
+          onFix={readOnly ? undefined : (i) => (rows[i].song ? () => setPicking(rows[i].song!) : undefined)}
+        />
       )}
     </div>
   );
