@@ -25,6 +25,16 @@
       },
       "versions": [
         {
+          "version": "0.37.0",
+          "buildVersion": "37000",
+          "date": "2026-12-31",
+          "localizedDescription": "### Added\n- Download everything by an artist with one button, in Search and on the artist's page. It says how many songs there are first, skips the ones you have, and can leave out remixes and live versions. On the desktop app, web, Android, iPhone and iPad. Update your server too (#129)\n- Select several songs in Search or on an artist's page and download them together. Your Library can stop all downloads at once (#129)\n- Bring your playlists over from Spotify, SoundCloud, YouTube and YouTube Music with a link or a file. On the desktop app, web, Android, iPhone and iPad. Update your server too (#130)\n\n### Changed\n- The first start is one screen with one button, Start listening, instead of a tour and setup. An empty Home has a big button that leads to music (#127)\n- Syncing is explained in simpler words (#130)",
+          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.37.0/FluidMusic-iOS.ipa",
+          "size": 27284089,
+          "minOSVersion": "17.0",
+          "sha256": "db4e91dd682beb2b3a966fabd2cbc04754ae9de5f3d4dd9fc2da02bfeddf3f6a"
+        },
+        {
           "version": "0.35.0",
           "buildVersion": "35000",
           "date": "2026-12-30",
@@ -213,16 +223,6 @@
           "size": 12008306,
           "minOSVersion": "17.0",
           "sha256": "9dfe8a41e84268e0e5efa3af41d0c1dec400cf6d7e40d6bce76d72babf023b9e"
-        },
-        {
-          "version": "0.14.0",
-          "buildVersion": "14000",
-          "date": "2026-12-13",
-          "localizedDescription": "### Added\n- **home:** Shelves fill one row instead of scrolling sideways, one song of an album shows as a song, Your songs with hearts, Music from your top artists, New releases from an artist you play, weekday drops, and artist mixes from the first song\n- **desktop:** Full-screen Add music with services and reasons, one search across library, radio and free music with kind chips and filters, and a banner that tells no internet apart from a server that's down\n- **updates:** A dialog asks once per new version, Update downloads, checks and installs in one go, then Restart now; Settings keeps just Check automatically and Beta versions\n- **library:** What is this? on every song's menu: mark a file as a podcast, audiobook, voice memo or sound and it stays out of your music, listed in Settings › Library to change back\n- **android:** Updates ask once per new version in a dialog, Update downloads, checks and installs in one go; Settings keeps Check automatically and Beta versions\n- **android:** Search covers library, radio and free music with kind chips and a Filters panel; radio genres wrap instead of scrolling sideways\n- **android:** Full-screen Add music with services and reasons, + next to the greeting, a banner that tells no internet apart from a server that's down, and What is this? on every song's menu\n\n### Fixed\n- **home:** One song is one small tile like in a big library, and on phones the profile picture sits in the Home header only, scrolling with it",
-          "downloadURL": "https://github.com/Lin8x/FluidMusic/releases/download/v0.14.0/FluidMusic-iOS.ipa",
-          "size": 11038822,
-          "minOSVersion": "17.0",
-          "sha256": "1748d6c2777579bdf08cf02a6d4ea232d88a178726f022c583462a5b349be564"
         }
       ]
     }
