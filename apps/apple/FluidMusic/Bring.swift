@@ -40,7 +40,7 @@ struct WantedSong: Codable, Equatable {
 }
 
 /// What was found: nil when nothing fits.
-struct FoundSongs: Codable, Equatable {
+struct FoundSongs: Codable {
     var songs: [ExternalHit?]
     var lookups: [Lookup]?
 }

@@ -92,6 +92,41 @@ fn only_noise(inner: &str) -> bool {
         .all(|w| NOISE.contains(&w) || w.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// A title without its guests: "Low Tide (feat. Okon)" and "Low Tide" are one song.
+pub fn plain_title(title: &str) -> String {
+    let guests = |inner: &str, words: &[&str]| {
+        let first = inner.trim_start().split([' ', '.']).next();
+        first.is_some_and(|w| words.contains(&w))
+    };
+    let mut t = title.to_owned();
+    let mut from = 0;
+    // "(feat. Okon)" or "[with Okon]", wherever it is.
+    while let Some(i) = t[from..].find(['(', '[']).map(|i| from + i) {
+        let close = if t[i..].starts_with('(') { ')' } else { ']' };
+        let Some(j) = t[i..].find(close).map(|j| i + j) else {
+            break;
+        };
+        let inner = t[i + 1..j].to_ascii_lowercase();
+        if guests(&inner, &["feat", "ft", "featuring", "with"]) {
+            let start = t[..i].trim_end().len();
+            t.replace_range(start..=j, "");
+            from = start;
+        } else {
+            from = j;
+        }
+    }
+    // "Low Tide ft. Okon" without brackets.
+    let low = t.to_ascii_lowercase();
+    if let Some(i) = [" feat ", " feat. ", " ft ", " ft. "]
+        .iter()
+        .filter_map(|w| low.find(w))
+        .min()
+    {
+        t.truncate(i);
+    }
+    t.trim().to_owned()
+}
+
 /// A song's name for comparing.
 pub fn song_key(title: &str) -> String {
     let t = fold(title);
@@ -246,6 +281,17 @@ mod tests {
         assert_eq!(song_key("Jóga"), "joga");
         assert_eq!(artist_key("Paper Lanterns - Topic"), "paper lanterns");
         assert_eq!(artist_key("PaperLanternsVEVO"), "paperlanterns");
+    }
+
+    #[test]
+    fn titles_without_the_guests() {
+        assert_eq!(
+            plain_title("Low Tide (feat. Okon) [Live]"),
+            "Low Tide [Live]"
+        );
+        assert_eq!(plain_title("Low Tide ft. Okon"), "Low Tide");
+        assert_eq!(plain_title("Gifted"), "Gifted");
+        assert_eq!(plain_title("With You"), "With You");
     }
 
     #[test]
