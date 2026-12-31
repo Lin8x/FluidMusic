@@ -101,8 +101,9 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
-// The first-run intro: six short animated scenes, story-style. Everything is
-// drawn here, with made-up songs and no real artwork. It plays once.
+// The tour, opened from About: short animated scenes, story-style. Everything is
+// drawn here, with made-up songs and no real artwork. The welcome screen
+// (Welcome.kt) shares its background and ring.
 
 private const val SCENE_MS = 6000
 private const val SCENES = 12
@@ -122,11 +123,9 @@ private val PALETTES = listOf(
     listOf(0xFF5E5CE6, 0xFF64D2FF, 0xFFFF2D55), // ready
 ).map { p -> p.map { Color(it) } }
 
-private fun prefs(ctx: Context) = ctx.getSharedPreferences("fm-ui", Context.MODE_PRIVATE)
-fun introSeen(ctx: Context) = prefs(ctx).getBoolean("intro-seen", false)
-fun markIntroSeen(ctx: Context) = prefs(ctx).edit().putBoolean("intro-seen", true).apply()
+internal val HERO_COLORS get() = PALETTES[0]
 
-private fun reducedMotion(ctx: Context) =
+internal fun reducedMotion(ctx: Context) =
     Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** A steady pseudo-random number in 0..1 for animation timing. */
@@ -141,10 +140,7 @@ fun Intro(onDone: () -> Unit) {
     val tv = LocalTv.current
     val still = remember { reducedMotion(ctx) }
     var at by remember { mutableIntStateOf(0) }
-    val finish = {
-        markIntroSeen(ctx)
-        onDone()
-    }
+    val finish = onDone
     val go = { i: Int -> at = i.coerceIn(0, SCENES - 1) }
     // Scenes never move on by themselves. Next on the last one finishes the intro.
     val next = { if (at == SCENES - 1) finish() else go(at + 1) }
@@ -220,7 +216,7 @@ fun Intro(onDone: () -> Unit) {
                 // Not on the first page, where the wider "Take the tour" button needs the room.
                 if (at > 0) Text("${at + 1} / $SCENES", color = Color.White.copy(alpha = .7f), fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
                 NavButton(
-                    when (at) { SCENES - 1 -> "Get started  →"; 0 -> "Take the tour  →"; else -> "Next  →" },
+                    when (at) { SCENES - 1 -> "Done  →"; 0 -> "Take the tour  →"; else -> "Next  →" },
                     primary = true, modifier = Modifier.align(Alignment.CenterEnd), focus = nextFocus, onClick = next,
                 )
             }
@@ -260,7 +256,7 @@ private fun Pill(text: String, enabled: Boolean = true, onClick: () -> Unit) {
 // ---------- the flowing background ----------
 
 @Composable
-private fun Liquid(palette: List<Color>, still: Boolean) {
+internal fun Liquid(palette: List<Color>, still: Boolean) {
     val c0 by animateColorAsState(palette[0], tween(1200), label = "c0")
     val c1 by animateColorAsState(palette[1], tween(1200), label = "c1")
     val c2 by animateColorAsState(palette[2], tween(1200), label = "c2")
@@ -335,27 +331,33 @@ private fun Rise(delayMs: Int, content: @Composable () -> Unit) {
     Box(Modifier.graphicsLayer { alpha = k; translationY = (1 - k) * 40f }) { content() }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** The pulsing ring around the glow. */
 @Composable
-private fun Hero() {
+internal fun Ring(size: androidx.compose.ui.unit.Dp = 200.dp) {
     val inf = rememberInfiniteTransition(label = "hero")
     val beat by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "beat")
     val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(40_000, easing = LinearEasing)), label = "spin")
     val pulse by inf.animateFloat(1f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().rotate(spin)) {
-                val r = size.minDimension / 2
-                repeat(72) { i ->
-                    val k = .25f + .75f * ((sin(beat * (1 + rnd(i) * .8f) + rnd(i + 99) * 6f) + 1f) / 2f)
-                    rotate(i * 5f) {
-                        val top = center.y - r * .94f
-                        drawLine(Color.White.copy(alpha = .4f + .6f * k), Offset(center.x, top), Offset(center.x, top + r * .26f * k), 3.dp.toPx(), StrokeCap.Round)
-                    }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().rotate(spin)) {
+            val r = this.size.minDimension / 2
+            repeat(72) { i ->
+                val k = .25f + .75f * ((sin(beat * (1 + rnd(i) * .8f) + rnd(i + 99) * 6f) + 1f) / 2f)
+                rotate(i * 5f) {
+                    val top = center.y - r * .94f
+                    drawLine(Color.White.copy(alpha = .4f + .6f * k), Offset(center.x, top), Offset(center.x, top + r * .26f * k), 3.dp.toPx(), StrokeCap.Round)
                 }
             }
-            Box(Modifier.size(80.dp).scale(pulse).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = .15f), Color.Transparent))))
         }
+        Box(Modifier.size(size * .4f).scale(pulse).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = .15f), Color.Transparent))))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Hero() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Ring()
         Row {
             "FluidMusic".forEachIndexed { i, ch ->
                 Rise(250 + i * 60) { Text(ch.toString(), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Black, letterSpacing = (-2).sp) }
@@ -846,13 +848,13 @@ private fun Ready(onDone: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Rise(0) { Title("Let’s make it yours.", 46, center = true) }
             Spacer(Modifier.height(10.dp))
-            Rise(150) { Sub("Set up a profile in under a minute.", center = true) }
+            Rise(150) { Sub("Colours, folders, profiles and more are in Settings.", center = true) }
             Spacer(Modifier.height(22.dp))
             Rise(300) {
                 Box(
                     Modifier.scale(glow).focusRequester(focus).clip(RoundedCornerShape(99.dp)).background(Color.White)
                         .tappable(RoundedCornerShape(99.dp), onDone).padding(horizontal = 40.dp, vertical = 16.dp),
-                ) { Text("Get started", color = Color(0xFF07070C), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }
+                ) { Text("Done", color = Color(0xFF07070C), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }
             }
         }
     }

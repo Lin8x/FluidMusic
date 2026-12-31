@@ -43,6 +43,7 @@ struct LinkThisDevice: View {
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     let onBack: () -> Void
+    var onToken: (() -> Void)?
     @State private var address = ""
     @State private var code = ""
     @State private var digits = ""
@@ -87,6 +88,7 @@ struct LinkThisDevice: View {
                 FMButton(title: busy ? "Connecting…" : "Continue", primary: true, enabled: !busy && !address.isEmpty && !code.isEmpty) { go(code) }
             }
             FMButton(title: "Back", action: onBack)
+            if let onToken, digits.isEmpty { QuietLink(title: "Use a token from an older server", action: onToken) }
         }
         .onAppear { lan.start() }
         .onDisappear { lan.stop() }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // Where the library's music comes from: the folders it reads, whether each
 // one has music, is still being read, is empty or can't be opened, and how to
@@ -31,8 +32,6 @@ func folderTitle(_ path: String) -> (name: String, place: String) {
 }
 
 struct MusicSourcesView: View {
-    enum Variant { case empty, compact }
-    let variant: Variant
     @Environment(AppModel.self) private var app
     @Environment(\.pal) private var pal
     @Environment(\.openURL) private var openURL
@@ -68,12 +67,10 @@ struct MusicSourcesView: View {
                 if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red) }
                 HStack(spacing: 10) {
                     if local, let docs = documentsURL, let url = URL(string: "shareddocuments://" + docs.path) {
-                        FMButton(title: "Open in Files", primary: variant == .empty) { openURL(url) }
+                        FMButton(title: "Open in Files") { openURL(url) }
                     }
                     FMButton(title: scanning ? "Reading…" : "Rescan", enabled: !scanning) { rescan() }
-                    if variant == .compact || !local {
-                        NavigationLink { MusicFoldersView() } label: { Text("Manage folders").font(.subheadline.bold()) }
-                    }
+                    NavigationLink { MusicFoldersView() } label: { Text("Manage folders").font(.subheadline.bold()) }
                 }
             }
         }
@@ -156,4 +153,77 @@ struct MusicSourcesView: View {
             await follow()
         }
     }
+}
+
+/// An empty Home: says why there are no songs, with one main button that
+/// always leads to music.
+struct NoSongsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(RadioEngine.self) private var radio
+    @Environment(\.pal) private var pal
+    @State private var looking = true
+    @State private var importing = false
+    @State private var picking = false
+    @State private var station: Station?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(looking ? "Looking for your songs…" : "No songs here yet").font(.title2.bold())
+            Text(looking ? "They show up here on their own." : "Bring your music over from Spotify, YouTube Music and other apps.")
+                .foregroundStyle(pal.muted)
+            if !looking {
+                BigButton(title: "Bring my music") { importing = true }
+                if app.conn?.local == true { QuietLink(title: "Add songs from this device") { picking = true } }
+                if let s = station { QuietLink(title: "Play the radio") { Task { await radio.play(s) } } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(pal.card, in: RoundedRectangle(cornerRadius: 20))
+        .sheet(isPresented: $importing) { BringMusicSheet() }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { res in
+            if case let .success(urls) = res { add(urls) }
+        }
+        .task(id: app.conn?.url) { await follow() }
+        .task(id: app.synced) { station = try? await radio.search(q: nil, tag: nil).first }
+    }
+
+    /// Waits while the library reads its folders, then shows what it found.
+    private func follow() async {
+        for i in 0..<200 {
+            guard let r = try? await app.api?.libraries(), r.scanning == true else {
+                if i > 0 { app.refreshLibrary() }
+                break
+            }
+            looking = true
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+        looking = false
+    }
+
+    /// Copies the picked songs into the app's own folder; a song that's there already is left alone.
+    private func add(_ urls: [URL]) {
+        looking = true
+        Task {
+            let failed = await Task.detached { copySongs(urls, to: documentsURL) }.value
+            if failed > 0 { app.showToast("Couldn’t add \(failed) \(failed == 1 ? "song" : "songs")") }
+            _ = try? await app.api?.scan()
+            app.refreshLibrary()
+            await follow()
+        }
+    }
+}
+
+/// Copies picked files into `folder`. Returns how many couldn't be copied.
+func copySongs(_ urls: [URL], to folder: URL?) -> Int {
+    guard let folder else { return urls.count }
+    var failed = 0
+    for u in urls {
+        let open = u.startAccessingSecurityScopedResource()
+        defer { if open { u.stopAccessingSecurityScopedResource() } }
+        let to = folder.appendingPathComponent(u.lastPathComponent)
+        if FileManager.default.fileExists(atPath: to.path) { continue }
+        do { try FileManager.default.copyItem(at: u, to: to) } catch { failed += 1 }
+    }
+    return failed
 }

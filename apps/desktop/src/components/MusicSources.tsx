@@ -1,13 +1,13 @@
 // "Where your music comes from": the folders the library reads, whether each
 // one has music, is still being read, is empty or can't be opened, and a
-// clear way to add another. Used in the first-run folder step, on an empty
-// library, on Home and in Settings › Library.
+// clear way to add another. Used on Home, in Add music and in
+// Settings › Library.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { errText } from './InfoPanel';
 import { FolderPicker } from '../views/ServerAdmin';
 import { canUseThisComputer, pickFolder } from '../lib/local';
-import { addFolder, allowed, canPickFolders, index, removeSource, scan, sources } from '../lib/browserlib/storage';
+import { addFolder, allowed, canImport, canPickFolders, importFiles, index, removeSource, scan, sources } from '../lib/browserlib/storage';
 import { api, conn, go, health, me, refreshLibrary, showToast, synced } from '../lib/store';
 import { blockedHint, guessOs, rowsFromFolders, sourcesSummary, type SourceRow } from '../lib/sources';
 import { plural } from '../lib/format';
@@ -180,6 +180,19 @@ export function useMusicSources() {
   const addSongs = async (files: File[]) => {
     if (!files.length) return;
     setErr('');
+    // A browser keeps its own copy of them.
+    if (kind === 'browser') {
+      setBusy('Copying…');
+      try {
+        await importFiles(files, (d, n) => setBusy(`Copying: ${d} of ${n}`));
+        await rescanBrowser();
+      } catch (e) {
+        setErr(errText(e));
+      } finally {
+        setBusy('');
+      }
+      return;
+    }
     const added: AddedSong[] = [];
     const failed: string[] = [];
     let lastError = '';
@@ -246,14 +259,12 @@ function FolderRow({ r, onRemove }: { r: SourceRow; onRemove?: () => void }) {
 
 /**
  * The list of folders. `variant`:
- * - `setup`: first run, with a summary, Add folder and Remove
  * - `empty`: the empty library, the same with a Rescan button
  * - `compact`: the foot of Home, a quiet summary with Add folder and Manage
  */
-export function MusicSources({ variant }: { variant: 'setup' | 'empty' | 'compact' | 'settings' }) {
+export function MusicSources({ variant }: { variant: 'empty' | 'compact' | 'settings' }) {
   const s = useMusicSources();
   if (s.kind === 'server') {
-    if (variant === 'setup') return null;
     return (
       <div class={`src src-${variant}`}>
         <div class="src-head">
@@ -273,7 +284,7 @@ export function MusicSources({ variant }: { variant: 'setup' | 'empty' | 'compac
   const manage = () => go({ name: 'settings', section: 'library' });
   const addLabel = s.kind === 'browser' && !canPickFolders ? null : 'Add folder';
   // Songs can be added where the library can save into one of its folders.
-  const canAddSongs = s.kind === 'folders' && !!rows?.some((r) => r.writable && r.state !== 'missing' && r.state !== 'blocked');
+  const canAddSongs = s.kind === 'browser' ? canImport : !!rows?.some((r) => r.writable && r.state !== 'missing' && r.state !== 'blocked');
   return (
     <div class={`src src-${variant}`}>
       <div class="src-head">

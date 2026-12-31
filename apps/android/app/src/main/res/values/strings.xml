@@ -436,9 +436,35 @@
     <string name="import_no_picker">This device has no file picker.</string>
     <string name="import_decoy">Import isn\'t available in this mode.</string>
     <string name="this_device">This device</string>
-    <string name="use_this_device">Use music on this device</string>
-    <string name="use_this_device_sub">No server needed. Next, allow FluidMusic to read your music and choose the folders it uses. Add a server later to sync between devices.</string>
-    <string name="or_connect">Or connect to your FluidMusic server</string>
+    <!-- First start, and Home with no songs yet: the same words as apps/desktop/src/locales/en.ts -->
+    <string name="start_me">Me</string>
+    <string name="start_title">Welcome to FluidMusic</string>
+    <string name="start_tag">Your music, all in one place.</string>
+    <string name="start_go">Start listening</string>
+    <string name="start_have">I already use FluidMusic</string>
+    <string name="start_opening">Opening…</string>
+    <string name="start_failed">That didn’t work. Press Start listening to try again.</string>
+    <string name="start_where">Where do you use it now?</string>
+    <string name="start_device">On another phone or computer</string>
+    <string name="start_deviceSub">Brings your playlists and likes here.</string>
+    <string name="start_server">On a home server</string>
+    <string name="start_serverSub">If someone set one up for you.</string>
+    <string name="start_useServer">Connect to a server</string>
+    <string name="start_serverHow">Type the address and token you got from the person who set it up.</string>
+    <string name="empty_looking">Looking for your songs…</string>
+    <string name="empty_lookingSub">They show up here on their own.</string>
+    <string name="empty_blocked">Let’s find your songs</string>
+    <string name="empty_blockedSub">Press the button, then choose Allow.</string>
+    <string name="empty_settingsSub">Press the button, open Permissions, then Music and audio, and choose Allow.</string>
+    <string name="empty_find">Find my songs</string>
+    <string name="empty_none">No songs here yet</string>
+    <string name="empty_noneSub">Bring your music over from Spotify, YouTube Music and other apps.</string>
+    <string name="empty_radio">Play the radio</string>
+    <string name="empty_add">Add songs from this device</string>
+    <string name="bring_go">Bring my music</string>
+    <string name="bring_title">Have music in another app?</string>
+    <string name="bring_sub">Bring it over from Spotify, YouTube Music and more.</string>
+    <string name="bring_close">Hide this</string>
     <!-- Linking and the encrypted connection: the same words as apps/desktop/src/locales/en.ts -->
     <string name="away_title">Connect away from home</string>
     <string name="away_foot">Your devices use your home network when they can, and switch by themselves.</string>
@@ -579,7 +605,7 @@
     <string name="link_undo">Undo</string>
     <string name="link_again2">It works again</string>
     <string name="link_toServer">Link to a server</string>
-    <string name="link_orToken">Or, with a token from an older server:</string>
+    <string name="link_orToken">Use a token from an older server</string>
     <string name="link_toServerWhy">On a device that’s connected already, open Settings › Server and choose “Link a device”. Then scan its QR code, or choose your server here.</string>
     <string name="link_scan">Scan the QR code</string>
     <string name="link_scanWhy">Point the camera at the QR code on the other screen.</string>

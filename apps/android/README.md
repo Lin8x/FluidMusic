@@ -10,8 +10,8 @@ backup crypto) through [UniFFI](https://mozilla.github.io/uniffi-rs/).
 - **Android TV**: side rail, D-pad focus everywhere, an on-screen QWERTY
   keyboard for names, addresses, PINs and passwords, and an HSL colour editor.
   TV stays dark, like Android TV itself.
-- **Profiles**: first-run setup, "Who's listening?", lock screen with the
-  same rules and wait times as every other app, decoy mode with preview.
+- **Profiles**: a one-button first start (the name, photo and PIN wait in
+  Settings), "Who's listening?", lock screen with the same rules and wait times as every other app, decoy mode with preview.
   Profile keys mix in a device secret sealed by the Android Keystore.
 - **Playback**: Media3 ExoPlayer in a media-session service (background
   play, notification, lock screen, headset buttons). Formats the device

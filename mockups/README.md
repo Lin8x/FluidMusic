@@ -16,6 +16,7 @@ the same link until it's approved.
 | [app-icons](app-icons) | approved | 2026-12-23 | 12 app icon concepts to pick from, and the App icon setting |
 | [remote-access](remote-access) | superseded | 2026-12-10 | The first remote access and linking screens; replaced by connections |
 | [connections](connections) | approved | 2026-12-30 | Connect away from home, linking, Test connection and Linked devices in every app and the command line |
+| [simple-start](simple-start) | draft | | First start in every app: one welcome screen with one big button |
 
 ## Layout
 

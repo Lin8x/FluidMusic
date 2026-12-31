@@ -8,7 +8,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { Cover, TrackCover, pictures } from '../components/Cover';
 import { ItemCard, Shelf, Tile, libItems } from '../components/LibItems';
-import { MusicSources } from '../components/MusicSources';
+import { BringMusicCard, openImport } from '../components/BringMusic';
+import { MusicSources, useMusicSources } from '../components/MusicSources';
+import { canPickFolders } from '../lib/browserlib/storage';
+import { t } from '../lib/i18n';
 import { RewindCard } from '../components/Rewind';
 import { FreeCard, NewFromFollowed } from '../components/Follow';
 import { RecommendedFromYouTube } from '../components/Recommended';
@@ -33,7 +36,7 @@ type Chip = 'all' | 'music' | 'podcasts' | 'radio';
 function Hello() {
   // A linked computer signs in as itself ("Linux computer"), so the person's own name is greeted.
   const who = conn.value?.linked ? activeProfile.value?.name : me.value?.name;
-  const name = who && who !== 'admin' ? `, ${who}` : '';
+  const name = who && who !== 'admin' && who !== t('start.me') ? `, ${who}` : '';
   return (
     <h1 class="hello">
       {greeting(new Date().getHours())}
@@ -95,10 +98,11 @@ export function Home() {
             </button>
           ))}
         </div>
-        <button class="b btn sm" onClick={() => shufflePlay(songs)}>
+        <button class="b btn sm primary" onClick={() => shufflePlay(songs)}>
           <Icon name="shuffle" size={14} /> Shuffle all {plural(songs.length, 'song')}
         </button>
       </div>
+      <BringMusicCard />
       {show('music') && tiles.length > 0 && (
         <div class={`tiles n${Math.min(tiles.length, 8)}`}>
           {tiles.map((x) => (
@@ -305,6 +309,52 @@ const GENRE_LOOK: Record<string, [string, string]> = {
   classical: ['Classical', '#8D67AB'],
 };
 
+/** Says why there are no songs, with one main button that always leads to music. */
+function NoSongs({ station }: { station?: Station }) {
+  const s = useMusicSources();
+  const addMusic = () => (overlay.value = 'addmusic');
+  const canPick = s.kind === 'browser' ? canPickFolders : !!conn.value?.local;
+  const blocked = !!s.rows?.some((r) => r.state === 'blocked');
+  const looking = !s.err && (!s.rows || s.scanning || !!s.busy);
+  // A browser asks again by itself. On a Mac, choosing the folder is what allows it.
+  const find = () => (s.kind === 'browser' ? void s.rescan() : canPick ? void s.add() : addMusic());
+  const say = looking ? 'looking' : blocked ? 'blocked' : 'none';
+  return (
+    <section class="start-card" role="status">
+      <h2>{t(`empty.${say}`)}</h2>
+      <p class="muted">{(looking && s.busy) || t(blocked && !looking && s.kind !== 'browser' ? 'empty.pickSub' : `empty.${say}Sub`)}</p>
+      {!looking && (
+        <>
+          <button class="b btn primary big" onClick={blocked ? find : openImport}>
+            {t(blocked ? 'empty.find' : 'bring.go')}
+          </button>
+          <div class="start-more">
+            {blocked ? (
+              <button class="b lnk" onClick={openImport}>
+                {t('bring.go')}
+              </button>
+            ) : (
+              <button class="b lnk" onClick={canPick ? () => void s.add() : addMusic}>
+                {t('empty.add')}
+              </button>
+            )}
+            {station && (
+              <button class="b lnk" onClick={() => void playStation(station)}>
+                {t('empty.radio')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {s.err && (
+        <p class="err" role="alert">
+          {s.err}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /**
  * No songs yet: still a Home to explore, like a streaming app's. Free songs to
  * play (Openverse), genres to dip into, popular radio, and how to add music.
@@ -332,14 +382,7 @@ function EmptyHome() {
     <div class="page home">
       <div class="home-glow" aria-hidden="true" />
       <Hello />
-      <section class="start-card">
-        <div class="start-text">
-          <div class="eyebrow">Your library is empty</div>
-          <h2>Bring your music in</h2>
-          <p class="muted">Add the folder you keep music in, or put songs in one of these. Home fills up with your albums, artists and mixes as you do.</p>
-        </div>
-        <MusicSources variant="compact" />
-      </section>
+      <NoSongs station={stations[0]} />
       {free.length > 0 && (
         <Shelf title="Free songs to start with" sub="Creative Commons music from Openverse, through your server">
           {free.map((t, i) => (

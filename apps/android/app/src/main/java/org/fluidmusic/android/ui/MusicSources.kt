@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -49,25 +49,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okio.source
+import org.fluidmusic.android.R
 import org.fluidmusic.android.data.FolderState
 import org.fluidmusic.android.data.LibrariesInfo
 import org.fluidmusic.android.data.LibraryFolder
 import org.fluidmusic.android.data.folderName
 import org.fluidmusic.android.data.folderState
+import org.fluidmusic.android.data.Station
 import org.fluidmusic.android.data.friendlyPath
 import org.fluidmusic.android.data.sourcesSummary
 
-// Where the library's music comes from: the first-run folder step (with the
-// permissions Android asks for), and the folder list shown on an empty
-// library, at the foot of Home and in Settings.
+// Where the library's music comes from: what an empty Home says (and the
+// permission Android asks for), and the folder list shown at the foot of Home,
+// in Add music and in Settings.
 
 private val OK = Color(0xFF30D158)
 private val WARN = Color(0xFFFFD60A)
@@ -78,11 +80,14 @@ fun musicPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
     else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
+/** Songs only: the one question asked at first start. Videos are asked for in Settings. */
+fun songPermission(): String = musicPermissions()[0]
+
+private fun hasVideoPermission(ctx: Context): Boolean =
+    ctx.checkSelfPermission(musicPermissions().last()) == PackageManager.PERMISSION_GRANTED
+
 fun hasMusicPermission(ctx: Context): Boolean =
     ctx.checkSelfPermission(musicPermissions()[0]) == PackageManager.PERMISSION_GRANTED
-
-private fun hasNotificationPermission(ctx: Context): Boolean =
-    Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.activity(): Activity? = when (this) {
     is Activity -> this
@@ -91,35 +96,11 @@ private fun Context.activity(): Activity? = when (this) {
 }
 
 /** After "Don't allow" twice Android stops asking; then only the app's settings page can grant it. */
-private fun canAskAgain(ctx: Context): Boolean =
-    ctx.activity()?.shouldShowRequestPermissionRationale(musicPermissions()[0]) == true
+private fun canAskAgain(ctx: Context, permission: String = songPermission()): Boolean =
+    ctx.activity()?.shouldShowRequestPermissionRationale(permission) == true
 
 private fun appSettings(ctx: Context) =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
-
-/** Whether the "Your music" step is open: set by "Use music on this device", cleared by Continue. */
-object FolderStep {
-    var pending by mutableStateOf(false)
-        private set
-    private var loaded = false
-
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("fm-ui", Context.MODE_PRIVATE)
-
-    /** Reads the saved state once; returns whether the step is open. */
-    fun load(ctx: Context): Boolean {
-        if (!loaded) {
-            loaded = true
-            pending = prefs(ctx).getBoolean("folder-step", false)
-        }
-        return pending
-    }
-
-    fun set(ctx: Context, v: Boolean) {
-        loaded = true
-        pending = v
-        prefs(ctx).edit().putBoolean("folder-step", v).apply()
-    }
-}
 
 @Composable
 private fun IconTile(icon: ImageVector, tint: Color, size: Int = 36) {
@@ -150,97 +131,76 @@ private fun PermissionRow(icon: ImageVector, title: String, body: String, allowe
 }
 
 /**
- * First run, after "Use music on this device": ask for the media permission
- * (explaining why), start the library, then show which folders it reads with
- * what's in each, and let people add more before the library opens.
+ * An empty Home: says why there are no songs, with one main button that always
+ * leads to music.
  */
 @Composable
-fun FolderSetup() {
+fun NoSongs() {
     val app = LocalApp.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var allowed by remember { mutableStateOf(hasMusicPermission(ctx)) }
-    var notify by remember { mutableStateOf(hasNotificationPermission(ctx)) }
-    var denied by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var err by remember { mutableStateOf("") }
-
-    val start: () -> Unit = {
-        if (app.conn == null && !busy) {
-            busy = true
-            scope.launch {
-                try {
-                    app.useThisDevice()
-                } catch (e: Exception) {
-                    err = e.message ?: "Couldn't start the library on this device."
-                } finally {
-                    busy = false
-                }
-            }
-        }
-    }
-    val askMusic = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val r = radio()
+    val local = app.conn?.local == true
+    var allowed by remember { mutableStateOf(!local || hasMusicPermission(ctx)) }
+    // Android stopped asking: only its settings page can allow it now.
+    var viaSettings by remember { mutableStateOf(false) }
+    var looking by remember { mutableStateOf(allowed) }
+    var rev by remember { mutableIntStateOf(0) }
+    var station by remember { mutableStateOf<Station?>(null) }
+    val answered: () -> Unit = {
         allowed = hasMusicPermission(ctx)
-        denied = !allowed
-        if (allowed) start()
-    }
-    val fromSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        allowed = hasMusicPermission(ctx)
-        if (allowed) {
-            denied = false
-            start()
+        viaSettings = !allowed && !canAskAgain(ctx)
+        if (allowed) scope.launch {
+            looking = true
+            runCatching { app.api?.scan() }
+            rev++
         }
     }
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notify = hasNotificationPermission(ctx) }
-    // Already allowed (for example after reinstalling): go straight to the folders.
-    LaunchedEffect(Unit) { if (allowed) start() }
-
-    SetupBackdrop {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Welcome" to OK, "Your music" to P.pal.accentInk.color(), "Listen" to P.pal.muted.color()).forEach { (s, c) ->
-                T(s.uppercase(), 11.sp, FontWeight.Bold, c, modifier = Modifier.border(1.dp, c.copy(alpha = .5f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp))
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { answered() }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { answered() }
+    // Wait while the library reads its folders, then show what it found.
+    LaunchedEffect(app.conn?.url, rev, allowed) {
+        if (!allowed) return@LaunchedEffect
+        repeat(200) {
+            val l = runCatching { app.api?.libraries() }.getOrNull()
+            if (l?.scanning != true) {
+                if (l != null) app.refreshLibrary().join()
+                looking = false
+                return@LaunchedEffect
             }
+            looking = true
+            delay(1500)
         }
-        T("Where's your music?", 26.sp, FontWeight.ExtraBold, align = TextAlign.Center)
-        Muted(
-            "FluidMusic plays the music stored on this device. It reads your files where they are and never uploads, moves or changes them.",
-            14.sp, align = TextAlign.Center,
-        )
-        PermissionRow(
-            Icons.Filled.LibraryMusic,
-            "Music and videos on this device",
-            if (denied) "FluidMusic can't find any songs without this. " + (if (canAskAgain(ctx)) "Tap Allow access and choose Allow." else "Open settings, tap Permissions › Music and audio, and choose Allow.")
-            else "Android asks once. FluidMusic needs it to find songs in your Music and Download folders. Nothing leaves this device.",
-            allowed,
-            if (denied && !canAskAgain(ctx)) "Open settings" else "Allow access",
-        ) {
-            if (denied && !canAskAgain(ctx)) fromSettings.launch(appSettings(ctx)) else askMusic.launch(musicPermissions())
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            PermissionRow(
-                Icons.Filled.Notifications,
-                "Playback controls (optional)",
-                "Shows what's playing with play and pause on the lock screen and in notifications.",
-                notify,
-                "Allow notifications",
-            ) { askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        }
-        if (err.isNotEmpty()) T(err, 13.sp, color = BAD)
-        if (app.conn != null) {
-            T("FOLDERS FLUIDMUSIC READS", 12.sp, FontWeight.Bold, P.pal.muted.color(), modifier = Modifier.fillMaxWidth())
-            MusicSources("setup")
-            Btn("Continue", primary = true, modifier = Modifier.fillMaxWidth()) { FolderStep.set(ctx, false) }
+        looking = false
+    }
+    LaunchedEffect(r.allowed, app.synced) { if (r.allowed) station = runCatching { r.search(null, null).firstOrNull() }.getOrNull() }
+
+    val (title, sub) = when {
+        !allowed -> R.string.empty_blocked to if (viaSettings) R.string.empty_settingsSub else R.string.empty_blockedSub
+        looking -> R.string.empty_looking to R.string.empty_lookingSub
+        else -> R.string.empty_none to R.string.empty_noneSub
+    }
+    Column(
+        Modifier.fillMaxWidth().background(P.pal.card.color(), RoundedCornerShape(20.dp)).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        T(stringResource(title), 22.sp, FontWeight.ExtraBold)
+        Muted(stringResource(sub), 15.sp)
+        if (allowed && looking) return@Column
+        if (!allowed) {
+            BigButton(stringResource(R.string.empty_find)) { if (viaSettings) settings.launch(appSettings(ctx)) else ask.launch(songPermission()) }
+            QuietLink(stringResource(R.string.bring_go)) { openImport(ctx) }
         } else {
-            if (busy) Muted("Starting your library…")
-            Btn("Back", modifier = Modifier.fillMaxWidth()) { FolderStep.set(ctx, false) }
+            BigButton(stringResource(R.string.bring_go)) { openImport(ctx) }
+            QuietLink(stringResource(R.string.empty_add)) { Nav.go(Route.AddMusic) }
         }
-        Muted("You can add or remove folders any time in Settings, or from Home.", 12.sp, align = TextAlign.Center)
+        station?.let { s -> QuietLink(stringResource(R.string.empty_radio)) { scope.launch { r.play(s.uuid, s.name) } } }
     }
 }
 
 /**
  * The folders the library reads, with what's in each and a way to add one.
- * [variant]: "setup", "empty" (an empty library), "compact" (the foot of Home) or "settings".
+ * [variant]: "empty" (an empty library), "compact" (the foot of Home) or "settings".
  */
 @Composable
 fun MusicSources(variant: String) {
@@ -251,7 +211,6 @@ fun MusicSources(variant: String) {
     val local = app.conn?.local == true
     val manages = local || app.me?.role == "admin"
     if (!manages) {
-        if (variant == "setup") return
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(Icons.Filled.Storage, pal.accentInk.color())
             Column(Modifier.weight(1f)) {
@@ -294,6 +253,14 @@ fun MusicSources(variant: String) {
             app.refreshLibrary()
             rev++
         }
+    }
+    var videos by remember { mutableStateOf(!local || hasVideoPermission(ctx)) }
+    val askVideos = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        videos = hasVideoPermission(ctx)
+        if (videos) scope.launch {
+            runCatching { app.api?.scan() }
+            rev++
+        } else if (!canAskAgain(ctx, musicPermissions().last())) ctx.startActivity(appSettings(ctx))
     }
     val askMusic = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed = hasMusicPermission(ctx)
@@ -349,7 +316,7 @@ fun MusicSources(variant: String) {
                 "Android hasn't allowed FluidMusic to read music on this device, so every folder looks empty.",
                 false,
                 "Allow access",
-            ) { askMusic.launch(musicPermissions()) }
+            ) { askMusic.launch(arrayOf(songPermission())) }
         }
         val l = libs
         if (variant != "empty") {
@@ -378,6 +345,7 @@ fun MusicSources(variant: String) {
                 if (adding.isEmpty()) pickSongs.launch(arrayOf("audio/*"))
             }
         }
+        if (variant == "settings" && allowed && !videos) LineButton(Icons.Filled.Movie, "Find videos too", "Shows the music videos on this device.") { askVideos.launch(musicPermissions()) }
         if (adding.isNotEmpty()) Muted(adding, 12.sp)
         if (err.isNotEmpty()) T(err, 13.sp, color = BAD)
         if (!l?.libraries.isNullOrEmpty()) {

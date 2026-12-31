@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { Intro, introSeen, markIntroSeen } from './Intro';
+import { Intro } from './Intro';
 
 function mount(node: preact.ComponentChild): HTMLElement {
   const root = document.createElement('div');
@@ -12,8 +12,7 @@ function mount(node: preact.ComponentChild): HTMLElement {
 }
 
 describe('Intro', () => {
-  it('moves between scenes with the keyboard and is marked seen when skipped', () => {
-    markIntroSeen(false);
+  it('moves between scenes with the keyboard and closes when skipped', () => {
     let done = false;
     const root = mount(<Intro onDone={() => (done = true)} />);
     expect(root.querySelector('.hero-word')).not.toBeNull();
@@ -23,11 +22,9 @@ describe('Intro', () => {
     expect(root.querySelector('.inp-card')).not.toBeNull();
     act(() => (root.querySelector('.intro-skip') as HTMLButtonElement).click());
     expect(done).toBe(true);
-    expect(introSeen()).toBe(true);
   });
 
   it('never moves on by itself, and Next on the last scene finishes', async () => {
-    markIntroSeen(false);
     let done = false;
     const root = mount(<Intro onDone={() => (done = true)} />);
     await new Promise((r) => setTimeout(r, 50));
@@ -37,7 +34,7 @@ describe('Intro', () => {
     const next = () => act(() => (root.querySelector('.intro-next') as HTMLButtonElement).click());
     for (let i = 0; i < 11; i++) next();
     expect(root.querySelector('.intro-count')?.textContent).toContain('12 / 12');
-    expect(root.querySelector('.intro-next')?.textContent).toContain('Get started');
+    expect(root.querySelector('.intro-next')?.textContent).toContain('Done');
     expect(done).toBe(false);
     next();
     expect(done).toBe(true);

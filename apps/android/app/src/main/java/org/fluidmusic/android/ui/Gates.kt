@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -155,7 +153,7 @@ fun ColorSwatches(value: String, onPick: (String) -> Unit) {
 }
 
 @Composable
-fun Setup(first: Boolean, sync: Sync, onCancel: (() -> Unit)?) {
+fun Setup(sync: Sync, onCancel: () -> Unit) {
     val app = LocalApp.current
     val device = if (LocalTv.current) "TV" else "device"
     var step by remember { mutableStateOf("name") }
@@ -165,7 +163,7 @@ fun Setup(first: Boolean, sync: Sync, onCancel: (() -> Unit)?) {
     var kind by remember { mutableStateOf("pin") }
     var secret by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
-    val title = if (first) "Welcome to FluidMusic" else "Add a profile"
+    val title = "Add a profile"
     if (step == "link") return LinkFromDevice(sync) { step = "name" }
     SetupBackdrop {
         Avatar(null, 84.dp, name.ifEmpty { "?" }, color, photo)
@@ -181,7 +179,7 @@ fun Setup(first: Boolean, sync: Sync, onCancel: (() -> Unit)?) {
             PhotoPicker(photo != null) { photo = it }
             if (err.isNotEmpty()) T(err, color = Color(0xFFFF6961))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (onCancel != null) Btn("Cancel", onClick = onCancel)
+                Btn("Cancel", onClick = onCancel)
                 Btn("Continue", primary = true) {
                     err = when {
                         name.isBlank() -> "Type a name first"
@@ -309,8 +307,12 @@ fun LockScreen(id: String) {
 
 fun waitText(secs: Long) = if (secs >= 60) "${(secs + 59) / 60} minute${if ((secs + 59) / 60 == 1L) "" else "s"}" else "$secs second${if (secs == 1L) "" else "s"}"
 
+/**
+ * Shown when nothing is connected: play this device's music, or (behind a link,
+ * or straight away with [server]) connect to a server.
+ */
 @Composable
-fun Connect() {
+fun Connect(server: Boolean = false, onBack: (() -> Unit)? = null) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
@@ -318,24 +320,31 @@ fun Connect() {
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val tv = LocalTv.current
-    var linking by remember { mutableStateOf(false) }
-    if (linking) return LinkThisDevice { linking = false }
+    var toServer by remember { mutableStateOf(server) }
+    var typed by remember { mutableStateOf(false) }
+    if (!toServer) return SetupBackdrop {
+        T(stringResource(R.string.start_title), 28.sp, FontWeight.ExtraBold, align = TextAlign.Center)
+        BigButton(stringResource(if (busy) R.string.start_opening else R.string.start_go), enabled = !busy) {
+            busy = true
+            scope.launch {
+                err = if (runCatching { app.useThisDevice() }.isSuccess) "" else app.str(R.string.start_failed)
+                busy = false
+            }
+        }
+        if (err.isNotEmpty()) T(err, color = Color(0xFFFF6961))
+        QuietLink(stringResource(R.string.start_useServer)) { err = ""; toServer = true }
+    }
+    if (!typed) return LinkThisDevice(onToken = { typed = true }) { if (onBack != null) onBack() else toServer = false }
+    androidx.activity.compose.BackHandler { typed = false }
     SetupBackdrop {
-        T("Welcome", 28.sp, FontWeight.ExtraBold, align = TextAlign.Center)
-        // Next: what Android will ask, and which folders FluidMusic reads (see MusicSources.kt).
-        val ctx = LocalContext.current
-        Btn(app.str(org.fluidmusic.android.R.string.use_this_device), primary = true, enabled = !busy) { FolderStep.set(ctx, true) }
-        Muted(app.str(org.fluidmusic.android.R.string.use_this_device_sub), 13.sp, align = TextAlign.Center)
-        T(app.str(org.fluidmusic.android.R.string.or_connect), 18.sp, FontWeight.Bold, align = TextAlign.Center)
-        Btn(stringResource(R.string.link_toServer), enabled = !busy) { linking = true }
-        Muted(stringResource(R.string.link_orToken), 13.sp, align = TextAlign.Center)
-        Muted("FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.", 14.sp, align = TextAlign.Center)
+        T(stringResource(R.string.start_useServer), 26.sp, FontWeight.ExtraBold, align = TextAlign.Center)
+        Muted(stringResource(R.string.start_serverHow), 14.sp, align = TextAlign.Center)
         LanChoices(url) { url = it; err = "" }
         if (tv) TvTextField(url, { url = it }, "Server address, e.g. fluid.home.lan:8920") else Field(url, { url = it }, "fluid.home.lan:8920")
         if (tv) TvTextField(token, { token = it }, "Token (fm_…)", password = true) else Field(token, { token = it.trim() }, "Token (fm_…)", password = true)
         Muted("On a new server, the first token is in the file admin-token in the server's data folder. Make a separate token for each device in Settings › Server.", 12.sp)
         if (err.isNotEmpty()) T(err, color = Color(0xFFFF6961))
-        Btn(if (busy) "Connecting…" else "Connect", enabled = !busy) {
+        Btn(if (busy) "Connecting…" else "Connect", primary = true, enabled = !busy) {
             val u = normaliseUrl(url)
             err = when {
                 u.isEmpty() -> "Enter your server's address, for example fluid.home.lan:8920."
@@ -358,7 +367,7 @@ fun Connect() {
                 }
             }
         }
-        Muted("Your server address and token stay on this device. FluidMusic has no accounts with us.", 12.sp, align = TextAlign.Center)
+        QuietLink(stringResource(R.string.link_back)) { typed = false }
     }
 }
 
@@ -368,13 +377,11 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
     // It looks for the other device itself first.
     val none = remember { app.conn == null }
     var manual by remember { mutableStateOf(app.syncServer != null || app.conn?.local == false) }
-    val ctx = LocalContext.current
     if (!manual) {
         LaunchedEffect(Unit) { if (app.conn == null) runCatching { app.useThisDevice() }.onFailure { manual = true } }
         SetupBackdrop {
             T("Get your profile from another device", 26.sp, FontWeight.ExtraBold, align = TextAlign.Center)
-            // The new profile's next step is where this device's music is.
-            if (app.conn != null) NearbySync(sync, fresh = true) { if (none) FolderStep.set(ctx, true) }
+            if (app.conn != null) NearbySync(sync, fresh = true)
             Btn(stringResource(R.string.near_useServer)) {
                 if (none) app.disconnect()
                 manual = true
@@ -386,7 +393,7 @@ fun LinkFromDevice(sync: Sync, onCancel: () -> Unit) {
         }
         return
     }
-    if (app.conn == null) return Connect()
+    if (app.conn == null) return Connect(server = true, onBack = onCancel)
     if (app.conn?.local == true && app.syncApi == null) return SetupBackdrop {
         SyncServerPicker()
         Btn("Cancel", onClick = onCancel)

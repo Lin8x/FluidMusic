@@ -1,5 +1,5 @@
-import { Intro, introSeen } from './Intro';
-// First-run setup, "Who's listening?" and the lock screen. Wording follows
+import { Welcome } from './Welcome';
+// Adding a profile, "Who's listening?" and the lock screen. Wording follows
 // the approved mockup.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
@@ -168,9 +168,9 @@ export function ruleText(code: string, kind: LockKind): string {
   return kind === 'pin' ? 'That PIN can’t be used' : 'That password can’t be used';
 }
 
-// ---------- first run and "Add a profile" ----------
+// ---------- "Add a profile" ----------
 
-export function Setup({ mode, onCancel }: { mode: 'first' | 'add'; onCancel?: () => void }) {
+export function Setup({ onCancel }: { onCancel: () => void }) {
   const [step, setStep] = useState<'name' | 'pin' | 'link'>('name');
   const [name, setName] = useState('');
   const [color, setColor] = useState(PROFILE_COLORS[0]);
@@ -208,7 +208,7 @@ export function Setup({ mode, onCancel }: { mode: 'first' | 'add'; onCancel?: ()
     }, 30);
   };
 
-  const title = mode === 'first' ? 'Welcome to FluidMusic' : 'Add a profile';
+  const title = 'Add a profile';
   if (step === 'link') return <LinkFromDevice onCancel={() => setStep('name')} />;
   return (
     <div class="setup scr" role="dialog" aria-label={title}>
@@ -249,11 +249,9 @@ export function Setup({ mode, onCancel }: { mode: 'first' | 'add'; onCancel?: ()
             </p>
           )}
           <div class="row-btns center">
-            {onCancel && (
-              <button type="button" class="b btn" onClick={onCancel}>
-                Cancel
-              </button>
-            )}
+            <button type="button" class="b btn" onClick={onCancel}>
+              Cancel
+            </button>
             <button type="submit" class="b btn primary">
               Continue
             </button>
@@ -403,7 +401,6 @@ export function LockScreen({ id }: { id: string }) {
 /** Decides which profile screen (if any) the app shows. */
 export function ProfileGate({ children }: { children: preact.ComponentChildren }) {
   const [adding, setAdding] = useState(false);
-  const [showIntro, setShowIntro] = useState(() => !introSeen());
   const list = profiles.value;
   const open = active.value;
   useEffect(() => {
@@ -415,8 +412,8 @@ export function ProfileGate({ children }: { children: preact.ComponentChildren }
   useEffect(() => {
     if (open) setAdding(false);
   }, [open?.id]);
-  if (list.length === 0) return showIntro ? <Intro onDone={() => setShowIntro(false)} /> : <Setup mode="first" />;
-  if (adding) return <Setup mode="add" onCancel={() => setAdding(false)} />;
+  if (list.length === 0) return <Welcome />;
+  if (adding) return <Setup onCancel={() => setAdding(false)} />;
   if (unlocking.value) return <LockScreen id={unlocking.value} />;
   if (!open) return list.length === 1 ? null : <Picker onAdd={() => setAdding(true)} />;
   return <>{children}</>;

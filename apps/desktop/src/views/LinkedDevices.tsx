@@ -529,7 +529,7 @@ export function ThisConnection() {
 }
 
 /** First connection of the desktop app: address and code, then the number. */
-export function LinkThisComputer({ onBack }: { onBack: () => void }) {
+export function LinkThisComputer({ onBack, onToken }: { onBack: () => void; onToken?: () => void }) {
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
   const [digits, setDigits] = useState('');
@@ -587,6 +587,11 @@ export function LinkThisComputer({ onBack }: { onBack: () => void }) {
       <button class="b btn wide" type="button" onClick={onBack}>
         {t('link.back')}
       </button>
+      {onToken && (
+        <button class="b lnk" type="button" onClick={onToken}>
+          {t('link.orToken')}
+        </button>
+      )}
     </form>
   );
 }

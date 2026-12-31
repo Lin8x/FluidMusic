@@ -10,16 +10,23 @@ import { SignIn } from './BrowserSignIns';
 import { LinkThisComputer } from './LinkedDevices';
 import { t } from '../lib/i18n';
 import { canLink } from '../lib/linking';
-import { setFolderSetup } from '../lib/sources';
 
-/** Shown until this device is connected to a FluidMusic server. */
-export function Connect() {
-  const sameOrigin = typeof location !== 'undefined' && location.protocol.startsWith('http') && !location.port.startsWith('1420');
+const sameOrigin = typeof location !== 'undefined' && location.protocol.startsWith('http') && !location.port.startsWith('1420');
+/** The page may come from a FluidMusic server, which then has the music. */
+export const servedByServer = sameOrigin && !canUseThisComputer;
+
+/**
+ * Shown when nothing is connected: play this device's music, or (behind a
+ * link, or straight away with `server`) connect to a server.
+ */
+export function Connect({ server = false, onBack }: { server?: boolean; onBack?: () => void }) {
+  const canLocal = canUseThisComputer || canPickFolders || canImport;
+  const [toServer, setToServer] = useState(server || !canLocal);
+  const [typed, setTyped] = useState(!canLink);
   const [url, setUrl] = useState(sameOrigin ? location.origin : '');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [linking, setLinking] = useState(false);
   const [found, setFound] = useState<string | null>(null);
   const [password, setPassword] = useState(false);
 
@@ -40,8 +47,6 @@ export function Connect() {
     setErr('');
     setBusy(true);
     try {
-      // Next: show which folders it reads, and let them add more.
-      setFolderSetup(true);
       conn.value = await startThisComputer();
       void refreshLibrary();
     } catch (ex) {
@@ -58,7 +63,6 @@ export function Connect() {
     try {
       const c = await startBrowserLibrary(files, (d, n) => setProgress(`Reading your music: ${d} of ${n}`));
       if (c) {
-        setFolderSetup(true);
         conn.value = c;
         void refreshLibrary();
       }
@@ -96,68 +100,55 @@ export function Connect() {
     }
   };
 
-  if (linking)
+  const back = onBack ?? (canLocal ? () => setToServer(false) : undefined);
+  if (toServer && !typed)
     return (
       <div class="setup scr">
-        <LinkThisComputer onBack={() => setLinking(false)} />
+        <LinkThisComputer onBack={back ?? (() => setTyped(true))} onToken={() => setTyped(true)} />
       </div>
     );
   if (password) return <SignIn url={location.origin} name={found} onToken={() => setPassword(false)} />;
+  if (!toServer)
+    return (
+      <div class="setup scr">
+        <div class="setup-card">
+          <Logo size={64} />
+          <h1>{t('start.title')}</h1>
+          {canUseThisComputer || canPickFolders ? (
+            <button type="button" class="b btn primary wide" disabled={busy} onClick={() => void (canUseThisComputer ? useThisComputer() : useThisBrowser())}>
+              {progress || t('start.go')}
+            </button>
+          ) : (
+            <label class={`b btn primary wide${busy ? ' disabled' : ''}`}>
+              {progress || t('start.go')}
+              <input
+                type="file"
+                multiple
+                hidden
+                {...{ webkitdirectory: '' }}
+                disabled={busy}
+                onChange={(e) => void useThisBrowser(Array.from((e.target as HTMLInputElement).files ?? []))}
+              />
+            </label>
+          )}
+          {err && (
+            <p class="err" role="alert">
+              {err}
+            </p>
+          )}
+          <button type="button" class="b lnk" disabled={busy} onClick={() => setToServer(true)}>
+            {t('start.useServer')}
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div class="setup scr">
       <form class="setup-card" onSubmit={submit}>
         <Logo size={64} />
-        {canUseThisComputer && (
-          <>
-            <h1>Welcome</h1>
-            <button type="button" class="b btn primary wide" disabled={busy} onClick={() => void useThisComputer()}>
-              Use music on this computer
-            </button>
-            <p class="muted">
-              No server needed. Next, you’ll choose which folders FluidMusic reads. Add a server later to sync between
-              devices.
-            </p>
-          </>
-        )}
-        {!canUseThisComputer && (canPickFolders || canImport) && (
-          <>
-            <h1>Welcome</h1>
-            {canPickFolders ? (
-              <button type="button" class="b btn primary wide" disabled={busy} onClick={() => void useThisBrowser()}>
-                Use music on this device
-              </button>
-            ) : (
-              <label class={`b btn primary wide${busy ? ' disabled' : ''}`}>
-                Add music to this browser
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  {...{ webkitdirectory: '' }}
-                  disabled={busy}
-                  onChange={(e) => void useThisBrowser(Array.from((e.target as HTMLInputElement).files ?? []))}
-                />
-              </label>
-            )}
-            <p class="muted">
-              {progress ||
-                (canPickFolders
-                  ? 'No server needed. Pick your music folder; FluidMusic reads it right here in the browser.'
-                  : 'No server needed. Pick a music folder and FluidMusic keeps a copy in this browser’s own storage.')}
-            </p>
-          </>
-        )}
-        <h1>{canUseThisComputer || canPickFolders || canImport ? 'Or connect to your server' : 'Connect to your server'}</h1>
-        {canLink && (
-          <>
-            <button type="button" class="b btn wide" disabled={busy} onClick={() => setLinking(true)}>
-              {t('link.toServer')}
-            </button>
-            <p class="muted">{t('link.orToken')}</p>
-          </>
-        )}
+        <h1>{t('start.useServer')}</h1>
         <p class="muted">
-          FluidMusic plays music from your own FluidMusic server. Enter its address and a token from the server.
+          {t('start.serverHow')}
           {found ? ` Found ${found} at this address.` : ''}
         </p>
         <NearbyServers
@@ -187,10 +178,13 @@ export function Connect() {
             spellcheck={false}
           />
         </label>
-        <p class="hint">
-          On a new server, the first token is in the file <code>admin-token</code> in the server’s data folder. Make a
-          separate token for each device in Settings › Server.
-        </p>
+        <details class="hint">
+          <summary>{t('start.serverNew')}</summary>
+          <p>
+            The first token is in the file <code>admin-token</code> in the server’s data folder. Make a separate token
+            for each device in Settings › Server.
+          </p>
+        </details>
         {err && (
           <p class="err" role="alert">
             {err}
@@ -202,6 +196,11 @@ export function Connect() {
         {sameOrigin && !canLink && (
           <button type="button" class="b btn wide" onClick={() => setPassword(true)}>
             {t('signin.usePassword')}
+          </button>
+        )}
+        {(back || canLink) && (
+          <button type="button" class="b lnk" onClick={canLink ? () => setTyped(false) : back}>
+            {t('link.back')}
           </button>
         )}
         <p class="fine">Your server address and token stay on this device. FluidMusic has no accounts with us.</p>

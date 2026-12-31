@@ -110,8 +110,9 @@ FluidMusic is a music app for **the music you already own**, made to feel as goo
 
 ### Profiles, locks and decoy mode
 - Everyone who listens gets their own profile with their own likes,
-  playlists and settings. First-run setup asks for a name, a colour and an
-  optional photo.
+  playlists and settings. The first start asks nothing: press **Start
+  listening** and you're in, and give your profile a name, colour, photo or
+  PIN later in Settings.
 - Lock a profile with a PIN (1 to 12 digits) or a password (8 to 64
   characters). After five wrong tries, each further try makes you wait:
   30 seconds, doubling up to an hour.

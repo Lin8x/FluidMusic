@@ -6509,83 +6509,95 @@ kbd {
 }
 
 
-/* first run: folders */
+/* first start: one screen, one big button */
 
-.folder-setup {
-  width: min(560px, 100%);
-}
-
-.fs-steps {
+.welcome {
+  overflow-y: auto;
   display: flex;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink3, var(--ink2));
 }
-
-.fs-steps span {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line2);
-}
-
-.fs-steps .done {
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
-}
-
-.fs-steps .now {
-  color: var(--accent-ink);
-  border-color: var(--accent-ink);
-}
-
-.perm-card {
-  width: 100%;
-  display: flex;
-  gap: 12px;
-  text-align: left;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 15%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.perm-card > span:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.setup-card .perm-card .muted {
-  margin: 0;
-  font-size: 13px;
-}
-
-.perm-ic {
-  flex: 0 0 32px;
-  height: 32px;
-  border-radius: 8px;
+.welcome-in {
+  position: relative;
+  z-index: 2;
+  margin: auto;
+  padding: 24px;
   display: grid;
-  place-items: center;
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 27%, transparent);
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
 }
-
-.fs-folders {
-  width: 100%;
-  margin-top: 6px;
+.welcome .hero-word {
+  font-size: clamp(48px, 10vmin, 96px);
 }
-
-.fs-label {
-  text-align: left;
-  font-size: 12px;
+.welcome .intro-sub {
+  margin: 6px 0 18px;
+}
+.welcome-go {
+  text-align: center;
+  min-width: min(320px, 82vw);
+  min-height: 64px;
+  padding: 14px 40px;
+  border-radius: 99px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: #07070c;
+  background: #fff;
+}
+.welcome-go:hover {
+  background: #e4e3ff;
+}
+.welcome-go:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+.welcome-err {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+.welcome-have {
+  min-height: 48px;
+  padding: 8px 18px;
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #e4e3ff;
+}
+.welcome-have:hover {
+  text-decoration: underline;
+}
+:root:is([data-h='short'],[data-h='tiny']) .welcome .iring {
+  display: none;
+}
+
+.have-card {
+  align-items: stretch;
+}
+.have-card h1 {
+  margin-bottom: 12px;
+}
+.have-opt {
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--ctl);
+  display: grid;
+  gap: 2px;
+}
+.have-opt b {
+  font-size: 17px;
+}
+.have-opt span {
   color: var(--ink2);
-  margin-bottom: 6px;
+}
+.have-opt.main {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.have-opt.main span {
+  color: inherit;
+}
+.have-card .lnk {
+  align-self: center;
+  min-height: 44px;
 }
 
 /* the empty library */
@@ -6908,21 +6920,53 @@ kbd {
 
 /* Home with no songs yet */
 .start-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: 24px;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 620px;
   padding: 24px;
   border-radius: 16px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, var(--card)), var(--card) 70%);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .start-card h2 {
-  margin: 4px 0 8px;
+  margin: 0;
   font-size: 26px;
 }
 .start-card p {
-  margin: 0;
+  margin: 0 0 8px;
+}
+.btn.big {
+  min-height: 56px;
+  padding: 12px 36px;
+  border-radius: 99px;
+  font-size: 18px;
+}
+.start-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.start-more .lnk {
+  min-height: 44px;
+}
+.bring-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--card));
+}
+.bring-t {
+  flex: 1 1 200px;
+  display: grid;
+}
+.bring-t span {
+  color: var(--ink2);
 }
 .genre-grid {
   display: grid;
@@ -6953,9 +6997,6 @@ kbd {
   opacity: 0.9;
 }
 /* Was @media (max-width: 760px): now follows the shared window classes (design/layout.json). */
-:root[data-w='compact'] .start-card {
-  grid-template-columns: 1fr;
-}
 
 
 /* ---------- Your Library ---------- */
