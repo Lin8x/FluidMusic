@@ -577,6 +577,76 @@ async fn imports_match_the_library() {
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
 
+/// A whole export in one zip, as Exportify and Google Takeout make them.
+#[tokio::test]
+async fn a_zip_of_playlists_is_imported_at_once() {
+    use std::io::Write as _;
+    use tower::ServiceExt as _;
+    let f = scanned().await;
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default();
+    for (name, text) in [
+        (
+            "Road Trip.csv",
+            "Track Name,Artist Name(s)\nStatic Bloom,Harbor Lights\n",
+        ),
+        ("Takeout/Gym.csv", "Video ID,Added\nabc_DEF-123,2026\n"),
+        ("saved_albums.csv", "Album URI,Album Name\nx,y\n"),
+        ("photo.png", "x"),
+    ] {
+        z.start_file(name, o).unwrap();
+        z.write_all(text.as_bytes()).unwrap();
+    }
+    let send = |body: Vec<u8>| {
+        let req = Request::post("/api/import/file?name=all.zip")
+            .header("authorization", format!("Bearer {}", f.listener))
+            .body(Body::from(body))
+            .unwrap();
+        app(f.state.clone()).oneshot(req)
+    };
+    let r = send(z.finish().unwrap().into_inner()).await.unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+    let b = r.into_body().collect().await.unwrap().to_bytes();
+    let v: Value = serde_json::from_slice(&b).unwrap();
+    let lists = v["playlists"].as_array().unwrap();
+    assert_eq!(lists.len(), 2, "{v}");
+    assert!(lists[0]["items"][0]["track_id"].as_i64().is_some());
+    assert_eq!(lists[1]["name"], "Gym");
+    assert_eq!(
+        lists[1]["items"][0]["url"],
+        "https://www.youtube.com/watch?v=abc_DEF-123"
+    );
+    let r = send(b"PK not a zip".to_vec()).await.unwrap();
+    assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+}
+
+/// YouTube's own player, on a page with an address, for the desktop app.
+#[tokio::test]
+async fn the_youtube_player_page_takes_only_video_ids() {
+    let f = scanned().await;
+    let ids = "abc_DEF-123,bad\"><script>,xyz_DEF-456";
+    let uri = format!("/player/youtube?v={}", urlencode(ids));
+    let (s, h, b) = call(&f, "GET", &uri, None, &[], None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(h.contains_key("content-security-policy"));
+    let page = String::from_utf8(b).unwrap();
+    assert!(
+        page.contains("/embed/abc_DEF-123?autoplay=1&amp;playlist=xyz_DEF-456"),
+        "{page}"
+    );
+    assert!(!page.contains("<script"));
+    let (s, _, _) = call(&f, "GET", "/player/youtube?v=no", None, &[], None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+fn urlencode(s: &str) -> String {
+    reqwest::Url::parse_with_params("http://x/", &[("v", s)])
+        .unwrap()
+        .query()
+        .unwrap()[2..]
+        .to_owned()
+}
+
 /// Adding a music folder: unreadable folders get a clear message, not
 /// "internal error", and the browser opens somewhere it can list.
 #[cfg(unix)]

@@ -580,7 +580,15 @@ extension Api {
 
     // Imports from other services (nothing is stored on the server)
 
-    func importFile(name: String, text: String) async throws -> ImportResult {
-        try await send("POST", "/api/import", ["name": name, "text": text])
+    /// Reads an export: a file, or a zip of them.
+    func importFile(name: String, _ bytes: Data) async throws -> ImportResult {
+        let (_, d, _) = try await request("POST", "/api/import/file?name=\(q(name))", body: bytes, headers: ["Content-Type": "application/octet-stream"], timeout: 120)
+        return try JSONDecoder().decode(ImportResult.self, from: d)
+    }
+
+    /// Finds each of these songs (at most 10) on YouTube.
+    func findSongs(_ songs: [WantedSong]) async throws -> FoundSongs {
+        let (_, d, _) = try await request("POST", "/api/external/find", body: try JSONEncoder().encode(["songs": songs]), headers: jsonHeader, timeout: 100)
+        return try JSONDecoder().decode(FoundSongs.self, from: d)
     }
 }

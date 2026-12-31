@@ -173,7 +173,7 @@ final class SyncEngine {
         await syncNow()
         guard let a = app.syncApi, let info = app.data.sync else { return }
         try await changeKey(a, info, try await a.syncGet(info.id, device: info.device), revoke: deviceId)
-        app.showToast("Revoked a device and rotated sync keys")
+        app.showToast("Removed. It no longer syncs.")
     }
 
     /// Makes `words` able to bring this profile's data back: they get the sync

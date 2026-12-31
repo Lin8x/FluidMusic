@@ -23,6 +23,8 @@ export interface Settings {
   crossfade: Crossfade;
   /** Playback speed for podcast episodes only. */
   podcastSpeed: PodcastSpeed;
+  /** When you accepted what importing from other apps can mean, and which text. */
+  importAccepted?: { v: number; at: number };
   /** Look for lyrics on LRCLIB (through your server) when a song has none. */
   lyricsOnline: boolean;
   /** Animated visual on Now playing: Auto draws the instruments in each song. */
@@ -293,6 +295,8 @@ export type Route =
   | { name: 'hidden' }
   | { name: 'queue' }
   | { name: 'liked' }
+  /** Bringing music over from other apps. */
+  | { name: 'bring'; from?: 'spotify' | 'youtube' | 'soundcloud' | 'other' }
   | { name: 'playlist'; id: string }
   /** A playlist found online: its songs. */
   | { name: 'onlinePlaylist'; list: import('./api').ExternalPlaylist }

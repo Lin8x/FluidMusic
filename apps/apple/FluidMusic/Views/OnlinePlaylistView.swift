@@ -106,7 +106,7 @@ struct OnlinePlaylistView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     // By place: a song can be in it twice.
                     ForEach(songs.indices, id: \.self) { i in
-                        ExternalSongRow(hit: songs[i], playFrom: { player.play(songs.map(\.youtubeTrack), start: i) })
+                        ExternalSongRow(hit: songs[i], playFrom: { play(songs, at: i) })
                     }
                 }
                 if got?.more == true {
@@ -140,13 +140,7 @@ struct OnlinePlaylistView: View {
 
     /// From this song on, or shuffled.
     private func play(_ songs: [ExternalHit], at: Int?) {
-        if app.ytReady == false {
-            app.showToast("To listen to YouTube here, turn on the YouTube downloader on your server (Settings › Services on your computer).")
-            return
-        }
-        let tracks = songs.map(\.youtubeTrack)
-        if let at { player.play(tracks, start: at) } else { player.shufflePlay(tracks) }
-        app.showToast("Getting it from YouTube. This takes a few seconds.")
+        app.playList(songs.map(\.youtubeTrack), at: at, with: player)
     }
 
     private func load() async {

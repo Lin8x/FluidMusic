@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/media/image/{id}", get(image))
         .route("/external/search", axum::routing::post(external_search))
         .route("/external/playlist", axum::routing::post(external_playlist))
+        .route("/external/find", axum::routing::post(external_find))
         .route("/external/similar", axum::routing::post(external_similar))
         .route("/external/releases", axum::routing::post(external_releases))
         .route("/external/artist", axum::routing::post(external_artist))
@@ -292,6 +293,40 @@ async fn external_search(
 }
 
 /// The songs in a playlist that a search found. Nothing is downloaded.
+#[derive(Deserialize)]
+struct FindBody {
+    songs: Vec<crate::external::Wanted>,
+}
+
+/// Finds songs from another app on YouTube, a few at a time (see
+/// `external::find_songs`). One answer for each, null where nothing fits.
+async fn external_find(
+    _: Auth,
+    State(s): State<AppState>,
+    Json(b): Json<FindBody>,
+) -> ApiResult<Json<Value>> {
+    if !s.inner.config.lookups.external {
+        return Err(off("Searching YouTube, Spotify and SoundCloud"));
+    }
+    if b.songs.len() > crate::external::MAX_WANTED {
+        return Err(ApiError::bad_request("too many songs at once"));
+    }
+    let found = crate::external::find_songs(
+        &s.inner.open_http,
+        &crate::external::Endpoints::default(),
+        &s.inner.media_catalog,
+        &b.songs,
+    )
+    .await
+    .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, format!("YouTube {e}")))?;
+    let lookups = vec![crate::media::lookup(
+        "music.youtube.com",
+        format!("{} songs you imported", b.songs.len()),
+    )];
+    log(&lookups);
+    Ok(Json(json!({ "songs": found, "lookups": lookups })))
+}
+
 async fn external_playlist(
     _: Auth,
     State(s): State<AppState>,

@@ -35,6 +35,8 @@ sealed interface Route {
     data class Podcast(val feed: String) : Route
     data object NowPlaying : Route
     data object AddMusic : Route
+    /** Bringing music over from other apps; [from] is the app it's in now. */
+    data class Bring(val from: String? = null) : Route
     data class Settings(val section: String? = null) : Route
 }
 

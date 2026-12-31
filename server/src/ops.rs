@@ -3,6 +3,9 @@
 //! - `GET /healthz`: the process is up.
 //! - `GET /readyz`: the databases answer.
 //! - `GET /metrics`: Prometheus metrics (counts only), when `metrics = true`.
+//! - `GET /player/youtube?v=id,id`: YouTube's own player for these videos, for
+//!   the desktop app. YouTube only plays inside a page with a web address, and
+//!   the desktop app's own page has none.
 //! - `GET /api/server/update` (admin): the running and newest version, and how to update.
 //! - `POST /api/server/update` (admin): update the Docker container (needs `updates.mode = "auto"`
 //!   and the Docker socket).
@@ -20,7 +23,8 @@ use crate::state::AppState;
 pub fn root_router(state: &AppState) -> Router<AppState> {
     let r = Router::new()
         .route("/healthz", get(|| async { "ok" }))
-        .route("/readyz", get(readyz));
+        .route("/readyz", get(readyz))
+        .route("/player/youtube", get(youtube_player));
     if state.inner.config.metrics {
         r.route("/metrics", get(metrics))
     } else {
@@ -40,6 +44,50 @@ async fn readyz(State(s): State<AppState>) -> impl IntoResponse {
     } else {
         (StatusCode::SERVICE_UNAVAILABLE, "not ready")
     }
+}
+
+/// The most videos in one go, so the address stays short enough.
+const MAX_VIDEOS: usize = 100;
+
+#[derive(serde::Deserialize)]
+struct Videos {
+    v: String,
+}
+
+async fn youtube_player(
+    axum::extract::Query(q): axum::extract::Query<Videos>,
+) -> ApiResult<impl IntoResponse> {
+    let ids: Vec<&str> =
+        q.v.split(',')
+            .filter(|id| {
+                id.len() == 11
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            })
+            .take(MAX_VIDEOS)
+            .collect();
+    let Some((first, rest)) = ids.split_first() else {
+        return Err(ApiError::bad_request("which video?"));
+    };
+    let queue = if rest.is_empty() {
+        String::new()
+    } else {
+        format!("&amp;playlist={}", rest.join(","))
+    };
+    let html = format!(
+        r#"<!DOCTYPE html><html><head><meta charset="utf-8"><title>YouTube</title><style>html,body{{margin:0;height:100%;background:#000}}iframe{{border:0;width:100%;height:100%}}</style></head><body><iframe src="https://www.youtube-nocookie.com/embed/{first}?autoplay=1{queue}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>"#
+    );
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com",
+            ),
+        ],
+        html,
+    ))
 }
 
 async fn metrics(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {

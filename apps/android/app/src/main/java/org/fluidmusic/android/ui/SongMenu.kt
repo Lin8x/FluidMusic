@@ -29,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.fluidmusic.android.data.nameParts
 import org.fluidmusic.android.data.AppState
+import org.fluidmusic.android.R
 import org.fluidmusic.android.data.Track
 import org.fluidmusic.android.playback.Playback
 import org.fluidmusic.android.ui.adaptive.LocalWindowShape
@@ -61,7 +63,7 @@ fun moveOutOfMusic(app: AppState, t: Track, kind: String) {
  * most), the playlists, or "Move out of music".
  */
 @Composable
-fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit)? = null) {
+fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit)? = null, onFix: (() -> Unit)? = null) {
     val app = LocalApp.current
     var level by remember(open) { mutableStateOf("menu") }
     val close = { level = "menu"; onClose() }
@@ -98,6 +100,7 @@ fun SongMenu(open: Boolean, t: Track, onClose: () -> Unit, onRemove: (() -> Unit
                     close()
                     if (d != null) app.scope.launch { Playback.playTracks(d.songMix(t)); app.showToast("Playing a mix from ${t.displayTitle}") }
                 })
+                if (onFix != null) DropdownMenuItem({ Text(stringResource(R.string.bring_wrong)) }, { close(); onFix() })
                 if (onRemove != null) DropdownMenuItem({ Text("Remove from this playlist") }, { close(); onRemove() })
                 HorizontalDivider()
                 val by = t.nameParts(app.knownArtists).mapNotNull { it.to }

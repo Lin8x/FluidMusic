@@ -18,6 +18,12 @@ pub struct Item {
     pub artist: Option<String>,
     #[serde(default)]
     pub album: Option<String>,
+    /// The song's page online, when the export or link has it (YouTube).
+    #[serde(default)]
+    pub url: Option<String>,
+    /// How long it is, in milliseconds, when known.
+    #[serde(default)]
+    pub ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -36,6 +42,33 @@ pub struct Imported {
 }
 
 const MAX_ITEMS: usize = 50_000;
+
+/// Puts together what was read from the files of one export (a zip from
+/// Exportify, Google Takeout or Spotify). Files without songs are skipped.
+pub fn parse_all(files: &[(String, String)]) -> Result<Imported, String> {
+    let mut out = Imported::default();
+    let mut last = None;
+    for (name, text) in files {
+        match parse(name, text) {
+            Ok(i) => {
+                if out.format.is_empty() {
+                    out.format = i.format;
+                }
+                out.playlists.extend(i.playlists);
+                out.likes.extend(i.likes);
+            }
+            Err(e) => last = Some(e),
+        }
+    }
+    let count: usize = out.likes.len() + out.playlists.iter().map(|p| p.items.len()).sum::<usize>();
+    if count == 0 {
+        return Err(last.unwrap_or_else(|| "there are no playlists in this file".into()));
+    }
+    if count > MAX_ITEMS {
+        return Err(format!("this file has more than {MAX_ITEMS} songs"));
+    }
+    Ok(out)
+}
 
 /// Reads an export file. `name` is the file name, used for a playlist's name
 /// when the file has none.
@@ -86,7 +119,18 @@ fn item(title: Option<&str>, artist: Option<&str>, album: Option<&str>) -> Optio
         title: title.to_owned(),
         artist: s(artist),
         album: s(album),
+        ..Item::default()
     })
+}
+
+/// A YouTube video's page, when `id` is a video's id.
+fn youtube_page(id: &str) -> Option<String> {
+    let id = id.trim();
+    (id.len() == 11
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+    .then(|| format!("https://www.youtube.com/watch?v={id}"))
 }
 
 // ---------- Spotify (account data download) ----------
@@ -214,8 +258,20 @@ fn csv(t: &str, stem: &str) -> Result<Imported, String> {
                 })
             })
     };
-    let title = find(&["track name", "song title", "title", "song", "track", "name"])
-        .ok_or("couldn't find a title column")?;
+    // Google Takeout's YouTube playlists list only video ids, and its Music
+    // library has each song's address.
+    let video = header
+        .iter()
+        .position(|h| h == "video id" || h == "song url" || h == "song title url");
+    let title = header
+        .iter()
+        .position(|h| h != "video id" && h != "song url" && h != "song title url")
+        .and_then(|_| find(&["track name", "song title", "title", "song", "track", "name"]))
+        .filter(|i| Some(*i) != video);
+    if title.is_none() && video.is_none() {
+        return Err("couldn't find a title column".into());
+    }
+    let length = find(&["track duration (ms)", "duration (ms)"]);
     let artist = find(&["artist name(s)", "artist name", "artist", "artists"]);
     let album = find(&["album name", "album title", "album"]);
     let playlist = find(&["playlist name", "playlist"]);
@@ -224,9 +280,15 @@ fn csv(t: &str, stem: &str) -> Result<Imported, String> {
         let get = |i: Option<usize>| i.and_then(|i| r.get(i)).map(String::as_str);
         // Exportify lists several artists separated by commas; keep the first.
         let a = get(artist).map(|a| a.split([',', ';']).next().unwrap_or(a));
-        let Some(it) = item(get(Some(title)), a, get(album)) else {
-            continue;
+        let url = get(video).and_then(|v| youtube_page(v.rsplit("v=").next().unwrap_or(v)));
+        let mut it = match item(get(title), a, get(album)) {
+            Some(it) => it,
+            // Its name is looked up later.
+            None if url.is_some() => Item::default(),
+            None => continue,
         };
+        it.url = url;
+        it.ms = get(length).and_then(|v| v.trim().parse().ok());
         let name = get(playlist)
             .map(str::trim)
             .filter(|n| !n.is_empty())
@@ -681,21 +743,25 @@ mod tests {
                 title: "Low Tide Letters - Remastered".into(),
                 artist: Some("Harbor Lights".into()),
                 album: Some("Salt & Static".into()),
+                ..Default::default()
             },
             Item {
                 title: "low tide letters".into(),
                 artist: Some("someone else".into()),
                 album: None,
+                ..Default::default()
             },
             Item {
                 title: "Woodsmoke".into(),
                 artist: None,
                 album: None,
+                ..Default::default()
             },
             Item {
                 title: "Not In The Library".into(),
                 artist: Some("Nobody".into()),
                 album: None,
+                ..Default::default()
             },
         ];
         let m = match_items(&items, &lib);
@@ -768,6 +834,30 @@ mod tests {
         assert_eq!(a.playlists.len(), 1, "{:?}", a.playlists);
         assert_eq!(a.playlists[0].name, "Evening");
         assert_eq!(a.playlists[0].items[0].title, "Woodsmoke");
+        // Google Takeout: a playlist is only video ids.
+        let ids = "Video ID,Playlist Video Creation Timestamp\nabc_DEF-123,2026-01-01\n";
+        let t = parse("Gym.csv", ids).unwrap();
+        assert_eq!(
+            t.playlists[0].items[0].url.as_deref(),
+            Some("https://www.youtube.com/watch?v=abc_DEF-123")
+        );
+        // A whole export: its albums list has no songs, and is skipped.
+        let all = parse_all(&[
+            (
+                "saved_albums.csv".into(),
+                "Album URI,Album Name\nx,Tidal\n".into(),
+            ),
+            ("Gym.csv".into(), ids.into()),
+            (
+                "Road.csv".into(),
+                "Track URI,Track Name,Artist Name(s),Track Duration (ms)\nx,Glass,Mira,61000\n"
+                    .into(),
+            ),
+        ])
+        .unwrap();
+        assert_eq!(all.playlists.len(), 2);
+        assert_eq!(all.playlists[1].items[0].ms, Some(61_000));
+        assert!(parse_all(&[]).is_err());
         assert!(parse("x.txt", "").is_err());
     }
 }

@@ -54,7 +54,7 @@ struct SettingsView: View {
                 NavigationLink { PlaybackSettings() } label: { SettingsLabel(title: "Playback", symbol: "play.fill", tint: Color(hex: "#FF375F")) }
                 NavigationLink { AppearanceSettings() } label: { SettingsLabel(title: "Appearance", symbol: "paintpalette.fill", tint: Color(hex: "#BF5AF2")) }
                 if !app.inDecoy {
-                    NavigationLink { ImportView() } label: { SettingsLabel(title: "Import from other services", symbol: "square.and.arrow.down.fill", tint: Color(hex: "#FF9F0A")) }
+                    NavigationLink { BringView {} } label: { SettingsLabel(title: "Bring your music", symbol: "square.and.arrow.down.fill", tint: Color(hex: "#FF9F0A")) }
                 }
             }
             if !app.inDecoy {
@@ -419,6 +419,7 @@ struct SyncSettings: View {
     @State private var devices: [Api.DeviceInfo] = []
     @State private var code = ""
     @State private var pending: SyncEngine.PendingLink?
+    @State private var removing: Api.DeviceInfo?
     @State private var stopping = false
     @State private var server = false
     @State private var err = ""
@@ -439,7 +440,7 @@ struct SyncSettings: View {
             }
             if app.conn?.local == true && !nearby { SyncServerPicker() }
             if nearby && near == nil {
-                if server { SyncServerPicker() } else { Button("Use a FluidMusic server instead") { server = true } }
+                if server { SyncServerPicker() } else { Button("Other ways to sync") { server = true } }
             } else if near?.nearby != true || app.data.sync == nil {
                 toggle
             }
@@ -478,7 +479,7 @@ struct SyncSettings: View {
                 }
             }))
         } footer: {
-            Text("Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.")
+            Text("The same likes, playlists and settings on all your devices. Only your devices can read them.")
         }
     }
 
@@ -502,20 +503,22 @@ struct SyncSettings: View {
                         Text(d.name + (d.id == info.device ? " · This device" : ""))
                         Spacer()
                         if d.id != info.device && near?.nearby != true {
-                            Button("Revoke", role: .destructive) {
-                                Task {
-                                    do {
-                                        try await sync.revoke(d.id)
-                                        try await Nearby(app: app, sync: sync).forget(d.id)
-                                    } catch { app.showToast("Couldn't revoke") }
-                                    devices = await sync.devices()
-                                }
-                            }
+                            Button("Remove", role: .destructive) { removing = d }
                         }
                     }
                 }
-            } header: { Text("Linked devices") } footer: {
-                if near?.nearby != true { Text("Revoking a device stops it from syncing and rotates your sync keys.") }
+            } header: { Text("Linked devices") }
+            .confirmationDialog("Remove \(removing?.name ?? "")? It stops syncing. What’s already on it stays there.",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { d in
+                Button("Remove", role: .destructive) {
+                    Task {
+                        do {
+                            try await sync.revoke(d.id)
+                            try await Nearby(app: app, sync: sync).forget(d.id)
+                        } catch { app.showToast("Couldn't remove it") }
+                        devices = await sync.devices()
+                    }
+                }
             }
         }
     }
@@ -525,7 +528,7 @@ struct SyncSettings: View {
             if let link = pending {
                 Text("Linking \(link.name). Check that it shows this code:")
                 Text(link.verification).font(.system(.title, design: .monospaced).bold())
-                Text("If the codes match, the other device gets your sync key. If they don't, cancel: someone may be in the way.")
+                Text("If the codes don't match, cancel: someone may be in the way.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("The codes match") {
                     Task {
@@ -551,8 +554,8 @@ struct SyncSettings: View {
                 .disabled(code.trimmingCharacters(in: .whitespaces).count < 8)
             }
             if !err.isEmpty { Text(err).foregroundStyle(.red) }
-        } header: { Text("Link another device") } footer: {
-            Text("On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.")
+        } header: { Text("Add another device") } footer: {
+            Text("On the other device, press “I already use FluidMusic”, then “On another phone or computer”. Type the code it shows here.")
         }
     }
 }

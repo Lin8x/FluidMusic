@@ -17,7 +17,7 @@ function hide(): void {
 /** Opens the page that imports from other music apps. */
 export function openImport(): void {
   hide();
-  go({ name: 'settings', section: 'library' });
+  go({ name: 'bring' });
 }
 
 export function BringMusicCard() {

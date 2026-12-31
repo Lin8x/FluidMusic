@@ -24,7 +24,7 @@ import { playsOf } from '../lib/discovery';
 import { playTracks, shufflePlay } from '../lib/player';
 import { feeds, loadFeed, podcastsAllowed, subscriptions } from '../lib/podcasts';
 import { favourites, loadStationImages, playStation, radioAllowed, searchStations, stationImages } from '../lib/radio';
-import { activeProfile, inDecoy } from '../lib/profiles';
+import { activeProfile, inDecoy, viewData } from '../lib/profiles';
 import { homeTiles, jumpBackIn, libSize, sortItems, topArtists } from '../lib/shelves';
 import { conn, go, libraryLoaded, me, overlay, refreshLibrary, serverStatus, synced } from '../lib/store';
 import { NET_TEXT, netState } from '../lib/net';
@@ -226,7 +226,6 @@ function Shelves() {
   const back = jumpBackIn(items, 14);
   const added = sortItems(items.filter((x) => x.kind === 'album' || x.kind === 'song'), 'added').slice(0, 14);
   const artists = topArtists(items, history.value, visibleTracks.value, 14);
-  const lists = items.filter((x) => x.kind === 'playlist' || (x.kind === 'liked' && x.count > 0));
   const songs = visibleTracks.value;
   // Music from your top artists: needs some listening and more than one artist.
   const topNames = history.value.length ? artists.slice(0, 3).map((a) => a.title) : [];
@@ -255,13 +254,7 @@ function Shelves() {
           ))}
         </Shelf>
       )}
-      {lists.length > 0 && (
-        <Shelf title="Your playlists" onAll={() => go({ name: 'library', filter: 'playlists' })}>
-          {lists.map((x) => (
-            <ItemCard x={x} key={x.key} />
-          ))}
-        </Shelf>
-      )}
+      <YourPlaylists />
       {artists.length > 0 && (
         <Shelf title={history.value.length ? 'Your top artists' : 'Your artists'} round onAll={() => go({ name: 'artists' })}>
           {artists.map((x) => (
@@ -318,10 +311,11 @@ function NoSongs({ station }: { station?: Station }) {
   const looking = !s.err && (!s.rows || s.scanning || !!s.busy);
   // A browser asks again by itself. On a Mac, choosing the folder is what allows it.
   const find = () => (s.kind === 'browser' ? void s.rescan() : canPick ? void s.add() : addMusic());
+  const more = viewData.value.playlists.some((p) => p.online);
   const say = looking ? 'looking' : blocked ? 'blocked' : 'none';
   return (
     <section class="start-card" role="status">
-      <h2>{t(`empty.${say}`)}</h2>
+      <h2>{t(say === 'none' && more ? 'empty.more' : `empty.${say}`)}</h2>
       <p class="muted">{(looking && s.busy) || t(blocked && !looking && s.kind !== 'browser' ? 'empty.pickSub' : `empty.${say}Sub`)}</p>
       {!looking && (
         <>
@@ -355,6 +349,18 @@ function NoSongs({ station }: { station?: Station }) {
   );
 }
 
+function YourPlaylists() {
+  const lists = libItems.value.filter((x) => x.kind === 'playlist' || (x.kind === 'liked' && x.count > 0));
+  if (!lists.length) return null;
+  return (
+    <Shelf title="Your playlists" onAll={() => go({ name: 'library', filter: 'playlists' })}>
+      {lists.map((x) => (
+        <ItemCard x={x} key={x.key} />
+      ))}
+    </Shelf>
+  );
+}
+
 /**
  * No songs yet: still a Home to explore, like a streaming app's. Free songs to
  * play (Openverse), genres to dip into, popular radio, and how to add music.
@@ -383,6 +389,7 @@ function EmptyHome() {
       <div class="home-glow" aria-hidden="true" />
       <Hello />
       <NoSongs station={stations[0]} />
+      <YourPlaylists />
       {free.length > 0 && (
         <Shelf title="Free songs to start with" sub="Creative Commons music from Openverse, through your server">
           {free.map((t, i) => (

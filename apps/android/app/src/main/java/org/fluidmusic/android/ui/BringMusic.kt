@@ -34,7 +34,7 @@ private fun hide(ctx: Context) = prefs(ctx).edit().putBoolean("bring-hidden", tr
 /** Opens the page that imports from other music apps. */
 fun openImport(ctx: Context) {
     hide(ctx)
-    Nav.go(Route.Settings("Import"))
+    Nav.go(Route.Bring())
 }
 
 @Composable

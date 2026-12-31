@@ -168,7 +168,7 @@ struct NoSongsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(looking ? "Looking for your songs…" : "No songs here yet").font(.title2.bold())
+            Text(looking ? "Looking for your songs…" : app.viewData.playlists.contains(where: { $0.online != nil }) ? "Bring more music" : "No songs here yet").font(.title2.bold())
             Text(looking ? "They show up here on their own." : "Bring your music over from Spotify, YouTube Music and other apps.")
                 .foregroundStyle(pal.muted)
             if !looking {

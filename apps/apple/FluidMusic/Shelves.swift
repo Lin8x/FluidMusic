@@ -59,8 +59,11 @@ func libraryItems(albums: [Album], artists: [Artist], tracks: [Track], playlists
     }
     for (n, p) in playlists.enumerated() {
         let ts = resolve(p.tracks)
-        out.append(LibItem(kind: .playlist, id: "playlist:\(p.id)", ref: p.id, title: p.name, sub: "Playlist · \(songsText(ts.count))", creator: "",
-                           coverTrack: ts.first?.id, added: 1_000_000_000_000 + Int64(n), played: sum(ts), count: ts.count))
+        // Songs that play from YouTube count too; one from Spotify or SoundCloud plays in their own player.
+        let count = ts.count + (p.online?.songs.filter { $0.key == nil && !$0.missing }.count ?? 0)
+        let note = playerOf(p).flatMap { externalNames[$0.service] } ?? songsText(count)
+        out.append(LibItem(kind: .playlist, id: "playlist:\(p.id)", ref: p.id, title: p.name, sub: "Playlist · \(note)", creator: "",
+                           coverTrack: ts.first?.id, added: 1_000_000_000_000 + Int64(n), played: sum(ts), count: count))
     }
     // An album shows once you have at least two of its songs; one song of an album is listed as that song.
     let byAlbum = Dictionary(grouping: tracks.filter { $0.album_id != nil }, by: { $0.album_id! })

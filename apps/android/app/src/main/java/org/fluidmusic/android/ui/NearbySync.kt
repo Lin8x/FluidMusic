@@ -192,6 +192,7 @@ fun NearbySync(sync: Sync, fresh: Boolean = false, onChange: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth()) {
         if (!fresh) T(stringResource(R.string.near_title), 15.sp, FontWeight.SemiBold)
         Muted(if (fresh) stringResource(R.string.near_fresh) else if (hub) stringResource(R.string.near_more, me) else stringResource(R.string.near_how))
+        if (!fresh && !hub) listOf(R.string.near_step1, R.string.near_step2, R.string.near_step3).forEachIndexed { i, s -> Step(i + 1, stringResource(s)) }
         if (hub) {
             if (!ok) {
                 Muted(stringResource(R.string.lan_ask))
@@ -270,7 +271,7 @@ private fun Approve(r: LinkRequest, near: Nearby, done: () -> Unit) {
     ) {
         Muted(stringResource(R.string.near_check))
         Digits(r.digits)
-        Muted(stringResource(R.string.near_what, app.activeProfile?.name ?: "", near.me))
+        Muted(stringResource(R.string.near_what))
         Problem(err)
     }
 }

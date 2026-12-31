@@ -10,6 +10,9 @@ import { ArtistCover, Cover } from './Cover';
 import { SongMore } from './Lists';
 import type { Track } from '../lib/api';
 import { visibleAlbums, visibleArtists, visibleTracks } from '../lib/library';
+import { isMissing, playerOf } from '../lib/bring';
+import { EXTERNAL_NAMES } from '../lib/services';
+import { playlistRows, playsOnYoutube } from './EmbedPlayer';
 import { history } from '../lib/listening';
 import { nowPlaying, playTracks, playing, toggle } from '../lib/player';
 import { resolveKeys, viewData } from '../lib/profiles';
@@ -27,6 +30,7 @@ export const libItems = computed(() =>
     playlists: viewData.value.playlists,
     liked: likedTracks.value,
     resolve: (keys) => resolveKeys(keys, visibleTracks.value),
+    elsewhere: (p) => ({ songs: p.online?.songs.filter((s) => !s.key && !isMissing(s)).length ?? 0, service: EXTERNAL_NAMES[playerOf(p)?.service ?? ''] }),
     history: history.value,
     showLiked: true,
   }),
@@ -40,8 +44,10 @@ export function itemTracks(x: LibItem): Track[] {
   switch (x.kind) {
     case 'liked':
       return likedTracks.value;
-    case 'playlist':
-      return resolveKeys(viewData.value.playlists.find((p) => p.id === x.id)?.tracks ?? [], all);
+    case 'playlist': {
+      const p = viewData.value.playlists.find((p) => p.id === x.id);
+      return p ? playlistRows(p, resolveKeys(p.tracks, all)).map((r) => r.t) : [];
+    }
     case 'album':
       return all.filter((t) => t.album_id === x.id).sort(byDisc);
     case 'artist':
@@ -109,7 +115,7 @@ function PlayBtn({ x, cls }: { x: LibItem; cls: string }) {
       onClick={(e) => {
         e.stopPropagation();
         if (here) toggle();
-        else playTracks(tracks);
+        else if (!playsOnYoutube(tracks)) playTracks(tracks);
       }}
     >
       <Icon name={on ? 'pause' : 'play'} size={15} fill />

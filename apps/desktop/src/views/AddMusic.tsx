@@ -45,10 +45,10 @@ export function AddMusic() {
     { n: 'Podcasts', role: 'Follow shows by name or RSS link', color: '#BF5AF2', btn: 'Find a show', go: () => open({ name: 'podcasts' }), why: decoy ? 'Not in this mode' : net },
     {
       n: 'Playlists from other apps',
-      role: 'Spotify, YouTube, Apple Music and more: copies the song list and matches it to your music',
+      role: 'Spotify, YouTube Music, SoundCloud and more',
       color: '#1DB954',
       btn: 'Import',
-      go: () => open({ name: 'settings', section: 'library' }),
+      go: () => open({ name: 'bring' }),
       why: decoy ? 'Not in this mode' : '',
     },
   ];

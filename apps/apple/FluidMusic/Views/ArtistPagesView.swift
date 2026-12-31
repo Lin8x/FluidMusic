@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Somewhere to go from anywhere in the app. MainView goes there, and whatever is over it closes.
 struct GoTo: Equatable {
-    enum Place: Equatable { case dest(Dest), search(String) }
+    enum Place: Equatable { case home, dest(Dest), search(String) }
     let place: Place
     private let id = UUID()
 
@@ -242,12 +242,7 @@ struct ExternalSongRow: View {
     private func play() {
         // YouTube plays in FluidMusic's player from a temporary download on your server.
         if hit.service == ServiceIds.youtube {
-            if off {
-                app.showToast("To listen to YouTube here, turn on the YouTube downloader on your server (Settings › Services on your computer).")
-            } else {
-                if let playFrom { playFrom() } else { player.play([hit.youtubeTrack]) }
-                app.showToast("Getting it from YouTube. This takes a few seconds.")
-            }
+            if let playFrom { playFrom() } else { app.playList([hit.youtubeTrack], at: 0, with: player) }
         } else if hit.embed != nil {
             playing = hit
         } else if let u = URL(string: hit.url) {
