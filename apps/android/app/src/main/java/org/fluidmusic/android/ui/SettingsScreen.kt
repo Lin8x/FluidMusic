@@ -127,7 +127,7 @@ private fun settingsGroups(about: String, import: String): List<Pair<String, Lis
         SettingsEntry("Following", "Following", "Whose new songs Home shows, and how often to look for them", Icons.Filled.Person, 0xFFFF6B2C),
         SettingsEntry("Appearance", "Appearance", "Light or dark, theme, colours and the app icon", Icons.Filled.Palette, 0xFFBF5AF2),
         SettingsEntry("Services", "Sources", "YouTube, Spotify, free music, radio, podcasts, lyrics and plugins", Icons.Filled.Apps, 0xFF00B8A9),
-        SettingsEntry("Import", import, "Likes and playlists from other services", Icons.Filled.Download, 0xFFFF9F0A),
+        SettingsEntry("Import", import, "From Spotify, YouTube Music, SoundCloud and more", Icons.Filled.Download, 0xFFFF9F0A),
     ),
     "Your data" to listOf(
         SettingsEntry("Sync", "Sync", "Your likes and playlists on every device", Icons.Filled.Sync, 0xFF0A84FF),
@@ -160,7 +160,7 @@ internal fun SettingsCard(content: @Composable () -> Unit) {
 fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
     val app = LocalApp.current
     val decoy = app.inDecoy
-    val groups = settingsGroups(stringResource(R.string.about_title), stringResource(R.string.import_tab))
+    val groups = settingsGroups(stringResource(R.string.about_title), stringResource(R.string.bring_page))
         .map { (title, items) -> title to items.filter { !(decoy && (it.id == "Sync" || it.id == "Backups" || it.id == "Import" || it.id == "Music" || it.id == "Services")) } }
         .filter { it.second.isNotEmpty() }
     val all = groups.flatMap { it.second }
@@ -196,7 +196,7 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                     SettingsCard {
                         items.forEachIndexed { i, e ->
                             Row(
-                                Modifier.fillMaxWidth().tappable(RoundedCornerShape(12.dp)) { cur = e.id }.padding(vertical = 12.dp),
+                                Modifier.fillMaxWidth().tappable(RoundedCornerShape(12.dp)) { if (e.id == "Import") Nav.go(Route.Bring()) else cur = e.id }.padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 IconTile(e.icon, e.tint)
@@ -243,7 +243,6 @@ fun SettingsScreen(section: String?, sync: Sync, backups: Backups) {
                             "Following" -> Column(Modifier.padding(vertical = 12.dp)) { FollowingSettings() }
                             "Privacy" -> PrivacySection()
                             "Services", "Plugins" -> SourcesSection()
-                            "Import" -> ImportSection()
                             "Music" -> Column(Modifier.padding(vertical = 10.dp)) {
                                 Muted("The folders FluidMusic reads your music from. Files are read where they are and never moved or changed.", modifier = Modifier.padding(bottom = 8.dp))
                                 MusicSources("settings")
@@ -534,10 +533,10 @@ private fun SyncSection(sync: Sync) {
         return
     }
     if (near?.nearby != true || info == null) SetRow(
-        "Sync this profile",
-        "Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.",
+        stringResource(R.string.sync_this),
+        stringResource(R.string.sync_thisWhy),
     ) {
-        Toggle(info != null, "Sync this profile") {
+        Toggle(info != null, stringResource(R.string.sync_this)) {
             if (info == null && app.syncApi == null) {
                 app.showToast("Connect a sync server first")
                 return@Toggle
@@ -566,32 +565,40 @@ private fun SyncSection(sync: Sync) {
     }
     Spacer(Modifier.height(10.dp))
     if (devices.isNotEmpty()) T("Linked devices", 15.sp, FontWeight.SemiBold)
+    var removing by remember { mutableStateOf<Api.DeviceInfo?>(null) }
     devices.forEach { d ->
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(d.name + if (d.id == info.device) " · This device" else "", 14.sp, modifier = Modifier.weight(1f))
-            if (d.id != info.device && near?.nearby != true) Btn("Revoke", danger = true) {
+            if (d.id != info.device && near?.nearby != true) Btn(stringResource(R.string.sync_remove), danger = true) { removing = d }
+        }
+    }
+    removing?.let { d ->
+        Sheet(
+            stringResource(R.string.sync_remove), onClose = { removing = null },
+            yes = stringResource(R.string.sync_remove) to {
+                removing = null
                 scope.launch {
-                    runCatching { sync.revoke(d.id); Nearby(ctx.applicationContext, app, sync).forget(d.id) }.onFailure { app.showToast(it.message ?: "Couldn't revoke") }
+                    runCatching { sync.revoke(d.id); Nearby(ctx.applicationContext, app, sync).forget(d.id) }.onFailure { app.showToast(it.message ?: "Couldn't remove it") }
                     devices = runCatching { sync.devices() }.getOrDefault(devices)
                 }
-            }
-        }
+            },
+            no = stringResource(R.string.btn_cancel) to { removing = null },
+        ) { Muted(stringResource(R.string.sync_removeAsk, d.name)) }
     }
     // The one the others sync through decides who's in, and adds devices above.
     if (near?.nearby == true) return
-    Muted("Revoking a device stops it from syncing and rotates your sync keys.")
     if (near?.self == true) return
     // The words need a server that's still there when every device is gone.
     if (devices.isNotEmpty()) RecoveryWords(sync, devices.any { isRecovery(it.id) }) { rev++ }
     Spacer(Modifier.height(12.dp))
-    T("Link another device", 15.sp, FontWeight.SemiBold)
-    Muted("On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.")
+    T(stringResource(R.string.sync_another), 15.sp, FontWeight.SemiBold)
+    Muted(stringResource(R.string.sync_anotherWhy))
     val link = pending
     if (link != null) {
         Column(Modifier.padding(vertical = 10.dp).border(1.dp, P.pal.accent.color(), RoundedCornerShape(10.dp)).padding(14.dp)) {
             T("Linking ${link.name}. Check that it shows this code:", 14.sp)
             T(link.verification, 26.sp, FontWeight.Bold)
-            Muted("If the codes match, the other device gets your sync key. If they don't, cancel: someone may be in the way.")
+            Muted("If the codes don't match, cancel: someone may be in the way.")
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Btn("The codes match", primary = true) {

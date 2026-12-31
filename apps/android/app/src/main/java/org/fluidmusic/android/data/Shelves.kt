@@ -58,7 +58,10 @@ fun libraryItems(
     }
     playlists.forEachIndexed { n, p ->
         val ts = resolve(p.tracks)
-        out += LibItem(ItemKind.Playlist, "playlist:${p.id}", p.id, p.name, "Playlist · ${songs(ts.size)}", "", ts.firstOrNull()?.id, 1_000_000_000_000L + n, sum(ts), ts.size)
+        // Songs that play from YouTube count too; one from Spotify or SoundCloud plays in their own player.
+        val count = ts.size + (p.online?.songs?.count { it.key == null && !it.missing } ?: 0)
+        val note = playerOf(p)?.let { EXTERNAL_NAMES[it.service] } ?: songs(count)
+        out += LibItem(ItemKind.Playlist, "playlist:${p.id}", p.id, p.name, "Playlist · $note", "", ts.firstOrNull()?.id, 1_000_000_000_000L + n, sum(ts), count)
     }
     // An album shows once you have at least two of its songs; one song of an album is listed as that song.
     val byAlbum = tracks.filter { it.album_id != null }.groupBy { it.album_id!! }

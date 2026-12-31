@@ -271,8 +271,10 @@ object Playback {
     /** Plays a song from YouTube without saving it: its sound is fetched first (see OnlineSongs.kt). */
     fun playOnline(t: Track) {
         playTracks(listOf(t))
-        state.showToast("Getting it from YouTube. This takes a few seconds.")
+        sayGetting()
     }
+
+    fun sayGetting() = state.showToast("Getting it from YouTube. This takes a few seconds.")
 
     /** `external` is true for commands from another device (never re-routed). */
     fun playTracks(list: List<Track>, start: Int = 0, external: Boolean = false) {

@@ -24,7 +24,7 @@ data class OnlineSong(val url: String, val title: String? = null, val artist: St
 /** The same playlist however its address is written: a YouTube playlist's id, or the address without query. */
 fun listKey(url: String): String? {
     val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
-    val host = u.host?.lowercase() ?: return null
+    val host = u.host?.lowercase() ?: return sourceKey(url)
     val youtube = listOf("youtube.com", "youtu.be").any { host == it || host.endsWith(".$it") }
     val id = if (youtube) u.rawQuery?.split('&')?.firstOrNull { it.startsWith("list=") }?.removePrefix("list=") else null
     return if (!id.isNullOrEmpty()) "youtube:list:$id" else sourceKey(url)

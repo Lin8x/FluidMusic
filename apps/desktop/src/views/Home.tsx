@@ -226,7 +226,6 @@ function Shelves() {
   const back = jumpBackIn(items, 14);
   const added = sortItems(items.filter((x) => x.kind === 'album' || x.kind === 'song'), 'added').slice(0, 14);
   const artists = topArtists(items, history.value, visibleTracks.value, 14);
-  const lists = items.filter((x) => x.kind === 'playlist' || (x.kind === 'liked' && x.count > 0));
   const songs = visibleTracks.value;
   // Music from your top artists: needs some listening and more than one artist.
   const topNames = history.value.length ? artists.slice(0, 3).map((a) => a.title) : [];
@@ -255,13 +254,7 @@ function Shelves() {
           ))}
         </Shelf>
       )}
-      {lists.length > 0 && (
-        <Shelf title="Your playlists" onAll={() => go({ name: 'library', filter: 'playlists' })}>
-          {lists.map((x) => (
-            <ItemCard x={x} key={x.key} />
-          ))}
-        </Shelf>
-      )}
+      <YourPlaylists />
       {artists.length > 0 && (
         <Shelf title={history.value.length ? 'Your top artists' : 'Your artists'} round onAll={() => go({ name: 'artists' })}>
           {artists.map((x) => (
@@ -355,6 +348,18 @@ function NoSongs({ station }: { station?: Station }) {
   );
 }
 
+function YourPlaylists() {
+  const lists = libItems.value.filter((x) => x.kind === 'playlist' || (x.kind === 'liked' && x.count > 0));
+  if (!lists.length) return null;
+  return (
+    <Shelf title="Your playlists" onAll={() => go({ name: 'library', filter: 'playlists' })}>
+      {lists.map((x) => (
+        <ItemCard x={x} key={x.key} />
+      ))}
+    </Shelf>
+  );
+}
+
 /**
  * No songs yet: still a Home to explore, like a streaming app's. Free songs to
  * play (Openverse), genres to dip into, popular radio, and how to add music.
@@ -383,6 +388,7 @@ function EmptyHome() {
       <div class="home-glow" aria-hidden="true" />
       <Hello />
       <NoSongs station={stations[0]} />
+      <YourPlaylists />
       {free.length > 0 && (
         <Shelf title="Free songs to start with" sub="Creative Commons music from Openverse, through your server">
           {free.map((t, i) => (

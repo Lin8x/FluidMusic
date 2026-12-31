@@ -3,8 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { ImportedSongs, PickSong } from '../components/ImportedSongs';
-import { playsOnYoutube, youtubeTrack } from '../components/EmbedPlayer';
-import { changeSongs, isMissing, isWaiting, playerOf, rowsOf } from '../lib/bring';
+import { playlistRows, playsOnYoutube } from '../components/EmbedPlayer';
+import { changeSongs, isMissing, isWaiting, playerOf } from '../lib/bring';
 import { EXTERNAL_NAMES } from '../lib/services';
 import { plural } from '../lib/format';
 import { playTracks, shufflePlay } from '../lib/player';
@@ -91,7 +91,7 @@ export function PlaylistPage({ id }: { id: string }) {
     );
   }
   const mine = resolveKeys(p.tracks, visibleTracks.value);
-  const rows = rowsOf(p, mine, (s, v) => youtubeTrack({ id: v, title: s.title!, artist: s.artist ?? null, duration_ms: s.ms ?? null, url: s.url }));
+  const rows = playlistRows(p, mine);
   const list = rows.map((r) => r.t);
   const player = playerOf(p);
   const play = (at: number | null) => {

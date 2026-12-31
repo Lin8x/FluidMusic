@@ -1,5 +1,9 @@
 package org.fluidmusic.android.ui
 
+import androidx.compose.ui.draw.clip
+import org.fluidmusic.android.data.playerOf
+import org.fluidmusic.android.data.changeSongs
+import org.fluidmusic.android.data.OnlineSong
 import org.fluidmusic.android.data.Vocals
 import org.fluidmusic.android.data.isInstrumental
 import org.fluidmusic.android.data.pickVocals
@@ -932,20 +936,41 @@ fun Liked() {
 fun PlaylistScreen(id: String) {
     val app = LocalApp.current
     val p = app.viewData.playlists.firstOrNull { it.id == id } ?: return Muted("Playlist not found", 18.sp, Modifier.padding(32.dp))
-    val list = app.resolve(p.tracks)
+    val library = app.visibleTracks
+    val mine = remember(p.tracks, library) { app.resolve(p.tracks) }
+    val rows = remember(p, mine) { playlistRows(app, p, mine) }
+    val list = remember(rows) { rows.map { it.t } }
+    val player = remember(p.online) { playerOf(p) }
+    val readOnly = app.active?.preview == true
+    var picking by remember(id) { mutableStateOf<OnlineSong?>(null) }
+    picking?.let { PickSong(id, it) { picking = null } }
     Page {
         item {
-            Hero("Playlist", p.name, null, "${list.size} songs", { Cover(list.firstOrNull()?.id, p.name, radius = 10.dp) },
-                { Playback.playTracks(list) }, { Playback.shufflePlay(list) }) {
-                DownloadButton(list)
-                if (app.active?.preview != true && canManage(app) && list.isNotEmpty()) Btn("Convert to album") { PlaylistToAlbumAsk.open = p }
-                if (app.active?.preview != true) Btn("Delete…", danger = true) { DeletePlaylistAsk.open = p }
+            val meta = player?.let { "From ${EXTERNAL_NAMES[it.service]}" } ?: "${list.size} songs"
+            Hero("Playlist", p.name, null, meta, { Cover(mine.firstOrNull()?.id, p.name, radius = 10.dp) }, buttons = {
+                if (player == null) {
+                    Btn("Play", primary = true) { Embed.playList(list, 0) }
+                    Btn("Shuffle") { Embed.playList(list, null) }
+                }
+            }) {
+                if (mine.isNotEmpty() || player == null) DownloadButton(mine)
+                if (!readOnly && canManage(app) && mine.isNotEmpty()) Btn("Convert to album") { PlaylistToAlbumAsk.open = p }
+                if (!readOnly) Btn("Delete…", danger = true) { DeletePlaylistAsk.open = p }
             }
             Spacer(Modifier.height(16.dp))
             StillComing(p)
-            if (list.isEmpty() && p.online == null) Muted("Add songs from any list with the ⋮ button.")
+            if (!readOnly && !app.inDecoy) ImportedSongs(p) { picking = it }
+            if (player != null) ServicePlayer(player.src, Modifier.fillMaxWidth().height(460.dp).clip(RoundedCornerShape(12.dp)))
+            else if (list.isEmpty() && p.online == null) Muted("Add songs from any list with the ⋮ button.")
         }
-        itemsIndexed(list) { i, _ -> TrackRow(list, i, onRemove = if (app.active?.preview == true) null else ({ app.removeFromPlaylist(id, i) })) }
+        itemsIndexed(list) { i, _ ->
+            val r = rows[i]
+            TrackRow(
+                list, i, play = { Embed.playList(list, i) },
+                onFix = if (readOnly || r.song == null) null else ({ picking = r.song }),
+                onRemove = if (readOnly) null else ({ if (r.at != null) app.removeFromPlaylist(id, r.at) else app.changeSongs(id) { s -> s.takeIf { it != r.song } } }),
+            )
+        }
     }
 }
 

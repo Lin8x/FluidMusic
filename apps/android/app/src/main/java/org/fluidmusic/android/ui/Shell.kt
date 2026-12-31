@@ -134,6 +134,7 @@ private fun Body(sync: Sync, backups: Backups) {
         is Route.Podcast -> PodcastScreen(r.feed)
         Route.NowPlaying -> NowPlaying()
         Route.AddMusic -> AddMusicScreen()
+        is Route.Bring -> androidx.compose.runtime.key(r) { BringScreen(r.from) }
         is Route.Settings -> SettingsScreen(r.section, sync, backups)
     }
 }

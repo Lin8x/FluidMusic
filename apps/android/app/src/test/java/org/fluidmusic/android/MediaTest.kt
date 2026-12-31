@@ -2,9 +2,6 @@ package org.fluidmusic.android
 
 import org.fluidmusic.android.data.Clock
 import org.fluidmusic.android.data.EpisodeProgress
-import org.fluidmusic.android.data.ImportItem
-import org.fluidmusic.android.data.ImportPlaylist
-import org.fluidmusic.android.data.ImportResult
 import org.fluidmusic.android.data.EditLine
 import org.fluidmusic.android.data.LrcLine
 import org.fluidmusic.android.data.Playlist
@@ -17,7 +14,6 @@ import org.fluidmusic.android.data.SyncedProfile
 import org.fluidmusic.android.data.TransitionInput
 import org.fluidmusic.android.data.TransitionPlan
 import org.fluidmusic.android.data.activeLine
-import org.fluidmusic.android.data.applyImport
 import org.fluidmusic.android.data.PICK_FADE_IN_MAX
 import org.fluidmusic.android.data.crossfadeGain
 import org.fluidmusic.android.data.deckVolume
@@ -27,7 +23,6 @@ import org.fluidmusic.android.data.gainFactor
 import org.fluidmusic.android.data.json
 import org.fluidmusic.android.data.lanHint
 import org.fluidmusic.android.data.LanHint
-import org.fluidmusic.android.data.matched
 import org.fluidmusic.android.data.merge
 import org.fluidmusic.android.data.mergeEpisodes
 import org.fluidmusic.android.data.negId
@@ -363,51 +358,6 @@ class MediaTest {
         assertEquals(5, activeLine(l, 600.0))
         assertEquals(-1, activeLine(emptyList(), 3.0))
         assertEquals(listOf("One", "", "Two"), plainLines("One\r\n\r\nTwo "))
-    }
-
-    // ---------- import ----------
-
-    private val imported = ImportResult(
-        format = "Exportify CSV",
-        playlists = listOf(
-            ImportPlaylist("Road Trip", listOf(ImportItem("Static Bloom", "Harbor Lights", track_id = 7, how = "exact"), ImportItem("Not Here", "Nobody"), ImportItem("Paper Boats", "Harbor Lights", track_id = 9, how = "good"), ImportItem("Static Bloom (again)", track_id = 7))),
-            ImportPlaylist("Nothing Matches", listOf(ImportItem("Gone", "Nobody"))),
-            ImportPlaylist("  ", listOf(ImportItem("Low Tide", "Harbor Lights", track_id = 3, how = "title"))),
-        ),
-        likes = listOf(ImportItem("A", track_id = 1), ImportItem("B"), ImportItem("C", track_id = 2), ImportItem("A again", track_id = 1)),
-    )
-
-    @Test
-    fun importMakesPlaylistsAndLikesFromMatchesOnly() {
-        assertEquals(3, matched(imported.playlists[0].items))
-        var n = 0
-        val d = ProfileData(likes = listOf("SID|2", "other|5"), playlists = listOf(Playlist("old", "Mine")))
-        val o = applyImport(d, imported, "SID", setOf(0, 1, 2), likes = true) { "new${n++}" }
-        assertEquals(listOf("Mine", "Road Trip", "Imported playlist"), o.data.playlists.map { it.name })
-        assertEquals(listOf("SID|7", "SID|9"), o.data.playlists[1].tracks)
-        assertEquals("new0", o.data.playlists[1].id)
-        assertEquals(2, o.playlists)
-        assertEquals(3, o.songs)
-        // Already liked songs aren't added twice; new likes come first.
-        assertEquals(listOf("SID|1", "SID|2", "other|5"), o.data.likes)
-        assertEquals(1, o.likes)
-        // Only what was picked.
-        val only = applyImport(d, imported, "SID", setOf(0), likes = false) { "x" }
-        assertEquals(listOf("Mine", "Road Trip"), only.data.playlists.map { it.name })
-        assertEquals(d.likes, only.data.likes)
-        // Import goes through stamping like any change, so it syncs.
-        val c = stamp(Clock(), d, o.data, 50.0)
-        assertEquals(50.0, c.playlists["new0"]!!, 0.0)
-        assertEquals(50.0, c.likes["SID|1"]!!, 0.0)
-    }
-
-    @Test
-    fun readsTheServersImportAnswer() {
-        val r = json.decodeFromString(
-            ImportResult.serializer(),
-            """{"format":"csv","playlists":[{"name":"Road Trip","items":[{"title":"Static Bloom","artist":"Harbor Lights","album":null,"track_id":4,"how":"exact"},{"title":"Not Here","artist":"Nobody","album":"Nothing","track_id":null,"how":null}]}],"likes":[]}""",
-        )
-        assertEquals(1, matched(r.playlists[0].items))
     }
 
     // ---------- servers on the network ----------

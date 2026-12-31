@@ -67,8 +67,8 @@ fun AddMusicScreen() {
             if (decoy) "Not in this mode" else if (!app.settings.usable(ServiceIds.PODCASTS)) "Podcasts are turned off in Sources" else net,
             if (!decoy && !app.settings.usable(ServiceIds.PODCASTS)) "Open Sources" to { Nav.go(Route.Settings("Services")) } else null,
         ) { Nav.tab(Route.Podcasts) },
-        Way("Playlists from other apps", "Spotify, YouTube, Apple Music and more: copies the song list and matches it to your music", 0xFF1DB954, "Import", if (decoy) "Not in this mode" else "") {
-            Nav.go(Route.Settings("Import"))
+        Way("Playlists from other apps", "Spotify, YouTube Music, SoundCloud and more", 0xFF1DB954, "Import", if (decoy) "Not in this mode" else "") {
+            Nav.go(Route.Bring())
         },
     )
     Page {
