@@ -282,11 +282,17 @@ struct ImportedSongs: View {
                 } else if paused {
                     Text("Stopped at \(found) of \(songs.count) songs. It keeps its place.").foregroundStyle(pal.muted)
                     bar(found, songs.count)
-                    FMButton(title: "Continue", primary: true) { app.pauseFinding(list.id, false) }
+                    HStack(spacing: 10) {
+                        FMButton(title: "Continue", primary: true) { app.pauseFinding(list.id, false) }
+                        cancelRest(songs)
+                    }
                 } else if stopped {
                     Text("YouTube didn’t answer, so \(count(left)) are left to find.").foregroundStyle(pal.muted)
                     bar(found, songs.count)
-                    FMButton(title: "Try again", primary: true) { again += 1 }
+                    HStack(spacing: 10) {
+                        FMButton(title: "Try again", primary: true) { again += 1 }
+                        cancelRest(songs)
+                    }
                 } else {
                     Text("Finding your songs: \(found) of \(songs.count)").foregroundStyle(pal.muted)
                     bar(found, songs.count)
@@ -299,6 +305,15 @@ struct ImportedSongs: View {
             stopped = false
             let ok = await app.findSongs(list.id)
             if !Task.isCancelled { stopped = !ok }
+        }
+    }
+
+    /// Keeps the songs it found, and leaves out the others.
+    private func cancelRest(_ songs: [OnlineSong]) -> some View {
+        FMButton(title: "Cancel the rest", danger: true) {
+            let rest = songs.filter(\.waiting)
+            let undo = app.dropSongs(list.id, rest)
+            app.showToast("Kept the songs it found. \(count(rest.count)) left out", undo: undo)
         }
     }
 

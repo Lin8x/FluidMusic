@@ -926,6 +926,8 @@ export const en = {
   'bring.paused': 'Stopped at {n} of {total} songs. It keeps its place.',
   'bring.stop': 'Stop',
   'bring.continue': 'Continue',
+  'bring.cancelRest': 'Cancel the rest',
+  'bring.canceled': 'Kept the songs it found. {n} left out',
   'bring.save': 'Download {n}',
   'bring.stopped': 'YouTube didn’t answer, so {n} are left to find.',
   'bring.again': 'Try again',

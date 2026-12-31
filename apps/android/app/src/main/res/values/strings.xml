@@ -499,6 +499,8 @@
     <string name="bring_paused">Stopped at %1$s of %2$s songs. It keeps its place.</string>
     <string name="bring_stop">Stop</string>
     <string name="bring_continue">Continue</string>
+    <string name="bring_cancelRest">Cancel the rest</string>
+    <string name="bring_canceled">Kept the songs it found. %1$s left out</string>
     <string name="bring_save">Download %1$s</string>
     <string name="bring_stopped">YouTube didn’t answer, so %1$s are left to find.</string>
     <string name="bring_again">Try again</string>

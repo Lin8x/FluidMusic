@@ -8767,6 +8767,28 @@ kbd {
   font: inherit;
   font-size: 13px;
 }
+.list-find,
+.missing .as-bar,
+.lib-dl .as-bar {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.list-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 16px;
+}
+.list-find .as-find {
+  flex: 0 1 340px;
+}
+.list-find + .tracks {
+  scroll-margin-top: 60px;
+}
 .as-have {
   display: inline-flex;
   align-items: center;
@@ -9152,6 +9174,10 @@ kbd {
   background: var(--card);
 }
 .find-box p {
+  margin: 0;
+}
+.find-box .row-btns {
+  align-items: center;
   margin: 0;
 }
 .find-box .keep-bar {

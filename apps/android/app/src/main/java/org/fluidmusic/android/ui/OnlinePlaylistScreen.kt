@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.res.stringResource
 import org.fluidmusic.android.R
 import org.fluidmusic.android.data.ApiException
@@ -137,16 +139,20 @@ internal fun StillComing(p: Playlist) {
         Muted("${if (stopped == true) "Downloads are stopped" else "Downloading"}: ${at.have} of ${if (brought) at.have + songs.size else at.total} songs are here.")
         Spacer(Modifier.height(8.dp))
         if (d.admin && stopped != null) {
-            Btn(stringResource(if (stopped) R.string.bring_continue else R.string.bring_stop), primary = stopped) {
+            fun act(f: suspend () -> Unit) {
                 scope.launch {
                     try {
-                        d.pause(!stopped)
+                        f()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         app.showToast(e.message ?: "That didn't work")
                     }
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn(stringResource(if (stopped) R.string.bring_continue else R.string.bring_stop), primary = stopped) { act { d.pause(!stopped) } }
+                if (stopped) Btn(stringResource(R.string.bring_cancelRest), danger = true) { act { d.removeAll(failed = false) } }
             }
             Spacer(Modifier.height(12.dp))
         }

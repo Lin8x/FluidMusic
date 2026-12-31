@@ -66,7 +66,7 @@ private struct DownloadActions: View {
             FMButton(title: failed == 1 ? "Try the failed one again" : "Try the \(failed) failed ones again") { Task { await downloads.retryAll(app) } }
         }
         // An older server can only take them off the list.
-        FMButton(title: live > 0 && downloads.paused == nil ? "Stop all" : "Remove all", danger: true) {
+        FMButton(title: live == 0 ? "Remove all" : downloads.paused == nil ? "Stop all" : "Cancel the rest", danger: true) {
             Task { await downloads.removeAll(app, failed: live == 0) }
         }
     }

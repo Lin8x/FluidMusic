@@ -66,7 +66,7 @@ function Actions({ live, failed }: { live: number; failed: number }) {
       )}
       <button class="b lnk bad" onClick={() => void removeSiteDownloads(a, !live)}>
         {/* An older server can only take them off the list. */}
-        {live && stopped === null ? 'Stop all' : 'Remove all'}
+        {!live ? 'Remove all' : stopped === null ? 'Stop all' : t('bring.cancelRest')}
       </button>
     </div>
   );

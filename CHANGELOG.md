@@ -6,9 +6,10 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 ### Added
 - After choosing a file with your playlists, bring everything with one button, or choose what to bring: leave out playlists or songs, keep a time period, put the newest or oldest first, set a maximum for each playlist, or set a size limit for everything. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)
 - A playlist you brought over lists every song that wasn't found under Not found, with a search and sorting, and you can find or remove each one, try all of them again, or remove them all. On the desktop app, web, Android, iPhone and iPad (#134)
-- Stop bringing a playlist over or downloading songs, and continue later where it stopped, also after closing the app or restarting the server. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)
+- Stop bringing a playlist over or downloading songs, and continue later where it stopped, also after closing the app or restarting the server. Or cancel the rest and keep what you have. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)
 - A Downloads page lists every song still to come and the ones that didn't download. Search it, take a song out, or try the failed ones again. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)
 - Download all the songs of a playlist you brought over from another app with one button (#134)
+- Search inside an album, a playlist and Liked songs. The search stays in view while you scroll. On the desktop app, web, Android, iPhone and iPad (#136)
 
 ### Fixed
 - Open Exportify, and every other link to a website, opens your browser from the desktop app (#133)

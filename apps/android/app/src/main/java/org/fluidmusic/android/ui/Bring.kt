@@ -353,8 +353,14 @@ internal fun ImportedSongs(p: Playlist) {
             if (youtube) {
                 ProgressLine((total - left) / total.toFloat())
                 val off = paused || stopped
-                Btn(stringResource(if (stopped) R.string.bring_again else if (paused) R.string.bring_continue else R.string.bring_stop), primary = off) {
-                    if (stopped) again++ else app.pauseFinding(p.id, !paused)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn(stringResource(if (stopped) R.string.bring_again else if (paused) R.string.bring_continue else R.string.bring_stop), primary = off) {
+                        if (stopped) again++ else app.pauseFinding(p.id, !paused)
+                    }
+                    if (off) Btn(stringResource(R.string.bring_cancelRest), danger = true) {
+                        val rest = songs.filter { it.waiting }
+                        app.showToast(app.str(R.string.bring_canceled, songCount(rest.size)), app.dropSongs(p.id, rest))
+                    }
                 }
             }
         }

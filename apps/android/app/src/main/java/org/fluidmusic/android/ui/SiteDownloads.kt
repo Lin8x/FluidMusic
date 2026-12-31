@@ -359,7 +359,7 @@ private fun DownloadActions(d: Downloads, live: Int, failed: Int) {
         if (live > 0 && stopped != null) Btn(if (stopped) "Continue" else "Stop", primary = stopped) { act { d.pause(!stopped) } }
         if (failed > 0 && stopped != null) Btn(if (failed == 1) "Try the failed one again" else "Try the $failed failed ones again") { act { d.retryAll() } }
         // An older server can only take them off the list.
-        Btn(if (live > 0 && stopped == null) "Stop all" else "Remove all", danger = true) { act { d.removeAll(failed = live == 0) } }
+        Btn(if (live == 0) "Remove all" else if (stopped == null) "Stop all" else stringResource(R.string.bring_cancelRest), danger = true) { act { d.removeAll(failed = live == 0) } }
     }
 }
 

@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -286,6 +287,7 @@ fun AlbumScreen(id: Long) {
     val a = (d ?: here)?.takeIf { app.albumVisible(id) }
     if (a == null && err) return Muted("Album not found", 18.sp, Modifier.padding(32.dp))
     if (a == null) return Muted("Loading…", modifier = Modifier.padding(32.dp))
+    val find = rememberFind(id, a.tracks)
     Page {
         item {
             Hero(
@@ -298,7 +300,8 @@ fun AlbumScreen(id: Long) {
             )
             Spacer(Modifier.height(20.dp))
         }
-        itemsIndexed(a.tracks) { i, _ -> TrackRow(a.tracks, i, numbered = true, covers = a.album.song_covers) }
+        findSongs(find)
+        items(find.shown) { i -> TrackRow(a.tracks, i, numbered = true, covers = a.album.song_covers) }
     }
 }
 
@@ -949,6 +952,7 @@ internal fun FoundRow(list: List<Track>, i: Int) {
 fun Liked() {
     val app = LocalApp.current
     val list = app.resolve(app.viewData.likes)
+    val find = rememberFind("liked", list)
     Page {
         item {
             Hero("Playlist", "Liked songs", null, "${list.size} songs", {
@@ -959,7 +963,8 @@ fun Liked() {
             Spacer(Modifier.height(16.dp))
             if (list.isEmpty()) Muted("Songs you like show up here. Press the heart next to any song.")
         }
-        itemsIndexed(list) { i, _ -> TrackRow(list, i) }
+        findSongs(find)
+        items(find.shown) { i -> TrackRow(list, i) }
     }
 }
 
@@ -971,6 +976,7 @@ fun PlaylistScreen(id: String) {
     val mine = remember(p.tracks, library) { app.resolve(p.tracks) }
     val rows = remember(p, mine) { playlistRows(app, p, mine) }
     val list = remember(rows) { rows.map { it.t } }
+    val find = rememberFind(id, list)
     val player = remember(p.online) { playerOf(p) }
     val readOnly = app.active?.preview == true
     var picking by remember(id) { mutableStateOf<OnlineSong?>(null) }
@@ -1005,8 +1011,9 @@ fun PlaylistScreen(id: String) {
             if (player != null) ServicePlayer(player.src, Modifier.fillMaxWidth().height(460.dp).clip(RoundedCornerShape(12.dp)))
             else if (list.isEmpty() && p.online == null) Muted("Add songs from any list with the ⋮ button.")
         }
+        if (!showMissing) findSongs(find)
         if (showMissing) missingSongs(id, miss, total, shown) { picking = it }
-        else itemsIndexed(list) { i, _ ->
+        else items(find.shown) { i ->
             val r = rows[i]
             TrackRow(
                 list, i, play = { Embed.playList(list, i) },

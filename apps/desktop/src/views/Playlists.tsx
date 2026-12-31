@@ -13,7 +13,7 @@ import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlayli
 import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
 import { albumAsk } from '../lib/playlistAlbum';
 import { canManage } from '../lib/saveSong';
-import { dlPaused, dlTool, loadSiteDownloads, pauseDownloads, startSongsDownload } from '../lib/siteDownloads';
+import { dlPaused, dlTool, loadSiteDownloads, pauseDownloads, removeSiteDownloads, startSongsDownload } from '../lib/siteDownloads';
 import { visibleTracks } from '../lib/library';
 import { api, conn, go, libraryLoaded, showToast } from '../lib/store';
 
@@ -43,7 +43,7 @@ export function LikedPage() {
       {libraryLoaded.value && !list.length ? (
         <p class="muted">Songs you like show up here. Press the heart next to any song.</p>
       ) : (
-        <TrackList list={list} showAlbum />
+        <TrackList find list={list} showAlbum />
       )}
     </div>
   );
@@ -83,6 +83,11 @@ function StillComing({ p }: { p: Playlist }) {
       {at.live && may && stopped !== null && (
         <button class={`b btn${stopped ? ' primary' : ''}`} onClick={() => void pauseDownloads(a, !stopped)}>
           {t(stopped ? 'bring.continue' : 'bring.stop')}
+        </button>
+      )}
+      {at.live && may && stopped && (
+        <button class="b lnk bad" onClick={() => void removeSiteDownloads(a, false)}>
+          {t('bring.cancelRest')}
         </button>
       )}
       {!at.live && may && dlTool.value?.ready && (
@@ -212,6 +217,8 @@ export function PlaylistPage({ id }: { id: string }) {
         <p class="muted">Add songs from any list with the ••• button, then Add to playlist.</p>
       ) : (
         <TrackList
+          key={id}
+          find
           list={list}
           showAlbum
           play={play}
