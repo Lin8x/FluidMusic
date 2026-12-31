@@ -31,7 +31,8 @@ final class BringTests: XCTestCase {
     func testAddsOnlyWhatsNewTheSecondTime() {
         var found = add(ProfileData(), road).data
         // Its songs were found meanwhile.
-        found.playlists[0].online?.songs = found.playlists[0].online!.songs.map { $0.waiting ? $0.settled(hit("tide_-tide1")) : $0 }
+        let songs = found.playlists[0].online!.songs.map { $0.waiting ? $0.settled(hit("tide_-tide1")) : $0 }
+        found.playlists[0].online?.songs = songs
         let more = ImportResult(format: "CSV", playlists: [ImportPlaylist(name: "Road", items: road.playlists[0].items + [item("Extra")])])
         let twice = add(found, more).data
         XCTAssertEqual(twice.playlists.count, 1)
