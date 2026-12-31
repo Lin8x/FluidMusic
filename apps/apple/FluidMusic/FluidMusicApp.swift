@@ -1,3 +1,4 @@
+import FluidVault
 import SwiftUI
 
 @main
