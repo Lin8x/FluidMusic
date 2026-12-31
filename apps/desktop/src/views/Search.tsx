@@ -39,6 +39,8 @@ import { openArtist } from "../lib/artistPages";
 import { artistKey } from "../lib/owned";
 import { searchTaste } from "../lib/recommend";
 import { DOWNLOADABLE } from "../lib/siteDownloads";
+import { DownloadArtist } from "../components/ArtistSongs";
+import { PickBar, canDownload, pickHit, usePicker } from "../components/PickSongs";
 import { DownloadPlaylist } from "./OnlinePlaylist";
 import { visibleArtists } from "../lib/library";
 import { loadSiteDownloads } from "../lib/siteDownloads";
@@ -109,6 +111,7 @@ const emptyFound = (q: string): Found => ({
 const WAIT_MS = 2500;
 
 const FACET_CAP = 6;
+const NO_TRACKS: Track[] = [];
 
 function useCoverForArtist() {
   return useMemo(() => {
@@ -380,6 +383,9 @@ export function Search({ r }: { r: SearchRoute }) {
   const setLoose = (v: boolean) => change({ loose: v });
   const setAllSongs = (v: boolean) => change({ allSongs: v });
   const opener = (k: string) => (v: boolean) => change({ open: { ...run.ui.open, [k]: v } });
+  const pick = usePicker();
+  // Other words, other songs.
+  useEffect(() => pick.stop(), [run]);
   const [panel, setPanel] = useState(false);
   const [more, setMore] = useState<Partial<Record<Facet, boolean>>>({});
   const [find, setFind] = useState<Partial<Record<Facet, string>>>({});
@@ -551,6 +557,21 @@ export function Search({ r }: { r: SearchRoute }) {
   // rest (Spotify) under On other services.
   const extSongs = extShown.filter((h) => DOWNLOADABLE.has(h.service));
   const extOther = extShown.filter((h) => !DOWNLOADABLE.has(h.service));
+  // Everything that can be picked to download.
+  const pickable = [...artistNew, ...extSongs].map((h) => pickHit(h, owned(h))).filter((x) => x !== null);
+  const selectButton = canDownload() && !pick.on && pickable.length > 0 && (
+    <button
+      class="b lnk"
+      onClick={() => {
+        pick.start();
+        // Every song that can be picked is there to see.
+        change({ open: { ...run.ui.open, artist: true, ext: true } });
+      }}
+    >
+      Select songs
+    </button>
+  );
+  const libTracks = libArtist ? visibleTracks.value.filter((t) => artistsOf(t).some((x) => x.id === libArtist.id)) : NO_TRACKS;
   const songSites = [...new Set(extSongs.map((h) => EXTERNAL_NAMES[h.service] ?? h.service))].join(" and ");
   const freeList = loose ? freeRanked.map((x) => x.v) : freeClose;
   // The words alone, as for your own songs.
@@ -738,11 +759,13 @@ export function Search({ r }: { r: SearchRoute }) {
               <button class="b lnk" onClick={() => openArtist({ id: libArtist?.id, name: artistName })}>
                 Artist page
               </button>
+              <DownloadArtist name={artistName} owned={libTracks} />
+              {selectButton}
               <FollowButton name={artistName} sm />
             </span>
           </div>
           {artistNew.length > 0 && (
-            <FoundList list={artistNew} first={10} open={!!open.artist} onOpen={opener("artist")} />
+            <FoundList list={artistNew} first={10} open={!!open.artist} onOpen={opener("artist")} pick={pick} />
           )}
           {artistFree.length > 0 && (
             <TrackList list={open.artistFree ? artistFree : artistFree.slice(0, 5)} />
@@ -760,8 +783,9 @@ export function Search({ r }: { r: SearchRoute }) {
           <div class="sec-h">
             <h2>Songs</h2>
             <span class="sec-s">From {songSites}. Save one to keep it in your library</span>
+            {!artistNew.length && selectButton && <span class="sec-acts">{selectButton}</span>}
           </div>
-          <FoundList list={extSongs} first={8} open={!!open.ext} onOpen={opener("ext")} />
+          <FoundList list={extSongs} first={8} open={!!open.ext} onOpen={opener("ext")} pick={pick} />
         </section>
       )}
       {!libFirst && librarySection}
@@ -887,6 +911,7 @@ export function Search({ r }: { r: SearchRoute }) {
           )}
         </section>
       )}
+      <PickBar p={pick} all={pickable} />
     </div>
   );
 }

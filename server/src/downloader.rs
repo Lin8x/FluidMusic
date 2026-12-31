@@ -175,6 +175,19 @@ pub struct Job {
     /// Where it was saved, from the music folder.
     pub path: Option<String>,
     pub duplicate: bool,
+    /// The song asked for by name. `url` is empty until it's found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wanted: Option<Named>,
+}
+
+/// A song asked for by its name, not by a page yt-dlp can read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Named {
+    pub title: String,
+    pub artist: Option<String>,
+    pub ms: Option<u64>,
+    /// Its page where the app found it (Deezer), so the app knows it again.
+    pub page: Option<String>,
 }
 
 /// yt-dlp on this server, and the downloads it's running.
@@ -324,6 +337,23 @@ impl Downloader {
             self.stopped.notify_waiters();
         }
         true
+    }
+
+    /// Takes every download that hasn't finished off the list and stops it, or
+    /// takes the failed ones off. Returns how many there were.
+    fn remove_all(&self, failed: bool) -> usize {
+        // The newest first, so the next in line doesn't start meanwhile.
+        let ids: Vec<String> = self
+            .jobs()
+            .into_iter()
+            .filter(|j| match j.state {
+                "failed" => failed,
+                "queued" | "running" => !failed,
+                _ => false,
+            })
+            .map(|j| j.id)
+            .collect();
+        ids.iter().filter(|id| self.remove(id)).count()
     }
 
     fn is_stopping(&self, id: &str) -> bool {
@@ -710,9 +740,10 @@ pub fn parse_line(l: &str) -> Line {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/downloads", get(list).post(start))
+        .route("/downloads", get(list).post(start).delete(remove_all))
         .route("/downloads/{id}", axum::routing::delete(remove))
         .route("/downloads/playlist", post(start_playlist))
+        .route("/downloads/songs", post(start_songs))
         .route("/downloads/tool", post(set_tool))
 }
 
@@ -735,6 +766,22 @@ async fn remove(
         return Err(ApiError::not_found("download"));
     }
     Ok(Json(json!({ "removed": true })))
+}
+
+#[derive(Deserialize)]
+struct Which {
+    /// Clear the failed ones, instead of stopping the ones still to come.
+    #[serde(default)]
+    failed: bool,
+}
+
+/// Stops every download that hasn't finished, or clears the failed ones.
+async fn remove_all(
+    _: Admin,
+    State(s): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<Which>,
+) -> Json<Value> {
+    Json(json!({ "removed": s.inner.downloader.remove_all(q.failed) }))
 }
 
 #[derive(Deserialize)]
@@ -777,7 +824,7 @@ async fn start(
     State(s): State<AppState>,
     Json(req): Json<Start>,
 ) -> ApiResult<Json<Job>> {
-    can_start(&s, &req.url)?;
+    can_start(&s, Some(&req.url))?;
     // Opened from a playlist that's an album here: the song goes on it.
     if !req.video
         && let Some(key) = crate::playlist_albums::list_key(&req.url)
@@ -827,15 +874,15 @@ impl Have {
     }
 }
 
-/// Downloads can start: yt-dlp is on, the link is a web link, and there's a
-/// music folder to save to.
-fn can_start(s: &AppState, url: &str) -> ApiResult<()> {
+/// Downloads can start: yt-dlp is on, the link (if there is one) is a web
+/// link, and there's a music folder to save to.
+fn can_start(s: &AppState, url: Option<&str>) -> ApiResult<()> {
     if !s.inner.downloader.ready() {
         return Err(ApiError::bad_request(
             "turn on downloads in Settings › Sources first",
         ));
     }
-    if !link_ok(url) || url.len() > 2000 {
+    if url.is_some_and(|u| !link_ok(u) || u.len() > 2000) {
         return Err(ApiError::bad_request("that isn't a web link"));
     }
     crate::libfile::add_folder(s).ok_or_else(|| {
@@ -847,11 +894,8 @@ fn can_start(s: &AppState, url: &str) -> ApiResult<()> {
     Ok(())
 }
 
-/// Adds one download to the list and starts it when its turn comes. A song
-/// already downloaded from the same page is marked done straight away.
-fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String>) -> Job {
-    let d = &s.inner.downloader;
-    let mut job = Job {
+fn new_job(url: &str, video: bool, title: Option<String>, wanted: Option<Named>) -> Job {
+    Job {
         id: crate::sync::random_hex()[..12].to_owned(),
         url: url.trim().to_owned(),
         video,
@@ -861,7 +905,15 @@ fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String
         error: None,
         path: None,
         duplicate: false,
-    };
+        wanted,
+    }
+}
+
+/// Adds one download to the list and starts it when its turn comes. A song
+/// already downloaded from the same page is marked done straight away.
+fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String>) -> Job {
+    let d = &s.inner.downloader;
+    let mut job = new_job(url, video, title, None);
     if !video {
         let key = crate::owned::source_key(&job.url);
         if let Some((title, path)) = key.and_then(|k| have.songs.get(&k)) {
@@ -881,7 +933,12 @@ fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String
             return job;
         }
     }
-    d.remember(job.clone());
+    begin(s, job)
+}
+
+/// Puts a download on the list, to run when its turn comes.
+fn begin(s: &AppState, job: Job) -> Job {
+    s.inner.downloader.remember(job.clone());
     let st = s.clone();
     let id = job.id.clone();
     tokio::spawn(async move {
@@ -927,7 +984,7 @@ async fn start_playlist(
     State(s): State<AppState>,
     Json(req): Json<Start>,
 ) -> ApiResult<Json<Value>> {
-    can_start(&s, &req.url)?;
+    can_start(&s, Some(&req.url))?;
     let d = &s.inner.downloader;
     let tool = d
         .tool_path()
@@ -999,6 +1056,178 @@ async fn start_playlist(
     })))
 }
 
+/// The most songs one request adds: everything by nearly any artist.
+pub const SONGS_MAX: usize = 1000;
+
+#[derive(Deserialize)]
+struct SongToGet {
+    #[serde(flatten)]
+    song: crate::external::Wanted,
+    /// Its page where the app found it, given back with the download.
+    #[serde(default)]
+    page: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct StartSongs {
+    songs: Vec<SongToGet>,
+}
+
+/// Several songs at once: the ones picked in a search, or everything by an
+/// artist. A song with no page to download from is found by its name when its
+/// turn comes. Songs you have, or that are on their way, are skipped.
+async fn start_songs(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(req): Json<StartSongs>,
+) -> ApiResult<Json<Value>> {
+    can_start(&s, None)?;
+    if req.songs.len() > SONGS_MAX {
+        return Err(ApiError::bad_request(format!(
+            "that's more than {SONGS_MAX} songs at once"
+        )));
+    }
+    let too_long = |x: &Option<String>| x.as_ref().is_some_and(|x| x.len() > 2000);
+    let bad = req.songs.iter().any(|x| {
+        let w = &x.song;
+        w.title.len() > 1000 || too_long(&w.artist) || too_long(&w.url) || too_long(&x.page)
+    });
+    if bad {
+        return Err(ApiError::bad_request("one of those songs isn't right"));
+    }
+    let by_name = |w: &crate::external::Wanted| page_of(w).is_none() && !w.title.trim().is_empty();
+    if req.songs.iter().any(|x| by_name(&x.song)) && !s.inner.config.lookups.external {
+        return Err(ApiError::bad_request(
+            "searching YouTube is turned off on this server, so songs can't be found by name",
+        ));
+    }
+    let have = Have::read(&s, false).await?;
+    let library = s.with_library(|l| l.tracks(u32::MAX, 0)).await?;
+    let mut named: HashMap<String, Vec<fluidmusic_core::db::TrackRow>> = HashMap::new();
+    for t in library {
+        let k = crate::owned::song_key(t.track.title.as_deref().unwrap_or_default());
+        named.entry(k).or_default().push(t);
+    }
+    let mut coming: HashSet<String> = s
+        .inner
+        .downloader
+        .jobs()
+        .iter()
+        .filter(|j| !j.video && matches!(j.state, "queued" | "running"))
+        .flat_map(|j| {
+            let by_page = crate::owned::source_key(&j.url);
+            by_page.into_iter().chain(j.wanted.as_ref().map(name_key))
+        })
+        .collect();
+    let (mut jobs, mut already) = (Vec::new(), 0);
+    for x in req.songs {
+        let w = x.song;
+        let url = page_of(&w).map(str::to_owned);
+        let title = w.title.trim().to_owned();
+        if url.is_none() && title.is_empty() {
+            continue;
+        }
+        let artist = w.artist.as_deref().unwrap_or_default();
+        let mine = named.get(&crate::owned::song_key(&title)).is_some_and(|l| {
+            crate::owned::find(l, None, &title, artist, w.ms.unwrap_or(0)).is_some()
+        });
+        let mine = mine
+            || url
+                .as_deref()
+                .and_then(crate::owned::source_key)
+                .is_some_and(|k| have.songs.contains_key(&k));
+        if mine {
+            already += 1;
+            continue;
+        }
+        let wanted = Named {
+            title: title.clone(),
+            artist: w.artist.clone(),
+            ms: w.ms,
+            page: x.page,
+        };
+        let key = match &url {
+            Some(u) => crate::owned::source_key(u).unwrap_or_default(),
+            None => name_key(&wanted),
+        };
+        if !coming.insert(key) {
+            continue;
+        }
+        jobs.push(match url {
+            Some(u) => queue(&s, &have, &u, false, (!title.is_empty()).then_some(title)),
+            None => begin(&s, new_job("", false, Some(title), Some(wanted))),
+        });
+    }
+    let mut lookups = Vec::new();
+    let by_name = jobs.iter().filter(|j: &&Job| j.wanted.is_some()).count();
+    if by_name > 0 {
+        let l = crate::media::lookup("music.youtube.com", format!("{by_name} songs to download"));
+        tracing::info!(
+            host = "music.youtube.com",
+            songs = by_name,
+            "finding songs to download"
+        );
+        lookups.push(l);
+    }
+    Ok(Json(json!({
+        "count": jobs.len(),
+        "already": already,
+        "jobs": jobs,
+        "lookups": lookups,
+    })))
+}
+
+/// The page yt-dlp can save a song from, when the app knows it.
+fn page_of(w: &crate::external::Wanted) -> Option<&str> {
+    w.url.as_deref().map(str::trim).filter(|u| link_ok(u))
+}
+
+fn name_key(w: &Named) -> String {
+    format!(
+        "name:{}:{}:{}",
+        crate::owned::artist_key(w.artist.as_deref().unwrap_or_default()),
+        crate::owned::song_key(&w.title),
+        // An artist can have several called "Intro".
+        w.ms.unwrap_or(0) / 5000,
+    )
+}
+
+/// Finds the page of a song asked for by name, and refuses one that was
+/// deleted from this library. YouTube being busy is waited out for a bit, so
+/// a long list doesn't fail in one go.
+async fn locate(s: &AppState, w: &Named) -> Result<String, String> {
+    let song = [crate::external::Wanted {
+        title: w.title.clone(),
+        artist: w.artist.clone(),
+        ms: w.ms,
+        url: None,
+    }];
+    let mut waits = [5, 30].into_iter();
+    let hit = loop {
+        let r = crate::external::find_songs(
+            &s.inner.open_http,
+            &crate::external::Endpoints::default(),
+            &s.inner.media_catalog,
+            &song,
+        )
+        .await;
+        match (r, waits.next()) {
+            (Ok(mut l), _) => break l.pop().flatten(),
+            (Err(_), Some(secs)) => tokio::time::sleep(Duration::from_secs(secs)).await,
+            (Err(e), None) => return Err(format!("YouTube {e}; try again in a while")),
+        }
+    };
+    let url = hit.map(|h| h.url).ok_or("couldn't find it on YouTube")?;
+    let blocked = s
+        .with_library(|l| l.blocked())
+        .await
+        .map_err(|e| e.message)?;
+    match crate::delete::find_blocked(&blocked, Some(&url), "", "", 0) {
+        Some(b) => Err(crate::delete::refusal(b)),
+        None => Ok(url),
+    }
+}
+
 /// The songs in yt-dlp's answer for a playlist: their pages and titles. A
 /// single video's answer is a playlist of one.
 pub fn playlist_entries(info: &Value) -> Vec<(String, Option<String>)> {
@@ -1038,11 +1267,19 @@ pub fn playlist_entries(info: &Value) -> Vec<(String, Option<String>)> {
 /// whether it was already there.
 async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
     let d = &s.inner.downloader;
-    let job = d
+    let mut job = d
         .jobs()
         .into_iter()
         .find(|j| j.id == id)
         .ok_or("the download was forgotten")?;
+    if let Some(w) = job.wanted.as_ref().filter(|_| job.url.is_empty()) {
+        let url = tokio::select! {
+            r = locate(s, w) => r?,
+            () = d.until_stopped(id) => return Err("stopped".into()),
+        };
+        d.job(id, |j| j.url.clone_from(&url));
+        job.url = url;
+    }
     let tool = d.tool_path().ok_or("yt-dlp doesn't run on this computer")?;
     let folder =
         crate::libfile::add_folder(s).ok_or("add a music folder FluidMusic can save to first")?;
@@ -1386,7 +1623,27 @@ mod tests {
             error: None,
             path: None,
             duplicate: false,
+            wanted: None,
         }
+    }
+
+    #[test]
+    fn stops_every_download_or_clears_the_failed() {
+        let d = Downloader::load(Path::new("/nowhere"), None);
+        for (id, state) in [
+            ("a", "running"),
+            ("b", "queued"),
+            ("c", "done"),
+            ("d", "failed"),
+        ] {
+            d.remember(a_job(id, state));
+        }
+        let left = |d: &Downloader| d.jobs().into_iter().map(|j| j.id).collect::<Vec<_>>();
+        assert_eq!(d.remove_all(false), 2);
+        assert_eq!(left(&d), ["d", "c"]);
+        assert!(d.is_stopping("a") && d.is_stopping("b"));
+        assert_eq!(d.remove_all(true), 1);
+        assert_eq!(left(&d), ["c"]);
     }
 
     #[test]

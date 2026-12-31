@@ -1256,7 +1256,7 @@ async fn find_song(
         return youtube_named(http, ep, &id).await;
     }
     let artist = w.artist.as_deref().unwrap_or("");
-    let q = format!("{artist} {}", w.title);
+    let q = format!("{artist} {}", crate::owned::plain_title(&w.title));
     if w.title.trim().is_empty() || q.len() > 400 {
         return Ok(None);
     }
@@ -1266,10 +1266,12 @@ async fn find_song(
 
 /// The first result that's the same song.
 pub fn best_match(hits: Vec<Hit>, w: &Wanted) -> Option<Hit> {
-    let name = crate::owned::song_key(&w.title);
+    // One side often names the guests ("feat. Okon") and the other doesn't.
+    let key = |t: &str| crate::owned::song_key(&crate::owned::plain_title(t));
+    let name = key(&w.title);
     let artist = w.artist.as_deref().unwrap_or("").trim();
     hits.into_iter().find(|h| {
-        let theirs = crate::owned::song_key(&h.title);
+        let theirs = key(&h.title);
         let close = match (w.ms.filter(|m| *m > 0), h.duration_ms.filter(|m| *m > 0)) {
             (Some(a), Some(b)) => a.abs_diff(b) <= 20_000,
             _ => true,
@@ -2562,6 +2564,10 @@ mod tests {
         );
         assert_eq!(found(want("Low Tide", None)).as_deref(), Some("long"));
         assert_eq!(found(want("High Tide", None)), None);
+        assert_eq!(
+            found(want("Low Tide (feat. Okon)", Some(200_000))).as_deref(),
+            Some("right")
+        );
     }
 
     #[test]

@@ -3,7 +3,8 @@
 // Settings › Sources, after a one-time note about what you may download.
 
 import { signal } from '@preact/signals';
-import type { Api, DownloadJob, DownloadTool, PlaylistStart } from './api';
+import { ApiError, type Api, type DownloadJob, type DownloadTool, type PlaylistStart, type SongToGet } from './api';
+import { logLookups } from './discovery';
 import { api, refreshLibrary, showToast, type ToastAction } from './store';
 import { sourceKey } from './owned';
 
@@ -105,6 +106,45 @@ export async function startPlaylistDownload(
   }
 }
 
+/** The most songs one press downloads (server downloader.rs, SONGS_MAX). */
+export const SONGS_MAX = 1000;
+
+/** What the message says when several songs start downloading. */
+export function songsLine(count: number, already: number): string {
+  if (!count) return already ? 'You already have those songs' : 'Those songs are already downloading';
+  const skipped = already ? ` (${already} you already have ${already === 1 ? 'is' : 'are'} skipped)` : '';
+  return `Downloading ${count.toLocaleString()} song${count === 1 ? '' : 's'}${skipped}…`;
+}
+
+/** Downloads several songs. The server finds the ones without a page, one by one. */
+export async function startSongsDownload(a: Api, songs: SongToGet[], open?: ToastAction): Promise<boolean> {
+  try {
+    const r = await a.startSongsDownload(songs.slice(0, SONGS_MAX));
+    logLookups(r.lookups, 'your server');
+    // The server lists the newest first.
+    if (api.value === a) dlJobs.value = [...r.jobs].reverse().concat(dlJobs.value);
+    showToast(songsLine(r.count, r.already), r.count ? open : undefined);
+    poll(a);
+    return true;
+  } catch (e) {
+    const old = e instanceof ApiError && (e.status === 404 || e.status === 405);
+    showToast(old ? 'Your server needs an update before it can download several songs at once.' : e instanceof Error ? e.message : 'Those downloads didn’t start');
+    return false;
+  }
+}
+
+/** Stops every download still to come, or clears the failed ones. */
+export async function removeSiteDownloads(a: Api, failed: boolean): Promise<void> {
+  const gone = (j: DownloadJob) => (failed ? j.state === 'failed' : j.state === 'queued' || j.state === 'running');
+  try {
+    await a.removeSiteDownloads(failed);
+    dlJobs.value = dlJobs.value.filter((j) => !gone(j));
+    if (!failed) showToast('Downloads stopped');
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : 'Those downloads didn’t stop');
+  }
+}
+
 /** Stops a download that hasn't finished, or takes a failed one off the list. */
 export async function removeSiteDownload(a: Api, j: DownloadJob): Promise<void> {
   try {
@@ -118,7 +158,9 @@ export async function removeSiteDownload(a: Api, j: DownloadJob): Promise<void> 
 
 /** Starts a failed download again, in place of the failed one. */
 export async function retrySiteDownload(a: Api, j: DownloadJob): Promise<void> {
-  if (await startSiteDownload(a, j.url, j.video)) await removeSiteDownload(a, j);
+  const w = j.wanted;
+  const again = w && !j.url ? startSongsDownload(a, [{ title: w.title, artist: w.artist, ms: w.ms, page: w.page ?? undefined }]) : startSiteDownload(a, j.url, j.video);
+  if (await again) await removeSiteDownload(a, j);
 }
 
 /**
@@ -151,12 +193,16 @@ export function jobFor(url: string): DownloadJob | undefined {
   return dlJobs.value.find((j) => j.url === url || (k && sourceKey(j.url) === k));
 }
 
+/** The download of a song from an artist's catalogue, started by its name. */
+export const jobForPage = (page: string): DownloadJob | undefined => dlJobs.value.find((j) => j.wanted?.page === page);
+
 /** A short line for a download in the list. */
 export function jobLine(j: DownloadJob): string {
   switch (j.state) {
     case 'queued':
       return 'Waiting…';
     case 'running':
+      if (!j.url) return 'Finding it…';
       return j.progress > 0 ? `${Math.round(j.progress)}%` : 'Starting…';
     case 'done':
       return j.duplicate ? 'Already in your library, so it wasn’t downloaded again' : `Saved to ${j.path ?? 'your music'}`;

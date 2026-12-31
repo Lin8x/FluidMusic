@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { DownloadJob } from '../lib/api';
 import { plural } from '../lib/format';
 import { inDecoy } from '../lib/profiles';
-import { dlJobs, jobLine, loadSiteDownloads, pendingJobs, removeSiteDownload, retrySiteDownload } from '../lib/siteDownloads';
+import { dlJobs, jobLine, loadSiteDownloads, pendingJobs, removeSiteDownload, removeSiteDownloads, retrySiteDownload } from '../lib/siteDownloads';
 import { api } from '../lib/store';
 import { FloatMenu } from './FloatMenu';
 import { Icon } from './Icon';
@@ -31,6 +31,11 @@ export function LibDownloads() {
         {jobs.length > FIRST && (
           <button class="b lnk see" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Show fewer' : `Show all ${jobs.length}`}
+          </button>
+        )}
+        {jobs.length > 1 && (
+          <button class="b lnk" onClick={() => api.value && void removeSiteDownloads(api.value, !live)}>
+            {live ? 'Stop all' : 'Clear all'}
           </button>
         )}
       </div>

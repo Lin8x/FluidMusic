@@ -2,9 +2,10 @@
 // with the songs you have marked. Find words in it, sort it, and play or save
 // any song. One you don't have is looked up on your services when you press it.
 import { signal } from '@preact/signals';
+import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { ApiError, type Api, type CatalogueSong, type ExternalHit, type Track } from '../lib/api';
-import { ALL_SONGS, SHOWS, SORTS, artistSongs, cameOut, instrumentalSong, pickSongs, type ArtistSong, type SongFilter } from '../lib/artistCatalogue';
+import { ApiError, type Api, type CatalogueSong, type ExternalHit, type SongToGet, type Track } from '../lib/api';
+import { ALL_SONGS, SHOWS, SORTS, allToGet, artistSongs, cameOut, instrumentalSong, pickSongs, toGet, type ArtistSong, type SongFilter } from '../lib/artistCatalogue';
 import { nameParts, openArtist } from '../lib/artistPages';
 import { logLookups } from '../lib/discovery';
 import { matchHit, plainTitle } from '../lib/following';
@@ -15,7 +16,7 @@ import { internet } from '../lib/net';
 import { nowPlaying, playTracks } from '../lib/player';
 import { inDecoy } from '../lib/profiles';
 import { EXTERNAL_NAMES, externalRequest } from '../lib/services';
-import { startSiteDownload } from '../lib/siteDownloads';
+import { SONGS_MAX, jobForPage, startSiteDownload, startSongsDownload } from '../lib/siteDownloads';
 import { api, settings, showToast } from '../lib/store';
 import { useArtistOnline } from './ArtistAdd';
 import { ArtistNames } from './ArtistLink';
@@ -26,7 +27,8 @@ import { FoundMore, useOwned } from './Found';
 import { Icon } from './Icon';
 import { InstrumentalTag, VocalsChips } from './Instrumental';
 import { SongMore } from './Lists';
-import { SaveSong, canSave } from './PasteLink';
+import { SaveSong, Saving, canSave } from './PasteLink';
+import { PickBar, PickBox, canDownload, downloaderOn, toYourLibrary, usePicker, type Picker } from './PickSongs';
 
 /** What's been read of an artist's catalogue. */
 interface Catalogue {
@@ -90,12 +92,11 @@ async function findSong(x: ArtistSong): Promise<ExternalHit | null> {
 /** Rows shown at first, and added with each Show more. */
 const ROWS = 50;
 
-export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
+/** Everything by an artist, still growing while `loading`. */
+export function useArtistSongs(name: string, owned: Track[]) {
   const a = api.value;
   const { free, ext, notes, freeOn, req } = useArtistOnline(name, owned);
   const mineOf = useOwned();
-  const [f, setF] = useState<SongFilter>(ALL_SONGS);
-  const [rows, setRows] = useState(ROWS);
   const [again, setAgain] = useState(0);
   // The same switches as looking for their songs: the services in Settings › Sources.
   const services = !inDecoy.value && internet.value && !!req;
@@ -116,15 +117,31 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
     () => artistSongs(services ? cat.songs : [], owned, ext ?? [], free ?? [], mineOf),
     [cat.songs, services, owned, ext === null, ext?.length, free],
   );
+  const reading = services && !cat.failed && cat.next !== null;
+  return {
+    list,
+    notes,
+    /** There's nowhere to look. */
+    off: inDecoy.value || !internet.value || (!freeOn && !req),
+    failed: services && cat.failed,
+    loading: free === null || ext === null || reading,
+    retry: () => setAgain((n) => n + 1),
+  };
+}
+
+export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
+  const { list, notes, off, failed, loading, retry } = useArtistSongs(name, owned);
+  const [f, setF] = useState<SongFilter>(ALL_SONGS);
+  const [rows, setRows] = useState(ROWS);
+  const pick = usePicker();
   const anyInstrumental = useMemo(() => list.some(instrumentalSong), [list]);
   const shown = useMemo(() => pickSongs(list, f), [list, f]);
-  if (inDecoy.value || !internet.value || (!freeOn && !req)) return null;
+  const pickable = useMemo(() => (pick.on ? shown.map(toPick).filter((x) => x !== null) : []), [shown, pick.on]);
+  if (off) return null;
   const change = (x: Partial<SongFilter>) => {
     setF({ ...f, ...x });
     setRows(ROWS);
   };
-  const reading = services && !cat.failed && cat.next !== null;
-  const loading = free === null || ext === null || reading;
   const filtered = !!f.words.trim() || f.show !== 'All' || f.originals || !!f.vocals;
   const count = filtered ? `${shown.length.toLocaleString()} of ${plural(list.length, 'song')}` : plural(list.length, 'song');
   return (
@@ -135,6 +152,16 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
           {list.length > 0 && count}
           {loading && `${list.length ? ' so far. ' : ''}Looking for more…`}
         </span>
+        {canDownload() && list.some((x) => toGet(x)) && (
+          <span class="sec-acts">
+            <DownloadArtist name={name} owned={owned} />
+            {!pick.on && (
+              <button class="b lnk" onClick={pick.start}>
+                Select songs
+              </button>
+            )}
+          </span>
+        )}
       </div>
       {list.length > 0 && (
         <div class="as-bar">
@@ -171,10 +198,10 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
       {notes.map((n) => (
         <p class="muted">{n}</p>
       ))}
-      {services && cat.failed && (
+      {failed && (
         <p class="muted">
           Some of {name}'s songs couldn't be loaded.{' '}
-          <button class="b lnk" onClick={() => setAgain((n) => n + 1)}>
+          <button class="b lnk" onClick={retry}>
             Try again
           </button>
         </p>
@@ -203,7 +230,7 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
             <span />
           </div>
           {shown.slice(0, rows).map((x, i) => (
-            <SongRow key={x.key} x={x} n={i + 1} />
+            <SongRow key={x.key} x={x} n={i + 1} pick={pick} />
           ))}
         </div>
       )}
@@ -212,11 +239,92 @@ export function ArtistSongs({ name, owned }: { name: string; owned: Track[] }) {
           Show more ({(shown.length - rows).toLocaleString()} left)
         </button>
       )}
+      <PickBar p={pick} all={pickable} />
     </section>
   );
 }
 
-function SongRow({ x, n }: { x: ArtistSong; n: number }) {
+const toPick = (x: ArtistSong): [string, SongToGet] | null => {
+  const s = toGet(x);
+  return s && [x.key, s];
+};
+
+/** "Download all songs": asks first, once it knows how many there are. */
+export function DownloadArtist({ name, owned, cls = 'lnk' }: { name: string; owned: Track[]; cls?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!canDownload()) return null;
+  return (
+    <>
+      <button class={`b ${cls}`} aria-haspopup="dialog" onClick={() => downloaderOn() && setOpen(true)}>
+        {cls !== 'lnk' && <Icon name="download" size={15} />} Download all songs
+      </button>
+      {open && <DownloadArtistDialog name={name} owned={owned} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function DownloadArtistDialog({ name, owned, onClose }: { name: string; owned: Track[]; onClose: () => void }) {
+  const { list, loading, failed, retry } = useArtistSongs(name, owned);
+  const [originals, setOriginals] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const all = useMemo(() => allToGet(list, false), [list]);
+  const fewer = useMemo(() => allToGet(list, true), [list]);
+  const get = originals ? fewer : all;
+  const n = Math.min(get.length, SONGS_MAX);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const start = async () => {
+    if (!api.value) return;
+    setBusy(true);
+    const ok = await startSongsDownload(api.value, get, toYourLibrary);
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return createPortal(
+    <>
+      <div class="scrim del-scrim" onClick={onClose} />
+      <div class="modal del-dialog" role="dialog" aria-modal="true" aria-labelledby="dla-t">
+        <h2 id="dla-t">Download every song by {name}?</h2>
+        <p aria-live="polite">
+          {loading
+            ? `Finding their songs… ${all.length ? `${all.length.toLocaleString()} so far` : ''}`
+            : !all.length
+              ? `There are no songs by ${name} to download that you don't have.`
+              : `${plural(n, 'song')} will download into your library, one after the other. Songs you have are skipped. You can keep using the app, and stop them any time in Your Library.`}
+        </p>
+        {!loading && get.length > n && <p>That's the first {n.toLocaleString()} of {get.length.toLocaleString()}. Do this again afterwards for the rest.</p>}
+        {!loading && failed && (
+          <p>
+            Some of their songs couldn't be loaded.{' '}
+            <button class="b lnk" onClick={retry}>
+              Try again
+            </button>
+          </p>
+        )}
+        {!loading && all.length > fewer.length && (
+          <label class="check">
+            <input type="checkbox" checked={originals} onChange={(e) => setOriginals(e.currentTarget.checked)} />
+            <span>Leave out remixes and live versions ({(all.length - fewer.length).toLocaleString()})</span>
+          </label>
+        )}
+        <div class="upd-btns">
+          <button class="b btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button class="b btn primary" disabled={loading || !n || busy} onClick={() => void start()}>
+            {busy ? 'Starting…' : loading || !n ? 'Download' : `Download ${plural(n, 'song')}`}
+          </button>
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+function SongRow({ x, n, pick }: { x: ArtistSong; n: number; pick: Picker }) {
   const [busy, setBusy] = useState(false);
   const [hit, setHit] = useState(x.hit ?? (x.song && places.get(x.song.url)));
   const at = x.hit ?? hit;
@@ -233,16 +341,33 @@ function SongRow({ x, n }: { x: ArtistSong; n: number }) {
   };
   const local = x.mine ?? x.free;
   const play = () => (local ? playTracks([local]) : void then(playExternal));
+  // While picking songs to download, pressing one picks it.
+  const song = pick.on ? toPick(x) : null;
+  const on = !!song && pick.picked.has(song[0]);
+  const coming = !x.mine && x.song && jobForPage(x.song.url);
   const cur = !!x.mine && nowPlaying.value?.id === x.mine.id;
   // One that's only on a service says which; the others when they came out.
   const from = x.date ? cameOut(x.date) : x.mine ? null : x.free ? x.free.external?.source : at && (EXTERNAL_NAMES[at.service] ?? at.service);
   return (
-    <div class={`tr row${cur ? ' cur' : ''}`} role="row" onDblClick={play}>
+    <div
+      class={`tr row${cur ? ' cur' : ''}${on ? ' picked' : ''}`}
+      role="row"
+      onClick={song ? () => pick.flip(...song) : undefined}
+      onDblClick={pick.on ? undefined : play}
+    >
       <span class="c-n" role="cell">
-        <span class="rn">{n}</span>
-        <button class="b rp" aria-label={`Play ${x.title}`} disabled={busy} onClick={play}>
-          <Icon name="play" size={13} fill />
-        </button>
+        {song ? (
+          <button class="b pick-b" role="checkbox" aria-checked={on} aria-label={`Select ${x.title}`}>
+            <PickBox on={on} />
+          </button>
+        ) : (
+          <>
+            <span class="rn">{n}</span>
+            <button class="b rp" aria-label={`Play ${x.title}`} disabled={busy} onClick={play}>
+              <Icon name="play" size={13} fill />
+            </button>
+          </>
+        )}
       </span>
       <span class="c-title" role="cell">
         {local ? <TrackCover t={local} size={40} /> : <Cover src={pictures([x.image])} trackId={null} seed={x.title} size={40} />}
@@ -264,8 +389,10 @@ function SongRow({ x, n }: { x: ArtistSong; n: number }) {
           <span class="as-have">
             <Icon name="check" size={12} /> In library
           </span>
-        ) : at ? (
-          canSave(at.service) && <SaveSong url={at.url} />
+        ) : song ? null : at ? (
+          canSave(at.service) && <SaveSong url={at.url} page={x.song?.url} />
+        ) : coming && coming.state !== 'failed' ? (
+          <Saving j={coming} />
         ) : (
           x.song &&
           canSave('youtube') && (
@@ -279,7 +406,7 @@ function SongRow({ x, n }: { x: ArtistSong; n: number }) {
         {x.duration_ms ? fmtTime(x.duration_ms / 1000) : ''}
       </span>
       <span class="c-more" role="cell">
-        {local ? <SongMore t={local} /> : at ? <FoundMore h={at} /> : <CatalogueMore x={x} play={play} then={then} />}
+        {song ? null : local ? <SongMore t={local} /> : at ? <FoundMore h={at} /> : <CatalogueMore x={x} play={play} then={then} />}
       </span>
     </div>
   );

@@ -19,6 +19,7 @@ import { InstrumentalTag } from './Instrumental';
 import { openHitInfo } from '../lib/info';
 import { t as tr } from '../lib/i18n';
 import { SaveButtons, canSave } from './PasteLink';
+import { PickBox, pickHit, type Picker } from './PickSongs';
 import { startSiteDownload } from '../lib/siteDownloads';
 
 /** Your songs, to tell which results you already have. Recomputed when the library changes. */
@@ -28,11 +29,21 @@ export function useOwned() {
 }
 
 /** `play`: what pressing it does, when it isn't playing just this song. */
-export function FoundRow({ h, mine, extra, play }: { h: ExternalHit; mine: Track | null; extra?: string; play?: () => void }) {
+export function FoundRow({ h, mine, extra, play, pick }: { h: ExternalHit; mine: Track | null; extra?: string; play?: () => void; pick?: Picker }) {
   const name = EXTERNAL_NAMES[h.service] ?? h.service;
+  // While picking songs to download, pressing one picks it.
+  const song = pick?.on ? pickHit(h, mine) : null;
+  const on = !!song && pick!.picked.has(song[0]);
   return (
-    <div class={`found-row${mine ? ' have' : ''}`}>
-      <button class="b hv found-main" onClick={play ?? (() => (mine ? playTracks([mine]) : playExternal(h)))} aria-label={mine ? `Play your copy of ${h.title}` : `Play ${h.title} from ${name}`}>
+    <div class={`found-row${mine ? ' have' : ''}${on ? ' picked' : ''}`}>
+      <button
+        class="b hv found-main"
+        role={song ? 'checkbox' : undefined}
+        aria-checked={song ? on : undefined}
+        onClick={song ? () => pick!.flip(...song) : (play ?? (() => (mine ? playTracks([mine]) : playExternal(h))))}
+        aria-label={song ? `Select ${h.title}` : mine ? `Play your copy of ${h.title}` : `Play ${h.title} from ${name}`}
+      >
+        {song && <PickBox on={on} />}
         <span class="st-art">
           <Cover src={h.image ? (api.value?.mediaImageUrl(h.image) ?? null) : null} trackId={null} seed={h.title} radius={8} />
         </span>
@@ -49,7 +60,7 @@ export function FoundRow({ h, mine, extra, play }: { h: ExternalHit; mine: Track
           <span class="tag have-tag" title="You already have this song, so it won't be downloaded again">
             <Icon name="check" size={12} /> In your library
           </span>
-        ) : (
+        ) : song ? null : (
           <>
             <SaveButtons service={h.service} url={h.url} />
             {h.service === 'spotify' && (
@@ -66,14 +77,14 @@ export function FoundRow({ h, mine, extra, play }: { h: ExternalHit; mine: Track
 }
 
 /** A list of found songs that shows the first `first` and a See more button for the rest. */
-export function FoundList({ list, first = 8, open, onOpen }: { list: ExternalHit[]; first?: number; open: boolean; onOpen: (v: boolean) => void }) {
+export function FoundList({ list, first = 8, open, onOpen, pick }: { list: ExternalHit[]; first?: number; pick?: Picker; open: boolean; onOpen: (v: boolean) => void }) {
   const owned = useOwned();
   const shown = open ? list : list.slice(0, first);
   return (
     <>
       <div class="found-list">
         {shown.map((h) => (
-          <FoundRow key={`${h.service}:${h.id}`} h={h} mine={owned(h)} />
+          <FoundRow key={`${h.service}:${h.id}`} h={h} mine={owned(h)} pick={pick} />
         ))}
       </div>
       {list.length > first && (
