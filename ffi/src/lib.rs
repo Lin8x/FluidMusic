@@ -477,6 +477,47 @@ pub fn start_local_library(data_dir: String, first_folder: Option<String>) -> R<
 
 // ---------- linking to a server ----------
 
+/// The device's security chip, which the app reaches through the system
+/// (Android Keystore, Secure Enclave and Keychain). See `gateway::Chip`.
+#[uniffi::export(with_foreign)]
+pub trait SecurityChip: Send + Sync {
+    /// Makes a P-256 signing key that never leaves the chip; returns its
+    /// public point (X9.63), or nothing if there's no chip.
+    fn make(&self, name: String) -> Option<Vec<u8>>;
+    /// ECDSA with SHA-256, as DER.
+    fn sign(&self, name: String, msg: Vec<u8>) -> Option<Vec<u8>>;
+    fn forget(&self, name: String);
+    fn seal(&self, plain: Vec<u8>) -> Option<Vec<u8>>;
+    fn open(&self, sealed: Vec<u8>) -> Option<Vec<u8>>;
+}
+
+struct FromApp(std::sync::Arc<dyn SecurityChip>);
+
+impl gateway::Chip for FromApp {
+    fn make(&self, name: &str) -> Option<Vec<u8>> {
+        self.0.make(name.into())
+    }
+    fn sign(&self, name: &str, msg: &[u8]) -> Option<Vec<u8>> {
+        self.0.sign(name.into(), msg.into())
+    }
+    fn forget(&self, name: &str) {
+        self.0.forget(name.into());
+    }
+    fn seal(&self, plain: &[u8]) -> Option<Vec<u8>> {
+        self.0.seal(plain.into())
+    }
+    fn open(&self, sealed: &[u8]) -> Option<Vec<u8>> {
+        self.0.open(sealed.into())
+    }
+}
+
+/// Keeps this device's keys in its security chip from now on. Call it once,
+/// at the start.
+#[uniffi::export]
+pub fn use_security_chip(chip: std::sync::Arc<dyn SecurityChip>) {
+    gateway::use_chip(std::sync::Arc::new(FromApp(chip)));
+}
+
 /// A link that was asked for: `digits` must be the same on the other screen.
 #[derive(uniffi::Record)]
 pub struct LinkAsked {

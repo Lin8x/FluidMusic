@@ -14,6 +14,7 @@ struct FluidMusicApp: App {
     private let backups: BackupEngine
 
     init() {
+        useSecurityChip(chip: PhoneChip())
         let a = AppModel()
         _app = State(initialValue: a)
         _sync = State(initialValue: SyncEngine(app: a))

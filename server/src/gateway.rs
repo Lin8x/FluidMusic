@@ -24,7 +24,9 @@ use fluidmusic_link::approve::{Invite, LinkCode, Permission};
 use fluidmusic_link::channel::Expect;
 use fluidmusic_link::client::{Asking, Client};
 use fluidmusic_link::gate::{Pass, PassSlot};
-use fluidmusic_link::keys::{DeviceKeys, Identity, SoftwareSigner};
+use fluidmusic_link::keys::{
+    DeviceKeys, Identity, SignKey, Signer, SoftwareSigner, chip_signature,
+};
 use fluidmusic_link::request::digest_value;
 use fluidmusic_link::routes::{Kind, Route};
 use futures_util::StreamExt;
@@ -63,11 +65,89 @@ struct Saved {
     pass: Option<Pass>,
 }
 
+/// The device's security chip (Android Keystore, Secure Enclave), as the app
+/// reaches it. `None` from any of these means it can't.
+pub trait Chip: Send + Sync {
+    /// Makes a P-256 signing key that never leaves the chip, and returns its
+    /// public point (SEC1). `None` if this device has no chip.
+    fn make(&self, name: &str) -> Option<Vec<u8>>;
+    /// Signs with ECDSA over the SHA-256 of `msg`, as DER.
+    fn sign(&self, name: &str, msg: &[u8]) -> Option<Vec<u8>>;
+    fn forget(&self, name: &str);
+    /// Encrypts what's kept in files, with a key kept by the system.
+    fn seal(&self, plain: &[u8]) -> Option<Vec<u8>>;
+    fn open(&self, sealed: &[u8]) -> Option<Vec<u8>>;
+}
+
+static CHIP: std::sync::OnceLock<Arc<dyn Chip>> = std::sync::OnceLock::new();
+
+/// Called once, before anything here is used.
+pub fn use_chip(c: Arc<dyn Chip>) {
+    let _ = CHIP.set(c);
+}
+
+/// What `link.json` holds in place of a software key: `chip:<name>:<point>`.
+const IN_CHIP: &str = "chip:";
+/// What a sealed `link.json` starts with.
+const SEALED: &str = "sealed:";
+
+struct ChipSigner {
+    name: String,
+    public: SignKey,
+}
+
+impl Signer for ChipSigner {
+    fn public(&self) -> SignKey {
+        self.public.clone()
+    }
+    fn sign(&self, msg: &[u8]) -> fluidmusic_link::Result<Vec<u8>> {
+        let der = CHIP.get().and_then(|c| c.sign(&self.name, msg));
+        chip_signature(&der.ok_or(Error::Signature)?)
+    }
+}
+
+/// A new key for signing requests: in the chip if there is one.
+fn new_signer() -> fluidmusic_link::Result<(Arc<dyn Signer>, String)> {
+    if let Some(c) = CHIP.get() {
+        let name = crate::sync::random_hex();
+        if let Some(p) = c.make(&name) {
+            let secret = format!("{IN_CHIP}{name}:{}", hex::encode(&p));
+            if let Ok(k) = signer(&secret) {
+                return Ok((k, secret));
+            }
+            c.forget(&name);
+        }
+    }
+    let k = SoftwareSigner::generate()?;
+    let secret = k.to_secret().to_string();
+    Ok((Arc::new(k), secret))
+}
+
+fn signer(secret: &str) -> fluidmusic_link::Result<Arc<dyn Signer>> {
+    let Some(at) = secret.strip_prefix(IN_CHIP) else {
+        return Ok(Arc::new(SoftwareSigner::from_secret(secret)?));
+    };
+    let (name, point) = at.split_once(':').ok_or(Error::Format)?;
+    Ok(Arc::new(ChipSigner {
+        name: name.to_owned(),
+        public: SignKey::from_chip(&hex::decode(point).map_err(|_| Error::Format)?)?,
+    }))
+}
+
+/// Deletes the key from the chip, if it's there.
+fn drop_signer(secret: &str) {
+    if let Some((name, _)) = secret.strip_prefix(IN_CHIP).and_then(|s| s.split_once(':'))
+        && let Some(c) = CHIP.get()
+    {
+        c.forget(name);
+    }
+}
+
 impl Saved {
     fn keys(&self) -> fluidmusic_link::Result<DeviceKeys> {
         Ok(DeviceKeys {
             identity: Identity::from_secret(&self.identity)?,
-            request: Arc::new(SoftwareSigner::from_secret(&self.request)?),
+            request: signer(&self.request)?,
             presence: Some(Arc::new(SoftwareSigner::from_secret(&self.presence)?)),
             pass: PassSlot::new(self.pass.clone()),
         })
@@ -75,15 +155,31 @@ impl Saved {
 
     fn write(&self, dir: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
-        let text = serde_json::to_string(self).expect("plain data");
+        let mut text = serde_json::to_string(self).expect("plain data");
+        if let Some(sealed) = CHIP.get().and_then(|c| c.seal(text.as_bytes())) {
+            text = format!("{SEALED}{}", hex::encode(sealed));
+        }
         crate::links::write_private(&dir.join(FILE), &text, false)
     }
 
     fn read(dir: &Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(dir.join(FILE))
+        let mut text = std::fs::read_to_string(dir.join(FILE))
             .map_err(|_| "this device isn't linked to a server")?;
-        serde_json::from_str(&text)
-            .map_err(|_| "this device's link is damaged; link it again".into())
+        let was_sealed = text.starts_with(SEALED);
+        if let Some(sealed) = text.strip_prefix(SEALED) {
+            text = hex::decode(sealed)
+                .ok()
+                .and_then(|b| CHIP.get()?.open(&b))
+                .and_then(|b| String::from_utf8(b).ok())
+                .unwrap_or_default();
+        }
+        let s: Self = serde_json::from_str(&text)
+            .map_err(|_| "this device's link is damaged; link it again")?;
+        // From before it was sealed.
+        if !was_sealed && CHIP.get().is_some() {
+            let _ = s.write(dir);
+        }
+        Ok(s)
     }
 }
 
@@ -166,28 +262,31 @@ pub async fn begin(
         Ok::<_, Error>((
             Identity::generate()?,
             SoftwareSigner::generate()?,
-            SoftwareSigner::generate()?,
+            new_signer()?,
         ))
     };
-    let (identity, request, presence) = made().map_err(say)?;
+    let (identity, presence, (request, request_secret)) = made().map_err(say)?;
     let secrets = (
         identity.to_secret().to_string(),
-        request.to_secret().to_string(),
+        request_secret,
         presence.to_secret().to_string(),
     );
     let keys = Arc::new(DeviceKeys {
         identity,
-        request: Arc::new(request),
+        request,
         presence: Some(Arc::new(presence)),
         pass: Default::default(),
     });
-    let c = Client::open(&to, false, expect, None).await.map_err(say)?;
-    let asking = Asking::start(c, keys, code.as_ref(), name, kind, wants)
-        .await
-        .map_err(|e| match e {
-            Error::BadCode if code.is_none() => CLOSED.to_owned(),
-            e => say(e),
-        })?;
+    let asked = async {
+        let c = Client::open(&to, false, expect, None).await.map_err(say)?;
+        Asking::start(c, keys, code.as_ref(), name, kind, wants)
+            .await
+            .map_err(|e| match e {
+                Error::BadCode if code.is_none() => CLOSED.to_owned(),
+                e => say(e),
+            })
+    };
+    let asking = asked.await.inspect_err(|_| drop_signer(&secrets.1))?;
     Ok(Pending {
         asking,
         identity: secrets.0,
@@ -199,7 +298,10 @@ pub async fn begin(
 /// Waits for the approval and keeps the link in `dir`. Returns the server's
 /// name.
 pub async fn finish(dir: &Path, p: Pending) -> Result<String, String> {
-    let l = p.asking.wait().await.map_err(say)?;
+    let l = p.asking.wait().await.map_err(|e| {
+        drop_signer(&p.request);
+        say(e)
+    })?;
     let s = Saved {
         version: 1,
         server: l.server.fingerprint(),
@@ -212,6 +314,8 @@ pub async fn finish(dir: &Path, p: Pending) -> Result<String, String> {
         presence: p.presence,
         pass: None,
     };
+    // The link this one replaces.
+    forget(dir);
     s.write(dir)
         .map_err(|e| format!("Couldn’t save the link on this device: {e}"))?;
     Ok(l.name)
@@ -219,6 +323,9 @@ pub async fn finish(dir: &Path, p: Pending) -> Result<String, String> {
 
 /// Forgets the link on this device. The server's list still has it.
 pub fn forget(dir: &Path) {
+    if let Ok(old) = Saved::read(dir) {
+        drop_signer(&old.request);
+    }
     let _ = std::fs::remove_file(dir.join(FILE));
 }
 

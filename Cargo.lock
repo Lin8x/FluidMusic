@@ -1200,6 +1200,7 @@ dependencies = [
  "if-addrs",
  "mdns-sd",
  "notify",
+ "p256",
  "qrcode",
  "quick-xml",
  "rcgen",

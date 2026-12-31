@@ -60,6 +60,7 @@ fluidmusic-link = { path = "../link", features = ["testing"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem", "x509-parser"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
+p256 = { version = "0.14.0", features = ["ecdsa"] }
 wat = "1"
 tempfile = "3.27.0"
 tower = "0.5.3"
