@@ -357,11 +357,12 @@ impl Asking {
         &self.id
     }
 
-    /// Uses a one-time code. `client` must be a newcomer's.
+    /// Uses a one-time code, or none for a server or app on the same network
+    /// that's linking devices right now. `client` must be a newcomer's.
     pub async fn start(
         client: Client,
         keys: Arc<DeviceKeys>,
-        code: &LinkCode,
+        code: impl Into<Option<&LinkCode>>,
         name: &str,
         kind: &str,
         wants: Permission,
@@ -369,7 +370,7 @@ impl Asking {
         let device = keys.public();
         let nonce = new_nonce()?;
         let ask = Ask {
-            code: code.as_str().to_owned(),
+            code: code.into().map_or("", LinkCode::as_str).to_owned(),
             name: name.to_owned(),
             kind: kind.to_owned(),
             wants,

@@ -323,9 +323,13 @@ struct PairBody {
 async fn start_pair(
     _: Auth,
     State(s): State<AppState>,
+    peer: Option<axum::Extension<crate::link_api::Peer>>,
     Json(b): Json<PairBody>,
 ) -> ApiResult<impl IntoResponse> {
     let code = with_sync(&s, move |st| st.start_pairing(&b.public_key, &b.name)).await?;
+    if let Some(axum::Extension(p)) = peer {
+        s.inner.nearby.paired(&code, &p.id);
+    }
     Ok((
         StatusCode::CREATED,
         Json(json!({ "code": code, "expires_in": sync::PAIRING_SECS })),

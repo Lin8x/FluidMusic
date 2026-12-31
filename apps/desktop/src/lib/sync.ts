@@ -5,10 +5,11 @@ import { signal } from '@preact/signals';
 import { ApiError, type Api } from './api';
 import { emptyClock, merge, type SyncedData } from './merge';
 import { active, activeProfile, data, importProfile, onChange, replaceData, setPublic, type ProfileData, type SyncInfo } from './profiles';
-import { showToast, syncApi } from './store';
+import { showToast, syncApi, syncServer } from './store';
 import { sync as S } from './vault';
 
-export type SyncStatus = 'off' | 'syncing' | 'ok' | 'error';
+/** 'waiting': the device this one syncs with is off or away, which is normal. */
+export type SyncStatus = 'off' | 'syncing' | 'ok' | 'error' | 'waiting';
 export const syncStatus = signal<SyncStatus>('off');
 
 /** This device's name as other devices see it. */
@@ -55,8 +56,8 @@ function b64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/** Turns sync on for the active profile. */
-export async function enableSync(): Promise<void> {
+/** Turns sync on for the active profile. `name` is what the others see. */
+export async function enableSync(name = deviceName()): Promise<void> {
   const a = syncApi.value;
   if (!a || active.value?.mode !== 'normal') return;
   const id = S.newId();
@@ -68,7 +69,7 @@ export async function enableSync(): Promise<void> {
   await a.syncCreate({
     id,
     data: b64(sealed),
-    device: { id: device, name: deviceName(), public_key: pub, wrapped_key: S.wrap(pub, key, id) },
+    device: { id: device, name, public_key: pub, wrapped_key: S.wrap(pub, key, id) },
   });
   replaceData({ ...data.value, sync: { id, key, epoch: 1, device, deviceKeys, version: 1, lastSynced: Date.now() } });
   syncStatus.value = 'ok';
@@ -150,6 +151,11 @@ async function doSync(): Promise<void> {
     throw new Error('Too many changes at once; will try again');
   } catch (e) {
     const status = (e as ApiError).status;
+    if (syncServer.value?.nearby && (status === 0 || status === 502)) {
+      setInfo({ lastError: undefined });
+      syncStatus.value = 'waiting';
+      return;
+    }
     const msg =
       status === 403
         ? 'This device was removed from sync'
@@ -211,8 +217,8 @@ export async function lookUpLink(code: string): Promise<PendingLink> {
   return { code: c, name: p.name, publicKey: p.public_key, verification: S.verificationCode(p.public_key, c) };
 }
 
-/** On the existing device, after the codes matched: adds the new device. */
-export async function approveLink(link: PendingLink): Promise<void> {
+/** On the existing device, after the codes matched: adds the new device, and returns its id. */
+export async function approveLink(link: PendingLink): Promise<string> {
   await syncNow();
   const { a, info } = need();
   // The same link always gets the same device id, so trying again after a
@@ -230,12 +236,75 @@ export async function approveLink(link: PendingLink): Promise<void> {
   }
   // The answer only says where to look; the key itself is wrapped for the new device.
   await a.pairAnswer(link.code, JSON.stringify({ sync: info.id, device: deviceId }));
+  return deviceId;
 }
 
 export async function linkDeviceId(link: Pick<PendingLink, 'code' | 'publicKey'>): Promise<string> {
   const bytes = new TextEncoder().encode(`fluidmusic link|${link.code}|${link.publicKey}`);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Asks for a sync space's key through `a`, and waits until a device there gives it. */
+async function takeKey(a: Api, code: string, deviceKeys: string, abort: AbortSignal): Promise<SyncInfo> {
+  for (;;) {
+    if (abort.aborted) throw new Error('Cancelled');
+    const answer = await a.pairTake(code);
+    if (answer) {
+      const { sync: id, device } = JSON.parse(answer) as { sync: string; device: string };
+      const k = await a.syncMyKey(id, device);
+      const key = S.unwrap(deviceKeys, k.wrapped_key, id);
+      return { id, key, epoch: k.epoch, device, deviceKeys, version: 0, lastSynced: 0 };
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+/**
+ * Joins the sync of a device that just approved this one, which shows it as
+ * `name`. The active profile keeps everything it had: the next sync merges
+ * both. `fresh` makes a new profile instead.
+ */
+export async function joinSync(a: Api, name: string, fresh: boolean): Promise<void> {
+  const deviceKeys = S.deviceKeys();
+  const { code } = await a.pairStart(S.devicePublic(deviceKeys), name);
+  const sync = await takeKey(a, code, deviceKeys, AbortSignal.timeout(120_000));
+  if (fresh) await importSynced(a, sync);
+  else replaceData({ ...data.value, sync });
+}
+
+/** Makes a profile from what's in a sync space. */
+async function importSynced(a: Api, info: SyncInfo): Promise<void> {
+  const remote = await a.syncGet(info.id, info.device);
+  const synced = JSON.parse(S.open(info.key, info.id, remote.epoch, remote.data)) as SyncedData;
+  importProfile({
+    name: synced.profile.name,
+    color: synced.profile.color,
+    photo: synced.profile.photo,
+    data: {
+      v: 1,
+      settings: synced.settings,
+      likes: synced.likes,
+      playlists: synced.playlists,
+      clock: synced.clock,
+      profileT: synced.profile.t,
+      stations: synced.stations ?? [],
+      podcasts: synced.podcasts ?? [],
+      episodes: synced.episodes ?? {},
+      history: synced.history ?? [],
+      history_cleared_at: synced.history_cleared_at ?? 0,
+      sync: { ...info, epoch: remote.epoch, version: remote.version, lastSynced: Date.now() },
+    },
+  });
+  syncStatus.value = 'ok';
+}
+
+/** Stops syncing this profile here. The other devices go on. */
+export function leaveSync(): void {
+  const d = { ...data.value };
+  delete d.sync;
+  replaceData(d);
+  syncStatus.value = 'off';
 }
 
 /** On the new device: starts linking and waits for the other device. */
@@ -245,37 +314,7 @@ export async function startLinking(a: Api): Promise<{ code: string; verification
   const { code } = await a.pairStart(pub, deviceName());
   const verification = S.verificationCode(pub, code);
   const wait = async (abort: AbortSignal) => {
-    for (;;) {
-      if (abort.aborted) throw new Error('Cancelled');
-      const answer = await a.pairTake(code);
-      if (answer) {
-        const { sync: id, device } = JSON.parse(answer) as { sync: string; device: string };
-        const k = await a.syncMyKey(id, device);
-        const key = S.unwrap(deviceKeys, k.wrapped_key, id);
-        const remote = await a.syncGet(id, device);
-        const synced = JSON.parse(S.open(key, id, remote.epoch, remote.data)) as SyncedData;
-        importProfile({
-          name: synced.profile.name,
-          color: synced.profile.color,
-          photo: synced.profile.photo,
-          data: {
-            v: 1,
-            settings: synced.settings,
-            likes: synced.likes,
-            playlists: synced.playlists,
-            clock: synced.clock,
-            profileT: synced.profile.t,
-            stations: synced.stations ?? [],
-            podcasts: synced.podcasts ?? [],
-            episodes: synced.episodes ?? {},
-            sync: { id, key, epoch: remote.epoch, device, deviceKeys, version: remote.version, lastSynced: Date.now() },
-          },
-        });
-        syncStatus.value = 'ok';
-        return;
-      }
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+    await importSynced(a, await takeKey(a, code, deviceKeys, abort));
   };
   return { code, verification, wait };
 }

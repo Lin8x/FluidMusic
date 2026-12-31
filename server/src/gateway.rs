@@ -127,9 +127,21 @@ fn say(e: Error) -> String {
     .to_owned()
 }
 
-/// Asks the server at `address` to link this device.
-pub async fn begin(address: &str, code: &str, name: &str, kind: &str) -> Result<Pending, String> {
-    let code = LinkCode::parse(code).map_err(say)?;
+const CLOSED: &str = "The other device isn’t ready yet. If it’s an app like this one, open Settings › Sync there. If it’s a server, choose “Link a device” where you’re signed in already, or type the code it shows. Then try again.";
+
+/// Asks the server at `address` to link this device. Without a `code` it must
+/// be on the same network, and linking devices right now.
+pub async fn begin(
+    address: &str,
+    code: &str,
+    name: &str,
+    kind: &str,
+    wants: Permission,
+) -> Result<Pending, String> {
+    let code = match code.trim() {
+        "" => None,
+        c => Some(LinkCode::parse(c).map_err(say)?),
+    };
     let made = || {
         Ok::<_, Error>((
             Identity::generate()?,
@@ -153,9 +165,12 @@ pub async fn begin(address: &str, code: &str, name: &str, kind: &str) -> Result<
     let c = Client::open(&to, false, Expect::Unknown, None)
         .await
         .map_err(say)?;
-    let asking = Asking::start(c, keys, &code, name, kind, Permission::Full)
+    let asking = Asking::start(c, keys, code.as_ref(), name, kind, wants)
         .await
-        .map_err(say)?;
+        .map_err(|e| match e {
+            Error::BadCode if code.is_none() => CLOSED.to_owned(),
+            e => say(e),
+        })?;
     Ok(Pending {
         asking,
         identity: secrets.0,
@@ -199,6 +214,8 @@ struct Gateway {
     token: [u8; 32],
     client: tokio::sync::Mutex<Option<Client>>,
     failed: Mutex<Option<(Instant, StatusCode, String)>>,
+    /// When it last looked for the server at another address.
+    searched: Mutex<Option<Instant>>,
 }
 
 /// Starts the gateway for the link in `dir`, on its own threads.
@@ -215,6 +232,7 @@ pub fn start(dir: PathBuf) -> Result<Embedded, String> {
         token: Sha256::digest(&token).into(),
         client: Default::default(),
         failed: Default::default(),
+        searched: Default::default(),
     });
     let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     l.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -316,13 +334,35 @@ impl Gateway {
             return Err(ApiError::new(status, said));
         }
         let s = self.saved();
-        let opened = Client::open(
+        let pin = Expect::Pinned(s.server.clone());
+        let mut opened = Client::open(
             &s.routes,
             s.never_public,
-            Expect::Pinned(s.server.clone()),
+            pin.clone(),
             Some(self.keys.clone()),
         )
         .await;
+        // Routers hand out new addresses. Its key says whether it's the one.
+        if matches!(
+            opened,
+            Err(Error::Unreachable | Error::Timeout | Error::WrongServer)
+        ) && self.may_search(&s.routes)
+        {
+            let new: Vec<Route> = crate::nearby::addresses()
+                .await
+                .into_iter()
+                .filter(|u| s.routes.iter().all(|r| r.url != *u))
+                .map(|url| Route {
+                    kind: Kind::Home,
+                    url,
+                })
+                .collect();
+            if !new.is_empty()
+                && let Ok(c) = Client::open(&new, true, pin, Some(self.keys.clone())).await
+            {
+                opened = Ok(c);
+            }
+        }
         match opened {
             Ok(new) => {
                 *c = Some(new.clone());
@@ -349,6 +389,25 @@ impl Gateway {
                 Err(ApiError::new(status, said))
             }
         }
+    }
+
+    /// Whether to look for the server at another address: only on the network
+    /// it was on, and not again and again while it's off.
+    fn may_search(&self, routes: &[Route]) -> bool {
+        const AGAIN: Duration = Duration::from_secs(5 * 60);
+        let here = routes.iter().any(|r| {
+            r.kind == Kind::Home
+                && url::Url::parse(&r.url)
+                    .ok()
+                    .and_then(|u| u.host_str()?.parse().ok())
+                    .is_some_and(crate::nearby::on_this_network)
+        });
+        let mut last = self.searched.lock().unwrap_or_else(|p| p.into_inner());
+        if !here || last.is_some_and(|t| t.elapsed() < AGAIN) {
+            return false;
+        }
+        *last = Some(Instant::now());
+        true
     }
 
     /// Remembers where the server is now, and a properly signed new key.
@@ -542,6 +601,7 @@ async fn recheck(State(g): State<Arc<Gateway>>) -> StatusCode {
 async fn drop_client(g: &Gateway) {
     *g.client.lock().await = None;
     *g.failed.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    *g.searched.lock().unwrap_or_else(|p| p.into_inner()) = None;
 }
 
 async fn test(State(g): State<Arc<Gateway>>) -> Json<Vec<Row>> {

@@ -30,10 +30,8 @@ export const forgetLink = () => call<void>('link_forget');
 
 /** What this computer is called in the server's list, until renamed there. */
 export async function deviceName(): Promise<string> {
-  const os = await call<{ os: string }>('platform_info').then(
-    (p) => p.os,
-    () => '',
-  );
+  const { os, name } = await call<{ os: string; name?: string }>('platform_info').catch(() => ({ os: '', name: '' }));
+  if (name) return name;
   return { macos: 'Mac', windows: 'Windows computer', linux: 'Linux computer' }[os] ?? 'Computer';
 }
 

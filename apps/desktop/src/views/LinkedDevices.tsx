@@ -208,6 +208,7 @@ export function LinkADevice({ onClose, onLinked }: { onClose: () => void; onLink
   if (code)
     return (
       <Sheet title={t('link.typeThis')} onClose={onClose}>
+        <p>{t('link.pick')}</p>
         {address ? <CopyRow label={t('link.address')} value={address} /> : <p>{t('link.noAddress')}</p>}
         <CopyRow label={t('link.code')} value={code.code} />
         <p class="muted">{t('link.once')}</p>
@@ -500,12 +501,12 @@ export function LinkThisComputer({ onBack }: { onBack: () => void }) {
   const [digits, setDigits] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const go = async (e: Event) => {
-    e.preventDefault();
+  // From the list there's no code: someone still has to approve it.
+  const go = async (to: string, withCode: string) => {
     setErr('');
     setBusy(true);
     try {
-      setDigits((await beginLink(address.trim(), code, await deviceName())).digits);
+      setDigits((await beginLink(to.trim(), withCode, await deviceName())).digits);
       const name = await finishLink();
       conn.value = await openLinked(name);
       void refreshLibrary();
@@ -527,10 +528,16 @@ export function LinkThisComputer({ onBack }: { onBack: () => void }) {
       </div>
     );
   return (
-    <form class="setup-card" onSubmit={go}>
+    <form
+      class="setup-card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void go(address, code);
+      }}
+    >
       <h1>{t('link.toServer')}</h1>
       <p class="muted">{t('link.toServerWhy')}</p>
-      <NearbyServers onPick={(s) => setAddress(s.url)} />
+      <NearbyServers onPick={(s) => (setAddress(s.url), void go(s.url, ''))} />
       <label class="field">
         <span>{t('link.address')}</span>
         <input value={address} spellcheck={false} placeholder="192.168.1.20" onInput={(e) => setAddress((e.target as HTMLInputElement).value)} />

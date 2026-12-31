@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use fluidmusic_server::embedded::Embedded;
 use fluidmusic_server::gateway::{self, Pending};
+use fluidmusic_server::Permission;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 #[derive(Default)]
@@ -34,7 +35,7 @@ pub async fn link_begin(
     code: String,
     name: String,
 ) -> Result<Asked, String> {
-    let p = gateway::begin(&address, &code, &name, "computer").await?;
+    let p = gateway::begin(&address, &code, &name, "computer", Permission::Full).await?;
     let asked = Asked {
         digits: p.digits().to_owned(),
         id: p.id().to_owned(),

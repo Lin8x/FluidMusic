@@ -33,6 +33,7 @@ pub mod lyrics_align;
 pub mod media;
 pub mod metadata;
 pub mod mirror;
+pub mod nearby;
 pub mod ops;
 pub mod owned;
 pub mod players;
@@ -57,6 +58,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
+pub use fluidmusic_link::approve::Permission;
 pub use state::AppState;
 
 /// Builds the HTTP app: `/api/...` plus the web app (if `web_dir` is set).
@@ -84,6 +86,7 @@ fn build(state: AppState, web: bool) -> Router {
                 .merge(watch::router())
                 .merge(link_api::router())
                 .merge(away::router())
+                .merge(nearby::router())
                 .merge(ops::api_router())
                 // API answers are never cached by a proxy or the browser.
                 .layer(axum::middleware::map_response(no_store)),

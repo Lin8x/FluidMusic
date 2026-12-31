@@ -58,6 +58,9 @@ pub struct Config {
     /// Announce the server on the local network (mDNS) when it listens beyond
     /// this computer, so apps find it without typing an address.
     pub announce: bool,
+    /// The library inside an app, not a server (see `embedded.rs`).
+    #[serde(skip)]
+    pub in_app: bool,
     /// Serve Prometheus metrics at `/metrics` (counts only, no names).
     pub metrics: bool,
     /// Failed sign-ins allowed per minute from one address before it has to
@@ -234,6 +237,7 @@ impl Default for Config {
             away: AwayConfig::default(),
             watch: true,
             announce: true,
+            in_app: false,
             metrics: false,
             auth_failures_per_minute: 30,
         }
