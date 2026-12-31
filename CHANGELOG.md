@@ -1,6 +1,25 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.36.0] - 2026-12-31
+
+### Added
+- Computers, phones and tablets on the same network find each other and sync, without a server or a token. Open Settings › Sync on both, pick the other one, and check that both show the same six digits. On the desktop app, Android, iPhone and iPad (#122)
+- Settings › Server has a guide to use FluidMusic away from home: an easy Cloudflare setup, or a rented server, a VPN, another tunnel or your own domain. On the desktop app, web, Android, iPhone, iPad and the command line. Update your server too (#120)
+- Link a phone or tablet by scanning a QR code (#123)
+- 24 recovery words bring your likes, playlists, history and settings back from your server if you lose every device. Make them in Settings › Sync (#125)
+- Sign in to the web page with a password and a code from an authenticator app. Away from home, it asks again before something risky. Tokens keep working (#126)
+- Your devices tell you about risky things another one did away from home, like deleting songs (#124)
+- A server can get a new key with `fluidmusic-server new-key`, and linked devices follow by themselves (#124)
+
+### Changed
+- A profile with a PIN or password asks for it again after 5 minutes away from the app. Change the time, or turn it off, in Settings (#124)
+- The key of a newly linked phone or tablet is made in its secure hardware, where there is one, and can't be copied out (#123)
+- Removing a device also changes the sync key it had (#123)
+
+### Fixed
+- On Android 17, the app asks for permission to use your home network, so it can find your server and other devices (#122)
+- Servers in Docker, or behind a router that drops announcements, are found on your network too, and an address that only Docker uses is no longer picked (#122)
 ## [0.35.0] - 2026-12-30
 
 ### Added
