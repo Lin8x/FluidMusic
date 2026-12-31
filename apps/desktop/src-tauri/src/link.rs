@@ -4,9 +4,9 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use fluidmusic_server::Permission;
 use fluidmusic_server::embedded::Embedded;
 use fluidmusic_server::gateway::{self, Pending};
-use fluidmusic_server::Permission;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 #[derive(Default)]
