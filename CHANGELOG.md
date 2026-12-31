@@ -1,6 +1,15 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.38.0] - 2026-12-31
+
+### Added
+- After choosing a file with your playlists, bring everything with one button, or choose what to bring: leave out playlists or songs, keep a time period, put the newest or oldest first, or set a maximum for each playlist. On the desktop app, web, Android, iPhone and iPad. Update your server too (#134)
+- A playlist you brought over lists every song that wasn't found under Not found, with a search and sorting, and you can find or remove each one. On the desktop app, web, Android, iPhone and iPad (#134)
+
+### Fixed
+- Open Exportify, and every other link to a website, opens your browser from the desktop app (#133)
+- An album made from a playlist shows each song's own cover in its list. On the desktop app, web, Android, iPhone and iPad. Update your server too (#132)
 ## [0.37.0] - 2026-12-31
 
 ### Added
