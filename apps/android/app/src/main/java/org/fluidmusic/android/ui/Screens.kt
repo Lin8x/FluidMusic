@@ -1,6 +1,8 @@
 package org.fluidmusic.android.ui
 
 import androidx.compose.ui.draw.clip
+import org.fluidmusic.android.data.missing
+import org.fluidmusic.android.data.missingSongs
 import org.fluidmusic.android.data.playerOf
 import org.fluidmusic.android.data.changeSongs
 import org.fluidmusic.android.data.OnlineSong
@@ -972,6 +974,13 @@ fun PlaylistScreen(id: String) {
     val readOnly = app.active?.preview == true
     var picking by remember(id) { mutableStateOf<OnlineSong?>(null) }
     picking?.let { PickSong(id, it) { picking = null } }
+    var onMissing by remember(id) { mutableStateOf(false) }
+    val miss = remember(id) { MissingState() }
+    val songs = p.online?.songs.orEmpty()
+    val total = remember(songs, readOnly, app.inDecoy) { if (readOnly || app.inDecoy) 0 else songs.count { it.missing } }
+    val shown = remember(songs, miss.words, miss.sort) { missingSongs(songs, miss.words, miss.sort) }
+    // With nothing found, what wasn't is all there is to show.
+    val showMissing = total > 0 && (onMissing || list.isEmpty())
     Page {
         item {
             val meta = player?.let { "From ${EXTERNAL_NAMES[it.service]}" } ?: "${list.size} songs"
@@ -987,11 +996,16 @@ fun PlaylistScreen(id: String) {
             }
             Spacer(Modifier.height(16.dp))
             StillComing(p)
-            if (!readOnly && !app.inDecoy) ImportedSongs(p) { picking = it }
+            if (!readOnly && !app.inDecoy) ImportedSongs(p)
+            if (total > 0) Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (list.isNotEmpty()) FilterChipB("${stringResource(R.string.bring_found)} ${list.size}", !showMissing) { onMissing = false }
+                FilterChipB("${stringResource(R.string.bring_missing)} $total", showMissing) { onMissing = true }
+            }
             if (player != null) ServicePlayer(player.src, Modifier.fillMaxWidth().height(460.dp).clip(RoundedCornerShape(12.dp)))
             else if (list.isEmpty() && p.online == null) Muted("Add songs from any list with the ⋮ button.")
         }
-        itemsIndexed(list) { i, _ ->
+        if (showMissing) missingSongs(id, miss, total, shown) { picking = it }
+        else itemsIndexed(list) { i, _ ->
             val r = rows[i]
             TrackRow(
                 list, i, play = { Embed.playList(list, i) },

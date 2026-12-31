@@ -26,6 +26,8 @@ data class ImportItem(
     val track_id: Long? = null,
     /** "exact", "good" or "title". */
     val how: String? = null,
+    /** The day it was added to the playlist (2024-05-31), when the file says. */
+    val added: String? = null,
 )
 
 /** [player] is the service's own player, for a playlist that only plays there. */
@@ -168,6 +170,42 @@ fun settle(s: OnlineSong, hit: ExternalHit?): OnlineSong {
     return s.copy(url = hit.url, title = s.title?.ifEmpty { null } ?: hit.title, artist = s.artist ?: hit.artist, ms = s.ms ?: hit.duration_ms)
 }
 
+// ---------- the ones that weren't found ----------
+
+enum class MissingSort(val label: String) { Playlist("Playlist order"), Title("A to Z"), Artist("Artist") }
+
+/** The songs that weren't found with these words in their name or artist, sorted. */
+fun missingSongs(songs: List<OnlineSong>, words: String = "", sort: MissingSort = MissingSort.Playlist): List<OnlineSong> {
+    val want = wordsOf(words)
+    val out = songs.filter { s -> s.missing && (want.isEmpty() || foldText("${s.title.orEmpty()} ${s.artist.orEmpty()}").let { hay -> want.all { it in hay } }) }
+    return when (sort) {
+        MissingSort.Playlist -> out
+        MissingSort.Title -> out.sortedBy { foldText(it.title.orEmpty()) }
+        // Songs without an artist go last.
+        MissingSort.Artist -> out.sortedWith(compareBy({ it.artist.isNullOrEmpty() }, { foldText(it.artist.orEmpty()) }, { foldText(it.title.orEmpty()) }))
+    }
+}
+
+/** Makes one that wasn't found be looked for again. */
+fun lookAgain(s: OnlineSong): OnlineSong = when {
+    !s.missing -> s
+    s.title.isNullOrEmpty() -> s.copy(url = "https://www.youtube.com/watch?v=${s.url.removePrefix("none:")}")
+    else -> s.copy(url = "find:${nameOf(s.title, s.artist)}")
+}
+
+/** Takes one song out of a playlist, and returns what puts it back in its place. */
+fun AppState.dropSong(id: String, song: OnlineSong): () -> Unit {
+    fun edit(f: (List<OnlineSong>) -> List<OnlineSong>) = update { d ->
+        d.copy(playlists = d.playlists.map { p -> if (p.id == id && p.online != null) p.copy(online = p.online.copy(songs = f(p.online.songs))) else p })
+    }
+    var at = -1
+    edit { l ->
+        at = l.indexOf(song)
+        if (at < 0) l else l.filterIndexed { i, _ -> i != at }
+    }
+    return { if (at >= 0) edit { l -> l.take(at) + song + l.drop(at) } }
+}
+
 /** Changes songs of a playlist, wherever they are in it by now. Null takes one out. */
 fun AppState.changeSongs(id: String, f: (OnlineSong) -> OnlineSong?) = update { d ->
     d.copy(playlists = d.playlists.map { p -> if (p.id == id && p.online != null) p.copy(online = p.online.copy(songs = p.online.songs.mapNotNull(f))) else p })
@@ -214,9 +252,10 @@ data class Row(val t: Track, val at: Int? = null, val song: OnlineSong? = null)
 fun rowsOf(p: Playlist, find: (String) -> Track?, asTrack: (OnlineSong, String) -> Track): List<Row> {
     val after = LinkedHashMap<String, MutableList<Row>>()
     var last = ""
+    val mine = p.tracks.toSet()
     for (s in p.online?.songs.orEmpty()) {
         if (s.key != null) {
-            if (s.key in p.tracks && find(s.key) != null) last = s.key
+            if (s.key in mine && find(s.key) != null) last = s.key
             continue
         }
         val id = (if (s.title.isNullOrEmpty()) null else videoId(s.url)) ?: continue

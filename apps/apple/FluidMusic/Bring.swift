@@ -16,6 +16,8 @@ struct ImportItem: Codable, Equatable {
     /// The matching song in this library, if one was found.
     var track_id: Int64?
     var how: String?
+    /// The day it was added to the playlist (2024-05-31), when the file says.
+    var added: String?
 }
 
 struct ImportPlaylist: Codable, Equatable {
@@ -83,6 +85,14 @@ extension OnlineSong {
     var waiting: Bool { key == nil && (url.hasPrefix("find:") || ((title ?? "").isEmpty && videoId(url) != nil)) }
     /// YouTube doesn't have it.
     var missing: Bool { key == nil && url.hasPrefix("none:") }
+
+    /// One that wasn't found, to be looked for again.
+    var lookedForAgain: OnlineSong {
+        guard missing else { return self }
+        var s = self
+        s.url = (title ?? "").isEmpty ? "https://www.youtube.com/watch?v=\(url.dropFirst("none:".count))" : "find:\(nameOf(title, artist))"
+        return s
+    }
 
     fileprivate var nameKey: String? { (title ?? "").isEmpty ? nil : nameOf(title, artist) }
 

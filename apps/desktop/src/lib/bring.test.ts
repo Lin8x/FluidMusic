@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalHit, ImportItem, Track } from './api';
-import { addImport, isMissing, isWaiting, onlineSong, pageOf, playerOf, rowsOf, settle } from './bring';
+import { addImport, isMissing, isWaiting, lookAgain, missingSongs, onlineSong, pageOf, playerOf, rowsOf, settle } from './bring';
 import type { Playlist, ProfileData } from './profiles';
 import { conn } from './store';
 
@@ -71,5 +71,23 @@ describe('songs from YouTube', () => {
     const rows = rowsOf(p, mine, (s) => ({ id: -1, title: s.title }) as Track);
     expect(rows.map((r) => r.t.title)).toEqual(['A', 'T1', 'B', 'T2']);
     expect(rows.map((r) => r.at)).toEqual([undefined, 0, undefined, 1]);
+  });
+});
+
+describe('songs that weren’t found', () => {
+  const songs = [
+    { url: 'none:x', title: 'Tide', artist: 'Mira' },
+    { url: yt('abc_DEF-123'), title: 'Glass', artist: 'Mira' },
+    { url: 'none:y', title: 'Café', artist: 'Okon' },
+    { url: 'none:abc_DEF-123' },
+  ];
+  const names = (...x: Parameters<typeof missingSongs> extends [unknown, ...infer R] ? R : never) => missingSongs(songs, ...x).map((s) => s.title);
+
+  it('searches and sorts them, and looks for them again', () => {
+    expect(names()).toEqual(['Tide', 'Café', undefined]);
+    expect(names('cafe ok')).toEqual(['Café']);
+    expect(names('', 'A to Z')).toEqual([undefined, 'Café', 'Tide']);
+    expect(names('', 'Artist')).toEqual(['Tide', 'Café', undefined]);
+    expect(songs.map((s) => lookAgain(s).url)).toEqual(['find:Mira%20-%20Tide', yt('abc_DEF-123'), 'find:Okon%20-%20Caf%C3%A9', yt('abc_DEF-123')]);
   });
 });
