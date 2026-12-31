@@ -7,6 +7,13 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 - Download everything by an artist with one button, in Search and on the artist's page. It says how many songs there are first, skips the ones you have, and can leave out remixes and live versions. On the desktop app, web, Android, iPhone and iPad. Update your server too (#129)
 - Select several songs in Search or on an artist's page and download them together. Your Library can stop all downloads at once (#129)
 - Bring your playlists over from Spotify, SoundCloud, YouTube and YouTube Music with a link or a file. On the desktop app, web, Android, iPhone and iPad. Update your server too (#130)
+
+### Changed
+- The first start is one screen with one button, Start listening, instead of a tour and setup. An empty Home has a big button that leads to music (#127)
+- Syncing is explained in simpler words (#130)
+## [0.36.0] - 2026-12-31
+
+### Added
 - Computers, phones and tablets on the same network find each other and sync, without a server or a token. Open Settings › Sync on both, pick the other one, and check that both show the same six digits. On the desktop app, Android, iPhone and iPad (#122)
 - Settings › Server has a guide to use FluidMusic away from home: an easy Cloudflare setup, or a rented server, a VPN, another tunnel or your own domain. On the desktop app, web, Android, iPhone, iPad and the command line. Update your server too (#120)
 - Link a phone or tablet by scanning a QR code (#123)
@@ -16,8 +23,6 @@ Every notable change, by version. Written by git-cliff from the commit messages.
 - A server can get a new key with `fluidmusic-server new-key`, and linked devices follow by themselves (#124)
 
 ### Changed
-- The first start is one screen with one button, Start listening, instead of a tour and setup. An empty Home has a big button that leads to music (#127)
-- Syncing is explained in simpler words (#130)
 - A profile with a PIN or password asks for it again after 5 minutes away from the app. Change the time, or turn it off, in Settings (#124)
 - The key of a newly linked phone or tablet is made in its secure hardware, where there is one, and can't be copied out (#123)
 - Removing a device also changes the sync key it had (#123)
