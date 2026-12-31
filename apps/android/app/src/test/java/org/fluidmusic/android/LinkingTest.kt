@@ -18,9 +18,16 @@ import org.fluidmusic.android.data.keptKey
 import org.fluidmusic.android.data.newRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.fluidmusic.android.data.x963
 import org.junit.Test
 
 class LinkingTest {
+    @Test
+    fun aPublicPointIsAlways65Bytes() {
+        val p = x963(java.math.BigInteger.ONE.toByteArray(), java.math.BigInteger("f".repeat(64), 16).toByteArray())
+        assertEquals("04" + "0".repeat(63) + "1" + "f".repeat(64), p.joinToString("") { "%02x".format(it) })
+    }
+
     /** What each call was sent with: null, or the X-Confirmed header. */
     private val sent = mutableListOf<String?>()
 

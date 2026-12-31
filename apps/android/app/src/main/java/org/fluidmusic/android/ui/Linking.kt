@@ -99,6 +99,7 @@ fun LinkThisDevice(onBack: () -> Unit) {
     var address by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var digits by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     fun go(to: String, withCode: String) {
@@ -130,8 +131,20 @@ fun LinkThisDevice(onBack: () -> Unit) {
         }
         T(stringResource(R.string.link_toServer), 26.sp, FontWeight.ExtraBold, align = TextAlign.Center)
         Muted(stringResource(R.string.link_toServerWhy), 14.sp, align = TextAlign.Center)
+        if (scanning) {
+            QrScanner {
+                scanning = false
+                go(it, "")
+            }
+            Btn(stringResource(R.string.btn_cancel)) { scanning = false }
+            return@SetupBackdrop
+        }
+        if (!tv && remember { hasCamera(ctx) }) {
+            Btn(stringResource(if (busy) R.string.link_connecting else R.string.link_scan), primary = true, enabled = !busy) { err = ""; scanning = true }
+        }
         // From the list there's no code: someone still has to approve it.
         LanChoices(address, link = true) { address = it; go(it, "") }
+        Muted(stringResource(R.string.link_orType), 13.sp, align = TextAlign.Center)
         val where = stringResource(R.string.link_address)
         val what = stringResource(R.string.link_code)
         if (tv) TvTextField(address, { address = it }, where) else Field(address, { address = it }, where)
@@ -315,6 +328,10 @@ private fun LinkADevice(onClose: () -> Unit, onLinked: () -> Unit) {
             Muted(stringResource(R.string.link_code), 12.sp)
             T(c.code, 28.sp, FontWeight.Bold)
             Muted(stringResource(R.string.link_once), 12.sp)
+            if (c.qr_rows.isNotEmpty()) {
+                var qr by remember { mutableStateOf(false) }
+                if (qr) QrCode(c.qr_rows) else Btn(stringResource(R.string.link_qrMore)) { qr = true }
+            }
             Muted(stringResource(R.string.link_waiting), 12.sp)
         }
         else -> Sheet(

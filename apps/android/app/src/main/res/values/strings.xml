@@ -552,7 +552,14 @@
     <string name="link_again2">It works again</string>
     <string name="link_toServer">Link to a server</string>
     <string name="link_orToken">Or, with a token from an older server:</string>
-    <string name="link_toServerWhy">On a device that’s connected already, open Settings › Server and choose “Link a device”. Then type what it shows.</string>
+    <string name="link_toServerWhy">On a device that’s connected already, open Settings › Server and choose “Link a device”. Then scan its QR code, or choose your server here.</string>
+    <string name="link_scan">Scan the QR code</string>
+    <string name="link_scanWhy">Point the camera at the QR code on the other screen.</string>
+    <string name="link_scanOther">That isn’t a FluidMusic code.</string>
+    <string name="link_scanAllow">To scan, allow the camera for FluidMusic in Android’s settings.</string>
+    <string name="link_orType">Or type the address and code</string>
+    <string name="link_qrMore">Show it as a QR code</string>
+    <string name="link_qrLabel">QR code with the address and the code</string>
     <string name="link_continue">Continue</string>
     <string name="link_connecting">Connecting…</string>
     <string name="link_back">Back</string>

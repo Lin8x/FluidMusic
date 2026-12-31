@@ -1116,13 +1116,14 @@ export class Api {
   async syncGet(
     id: string,
     device: string,
-  ): Promise<{ data: Uint8Array; version: number; epoch: number }> {
+  ): Promise<{ data: Uint8Array; version: number; epoch: number; newKey: boolean }> {
     const r = await this.raw("GET", `/api/sync/${id}`, { "X-Device": device });
     if (!r.ok) await this.jsonOrThrow(r);
     return {
       data: new Uint8Array(await r.arrayBuffer()),
       version: Number(r.headers.get("x-version")),
       epoch: Number(r.headers.get("x-epoch")),
+      newKey: r.headers.has("x-new-key"),
     };
   }
 

@@ -380,6 +380,20 @@ impl SignKey {
     }
 }
 
+impl SignKey {
+    /// A security chip's public key, as the platform gives it (a SEC1 point).
+    pub fn from_chip(point: &[u8]) -> Result<Self> {
+        let k = p256::ecdsa::VerifyingKey::from_sec1_bytes(point).map_err(|_| Error::Format)?;
+        Ok(SignKey::P256(k.to_sec1_point(true).as_bytes().to_vec()))
+    }
+}
+
+/// A security chip's DER signature, as the 64 bytes [`Signer`] returns.
+pub fn chip_signature(der: &[u8]) -> Result<Vec<u8>> {
+    let s = p256::ecdsa::Signature::from_der(der).map_err(|_| Error::Signature)?;
+    Ok(s.to_bytes().to_vec())
+}
+
 impl Serialize for SignKey {
     fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         let raw: &[u8] = match self {

@@ -46,23 +46,37 @@ struct LinkThisDevice: View {
     @State private var address = ""
     @State private var code = ""
     @State private var digits = ""
+    @State private var scanning = false
     @State private var err = ""
     @State private var busy = false
     @State private var lan = LanBrowser()
 
     var body: some View {
         Backdrop {
-            if !digits.isEmpty {
+            if scanning {
+                QrScanner { text in
+                    scanning = false
+                    go("", to: text)
+                }
+                FMButton(title: "Cancel") { scanning = false }
+            } else if !digits.isEmpty {
                 Text("Does the other screen show this number?").font(.title.bold()).multilineTextAlignment(.center)
                 Digits(digits: digits)
                 Text("If it does, choose “Yes, it’s the same” there. This screen goes on by itself.")
                     .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(pal.muted)
             } else {
                 Text("Link to a server").font(.title.bold()).multilineTextAlignment(.center)
-                Text("On a device that’s connected already, open Settings › Server and choose “Link a device”. Then type what it shows.")
+                Text("On a device that’s connected already, open Settings › Server and choose “Link a device”. Then scan its QR code, or choose your server here.")
                     .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(pal.muted)
+                if QrScanner.hasCamera {
+                    FMButton(title: busy ? "Connecting…" : "Scan the QR code", primary: true, enabled: !busy) {
+                        err = ""
+                        scanning = true
+                    }
+                }
                 // From the list there's no code: someone still has to approve it.
                 LanList(lan: lan, url: $address) { go("") }
+                Text("Or type the address and code").font(.footnote).foregroundStyle(pal.muted)
                 TextField("Address", text: $address)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
@@ -78,11 +92,11 @@ struct LinkThisDevice: View {
         .onDisappear { lan.stop() }
     }
 
-    private func go(_ code: String) {
+    private func go(_ code: String, to scanned: String? = nil) {
         guard !busy else { return }
         busy = true
         err = ""
-        let to = address.trimmingCharacters(in: .whitespaces)
+        let to = scanned ?? address.trimmingCharacters(in: .whitespaces)
         Task {
             do {
                 digits = try await askLink(to, code: code).digits
@@ -208,6 +222,7 @@ private struct LinkADevice: View {
             }
             LabeledContent("Code") { Text(c.code).font(.title2.bold().monospaced()).textSelection(.enabled) }
             Text("Works once, for 10 minutes.").font(.footnote).foregroundStyle(.secondary)
+            if let rows = c.qr_rows, !rows.isEmpty { DisclosureGroup("Show it as a QR code") { QrCode(rows: rows) } }
             HStack {
                 ProgressView()
                 Text("Waiting for the new device…").foregroundStyle(.secondary)

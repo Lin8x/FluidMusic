@@ -9,7 +9,7 @@ use fluidmusic_core::db::Library;
 use fluidmusic_link::Error;
 use fluidmusic_link::approve::{LinkCode, Permission};
 use fluidmusic_link::channel::Expect;
-use fluidmusic_link::client::{Asking, Client, Linked};
+use fluidmusic_link::client::{Asking, Client, Linked, body};
 use fluidmusic_link::keys::{DeviceKeys, Identity, SoftwareSigner};
 use fluidmusic_link::routes::{Kind, Route};
 use fluidmusic_server::auth::{Role, Tokens};
@@ -508,6 +508,29 @@ async fn two_servers_link_from_the_command_line() {
     assert!(t.contains("✗ This device is approved"), "{t}");
 }
 
+/// The QR code has the server's key, so another server can't take its place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scanned_code_only_links_to_its_own_server() {
+    use fluidmusic_link::approve::Invite;
+    use fluidmusic_server::gateway;
+    let (s, other) = (server("Studio").await, server("Other").await);
+    let mut i = Invite {
+        // The first address doesn't answer; the scan has them all.
+        addresses: vec!["http://127.0.0.1:1".into(), format!("http://{}", s.home)],
+        server: s.state.links().unwrap().server().fingerprint(),
+        code: s.code(),
+    };
+    let ask =
+        |t: String| async move { gateway::begin(&t, "", "Phone", "phone", Permission::Full).await };
+    let p = ask(i.to_text()).await.unwrap();
+    let w = s.state.links().unwrap().waiting().unwrap().pop().unwrap();
+    assert_eq!(w.digits, p.digits());
+    (i.addresses, i.code) = (vec![format!("http://{}", other.home)], other.code());
+    assert!(ask(i.to_text()).await.is_err());
+    assert!(other.state.links().unwrap().waiting().unwrap().is_empty());
+    assert!(ask("fluidmusic://link?v=2&k=1".into()).await.is_err());
+}
+
 /// What the desktop and phone apps use: plain requests to this device, the
 /// encrypted channel to the server.
 #[tokio::test(flavor = "multi_thread")]
@@ -675,4 +698,65 @@ async fn a_nearby_device_may_ask_without_a_code_only_while_one_is_being_linked()
     Asking::start(c, keys(), &code, "Tablet", "tablet", Permission::Full)
         .await
         .unwrap();
+}
+
+/// Removing a linked device, wherever that's done, takes it out of the synced
+/// devices, and has the others change the key it had.
+#[tokio::test]
+async fn removing_a_device_changes_the_sync_key() {
+    let s = server("Studio").await;
+    let (phone, _) = s.linked("phone", Permission::Full).await;
+    let (tablet, _) = s.linked("tablet", Permission::Full).await;
+    let (p, t) = (
+        s.open(s.home, &phone).await.unwrap(),
+        s.open(s.home, &tablet).await.unwrap(),
+    );
+    let (d1, d2) = ("11".repeat(16), "22".repeat(16));
+    let dev = |id: &str| json!({"id": id, "name": id, "public_key": "pk", "wrapped_key": "wk"});
+    let _: Value = p
+        .json(
+            Method::POST,
+            "/api/sync",
+            Some(&json!({"id": NS, "data": "AAAA", "device": dev(&d1)})),
+            false,
+        )
+        .await
+        .unwrap();
+    let call = async |c: &Client, m: Method, path: &str, d: &str, b: Option<Value>| {
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("x-device", d.parse().unwrap());
+        h.insert("content-type", "application/json".parse().unwrap());
+        let b = b.map(|b| b.to_string()).unwrap_or_default();
+        let digest = fluidmusic_link::request::digest(b.as_bytes());
+        let path = format!("/api/sync/{NS}{path}");
+        let r = c.send(m, &path, h, &digest, body(b), false).await.unwrap();
+        (r.status(), r.headers().contains_key("x-new-key"))
+    };
+    let add = json!({"epoch": 1, "device": dev(&d2)});
+    call(&p, Method::POST, "/devices", &d1, Some(add)).await;
+    let ok = (StatusCode::OK, false);
+    assert_eq!(call(&p, Method::GET, "", &d1, None).await, ok);
+    assert_eq!(call(&t, Method::GET, "", &d2, None).await, ok);
+
+    let links = s.state.links().unwrap();
+    let id = tablet.public().id();
+    links.remove(&id, "this server").unwrap();
+    let wants = (StatusCode::OK, true);
+    assert_eq!(call(&p, Method::GET, "", &d1, None).await, wants);
+    assert_eq!(
+        call(&p, Method::GET, "", &d1, None).await,
+        wants,
+        "until it's done"
+    );
+    // The new key is only for the ones that are left.
+    let rotate = json!({"version": 1, "keys": {d1.clone(): "wk2"}, "data": "BBBB"});
+    let r = call(&p, Method::POST, "/rotate", &d1, Some(rotate)).await;
+    assert_eq!(r, ok);
+    assert_eq!(call(&p, Method::GET, "", &d1, None).await, ok);
+    // Not even another way in, such as a token, brings the synced device back.
+    let r = call(&p, Method::GET, "", &d2, None).await;
+    assert_eq!(r.0, StatusCode::FORBIDDEN);
+    // After an undo it gets a key again.
+    links.undo_remove(&id, "this server").unwrap();
+    assert_eq!(call(&p, Method::GET, "", &d1, None).await, wants);
 }

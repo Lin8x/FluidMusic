@@ -3,7 +3,9 @@ package org.fluidmusic.android
 import org.fluidmusic.android.data.Net
 import android.app.ActivityManager
 import android.app.Application
+import org.fluidmusic.android.data.PhoneChip
 import org.fluidmusic.vault.setLightKeys
+import org.fluidmusic.vault.useSecurityChip
 import org.fluidmusic.android.data.AppState
 import android.app.UiModeManager
 import android.content.pm.PackageManager
@@ -56,6 +58,7 @@ class FluidApp : Application() {
         // TV boxes and low-memory phones get 64 MiB keys instead of 256 MiB.
         val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         setLightKeys(tv || am.isLowRamDevice)
+        useSecurityChip(PhoneChip)
         // After an update: keep the data if it loads, or put back the copy made before installing.
         Snapshot.recover(filesDir, File(applicationInfo.dataDir, "shared_prefs"), BuildConfig.VERSION_NAME) { dataLoads(filesDir, SecureBox::open) }
         state = AppState(this)
