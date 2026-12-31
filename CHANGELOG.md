@@ -1,6 +1,16 @@
 # Changelog
 
 Every notable change, by version. Written by git-cliff from the commit messages.
+## [0.37.0] - 2026-12-31
+
+### Added
+- Download everything by an artist with one button, in Search and on the artist's page. It says how many songs there are first, skips the ones you have, and can leave out remixes and live versions. On the desktop app, web, Android, iPhone and iPad. Update your server too (#129)
+- Select several songs in Search or on an artist's page and download them together. Your Library can stop all downloads at once (#129)
+- Bring your playlists over from Spotify, SoundCloud, YouTube and YouTube Music with a link or a file. On the desktop app, web, Android, iPhone and iPad. Update your server too (#130)
+
+### Changed
+- The first start is one screen with one button, Start listening, instead of a tour and setup. An empty Home has a big button that leads to music (#127)
+- Syncing is explained in simpler words (#130)
 ## [0.36.0] - 2026-12-31
 
 ### Added
