@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImportItem, ImportResult } from './api';
-import { choose, countOf, daysOf, everything, flip, searchItems, yearsOf } from './choose';
+import { choose, countOf, daysOf, everything, flip, searchItems, sizeOf, yearsOf } from './choose';
 
 const song = (title: string, added: string | null = null): ImportItem => ({ title, artist: 'Mira', album: null, track_id: null, how: null, added });
 const r: ImportResult = {
@@ -34,6 +34,14 @@ describe('choosing what to bring', () => {
     // Years the wrong way round still work.
     expect(road({ period: 'between', from: 2022, to: 2019 })).toEqual(['Glass', 'Café']);
     expect(choose(r, { ...all, period: 'between', from: 2022, to: 2019 }).playlists.map((p) => p.name)).toEqual(['Road']);
+  });
+
+  it('stops at the size limit', () => {
+    // About 3.4 MB a song when its length isn't known.
+    const c = choose(r, { ...all, size: 12 });
+    expect(c.likes).toHaveLength(1);
+    expect(c.playlists.map((p) => p.items.map((i) => i.title))).toEqual([['Glass', 'Tide']]);
+    expect(sizeOf([{ ...song('A'), ms: 60_000 }, { ...song('B'), track_id: 1 }])).toBe(960_000);
   });
 
   it('leaves out lists and songs', () => {

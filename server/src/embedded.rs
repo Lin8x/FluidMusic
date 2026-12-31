@@ -65,6 +65,7 @@ pub fn start(dir: PathBuf, first_folder: Option<PathBuf>, name: &str) -> Result<
                 tokio::spawn(crate::targets::scheduler(state.clone()));
                 if crate::downloader::asset().is_some() {
                     tokio::spawn(crate::downloader::keep_updated(state.clone()));
+                    tokio::spawn(crate::downloader::keep_going(state.clone()));
                 }
                 crate::nearby::resume(&state).await;
                 let s = state.clone();

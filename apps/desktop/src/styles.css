@@ -9105,6 +9105,34 @@ kbd {
   padding: 12px 0;
   background: var(--bg);
 }
+.find-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 12px 16px 14px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: var(--card);
+}
+.find-box p {
+  margin: 0;
+}
+.find-box .keep-bar {
+  grid-column: 1 / -1;
+}
+.find-box.off .keep-bar span {
+  background: var(--muted);
+}
+.still {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.dl-act {
+  margin: 0 0 12px;
+}
 .pl-tabs {
   margin-bottom: 16px;
 }

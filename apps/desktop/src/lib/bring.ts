@@ -4,7 +4,7 @@
 // downloaded or saved by importing. The same rules as Android's Bring.kt and
 // the iPhone's Bring.swift.
 import { signal } from '@preact/signals';
-import type { Api, ExternalHit, ImportItem, ImportResult, Track } from './api';
+import type { Api, ExternalHit, ImportItem, ImportResult, SongToGet, Track } from './api';
 import { listKey, moreSongs } from './playlistDownload';
 import { sourceKey } from './owned';
 import { newId, trackKey, updateData, viewData, type OnlineSong, type Playlist, type ProfileData } from './profiles';
@@ -168,6 +168,24 @@ export function dropSong(id: string, song: OnlineSong): () => void {
     }));
 }
 
+/** Takes these songs out of a playlist, and returns what puts them back. */
+export function dropSongs(id: string, songs: OnlineSong[]): () => void {
+  const gone = new Set(songs);
+  const old = viewData.value.playlists.find((p) => p.id === id)?.online?.songs ?? [];
+  changeSongs(id, (s) => (gone.has(s) ? null : s));
+  return () =>
+    updateData((d) => ({
+      ...d,
+      playlists: d.playlists.map((p) => {
+        if (p.id !== id || !p.online) return p;
+        // The others may have changed meanwhile.
+        const now = [...p.online.songs];
+        const back = old.flatMap((s) => (gone.has(s) ? [s] : now.splice(0, 1)));
+        return { ...p, online: { ...p.online, songs: [...back, ...now] } };
+      }),
+    }));
+}
+
 /** Changes songs of a playlist, wherever they are in it by now. */
 export function changeSongs(id: string, f: (s: OnlineSong) => OnlineSong | null): void {
   updateData((d) => ({
@@ -175,6 +193,15 @@ export function changeSongs(id: string, f: (s: OnlineSong) => OnlineSong | null)
     playlists: d.playlists.map((p) => (p.id === id && p.online ? { ...p, online: { ...p.online, songs: p.online.songs.flatMap((s) => f(s) ?? []) } } : p)),
   }));
 }
+
+/** Stops looking for a playlist's songs, or goes on. The playlist remembers it. */
+export function pauseFinding(id: string, paused: boolean): void {
+  updateData((d) => ({ ...d, playlists: d.playlists.map((p) => (p.id === id && p.online ? { ...p, online: { ...p.online, paused: paused || undefined } } : p)) }));
+}
+
+/** Its songs that play from YouTube, to save in your library. */
+export const toSave = (p: Playlist): SongToGet[] =>
+  (p.online?.songs ?? []).flatMap((s) => (!s.key && s.title && videoId(s.url) ? { title: s.title, artist: s.artist ?? null, ms: s.ms ?? null, url: s.url } : []));
 
 export const canFind = () => usable(settings.value, 'youtube') && prefs(settings.value, 'youtube').on;
 
@@ -190,7 +217,8 @@ export async function findSongs(id: string): Promise<void> {
   try {
     for (;;) {
       const a = api.value;
-      const todo = viewData.value.playlists.find((p) => p.id === id)?.online?.songs.filter(isWaiting).slice(0, BATCH) ?? [];
+      const list = viewData.value.playlists.find((p) => p.id === id)?.online;
+      const todo = list?.paused ? [] : (list?.songs.filter(isWaiting).slice(0, BATCH) ?? []);
       if (!a || !todo.length || !live() || !canFind()) break;
       const r = await a.findOnline(todo.map((s) => ({ title: s.title ?? '', artist: s.artist ?? null, ms: s.ms ?? null, url: videoId(s.url) ? s.url : null })));
       logLookups(r.lookups ?? [], 'your server');

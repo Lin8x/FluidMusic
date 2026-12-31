@@ -10,6 +10,8 @@ import { sourceKey } from './owned';
 
 export const dlTool = signal<DownloadTool | null>(null);
 export const dlJobs = signal<DownloadJob[]>([]);
+/** You stopped the downloads for now. Null on a server that can't do that. */
+export const dlPaused = signal<boolean | null>(null);
 
 /** Services whose results can be downloaded (Spotify is DRM-protected). */
 export const DOWNLOADABLE = new Set(['youtube', 'soundcloud']);
@@ -32,7 +34,8 @@ export async function loadSiteDownloads(a: Api | null | undefined): Promise<void
     if (api.value !== a) return;
     dlTool.value = r.tool;
     dlJobs.value = r.jobs;
-    if (r.jobs.some((j) => j.state === 'queued' || j.state === 'running')) poll(a);
+    dlPaused.value = r.paused ?? null;
+    if (!r.paused && r.jobs.some((j) => j.state === 'queued' || j.state === 'running')) poll(a);
   } catch {
     dlTool.value = null;
   }
@@ -44,6 +47,31 @@ function poll(a: Api): void {
     timer = null;
     void loadSiteDownloads(a);
   }, 1500);
+}
+
+/** Stops the downloads for now, or goes on with them. The server remembers it, and the songs still to come. */
+export async function pauseDownloads(a: Api, paused: boolean): Promise<void> {
+  try {
+    await a.pauseSiteDownloads(paused);
+    dlPaused.value = paused;
+    if (!paused) void loadSiteDownloads(a);
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : 'That didn’t work');
+  }
+}
+
+/** Asking for a download means go: the stopped ones go on too. */
+const unpause = (a: Api) => void (dlPaused.value && pauseDownloads(a, false));
+
+/** Starts every failed download again. */
+export async function retryAllDownloads(a: Api): Promise<void> {
+  try {
+    await a.retrySiteDownloads();
+    unpause(a);
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : 'Those downloads didn’t start');
+  }
+  await loadSiteDownloads(a);
 }
 
 /** Starts a song's download without saying so. Null when the server didn't take it. */
@@ -63,6 +91,7 @@ export async function startSiteDownload(a: Api, url: string, video: boolean): Pr
   try {
     const job = await a.startSiteDownload(url.trim(), video);
     dlJobs.value = [job, ...dlJobs.value.filter((j) => j.id !== job.id)];
+    unpause(a);
     showToast(job.duplicate ? `You already have “${job.title ?? 'this song'}”, so it wasn’t downloaded again` : video ? 'Downloading the video…' : 'Downloading the song…');
     poll(a);
     return true;
@@ -97,6 +126,7 @@ export async function startPlaylistDownload(
     const ids = new Set(r.jobs.map((j) => j.id));
     dlJobs.value = [...r.jobs, ...dlJobs.value.filter((j) => !ids.has(j.id))];
     if (api.value === a) then.started?.(r);
+    unpause(a);
     showToast(startedLine(r), then.open?.(r));
     poll(a);
     return true;
@@ -106,7 +136,7 @@ export async function startPlaylistDownload(
   }
 }
 
-/** The most songs one press downloads (server downloader.rs, SONGS_MAX). */
+/** The most songs in one request (server downloader.rs, SONGS_MAX). */
 export const SONGS_MAX = 1000;
 
 /** What the message says when several songs start downloading. */
@@ -119,11 +149,17 @@ export function songsLine(count: number, already: number): string {
 /** Downloads several songs. The server finds the ones without a page, one by one. */
 export async function startSongsDownload(a: Api, songs: SongToGet[], open?: ToastAction): Promise<boolean> {
   try {
-    const r = await a.startSongsDownload(songs.slice(0, SONGS_MAX));
-    logLookups(r.lookups, 'your server');
-    // The server lists the newest first.
-    if (api.value === a) dlJobs.value = [...r.jobs].reverse().concat(dlJobs.value);
-    showToast(songsLine(r.count, r.already), r.count ? open : undefined);
+    let [count, already] = [0, 0];
+    for (let i = 0; i < songs.length; i += SONGS_MAX) {
+      const r = await a.startSongsDownload(songs.slice(i, i + SONGS_MAX));
+      logLookups(r.lookups, 'your server');
+      // The server lists the newest first.
+      if (api.value === a) dlJobs.value = [...r.jobs].reverse().concat(dlJobs.value);
+      count += r.count;
+      already += r.already;
+    }
+    unpause(a);
+    showToast(songsLine(count, already), count ? open : undefined);
     poll(a);
     return true;
   } catch (e) {
@@ -139,7 +175,7 @@ export async function removeSiteDownloads(a: Api, failed: boolean): Promise<void
   try {
     await a.removeSiteDownloads(failed);
     dlJobs.value = dlJobs.value.filter((j) => !gone(j));
-    if (!failed) showToast('Downloads stopped');
+    if (!failed) showToast('Took them off the list');
   } catch (e) {
     showToast(e instanceof Error ? e.message : 'Those downloads didn’t stop');
   }
@@ -150,7 +186,7 @@ export async function removeSiteDownload(a: Api, j: DownloadJob): Promise<void> 
   try {
     await a.removeSiteDownload(j.id);
     dlJobs.value = dlJobs.value.filter((x) => x.id !== j.id);
-    if (j.state !== 'failed') showToast('Download stopped');
+    if (j.state !== 'failed') showToast(`“${j.title ?? j.url}” won’t be downloaded`);
   } catch (e) {
     showToast(e instanceof Error ? e.message : 'That download didn’t stop');
   }
@@ -200,8 +236,9 @@ export const jobForPage = (page: string): DownloadJob | undefined => dlJobs.valu
 export function jobLine(j: DownloadJob): string {
   switch (j.state) {
     case 'queued':
-      return 'Waiting…';
+      return dlPaused.value ? 'Stopped' : 'Waiting…';
     case 'running':
+      if (dlPaused.value) return 'Stopped';
       if (!j.url) return 'Finding it…';
       return j.progress > 0 ? `${Math.round(j.progress)}%` : 'Starting…';
     case 'done':

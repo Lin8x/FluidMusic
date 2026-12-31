@@ -24,6 +24,8 @@ export interface OnlineList {
   server: string;
   /** Its songs, in order. */
   songs: OnlineSong[];
+  /** You stopped looking for its songs. */
+  paused?: boolean;
 }
 
 /** A song of an online playlist: what to look for until it's in the library, then its track key. */

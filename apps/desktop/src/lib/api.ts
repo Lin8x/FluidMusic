@@ -1393,7 +1393,11 @@ export class Api {
   // ---------- downloads with yt-dlp (see lib/siteDownloads.ts) ----------
 
   siteDownloads = () =>
-    this.req<{ tool: DownloadTool; jobs: DownloadJob[] }>("GET", "/api/downloads");
+    this.req<{ tool: DownloadTool; jobs: DownloadJob[]; paused?: boolean }>("GET", "/api/downloads");
+  /** Stops the downloads for now, or goes on with them. */
+  pauseSiteDownloads = (paused: boolean) => this.req<{ paused: boolean }>("POST", "/api/downloads/pause", { paused });
+  /** Starts every failed download again. */
+  retrySiteDownloads = () => this.req<{ count: number }>("POST", "/api/downloads/retry");
   /** Turns downloads on or off, or looks for a newer yt-dlp now. */
   setDownloadTool = (body: { on?: boolean; update?: boolean }) =>
     this.req<DownloadTool>("POST", "/api/downloads/tool", body);

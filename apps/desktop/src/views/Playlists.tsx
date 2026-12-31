@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon';
 import { TrackList } from '../components/Lists';
 import { ImportedSongs, MissingSongs, PickSong } from '../components/ImportedSongs';
 import { playlistRows, playsOnYoutube } from '../components/EmbedPlayer';
-import { changeSongs, isMissing, isWaiting, playerOf } from '../lib/bring';
+import { changeSongs, isMissing, isWaiting, playerOf, toSave } from '../lib/bring';
 import { t } from '../lib/i18n';
 import { EXTERNAL_NAMES } from '../lib/services';
 import { plural } from '../lib/format';
@@ -13,7 +13,7 @@ import { deletePlaylist, renamePlaylist, resolveKeys, viewData, removeFromPlayli
 import { downloadPlaylist, listProgress } from '../lib/playlistDownload';
 import { albumAsk } from '../lib/playlistAlbum';
 import { canManage } from '../lib/saveSong';
-import { dlTool, loadSiteDownloads } from '../lib/siteDownloads';
+import { dlPaused, dlTool, loadSiteDownloads, pauseDownloads, startSongsDownload } from '../lib/siteDownloads';
 import { visibleTracks } from '../lib/library';
 import { api, conn, go, libraryLoaded, showToast } from '../lib/store';
 
@@ -57,22 +57,37 @@ function StillComing({ p }: { p: Playlist }) {
     if (p.online && canManage()) void loadSiteDownloads(a);
   }, [a, p.id]);
   const at = listProgress(p);
-  // One brought over from another app says how it's going itself, and its songs play from YouTube.
-  if (!at || at.have === at.total || p.online!.url.startsWith('import:') || p.online!.songs.some((s) => isWaiting(s) || isMissing(s))) return null;
+  if (!at || at.have === at.total) return null;
+  // One brought over from another app: its songs play from YouTube, and can be saved once they're found.
+  const brought = p.online!.url.startsWith('import:') || p.online!.songs.some((s) => isWaiting(s) || isMissing(s));
+  const songs = brought ? toSave(p) : [];
+  if (brought && !songs.length) return null;
   const left = at.total - at.have;
+  const total = brought ? at.have + songs.length : at.total;
+  const may = a && canManage();
+  if (brought && !at.live && !(may && dlTool.value?.ready)) return null;
+  const start = () => {
+    setBusy(true);
+    void (brought ? startSongsDownload(a!, songs) : downloadPlaylist(a!, { url: p.online!.url })).finally(() => setBusy(false));
+  };
+  const stopped = dlPaused.value;
   return (
-    <p class="muted" aria-live="polite">
-      {at.live ? `Downloading: ${at.have} of ${at.total} songs are here.` : at.have ? `${plural(left, 'song')} didn’t download.` : 'These songs play from YouTube.'}{' '}
-      {!at.live && a && canManage() && dlTool.value?.ready && (
-        <button
-          class="b lnk"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void downloadPlaylist(a, { url: p.online!.url }).finally(() => setBusy(false));
-          }}
-        >
-          {busy ? 'Reading the playlist…' : at.have ? 'Try again' : 'Download them'}
+    <p class="muted still" aria-live="polite">
+      {at.live
+        ? `${stopped ? 'Downloads are stopped' : 'Downloading'}: ${at.have} of ${total} songs are here.`
+        : brought
+          ? null
+          : at.have
+            ? `${plural(left, 'song')} didn’t download.`
+            : 'These songs play from YouTube.'}{' '}
+      {at.live && may && stopped !== null && (
+        <button class={`b btn${stopped ? ' primary' : ''}`} onClick={() => void pauseDownloads(a, !stopped)}>
+          {t(stopped ? 'bring.continue' : 'bring.stop')}
+        </button>
+      )}
+      {!at.live && may && dlTool.value?.ready && (
+        <button class={`b ${brought ? 'btn' : 'lnk'}`} disabled={busy} onClick={start}>
+          {brought ? t('bring.save', { n: plural(songs.length, 'song') }) : busy ? 'Reading the playlist…' : at.have ? 'Try again' : 'Download them'}
         </button>
       )}
     </p>

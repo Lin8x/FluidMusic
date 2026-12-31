@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalHit, ImportItem, Track } from './api';
-import { addImport, isMissing, isWaiting, lookAgain, missingSongs, onlineSong, pageOf, playerOf, rowsOf, settle } from './bring';
-import type { Playlist, ProfileData } from './profiles';
+import { addImport, changeSongs, dropSongs, isMissing, isWaiting, lookAgain, missingSongs, onlineSong, toSave, pageOf, playerOf, rowsOf, settle } from './bring';
+import { active, data, viewData, type Playlist, type ProfileData } from './profiles';
 import { conn } from './store';
 
 const item = (title: string, more: Partial<ImportItem> = {}): ImportItem => ({ title, artist: 'Mira', album: null, track_id: null, how: null, ...more });
@@ -90,4 +90,29 @@ describe('songs that weren’t found', () => {
     expect(names('', 'Artist')).toEqual(['Tide', 'Café', undefined]);
     expect(songs.map((s) => lookAgain(s).url)).toEqual(['find:Mira%20-%20Tide', yt('abc_DEF-123'), 'find:Okon%20-%20Caf%C3%A9', yt('abc_DEF-123')]);
   });
+});
+
+it('saves the found songs that aren’t in the library yet', () => {
+  const songs = [
+    { url: yt('abc_DEF-123'), title: 'Glass', artist: 'Mira' },
+    { url: yt('abc_DEF-124') },
+    { url: 'none:x', title: 'Tide' },
+    { url: yt('abc_DEF-125'), key: 's|7' },
+  ];
+  expect(toSave({ id: 'p', name: 'Road', tracks: [], online: { url: 'import:x', server: 's', songs } })).toEqual([
+    { title: 'Glass', artist: 'Mira', ms: null, url: yt('abc_DEF-123') },
+  ]);
+});
+
+it('removes the ones that weren’t found, and puts them back in place', () => {
+  const songs = ['a', 'b', 'c', 'd'].map((x) => ({ url: `${x < 'c' ? 'none' : 'find'}:${x}`, title: x }));
+  active.value = { id: 'me', mode: 'real', preview: false } as never;
+  data.value = { ...data.value, playlists: [{ id: 'p', name: 'Road', tracks: [], online: { url: 'import:x', server: 's', songs: [songs[2], songs[0], songs[3], songs[1]] } }] };
+  const now = () => viewData.value.playlists[0].online!.songs.map((s) => s.url);
+  const undo = dropSongs('p', missingSongs(viewData.value.playlists[0].online!.songs));
+  expect(now()).toEqual(['find:c', 'find:d']);
+  changeSongs('p', (s) => ({ ...s, url: s.url.replace('find', 'found') }));
+  undo();
+  active.value = null;
+  expect(now()).toEqual(['found:c', 'none:a', 'found:d', 'none:b']);
 });

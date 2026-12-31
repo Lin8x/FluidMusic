@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DownloadJob } from './api';
-import { DOWNLOADABLE, jobLine, looksLikeLink, pendingJobs } from './siteDownloads';
+import { DOWNLOADABLE, dlPaused, jobLine, looksLikeLink, pendingJobs } from './siteDownloads';
 
 const job = (x: Partial<DownloadJob>): DownloadJob => ({
   id: 'a',
@@ -28,6 +28,9 @@ describe('site downloads', () => {
     expect(jobLine(job({ state: 'done', path: 'A/B/C.m4a' }))).toBe('Saved to A/B/C.m4a');
     expect(jobLine(job({ state: 'done', duplicate: true }))).toBe('Already in your library, so it wasn’t downloaded again');
     expect(jobLine(job({ state: 'failed', error: 'nope' }))).toBe('nope');
+    dlPaused.value = true;
+    expect(jobLine(job({}))).toBe('Stopped');
+    dlPaused.value = false;
   });
 
   it('lists what is on its way: running, then waiting in turn, then what failed', () => {

@@ -11,6 +11,12 @@ export type Order = (typeof ORDERS)[number];
 /** The most songs from each playlist; 0 is all of them. */
 export const MOST = [0, 25, 50, 100, 250, 500, 1000] as const;
 
+/** The most all songs take together once they're downloaded, in MB; 0 is no limit. */
+export const SIZES = [0, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000] as const;
+
+/** About what a song takes: sound from YouTube is around 128 kbit a second. One you already have takes nothing. */
+export const sizeOf = (items: ImportItem[]) => items.reduce((n, s) => n + (s.track_id != null ? 0 : (s.ms || 210_000) * 16), 0);
+
 export interface Choice {
   period: Period;
   /** The years of "between", both included. */
@@ -18,6 +24,7 @@ export interface Choice {
   to: number;
   order: Order;
   most: number;
+  size: number;
   /** What's left out: lists by [listsOf] place ("2"), and songs in them ("2:15"). */
   off: ReadonlySet<string>;
 }
@@ -50,7 +57,7 @@ export function yearsOf(r: ImportResult): [number, number] | null {
 
 export function everything(r: ImportResult): Choice {
   const [from, to] = yearsOf(r) ?? [0, 0];
-  return { period: 'any', from, to, order: 'same', most: 0, off: new Set() };
+  return { period: 'any', from, to, order: 'same', most: 0, size: 0, off: new Set() };
 }
 
 /** The first and last day of the period, or null for any time. */
@@ -77,13 +84,27 @@ export function chosen(l: List, c: Choice, today?: Date): ImportItem[] {
   return c.most ? out.slice(0, c.most) : out;
 }
 
+/** The songs of every list that come along, by list, up to the size limit. */
+export function chosenAll(lists: List[], c: Choice, today?: Date): ImportItem[][] {
+  let left = c.size ? c.size * 1e6 : Infinity;
+  return lists.map((l) => {
+    const items = chosen(l, c, today);
+    let n = 0;
+    // The first that doesn't fit ends it.
+    while (n < items.length && left >= 0 && (left -= sizeOf([items[n]])) >= 0) n++;
+    return n < items.length ? items.slice(0, n) : items;
+  });
+}
+
 /** The file with only what was chosen. */
 export function choose(r: ImportResult, c: Choice, today?: Date): ImportResult {
-  const some = (key: string, items: ImportItem[]) => chosen({ key, name: '', items }, c, today);
+  const lists = listsOf(r, '');
+  const all = chosenAll(lists, c, today);
+  const got = new Map(lists.map((l, i) => [l.key, all[i]]));
   return {
     ...r,
-    likes: some('likes', r.likes),
-    playlists: r.playlists.map((p, i) => ({ ...p, items: some(`${i}`, p.items) })).filter((p) => p.items.length),
+    likes: got.get('likes') ?? [],
+    playlists: r.playlists.map((p, i) => ({ ...p, items: got.get(`${i}`)! })).filter((p) => p.items.length),
   };
 }
 

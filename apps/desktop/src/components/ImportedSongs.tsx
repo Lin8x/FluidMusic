@@ -2,7 +2,7 @@
 // list of the ones that weren't found, and choosing the right one yourself.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ExternalHit } from '../lib/api';
-import { MISSING_SORTS, canFind, changeSongs, dropSong, findSongs, finding, isWaiting, lookAgain, missingSongs, settle, stopFinding, type MissingSort } from '../lib/bring';
+import { MISSING_SORTS, canFind, changeSongs, dropSong, dropSongs, findSongs, finding, isWaiting, lookAgain, missingSongs, pauseFinding, settle, stopFinding, type MissingSort } from '../lib/bring';
 import { fmtTime, plural } from '../lib/format';
 import { t } from '../lib/i18n';
 import { viewData, type OnlineSong, type Playlist } from '../lib/profiles';
@@ -13,27 +13,29 @@ import { errText } from './InfoPanel';
 import { useRows } from './Lists';
 
 export function ImportedSongs({ p }: { p: Playlist }) {
+  const total = p.online?.songs.length ?? 0;
   const waiting = p.online?.songs.filter(isWaiting).length ?? 0;
+  const paused = !!p.online?.paused;
   const [again, setAgain] = useState(0);
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || paused) return;
     void findSongs(p.id);
     return stopFinding;
-  }, [p.id, again, waiting > 0]);
-  const error = finding.value?.id === p.id && finding.value.error;
+  }, [p.id, again, waiting > 0, paused]);
+  if (!waiting) return null;
+  if (!canFind()) return <p class="muted">{t('bring.ytOff')}</p>;
+  const error = !paused && finding.value?.id === p.id && finding.value.error;
+  const at = { n: (total - waiting).toLocaleString(), total: total.toLocaleString() };
   return (
-    <>
-      {waiting > 0 && (
-        <p class="muted" aria-live="polite">
-          {!canFind() ? t('bring.ytOff') : error ? t('bring.stopped', { n: plural(waiting, 'song') }) : t('bring.finding', { n: waiting })}{' '}
-          {error && canFind() && (
-            <button class="b lnk" onClick={() => setAgain(again + 1)}>
-              {t('bring.again')}
-            </button>
-          )}
-        </p>
-      )}
-    </>
+    <div class={`find-box${paused || error ? ' off' : ''}`}>
+      <p aria-live="polite">{paused ? t('bring.paused', at) : error ? t('bring.stopped', { n: plural(waiting, 'song') }) : t('bring.finding', at)}</p>
+      <button class={`b btn${paused || error ? ' primary' : ''}`} onClick={() => (error ? setAgain(again + 1) : pauseFinding(p.id, !paused))}>
+        {error ? t('bring.again') : paused ? t('bring.continue') : t('bring.stop')}
+      </button>
+      <span class="keep-bar" role="progressbar" aria-label={t('bring.finding', at)} aria-valuemin={0} aria-valuemax={total} aria-valuenow={total - waiting}>
+        <span style={{ width: `${((total - waiting) / total) * 100}%` }} />
+      </span>
+    </div>
   );
 }
 
@@ -61,8 +63,26 @@ export function MissingSongs({ p, onPick }: { p: Playlist; onPick: (s: OnlineSon
           ))}
         </div>
         {canFind() && (
-          <button class="b lnk" onClick={() => changeSongs(p.id, lookAgain)}>
+          <button
+            class="b btn primary"
+            onClick={() => {
+              changeSongs(p.id, lookAgain);
+              pauseFinding(p.id, false);
+            }}
+          >
             {t('bring.missingAgain')}
+          </button>
+        )}
+        {shown.length > 0 && (
+          <button
+            class="b lnk bad"
+            onClick={() => {
+              const undo = dropSongs(p.id, shown);
+              setWords('');
+              showToast(`Removed ${plural(shown.length, 'song')}`, { label: t('bring.undo'), run: undo });
+            }}
+          >
+            {words.trim() ? t('bring.removeSome', { n: shown.length.toLocaleString() }) : t('bring.removeAll')}
           </button>
         )}
         {words.trim() && (

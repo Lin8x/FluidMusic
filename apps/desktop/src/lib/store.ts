@@ -294,6 +294,8 @@ export type Route =
   | { name: 'songs' }
   | { name: 'hidden' }
   | { name: 'queue' }
+  /** Songs on their way into the library. */
+  | { name: 'downloads' }
   | { name: 'liked' }
   /** Bringing music over from other apps. */
   | { name: 'bring'; from?: 'spotify' | 'youtube' | 'soundcloud' | 'other' }

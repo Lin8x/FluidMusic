@@ -24,6 +24,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::extract::State;
@@ -45,6 +46,10 @@ pub const DENO_RELEASES: &str = "https://github.com/denoland/deno/releases";
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_TOOL: usize = 200 * 1024 * 1024;
 const KEEP_JOBS: usize = 30;
+/// Failed downloads kept, so a long list can be tried again.
+const KEEP_FAILED: usize = 1000;
+/// What a download that was stopped says.
+const STOPPED: &str = "stopped";
 const JOB_TIMEOUT: Duration = Duration::from_secs(45 * 60);
 
 /// The yt-dlp release file for this computer, or None where there's none.
@@ -181,13 +186,38 @@ pub struct Job {
 }
 
 /// A song asked for by its name, not by a page yt-dlp can read.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Named {
     pub title: String,
     pub artist: Option<String>,
     pub ms: Option<u64>,
     /// Its page where the app found it (Deezer), so the app knows it again.
     pub page: Option<String>,
+}
+
+/// A download as it's kept on disk, so a restart picks up where it was.
+#[derive(Debug, Serialize, Deserialize)]
+struct KeptJob {
+    id: String,
+    url: String,
+    #[serde(default)]
+    video: bool,
+    #[serde(default)]
+    title: Option<String>,
+    /// Why it failed. One without it is still to come.
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    wanted: Option<Named>,
+}
+
+/// The downloads that haven't worked yet, newest first.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Kept {
+    #[serde(default)]
+    paused: bool,
+    #[serde(default)]
+    jobs: Vec<KeptJob>,
 }
 
 /// yt-dlp on this server, and the downloads it's running.
@@ -197,8 +227,13 @@ pub struct Downloader {
     jobs: Mutex<Vec<Job>>,
     /// Downloads someone stopped that haven't noticed yet.
     stopping: Mutex<HashSet<String>>,
-    /// Told whenever `stopping` grows.
+    /// Told whenever `stopping` grows or `paused` changes.
     stopped: tokio::sync::Notify,
+    /// Someone stopped the downloads for now: they wait until they're
+    /// continued, also over a restart.
+    paused: AtomicBool,
+    /// The list changed since it was last written.
+    changed: tokio::sync::Notify,
     /// Held while yt-dlp is being fetched or updated.
     installing: tokio::sync::Mutex<()>,
     /// One download at a time.
@@ -221,6 +256,8 @@ impl Downloader {
             jobs: Mutex::new(Vec::new()),
             stopping: Mutex::new(HashSet::new()),
             stopped: tokio::sync::Notify::new(),
+            paused: AtomicBool::new(false),
+            changed: tokio::sync::Notify::new(),
             installing: tokio::sync::Mutex::new(()),
             running: tokio::sync::Semaphore::new(1),
             http: client(socks, true),
@@ -310,14 +347,116 @@ impl Downloader {
     fn remember(&self, job: Job) {
         let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
         jobs.insert(0, job);
-        let mut finished = 0;
-        jobs.retain(|j| {
-            if matches!(j.state, "queued" | "running") {
-                return true;
+        let (mut done, mut failed) = (0, 0);
+        jobs.retain(|j| match j.state {
+            "queued" | "running" => true,
+            "failed" => {
+                failed += 1;
+                failed <= KEEP_FAILED
             }
-            finished += 1;
-            finished <= KEEP_JOBS
+            _ => {
+                done += 1;
+                done <= KEEP_JOBS
+            }
         });
+        drop(jobs);
+        self.changed.notify_one();
+    }
+
+    fn kept_path(&self) -> PathBuf {
+        self.dir.join("downloads.json")
+    }
+
+    /// Writes down what hasn't worked yet.
+    fn write_kept(&self) {
+        let jobs = self.jobs();
+        let kept = Kept {
+            paused: self.is_paused(),
+            jobs: jobs
+                .into_iter()
+                .filter(|j| j.state != "done")
+                .map(|j| KeptJob {
+                    error: (j.state == "failed").then(|| j.error.unwrap_or_default()),
+                    id: j.id,
+                    url: j.url,
+                    video: j.video,
+                    title: j.title,
+                    wanted: j.wanted,
+                })
+                .collect(),
+        };
+        let _ = std::fs::create_dir_all(&self.dir);
+        if let Ok(b) = serde_json::to_vec(&kept) {
+            let tmp = self.dir.join("downloads.json.tmp");
+            if std::fs::write(&tmp, b).is_ok() {
+                let _ = std::fs::rename(tmp, self.kept_path());
+            }
+        }
+    }
+
+    /// Puts back what a restart interrupted. Returns how many there are to run.
+    fn read_kept(&self) -> usize {
+        let Some(kept) = std::fs::read(self.kept_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Kept>(&b).ok())
+        else {
+            return 0;
+        };
+        self.paused.store(kept.paused, Ordering::SeqCst);
+        let mut todo = 0;
+        for k in kept.jobs.into_iter().rev() {
+            let mut job = new_job(&k.url, k.video, k.title, k.wanted);
+            job.id = k.id;
+            if k.error.is_some() {
+                job.state = "failed";
+                job.error = k.error;
+            } else {
+                todo += 1;
+            }
+            self.remember(job);
+        }
+        todo
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    /// Stops every download for now, or lets them go on. The one that was
+    /// running starts over.
+    fn pause(&self, on: bool) {
+        self.paused.store(on, Ordering::SeqCst);
+        self.stopped.notify_waiters();
+        self.changed.notify_one();
+    }
+
+    /// Marks the one waiting longest as running, once downloads may run.
+    /// None when nothing is waiting.
+    async fn next_in_line(&self) -> Option<String> {
+        loop {
+            let told = self.stopped.notified();
+            {
+                let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+                // The newest is first.
+                let next = jobs.iter_mut().rfind(|j| j.state == "queued")?;
+                if !self.is_paused() {
+                    next.state = "running";
+                    return Some(next.id.clone());
+                }
+            }
+            told.await;
+        }
+    }
+
+    /// Takes the failed ones off the list, to be started again. The first
+    /// that was asked for comes first.
+    fn take_failed(&self) -> Vec<Job> {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        let (failed, rest) = jobs.drain(..).partition(|j| j.state == "failed");
+        *jobs = rest;
+        let mut failed: Vec<Job> = failed;
+        failed.reverse();
+        failed
     }
 
     /// Takes a download off the list, stopping it if it hasn't finished.
@@ -329,7 +468,8 @@ impl Downloader {
         };
         let job = jobs.remove(i);
         drop(jobs);
-        if matches!(job.state, "queued" | "running") {
+        self.changed.notify_one();
+        if job.state == "running" {
             self.stopping
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
@@ -363,12 +503,12 @@ impl Downloader {
             .contains(id)
     }
 
-    /// Waits until someone stops this download.
+    /// Waits until someone stops this download, or all of them for now.
     async fn until_stopped(&self, id: &str) {
         loop {
             // Made before looking, so a stop in between isn't missed.
             let told = self.stopped.notified();
-            if self.is_stopping(id) {
+            if self.is_stopping(id) || self.is_paused() {
                 return;
             }
             told.await;
@@ -378,7 +518,11 @@ impl Downloader {
     fn job(&self, id: &str, f: impl FnOnce(&mut Job)) {
         let mut jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(j) = jobs.iter_mut().find(|j| j.id == id) {
+            let was = j.state;
             f(j);
+            if j.state != was {
+                self.changed.notify_one();
+            }
         }
     }
 
@@ -626,6 +770,20 @@ pub async fn keep_updated(state: AppState) {
     }
 }
 
+/// Goes on with the downloads a restart interrupted, then keeps the list on
+/// disk as it changes.
+pub async fn keep_going(state: AppState) {
+    for _ in 0..state.inner.downloader.read_kept() {
+        spawn(&state);
+    }
+    loop {
+        state.inner.downloader.changed.notified().await;
+        // A long playlist changes it a lot at once.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        state.inner.downloader.write_kept();
+    }
+}
+
 /// A web address yt-dlp may be given: http or https, with a host.
 pub fn link_ok(url: &str) -> bool {
     let Ok(u) = reqwest::Url::parse(url.trim()) else {
@@ -745,6 +903,8 @@ pub fn router() -> Router<AppState> {
         .route("/downloads/playlist", post(start_playlist))
         .route("/downloads/songs", post(start_songs))
         .route("/downloads/tool", post(set_tool))
+        .route("/downloads/pause", post(set_paused))
+        .route("/downloads/retry", post(retry_failed))
 }
 
 async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
@@ -752,7 +912,38 @@ async fn list(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
     Ok(Json(json!({
         "tool": d.status(s.inner.ffmpeg.is_some()),
         "jobs": d.jobs(),
+        "paused": d.is_paused(),
     })))
+}
+
+#[derive(Deserialize)]
+struct SetPaused {
+    paused: bool,
+}
+
+/// Stops the downloads for now, or goes on with them.
+async fn set_paused(
+    _: Admin,
+    State(s): State<AppState>,
+    Json(req): Json<SetPaused>,
+) -> Json<Value> {
+    s.inner.downloader.pause(req.paused);
+    Json(json!({ "paused": req.paused }))
+}
+
+/// Starts every failed download again.
+async fn retry_failed(_: Admin, State(s): State<AppState>) -> ApiResult<Json<Value>> {
+    can_start(&s, None)?;
+    let have = Have::read(&s, false).await?;
+    let failed = s.inner.downloader.take_failed();
+    let count = failed.len();
+    for j in failed {
+        // One that wasn't found, or was found by name, is looked for again.
+        let url = if j.wanted.is_some() { "" } else { &j.url };
+        let job = new_job(url, j.video, j.title, j.wanted);
+        check_and_begin(&s, &have, job);
+    }
+    Ok(Json(json!({ "count": count })))
 }
 
 /// Stops a download, or takes a finished one off the list. Songs already
@@ -912,9 +1103,12 @@ fn new_job(url: &str, video: bool, title: Option<String>, wanted: Option<Named>)
 /// Adds one download to the list and starts it when its turn comes. A song
 /// already downloaded from the same page is marked done straight away.
 fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String>) -> Job {
+    check_and_begin(s, have, new_job(url, video, title, None))
+}
+
+fn check_and_begin(s: &AppState, have: &Have, mut job: Job) -> Job {
     let d = &s.inner.downloader;
-    let mut job = new_job(url, video, title, None);
-    if !video {
+    if !job.video {
         let key = crate::owned::source_key(&job.url);
         if let Some((title, path)) = key.and_then(|k| have.songs.get(&k)) {
             job.state = "done";
@@ -939,18 +1133,32 @@ fn queue(s: &AppState, have: &Have, url: &str, video: bool, title: Option<String
 /// Puts a download on the list, to run when its turn comes.
 fn begin(s: &AppState, job: Job) -> Job {
     s.inner.downloader.remember(job.clone());
+    spawn(s);
+    job
+}
+
+/// Runs one download from the list when its turn comes: whichever has waited
+/// longest by then.
+fn spawn(s: &AppState) {
     let st = s.clone();
-    let id = job.id.clone();
     tokio::spawn(async move {
         let d = &st.inner.downloader;
         let _turn = d.running.acquire().await;
-        let r = if d.is_stopping(&id) {
-            Err("stopped".into())
-        } else {
-            d.job(&id, |j| j.state = "running");
-            tokio::time::timeout(JOB_TIMEOUT, run(&st, &id))
+        let (id, r) = loop {
+            let Some(id) = d.next_in_line().await else {
+                return;
+            };
+            let r = tokio::time::timeout(JOB_TIMEOUT, run(&st, &id))
                 .await
-                .unwrap_or_else(|_| Err("it took too long, so it was stopped".into()))
+                .unwrap_or_else(|_| Err("it took too long, so it was stopped".into()));
+            if !r.as_ref().is_err_and(|e| e == STOPPED) || d.is_stopping(&id) {
+                break (id, r);
+            }
+            // Stopped for now, not taken off the list: it's still the next.
+            d.job(&id, |j| {
+                j.state = "queued";
+                j.progress = 0.0;
+            });
         };
         d.stopping
             .lock()
@@ -969,7 +1177,6 @@ fn begin(s: &AppState, job: Job) -> Job {
             }
         });
     });
-    job
 }
 
 /// The most songs one playlist download adds: as many as a playlist's page
@@ -1275,7 +1482,7 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
     if let Some(w) = job.wanted.as_ref().filter(|_| job.url.is_empty()) {
         let url = tokio::select! {
             r = locate(s, w) => r?,
-            () = d.until_stopped(id) => return Err("stopped".into()),
+            () = d.until_stopped(id) => return Err(STOPPED.into()),
         };
         d.job(id, |j| j.url.clone_from(&url));
         job.url = url;
@@ -1364,7 +1571,7 @@ async fn run(s: &AppState, id: &str) -> Result<(String, bool), String> {
         // ends when it next reports to nobody: give it a moment before tidying.
         tokio::time::sleep(Duration::from_secs(2)).await;
         cleanup().await;
-        return Err("stopped".into());
+        return Err(STOPPED.into());
     }
     let Some(done) = done.filter(|_| status.success()) else {
         cleanup().await;
@@ -1641,7 +1848,7 @@ mod tests {
         let left = |d: &Downloader| d.jobs().into_iter().map(|j| j.id).collect::<Vec<_>>();
         assert_eq!(d.remove_all(false), 2);
         assert_eq!(left(&d), ["d", "c"]);
-        assert!(d.is_stopping("a") && d.is_stopping("b"));
+        assert!(d.is_stopping("a") && !d.is_stopping("b"), "only one runs");
         assert_eq!(d.remove_all(true), 1);
         assert_eq!(left(&d), ["c"]);
     }
@@ -1659,6 +1866,59 @@ mod tests {
         let n = |state| jobs.iter().filter(|j| j.state == state).count();
         assert_eq!((n("queued"), n("done")), (KEEP_JOBS * 3, KEEP_JOBS));
         assert_eq!(jobs[0].id, format!("d{}", KEEP_JOBS * 2 - 1));
+    }
+
+    #[test]
+    fn a_restart_keeps_the_list() {
+        let dir = std::env::temp_dir().join(format!("fm-kept-{}", crate::sync::random_hex()));
+        let d = Downloader::load(&dir, None);
+        for (id, state) in [
+            ("a", "failed"),
+            ("b", "done"),
+            ("c", "running"),
+            ("d", "queued"),
+        ] {
+            d.remember(a_job(id, state));
+        }
+        d.job("a", |j| j.error = Some("no answer".into()));
+        d.pause(true);
+        d.write_kept();
+        let d = Downloader::load(&dir, None);
+        let ids = |l: &[Job]| l.iter().map(|j| j.id.clone()).collect::<Vec<_>>();
+        assert_eq!(d.read_kept(), 2);
+        assert!(d.is_paused());
+        let jobs = d.jobs();
+        assert_eq!(ids(&jobs), ["d", "c", "a"]);
+        assert_eq!(jobs[1].state, "queued");
+        assert_eq!(jobs[2].error.as_deref(), Some("no answer"));
+        assert_eq!(ids(&d.take_failed()), ["a"]);
+        assert_eq!(ids(&d.jobs()), ["d", "c"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn waits_while_stopped_for_now() {
+        let d = std::sync::Arc::new(Downloader::load(Path::new("/nowhere"), None));
+        assert_eq!(d.next_in_line().await, None);
+        for id in ["first", "second", "third"] {
+            d.remember(a_job(id, "queued"));
+        }
+        d.pause(true);
+        let waiting = tokio::spawn({
+            let d = d.clone();
+            async move { d.next_in_line().await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        d.remove("first");
+        d.pause(false);
+        let next = tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .expect("told to go on")
+            .unwrap();
+        assert_eq!(next.as_deref(), Some("second"));
+        d.pause(true);
+        d.until_stopped("second").await;
     }
 
     #[tokio::test]

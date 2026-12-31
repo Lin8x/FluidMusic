@@ -2,11 +2,13 @@
 // less can choose playlists and songs, a period, an order and a maximum.
 import { useMemo, useState } from 'preact/hooks';
 import type { ImportResult } from '../lib/api';
-import { MOST, ORDERS, PERIODS, choose, chosen, countOf, everything, flip, listsOf, searchItems, yearsOf, type Choice, type List } from '../lib/choose';
+import { MOST, ORDERS, PERIODS, SIZES, choose, chosenAll, countOf, everything, flip, listsOf, searchItems, sizeOf, yearsOf, type Choice, type List } from '../lib/choose';
 import { plural } from '../lib/format';
 import { t } from '../lib/i18n';
 import { Icon } from './Icon';
 import { useRows } from './Lists';
+
+const fmtSize = (bytes: number) => (bytes >= 1e9 ? `${+(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
 export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: ImportResult) => void }) {
   const [c, setC] = useState<Choice>(() => everything(r));
@@ -15,6 +17,8 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
   const lists = useMemo(() => listsOf(r, t('bring.likes')), [r]);
   const years = useMemo(() => yearsOf(r), [r]);
   const picked = useMemo(() => choose(r, c), [r, c]);
+  const each = useMemo(() => chosenAll(lists, c), [lists, c]);
+  const size = fmtSize(each.reduce((n, l) => n + sizeOf(l), 0));
   const change = (x: Partial<Choice>) => setC({ ...c, ...x });
   const set = (keys: string[], on: boolean) => change({ off: flip(c.off, keys, on) });
   const total = `${plural(lists.length, 'playlist')}, ${plural(countOf(r), 'song')}`;
@@ -40,7 +44,9 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
     return (
       <>
         <h2>{t('choose.ready')}</h2>
-        <p class="muted">{total}</p>
+        <p class="muted">
+          {total}. {t('choose.about', { size })}
+        </p>
         {go}
         <button class="b lnk" onClick={() => setChoosing(true)}>
           {t('choose.open')}
@@ -78,6 +84,8 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
         </>
       )}
       {pick(t('choose.most'), c.most, MOST, (v) => (v ? t('choose.upTo', { n: v.toLocaleString() }) : t('choose.noMost')), (most) => change({ most }))}
+      {pick(t('choose.size'), c.size, SIZES, (v) => (v ? fmtSize(v * 1e6) : t('choose.noSize')), (size) => change({ size }))}
+      <p class="muted">{t('choose.about', { size })}</p>
       <div class="choose-h">
         <h3>{t('choose.lists')}</h3>
         {lists.length > 1 && (
@@ -86,9 +94,9 @@ export function ChooseMusic({ r, onBring }: { r: ImportResult; onBring: (r: Impo
           </button>
         )}
       </div>
-      {lists.map((l) => {
+      {lists.map((l, i) => {
         const on = !c.off.has(l.key);
-        const some = chosen(l, c).length;
+        const some = each[i].length;
         return (
           <div class="choose-item">
             <label>
