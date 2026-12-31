@@ -60,7 +60,7 @@ environment variables: `FLUIDMUSIC_BIND`, `FLUIDMUSIC_DATA_DIR`,
 | `[[mirror]]` | | Other servers to copy sync data and backups to |
 | `[discovery]` | on | `enabled = false` turns off Openverse suggestions |
 | `watch` | `true` | Rescan when files change in a music folder |
-| `announce` | `true` | Announce the server on the local network (mDNS) so apps find it; only when `bind` isn't 127.0.0.1 |
+| `announce` | `true` | Announce the server on the local network (mDNS) so apps find it; only when `bind` isn't 127.0.0.1. Apps also ask the addresses on your network on ports 8920 and 8922, so they find a server in Docker, or on a router that drops announcements, if it uses one of those |
 | `metrics` | `false` | Prometheus metrics at `/metrics` |
 | `[lookups]` | on | `lyrics`, `radio`, `podcasts`: online lookups the server makes for the apps |
 | `[updates]` | `mode = "notify"` | `off`, `notify`, or `auto` (update the container from the app) |

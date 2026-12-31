@@ -22,6 +22,14 @@ final class LinkingTests: XCTestCase {
         XCTAssertEqual(c.filed, "http://192.168.1.20:8920")
     }
 
+    func testReadsAnAnnouncementAndWhatWasFound() throws {
+        let h = LanBrowser.hint(["id": "abc", "name": "Den Shelf", "version": "1.0", "app": "1"], service: "x")
+        XCTAssertEqual(h, LanHint(id: "abc", name: "Den Shelf", version: "1.0", app: true, urls: []))
+        XCTAssertEqual(LanBrowser.hint(["id": ""], service: "x").id, "x")
+        let d = try JSONDecoder().decode([NearbyDevice].self, from: Data(#"[{"id":"abc","name":"Den Shelf","url":"","version":"1.0","app":true,"reachable":false}]"#.utf8))
+        XCTAssertEqual(d.first?.reachable, false)
+    }
+
     func testReadsWhatTheServerSends() throws {
         let d = try JSONDecoder().decode([LinkedDevice].self, from: Data(#"[{"id":"d1","name":"Test tablet","kind":"tablet","permission":"full","key":"Software key","approved_by":"this server","added_at":1,"last_seen":null,"route":null}]"#.utf8))
         XCTAssertEqual(d.first?.name, "Test tablet")

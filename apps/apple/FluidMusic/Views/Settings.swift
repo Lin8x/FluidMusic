@@ -412,79 +412,137 @@ struct SyncSettings: View {
     @State private var devices: [Api.DeviceInfo] = []
     @State private var code = ""
     @State private var pending: SyncEngine.PendingLink?
+    @State private var stopping = false
+    @State private var server = false
     @State private var err = ""
 
     var body: some View {
         Form {
-            if app.conn?.local == true { SyncServerPicker() }
-            Section {
-                Toggle("Sync this profile", isOn: Binding(get: { app.data.sync != nil }, set: { on in
-                    if on && app.syncApi == nil { app.showToast("Connect a sync server first"); return }
-                    Task {
-                        do { if on { try await sync.enable() } else { try await sync.disable() } } catch { app.showToast("Couldn't change sync") }
-                    }
-                }))
-            } footer: {
-                Text("Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.")
+            if nearby, near?.nearby != true {
+                Section { NearbySync { Task { devices = await sync.devices() } } } header: { Text("Sync with your other devices") }
+            }
+            if near?.nearby == true {
+                Section {
+                    Text("Syncs with “\(near?.name ?? "")”")
+                    Button("Stop syncing", role: .destructive) { stopping = true }
+                        .confirmationDialog("Stop syncing with “\(near?.name ?? "")”? Everything stays on this device.", isPresented: $stopping, titleVisibility: .visible) {
+                            Button("Stop syncing", role: .destructive) { Task { await Nearby(app: app, sync: sync).leave() } }
+                        }
+                } footer: { Text("While FluidMusic is open on both, on the same network. Changes wait until then.") }
+            }
+            if app.conn?.local == true && !nearby { SyncServerPicker() }
+            if nearby && near == nil {
+                if server { SyncServerPicker() } else { Button("Use a FluidMusic server instead") { server = true } }
+            } else if near?.nearby != true || app.data.sync == nil {
+                toggle
             }
             if let info = app.data.sync {
-                Section {
-                    Text(sync.status == "syncing" ? "Syncing…" : info.lastError ?? "Synced")
-                    Button("Sync now") { Task { await sync.syncNow(); devices = await sync.devices() } }
-                }
-                Section {
-                    ForEach(devices) { d in
-                        HStack {
-                            Text(d.name + (d.id == info.device ? " · This device" : ""))
-                            Spacer()
-                            if d.id != info.device {
-                                Button("Revoke", role: .destructive) {
-                                    Task {
-                                        do { try await sync.revoke(d.id) } catch { app.showToast("Couldn't revoke") }
-                                        devices = await sync.devices()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } header: { Text("Linked devices") } footer: { Text("Revoking a device stops it from syncing and rotates your sync keys.") }
-                Section {
-                    if let link = pending {
-                        Text("Linking \(link.name). Check that it shows this code:")
-                        Text(link.verification).font(.system(.title, design: .monospaced).bold())
-                        Text("If the codes match, the other device gets your sync key. If they don't, cancel: someone may be in the way.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                        Button("The codes match") {
-                            Task {
-                                do {
-                                    try await sync.approve(link)
-                                    pending = nil
-                                    code = ""
-                                    app.showToast("\(link.name) is linked")
-                                    devices = await sync.devices()
-                                } catch { err = "Could not link" }
-                            }
-                        }
-                        Button("Cancel", role: .cancel) { pending = nil }
-                    } else {
-                        TextField("Code from the other device, e.g. K7Q2-M9XD", text: $code)
-                            .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        Button("Link") {
-                            Task {
-                                err = ""
-                                do { pending = try await sync.lookUp(code) } catch { err = "That code isn't waiting on your server. Codes last 10 minutes." }
-                            }
-                        }
-                        .disabled(code.trimmingCharacters(in: .whitespaces).count < 8)
-                    }
-                    if !err.isEmpty { Text(err).foregroundStyle(.red) }
-                } header: { Text("Link another device") } footer: {
-                    Text("On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.")
-                }
+                state(info)
+                linked(info)
+                // The one the others sync through adds devices above.
+                if near?.own != true && near?.nearby != true { another }
             }
         }
         .navigationTitle("Sync")
         .task(id: app.data.sync?.epoch) { devices = await sync.devices() }
+    }
+
+    private var near: ServerConn? { app.syncServer }
+    private var nearby: Bool {
+        guard app.conn?.local == true, app.active?.mode == "normal" else { return false }
+        return near == nil ? app.data.sync == nil : near?.own == true || near?.nearby == true
+    }
+
+    private var toggle: some View {
+        Section {
+            Toggle("Sync this profile", isOn: Binding(get: { app.data.sync != nil }, set: { on in
+                if on && app.syncApi == nil { app.showToast("Connect a sync server first"); return }
+                Task {
+                    do {
+                        if on { try await sync.enable() } else {
+                            try await sync.disable()
+                            if near?.own == true { app.chooseSyncServer(nil) }
+                        }
+                    } catch { app.showToast("Couldn't change sync") }
+                }
+            }))
+        } footer: {
+            Text("Likes, playlists and settings, on every device you link. Sync is end-to-end encrypted with X25519 and ML-KEM-768, so your servers store them but can't read them. Decoy mode never syncs.")
+        }
+    }
+
+    private func state(_ info: SyncInfo) -> some View {
+        Section {
+            if sync.status == "waiting" {
+                Text("Waiting for “\(near?.name ?? "")”")
+                Text("It syncs when FluidMusic is open on both, on the same network.").font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text(sync.status == "syncing" ? "Syncing…" : info.lastError ?? "Synced")
+            }
+            Button("Sync now") { Task { await sync.syncNow(); devices = await sync.devices() } }
+        }
+    }
+
+    @ViewBuilder private func linked(_ info: SyncInfo) -> some View {
+        if !devices.isEmpty {
+            Section {
+                ForEach(devices) { d in
+                    HStack {
+                        Text(d.name + (d.id == info.device ? " · This device" : ""))
+                        Spacer()
+                        if d.id != info.device && near?.nearby != true {
+                            Button("Revoke", role: .destructive) {
+                                Task {
+                                    do {
+                                        try await sync.revoke(d.id)
+                                        try await Nearby(app: app, sync: sync).forget(d.id)
+                                    } catch { app.showToast("Couldn't revoke") }
+                                    devices = await sync.devices()
+                                }
+                            }
+                        }
+                    }
+                }
+            } header: { Text("Linked devices") } footer: {
+                if near?.nearby != true { Text("Revoking a device stops it from syncing and rotates your sync keys.") }
+            }
+        }
+    }
+
+    private var another: some View {
+        Section {
+            if let link = pending {
+                Text("Linking \(link.name). Check that it shows this code:")
+                Text(link.verification).font(.system(.title, design: .monospaced).bold())
+                Text("If the codes match, the other device gets your sync key. If they don't, cancel: someone may be in the way.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("The codes match") {
+                    Task {
+                        do {
+                            try await sync.approve(link)
+                            pending = nil
+                            code = ""
+                            app.showToast("\(link.name) is linked")
+                            devices = await sync.devices()
+                        } catch { err = "Could not link" }
+                    }
+                }
+                Button("Cancel", role: .cancel) { pending = nil }
+            } else {
+                TextField("Code from the other device, e.g. K7Q2-M9XD", text: $code)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                Button("Link") {
+                    Task {
+                        err = ""
+                        do { pending = try await sync.lookUp(code) } catch { err = "That code isn't waiting on your server. Codes last 10 minutes." }
+                    }
+                }
+                .disabled(code.trimmingCharacters(in: .whitespaces).count < 8)
+            }
+            if !err.isEmpty { Text(err).foregroundStyle(.red) }
+        } header: { Text("Link another device") } footer: {
+            Text("On the other device, choose “Add a profile”, then “Get it from another device”, and type the code it shows.")
+        }
     }
 }
 

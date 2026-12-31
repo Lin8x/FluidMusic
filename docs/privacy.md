@@ -9,6 +9,7 @@ unless you turn it on.
 | What | Where to | When |
 |---|---|---|
 | Requests for your music, likes, playlists | Your FluidMusic server | Always |
+| Sync data without a server | The first of your devices to say yes to another, in its own library | End-to-end encrypted; your devices reach each other directly, on your network only |
 | Sync data and backups | Your server (and its mirrors) | End-to-end encrypted; the server can't read them |
 | Genre and artist names (at most 5 of each) | Openverse, through your server | Only for "New to you" and discovery shuffle; never in decoy mode |
 | What you type in Search | YouTube, Spotify and SoundCloud, through your server | Only for the ones you turn on in Settings › Sources; never in decoy mode |

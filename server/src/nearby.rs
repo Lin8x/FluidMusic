@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, FromRequestParts, Query, State};
 use axum::http::request::Parts;
+use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use fluidmusic_link::approve::Permission;
@@ -238,9 +239,10 @@ fn best_first(mut urls: Vec<String>) -> Vec<String> {
     urls
 }
 
-async fn check(c: reqwest::Client, h: Hint) -> Option<Found> {
+async fn check(c: reqwest::Client, h: Hint) -> Found {
     let urls = best_first(h.urls);
-    let first = urls.first()?.clone();
+    // Without an address it was heard, but nothing could connect to it.
+    let first = urls.first().cloned().unwrap_or_default();
     let id = h.id.clone();
     let tries = futures_util::future::join_all(urls.into_iter().map(|u| {
         let c = c.clone();
@@ -252,7 +254,7 @@ async fn check(c: reqwest::Client, h: Hint) -> Option<Found> {
         .flatten()
         .find(|(_, a)| a.id == id || id.is_empty());
     let (name, version) = (clean(&h.name, 60), clean(&h.version, 20));
-    Some(match answered {
+    match answered {
         Some((url, a)) => found(url, a, &name),
         None => Found {
             id: h.id,
@@ -262,7 +264,7 @@ async fn check(c: reqwest::Client, h: Hint) -> Option<Found> {
             app: h.app,
             reachable: false,
         },
-    })
+    }
 }
 
 fn name_or(n: String) -> String {
@@ -307,7 +309,7 @@ pub async fn find(mut hints: Vec<Hint>, not: &str) -> Vec<Found> {
         // An app that isn't looking to be found gives no name.
         (!(h.app && h.name.is_empty())).then(|| found(u, h, ""))
     });
-    for f in checked.await.into_iter().flatten().chain(asked) {
+    for f in checked.await.into_iter().chain(asked) {
         if f.id == not {
             continue;
         }
@@ -470,6 +472,20 @@ fn app(s: AppState) -> Router {
         .route("/api/link/channel", get(crate::link_api::channel_socket))
         .with_state(s)
         .layer(axum::Extension(Listener::Lan))
+        .layer(axum::middleware::from_fn(only_near))
+}
+
+/// An app is never reachable from the internet, even on a device with a public address.
+async fn only_near(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    r: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if crate::links::ip_kind(peer.ip()) != fluidmusic_link::routes::Kind::Public {
+        next.run(r).await
+    } else {
+        axum::http::StatusCode::FORBIDDEN.into_response()
+    }
 }
 
 async fn app_health(State(s): State<AppState>) -> Json<serde_json::Value> {
@@ -522,6 +538,15 @@ pub async fn listen(s: &AppState) -> std::io::Result<()> {
         let mut said: Option<(String, Option<Announced>)> = None;
         loop {
             let visible = s.inner.nearby.visible();
+            // iOS closes it while the app sleeps.
+            if cfg!(target_os = "ios")
+                && tokio::net::TcpStream::connect(("127.0.0.1", port))
+                    .await
+                    .is_err()
+            {
+                stop.cancel();
+                return again(s).await;
+            }
             let s2 = s.clone();
             let needed = visible
                 || tokio::task::spawn_blocking(move || has_links(&s2))
@@ -547,6 +572,15 @@ pub async fn listen(s: &AppState) -> std::io::Result<()> {
         }
     });
     Ok(())
+}
+
+/// Listens again after the system closed it.
+fn again(s: AppState) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+    Box::pin(async move {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        held(&s.inner.nearby.on).port = None;
+        resume(&s).await;
+    })
 }
 
 /// At the app's start: keeps devices that are linked here connected.
@@ -774,7 +808,7 @@ mod tests {
             urls: vec!["http://127.0.0.1:1".into(), good.clone()],
             ..Default::default()
         };
-        let f = check(http(), h.clone()).await.unwrap();
+        let f = check(http(), h.clone()).await;
         assert_eq!((f.url, f.reachable), (good, true));
         // Something else at that address isn't it.
         let f = check(
@@ -784,8 +818,7 @@ mod tests {
                 ..h
             },
         )
-        .await
-        .unwrap();
+        .await;
         assert!(!f.reachable);
     }
 }

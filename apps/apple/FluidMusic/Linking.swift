@@ -21,7 +21,7 @@ struct LinkedDevice: Codable, Identifiable, Equatable {
 }
 
 /// A device waiting for approval; `digits` must be the same on its screen.
-struct LinkRequest: Codable, Equatable {
+struct LinkRequest: Codable, Identifiable, Equatable {
     let id: String
     let name: String
     let kind: String
@@ -59,7 +59,7 @@ func linkError(_ e: Error) -> String {
     return e.localizedDescription
 }
 
-/// Asks the server at `address` to link this device; both screens then show the same digits.
+/// Asks the server at `address` to link this device (without a code, only while it's linking); both screens then show the same digits.
 @MainActor
 func askLink(_ address: String, code: String) async throws -> (digits: String, id: String) {
     let name = UIDevice.current.name

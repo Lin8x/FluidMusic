@@ -305,7 +305,7 @@ Step by step for every platform: [docs/verify.md](docs/verify.md).
 
 ## Sync between your devices
 
-Likes, playlists and settings sync through your own server, end-to-end encrypted, so the server only stores data it can't read. Link a new device with a code and check that both screens show the same verification code. Changes made offline on two devices merge instead of overwriting each other, and revoking a device replaces the key. Details: [vault/README.md](vault/README.md#sync).
+With music on your devices, no server is needed: open Settings › Sync on both, on the same network, choose the other one, and check that both screens show the same six digits. They sync whenever FluidMusic is open on both. With a server, likes, playlists and settings sync through it, end-to-end encrypted, so the server only stores data it can't read, and you link a new device with a code. Changes made offline on two devices merge instead of overwriting each other, and revoking a device replaces the key. Details: [vault/README.md](vault/README.md#sync).
 
 ## Backups
 

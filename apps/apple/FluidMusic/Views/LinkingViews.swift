@@ -16,7 +16,7 @@ private func ago(_ at: Int64) -> String {
     Date(timeIntervalSince1970: TimeInterval(at)).formatted(.relative(presentation: .named))
 }
 
-private struct Digits: View {
+struct Digits: View {
     let digits: String
 
     var body: some View {
@@ -61,7 +61,8 @@ struct LinkThisDevice: View {
                 Text("Link to a server").font(.title.bold()).multilineTextAlignment(.center)
                 Text("On a device that’s connected already, open Settings › Server and choose “Link a device”. Then type what it shows.")
                     .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(pal.muted)
-                LanList(lan: lan, url: $address)
+                // From the list there's no code: someone still has to approve it.
+                LanList(lan: lan, url: $address) { go("") }
                 TextField("Address", text: $address)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
@@ -69,7 +70,7 @@ struct LinkThisDevice: View {
                     .textInputAutocapitalization(.characters).autocorrectionDisabled()
                     .padding(.horizontal, 16).frame(height: 48).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
                 if !err.isEmpty { Text(err).foregroundStyle(.red) }
-                FMButton(title: busy ? "Connecting…" : "Continue", primary: true, enabled: !busy && !address.isEmpty && !code.isEmpty) { go() }
+                FMButton(title: busy ? "Connecting…" : "Continue", primary: true, enabled: !busy && !address.isEmpty && !code.isEmpty) { go(code) }
             }
             FMButton(title: "Back", action: onBack)
         }
@@ -77,7 +78,8 @@ struct LinkThisDevice: View {
         .onDisappear { lan.stop() }
     }
 
-    private func go() {
+    private func go(_ code: String) {
+        guard !busy else { return }
         busy = true
         err = ""
         let to = address.trimmingCharacters(in: .whitespaces)
@@ -198,6 +200,7 @@ private struct LinkADevice: View {
                 }
             }
         } else if let c = code {
+            Text("At home, choose this server in its list. If it isn’t there, type this:")
             if let address = c.addresses.first ?? (app.conn?.linked == true ? nil : app.conn?.url) {
                 LabeledContent("Address") { Text(address).textSelection(.enabled) }
             } else {

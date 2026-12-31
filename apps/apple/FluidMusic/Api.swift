@@ -157,9 +157,32 @@ struct Api {
         return try JSONDecoder().decode(LinkCode.self, from: d)
     }
     func linkRequests() async throws -> [LinkRequest] { try await get("/api/link/requests") }
-    func approveLink(_ id: String, permission: String) async throws {
-        _ = try await request("POST", "/api/link/requests/\(q(id))/approve", body: json(["permission": permission]), headers: jsonHeader)
+    /// Returns the linked device's id.
+    @discardableResult
+    func approveLink(_ id: String, permission: String) async throws -> String {
+        let (_, d, _) = try await request("POST", "/api/link/requests/\(q(id))/approve", body: json(["permission": permission]), headers: jsonHeader)
+        return obj(d)["device"] as? String ?? ""
     }
+
+    // MARK: devices on the same network (only the library inside the app answers these)
+
+    /// Lets other devices find this one for a few seconds more; says who's asking.
+    func nearbyVisible(_ name: String) async throws -> NearbyVisible { try await post("/api/nearby/visible", ["name": name]) }
+    /// Asks the device at `address` to sync; returns the digits both screens show.
+    func nearbyLink(_ address: String, name: String, kind: String) async throws -> String {
+        let (_, d, _) = try await request("POST", "/api/nearby/link", body: json(["address": address, "name": name, "kind": kind]), headers: jsonHeader)
+        return obj(d)["digits"] as? String ?? ""
+    }
+    /// Waits for the yes on the other device, as long as it takes; returns its name.
+    func nearbyFinish() async throws -> String {
+        let (_, d, _) = try await request("POST", "/api/nearby/finish", timeout: 720)
+        return obj(d)["name"] as? String ?? ""
+    }
+    func nearbyOpen() async throws -> NearbyWay { try await post("/api/nearby/open", [:]) }
+    func nearbyForget() async throws { _ = try await request("DELETE", "/api/nearby/link") }
+    /// The sync key a newly linked device asks for, once it does.
+    func nearbyPair(_ device: String) async throws -> NearbyPair? { try await get("/api/nearby/pairs?device=\(q(device))") }
+
     func denyLink(_ id: String) async throws { _ = try await request("POST", "/api/link/requests/\(q(id))/deny") }
     func linkedDevices() async throws -> [LinkedDevice] { try await get("/api/link/devices") }
     func renameLinked(_ id: String, name: String) async throws {

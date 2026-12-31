@@ -366,10 +366,35 @@ struct LinkFromDeviceView: View {
     @State private var code: String?
     @State private var check: String?
     @State private var err = ""
+    /// Uses a server; otherwise it first looks for the other device itself.
+    @State private var manual: Bool?
+    /// This device had no library or server yet.
+    @State private var blank = false
 
     var body: some View {
-        if app.conn == nil {
+        if !(manual ?? (app.syncServer != nil || app.conn.map { $0.local != true } ?? false)) {
+            Backdrop {
+                Text("Get your profile from another device").font(.title.bold()).multilineTextAlignment(.center)
+                if app.conn != nil { NearbySync(fresh: true) }
+                FMButton(title: "My profile is on a server") { useServer() }
+                FMButton(title: "Cancel") {
+                    if blank { app.disconnect() }
+                    onCancel()
+                }
+            }
+            .task {
+                manual = false
+                guard app.conn == nil else { return }
+                blank = true
+                do { try await app.useThisDevice() } catch { useServer() }
+            }
+        } else if app.conn == nil {
             ConnectView()
+        } else if app.conn?.local == true && app.syncApi == nil {
+            NavigationStack {
+                Form { SyncServerPicker() }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } }
+            }
         } else {
             Backdrop {
                 Text("Get your profile from another device").font(.title.bold()).multilineTextAlignment(.center)
@@ -388,7 +413,7 @@ struct LinkFromDeviceView: View {
                 FMButton(title: "Cancel", action: onCancel)
                 Text("Shown as “\(sync.deviceName)” on your other devices.").font(.caption).foregroundStyle(pal.muted)
             }
-            .task(id: app.conn?.url) {
+            .task(id: app.syncConn?.url) {
                 do {
                     let (c, v, wait) = try await sync.startLinking()
                     code = c
@@ -400,24 +425,36 @@ struct LinkFromDeviceView: View {
             }
         }
     }
+
+    private func useServer() {
+        if blank { app.disconnect() }
+        manual = true
+    }
 }
 
-/// FluidMusic servers announcing themselves on this network.
+/// FluidMusic servers on this network. Choosing one fills in its address, or links to it with `onLink`.
 struct LanList: View {
     @Environment(\.pal) private var pal
     let lan: LanBrowser
     @Binding var url: String
+    var onLink: (() -> Void)?
+
+    private var servers: [NearbyDevice] { lan.found.filter { !$0.app && $0.reachable } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("On your network").font(.subheadline.bold())
                 Spacer()
-                if lan.state == .searching && lan.found.isEmpty { ProgressView() }
-                Button("Search again") { lan.start() }.font(.footnote.bold()).foregroundStyle(pal.accentInk)
+                if lan.state == .searching { ProgressView() } else {
+                    Button("Search again") { lan.start() }.font(.footnote.bold()).foregroundStyle(pal.accentInk)
+                }
             }
-            ForEach(lan.found) { f in
-                Button { url = f.url } label: {
+            ForEach(servers) { f in
+                Button {
+                    url = f.url
+                    onLink?()
+                } label: {
                     HStack {
                         Image(systemName: "server.rack")
                         VStack(alignment: .leading) {
@@ -430,19 +467,12 @@ struct LanList: View {
                     .padding(12).background(pal.ctl, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Use \(f.name), \(f.url)")
+                .accessibilityLabel(onLink == nil ? "Use \(f.name), \(f.url)" : "Link to \(f.name), \(f.url)")
             }
-            switch lan.state {
-            case .denied:
+            if lan.state == .denied {
                 Text("To find servers here, allow Local Network for FluidMusic in the Settings app.").font(.caption).foregroundStyle(pal.muted)
-            case .failed:
-                Text("Couldn’t search this network. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
-            default:
-                if lan.found.isEmpty && lan.state != .searching {
-                    Text("No servers found. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
-                } else if lan.found.isEmpty {
-                    Text("Looking for FluidMusic servers…").font(.caption).foregroundStyle(pal.muted)
-                }
+            } else if servers.isEmpty {
+                Text(lan.state == .searching ? "Looking for FluidMusic servers…" : "No servers found. Type the address instead.").font(.caption).foregroundStyle(pal.muted)
             }
         }
     }
