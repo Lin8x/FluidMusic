@@ -69,5 +69,5 @@ object PhoneChip : SecurityChip {
     }
 
     override fun seal(plain: ByteArray): ByteArray? = runCatching { SecureBox.seal(plain) }.getOrNull()
-    override fun open(sealed: ByteArray): ByteArray? = runCatching { SecureBox.open(sealed) }.getOrNull()
+    override fun unseal(sealed: ByteArray): ByteArray? = runCatching { SecureBox.open(sealed) }.getOrNull()
 }

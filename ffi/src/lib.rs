@@ -488,7 +488,8 @@ pub trait SecurityChip: Send + Sync {
     fn sign(&self, name: String, msg: Vec<u8>) -> Option<Vec<u8>>;
     fn forget(&self, name: String);
     fn seal(&self, plain: Vec<u8>) -> Option<Vec<u8>>;
-    fn open(&self, sealed: Vec<u8>) -> Option<Vec<u8>>;
+    // Not "open": that's a word of the Swift language.
+    fn unseal(&self, sealed: Vec<u8>) -> Option<Vec<u8>>;
 }
 
 struct FromApp(std::sync::Arc<dyn SecurityChip>);
@@ -507,7 +508,7 @@ impl gateway::Chip for FromApp {
         self.0.seal(plain.into())
     }
     fn open(&self, sealed: &[u8]) -> Option<Vec<u8>> {
-        self.0.open(sealed.into())
+        self.0.unseal(sealed.into())
     }
 }
 

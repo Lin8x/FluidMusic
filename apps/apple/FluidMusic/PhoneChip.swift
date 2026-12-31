@@ -35,7 +35,7 @@ final class PhoneChip: SecurityChip, @unchecked Sendable {
 
     func seal(plain: Data) -> Data? { fileKey(make: true).flatMap { try? AES.GCM.seal(plain, using: $0).combined } }
 
-    func open(sealed: Data) -> Data? {
+    func unseal(sealed: Data) -> Data? {
         guard let k = fileKey(make: false), let box = try? AES.GCM.SealedBox(combined: sealed) else { return nil }
         return try? AES.GCM.open(box, using: k)
     }
