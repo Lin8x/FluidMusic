@@ -934,7 +934,7 @@ struct PlaylistView: View {
     @State private var deleting = false
     /// Held on to here: once converted, the playlist is gone from the list.
     @State private var converting: Playlist?
-    @State private var picking: SongPick?
+    @State private var picking: PickedSong?
 
     var body: some View {
         ScrollView {
@@ -953,7 +953,7 @@ struct PlaylistView: View {
                         if !readOnly { FMButton(title: "Delete…", danger: true) { deleting = true } }
                     }
                     if p.online != nil { StillComing(list: p) }
-                    if p.online != nil, !readOnly, !app.inDecoy { ImportedSongs(list: p) { picking = SongPick(song: $0) } }
+                    if p.online != nil, !readOnly, !app.inDecoy { ImportedSongs(list: p) { picking = PickedSong(song: $0) } }
                     if let own {
                         EmbedWeb(src: own.src).frame(maxWidth: .infinity).frame(height: 460).clipShape(RoundedRectangle(cornerRadius: 12))
                     }
@@ -990,7 +990,7 @@ struct PlaylistView: View {
 
     private func fix(_ r: PlaylistRow) -> (() -> Void)? {
         guard let s = r.song else { return nil }
-        return { picking = SongPick(song: s) }
+        return { picking = PickedSong(song: s) }
     }
 
     private func remove(_ r: PlaylistRow) {
