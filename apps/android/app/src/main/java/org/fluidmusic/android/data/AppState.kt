@@ -1,5 +1,7 @@
 package org.fluidmusic.android.data
 
+import android.os.SystemClock
+import androidx.compose.runtime.mutableIntStateOf
 import android.content.Context
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -433,6 +435,29 @@ class AppState(private val ctx: Context) {
         if (profiles.firstOrNull { it.id == a.id }?.lock != null) unlocking = a.id
     }
 
+    /** After how many minutes away from the app it asks for the PIN or password again; 0 is never. On this device only. */
+    var lockAfter by mutableIntStateOf(readFile("lock-after")?.trim()?.toIntOrNull() ?: 5)
+        private set
+
+    fun changeLockAfter(minutes: Int) {
+        lockAfter = minutes
+        writeFile("lock-after", "$minutes")
+    }
+
+    private var leftAt: Long? = null
+
+    /** The app went out of sight. Sync and playback go on. */
+    fun left() {
+        leftAt = SystemClock.elapsedRealtime()
+    }
+
+    /** It's back: locks if it was away for too long. */
+    fun cameBack() {
+        val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
+        leftAt = null
+        if (away != null && asksAgain(away, lockAfter) && activeProfile?.lock != null) lockNow()
+    }
+
     fun switchProfile() {
         lockNow()
         unlocking = null
@@ -705,3 +730,6 @@ class AppState(private val ctx: Context) {
 
     suspend fun <T> io(f: suspend () -> T): T = withContext(Dispatchers.IO) { f() }
 }
+
+/** Whether [awayMs] is long enough to ask for the PIN or password again. */
+fun asksAgain(awayMs: Long, minutes: Int) = minutes > 0 && awayMs >= minutes * 60_000L

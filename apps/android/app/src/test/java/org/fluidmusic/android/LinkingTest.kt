@@ -18,10 +18,16 @@ import org.fluidmusic.android.data.keptKey
 import org.fluidmusic.android.data.newRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.fluidmusic.android.data.asksAgain
 import org.fluidmusic.android.data.x963
 import org.junit.Test
 
 class LinkingTest {
+    @Test
+    fun asksForThePinAgainOnlyAfterTheTimeSet() {
+        assertEquals(listOf(false, true, false), listOf(asksAgain(299_999, 5), asksAgain(300_000, 5), asksAgain(Long.MAX_VALUE, 0)))
+    }
+
     @Test
     fun aPublicPointIsAlways65Bytes() {
         val p = x963(java.math.BigInteger.ONE.toByteArray(), java.math.BigInteger("f".repeat(64), 16).toByteArray())

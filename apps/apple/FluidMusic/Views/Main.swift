@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(Player.self) private var player
     @Environment(\.colorScheme) private var scheme
     @State private var adding = false
+    @Environment(\.scenePhase) private var phase
     @State private var intro = !IntroState.seen
 
     var body: some View {
@@ -30,6 +31,9 @@ struct RootView: View {
         .tint(pal.accent)
         .preferredColorScheme(light ? .light : .dark)
         .onAppear { app.autoOpen() }
+        .onChange(of: phase) { _, p in
+            if p == .background { app.left() } else { app.cameBack() }
+        }
         .onChange(of: app.profiles.count) { _, _ in if !adding { app.autoOpen() } }
         .onChange(of: app.active?.id) { _, id in if id != nil { adding = false } }
         // Decoy mode (real or preview) only keeps decoy songs in the queue.

@@ -351,6 +351,27 @@ export function lockNow(): void {
   });
 }
 
+/** After how many minutes out of sight it asks for the PIN or password again; 0 is never. On this device only. */
+export const lockAfter = signal<number>(loadJson<number>('fm.lockAfter', 5));
+export function setLockAfter(minutes: number): void {
+  lockAfter.value = minutes;
+  saveJson('fm.lockAfter', minutes);
+}
+
+/** Locks when the window comes back after being hidden for too long. Until then sync goes on. */
+export function startAutoLock(): () => void {
+  let left: number | null = null;
+  const look = () => {
+    if (document.hidden) return void (left ??= Date.now());
+    const away = left === null ? 0 : Date.now() - left;
+    left = null;
+    const a = active.value;
+    if (a && activeLockKind(a.id) && lockAfter.value > 0 && away >= lockAfter.value * 60_000) lockNow();
+  };
+  document.addEventListener('visibilitychange', look);
+  return () => document.removeEventListener('visibilitychange', look);
+}
+
 function activeLockKind(id: string): V.LockKind | null {
   return profiles.value.find((p) => p.id === id)?.lock ?? null;
 }

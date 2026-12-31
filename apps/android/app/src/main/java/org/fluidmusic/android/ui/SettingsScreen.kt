@@ -301,6 +301,8 @@ private fun ProfileSection() {
     ) { Btn("Remove", danger = true, enabled = app.profiles.size > 1) { app.removeActiveProfile() } }
 }
 
+private val LOCK_AFTER = mapOf(1 to "1 min", 5 to "5 min", 60 to "1 hour", 0 to "Never")
+
 @Composable
 private fun LockSection() {
     val app = LocalApp.current
@@ -364,6 +366,9 @@ private fun LockSection() {
             }
         }
         Muted("Playback keeps going while locked.", modifier = Modifier.padding(top = 6.dp))
+        SetRow("Ask again after", "How long FluidMusic stays open after you leave it.") {
+            Seg(LOCK_AFTER.values.toList(), LOCK_AFTER[app.lockAfter] ?: LOCK_AFTER.getValue(5)) { v -> app.changeLockAfter(LOCK_AFTER.entries.first { it.value == v }.key) }
+        }
         if (!LocalTv.current) FingerprintSetting(p.id, kind = p.lock, rev = rev) { rev++ }
     }
     Spacer(Modifier.height(16.dp))

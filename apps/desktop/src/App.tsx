@@ -33,7 +33,7 @@ import './lib/listening';
 import './lib/videos';
 import { startFollowChecks } from './lib/following';
 import { startReconnecting } from './lib/net';
-import { exitPreview, inDecoy, active } from './lib/profiles';
+import { exitPreview, inDecoy, active, startAutoLock } from './lib/profiles';
 import { initMediaSession, nextTrack, prevTrack, toggle } from './lib/player';
 import { back, conn, forward, overlay, prefersLight, refreshLibrary, route, scrollOf, settings } from './lib/store';
 import { isLight, themeVars } from './lib/theme';
@@ -104,6 +104,7 @@ export function App() {
     if (conn.value) void refreshLibrary();
     startFollowChecks();
     const stopReconnecting = startReconnecting();
+    const stopAutoLock = startAutoLock();
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
@@ -123,6 +124,7 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => {
       stopReconnecting();
+      stopAutoLock();
       window.removeEventListener('keydown', onKey);
     };
   }, []);

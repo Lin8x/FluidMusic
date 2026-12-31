@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { initVault } from './vault';
@@ -162,5 +162,36 @@ describe('profiles', { timeout: 30_000 }, () => {
     undo();
     undo();
     expect(P.data.value.playlists).toEqual(before);
+  });
+});
+
+describe('locking after a while away', () => {
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const awayFor = (min: number) => {
+    const now = vi.spyOn(Date, 'now');
+    const t = 1_800_000_000_000;
+    now.mockReturnValue(t);
+    hide(true);
+    now.mockReturnValue(t + min * 60_000);
+    hide(false);
+    now.mockRestore();
+    return P.active.value === null;
+  };
+
+  it('asks again only with a lock, and only after the time set', () => {
+    const stop = P.startAutoLock();
+    P.setLockAfter(5);
+    P.createProfile({ name: 'A', color: '#5E5CE6', photo: null, lock: null });
+    expect(awayFor(600)).toBe(false);
+    P.setLock({ kind: 'pin', secret: '2468' });
+    expect(awayFor(4)).toBe(false);
+    expect(awayFor(5)).toBe(true);
+    P.unlock(P.unlocking.value!, '2468');
+    P.setLockAfter(0);
+    expect(awayFor(600)).toBe(false);
+    stop();
   });
 });
