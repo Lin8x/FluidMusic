@@ -16,3 +16,22 @@ export function confirmItsYou(): Promise<boolean> {
   });
   return open;
 }
+
+type Send = (password: string, code: string) => Promise<void>;
+/** The same for a browser away from home: it needs the password and a new code. */
+export const signingAgain = signal<{ send: Send; done: (ok: boolean) => void } | null>(null);
+
+let openAgain: Promise<boolean> | null = null;
+export function signInAgain(send: Send): Promise<boolean> {
+  openAgain ??= new Promise<boolean>((done) => {
+    signingAgain.value = {
+      send,
+      done: (ok) => {
+        signingAgain.value = null;
+        openAgain = null;
+        done(ok);
+      },
+    };
+  });
+  return openAgain;
+}

@@ -262,6 +262,8 @@ async function refreshLibraryNow(quiet: boolean): Promise<void> {
 export function disconnect(): void {
   // The device's key goes too; the server's list still has it until it's removed there.
   if (conn.value?.linked) void forgetLink().catch(() => undefined);
+  // A signed-in browser's token ends on the server too.
+  if (me.value?.expires_at) void api.value?.signOut().catch(() => undefined);
   conn.value = null;
   usingBackup.value = null;
   health.value = null;

@@ -18,13 +18,13 @@ pub enum Role {
 }
 
 impl Role {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Role::Admin => "admin",
             Role::Listener => "listener",
         }
     }
-    fn parse(s: &str) -> Option<Self> {
+    pub(crate) fn parse(s: &str) -> Option<Self> {
         match s {
             "admin" => Some(Role::Admin),
             "listener" => Some(Role::Listener),
@@ -41,9 +41,24 @@ pub struct TokenInfo {
     pub role: Role,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
+    /// Set for a browser someone signed in to with a password and a code: when
+    /// it has to sign in again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
+    /// When that person last proved it's them.
+    #[serde(skip)]
+    pub proved_at: Option<i64>,
 }
 
-const MIGRATIONS: &[&str] = &[r#"
+impl TokenInfo {
+    /// A signed-in browser, not a device's own token.
+    pub fn is_browser(&self) -> bool {
+        self.expires_at.is_some()
+    }
+}
+
+const MIGRATIONS: &[&str] = &[
+    r#"
     CREATE TABLE tokens (
         id           INTEGER PRIMARY KEY,
         name         TEXT NOT NULL,
@@ -52,7 +67,27 @@ const MIGRATIONS: &[&str] = &[r#"
         created_at   INTEGER NOT NULL,
         last_used_at INTEGER
     );
-"#];
+"#,
+    // People who sign in from a browser (see `signin.rs`), and the tokens
+    // their browsers hold.
+    r#"
+    CREATE TABLE people (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        role       TEXT NOT NULL,
+        password   TEXT NOT NULL,
+        secret     TEXT NOT NULL,
+        ready      INTEGER NOT NULL DEFAULT 0,
+        used_step  INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    );
+    ALTER TABLE tokens ADD COLUMN person INTEGER REFERENCES people(id);
+    ALTER TABLE tokens ADD COLUMN expires_at INTEGER;
+    ALTER TABLE tokens ADD COLUMN proved_at INTEGER;
+"#,
+];
+
+const COLUMNS: &str = "id, name, role, created_at, last_used_at, expires_at, proved_at";
 
 pub(crate) fn migrate(conn: &mut Connection, migrations: &[&str]) -> rusqlite::Result<()> {
     let current: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -69,13 +104,13 @@ pub(crate) fn migrate(conn: &mut Connection, migrations: &[&str]) -> rusqlite::R
     Ok(())
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-fn hash(token: &str) -> String {
+pub(crate) fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
@@ -88,7 +123,7 @@ pub fn generate_token() -> String {
 
 /// The token store, in the server database.
 pub struct Tokens {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl Tokens {
@@ -120,6 +155,8 @@ impl Tokens {
             role,
             created_at,
             last_used_at: None,
+            expires_at: None,
+            proved_at: None,
         };
         Ok((info, secret))
     }
@@ -130,8 +167,11 @@ impl Tokens {
         let found = self
             .conn
             .query_row(
-                "SELECT id, name, role, created_at, last_used_at FROM tokens WHERE hash = ?1",
-                [&h],
+                &format!(
+                    "SELECT {COLUMNS} FROM tokens
+                     WHERE hash = ?1 AND (expires_at IS NULL OR expires_at > ?2)"
+                ),
+                params![h, now()],
                 row_to_info,
             )
             .optional()?
@@ -146,10 +186,11 @@ impl Tokens {
     }
 
     pub fn list(&self) -> rusqlite::Result<Vec<TokenInfo>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, role, created_at, last_used_at FROM tokens ORDER BY id")?;
-        let rows = stmt.query_map([], row_to_info)?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM tokens
+                 WHERE expires_at IS NULL OR expires_at > ?1 ORDER BY id"
+        ))?;
+        let rows = stmt.query_map([now()], row_to_info)?;
         rows.filter_map(|r| r.transpose()).collect()
     }
 
@@ -180,6 +221,8 @@ fn row_to_info(r: &rusqlite::Row<'_>) -> rusqlite::Result<Option<TokenInfo>> {
         role,
         created_at: r.get(3)?,
         last_used_at: r.get(4)?,
+        expires_at: r.get(5)?,
+        proved_at: r.get(6)?,
     }))
 }
 

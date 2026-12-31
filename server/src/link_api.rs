@@ -99,6 +99,8 @@ impl Peer {
             },
             created_at: 0,
             last_used_at: None,
+            expires_at: None,
+            proved_at: None,
         }
     }
 }
@@ -274,7 +276,7 @@ fn allowed(p: Permission, method: &Method, path: &str) -> bool {
 
 /// Calls that need the person there: a fingerprint, face or PIN just now.
 /// Anything that deletes counts unless it's listed as harmless.
-fn risky(method: &Method, path: &str) -> bool {
+pub(crate) fn risky(method: &Method, path: &str) -> bool {
     let path = path.strip_prefix("/api/").unwrap_or(path);
     let first = path.split('/').next().unwrap_or_default();
     if method == Method::GET {
@@ -288,7 +290,7 @@ fn risky(method: &Method, path: &str) -> bool {
     }
     match first {
         // Admin: access, where the music is, code that runs on the server.
-        "tokens" | "libraries" | "targets" | "plugins" | "server" => true,
+        "tokens" | "signins" | "libraries" | "targets" | "plugins" | "server" => true,
         // The way in from outside. Checking and testing change nothing.
         "away" => matches!(path, "away/cloudflare/start" | "away/ways"),
         "tracks" => path == "tracks/delete",
@@ -394,7 +396,7 @@ async fn guard(State(s): State<Session>, req: Request, next: Next) -> Response {
 }
 
 /// A risky call in plain words, or `None` if it writes its own line.
-fn in_words(method: &Method, path: &str) -> Option<&'static str> {
+pub(crate) fn in_words(method: &Method, path: &str) -> Option<&'static str> {
     let path = path.strip_prefix("/api/").unwrap_or(path);
     let first = path.split('/').next().unwrap_or_default();
     let delete = method == Method::DELETE;
@@ -411,6 +413,7 @@ fn in_words(method: &Method, path: &str) -> Option<&'static str> {
         "backups" => "deleted a backup",
         "tokens" if delete => "removed someone's access",
         "tokens" => "gave someone access",
+        "signins" => "changed who can sign in from a browser",
         "libraries" => "changed the music folders",
         "targets" => "changed where backups go",
         "plugins" => "changed the plugins",
@@ -661,7 +664,7 @@ async fn new_code(_: Keeper, State(s): State<AppState>) -> ApiResult<impl IntoRe
 }
 
 /// The QR code as rows of 1 (dark) and 0, so no app needs its own encoder.
-fn qr_rows(text: &str) -> Vec<String> {
+pub(crate) fn qr_rows(text: &str) -> Vec<String> {
     let Ok(q) = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L) else {
         return vec![];
     };

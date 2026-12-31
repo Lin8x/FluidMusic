@@ -1,7 +1,7 @@
 // Client for the fluidmusic-server HTTP API.
 import type { NearbyDevice } from "./nearby";
 import type { AwayLeft, AwayRows, AwayState, Guide, WayKind } from "./away";
-import { confirmItsYou } from './confirm';
+import { confirmItsYou, signInAgain } from './confirm';
 
 /** A song found on YouTube, Spotify or SoundCloud. */
 export interface ExternalHit {
@@ -797,12 +797,25 @@ export interface Health {
   version: string;
   onion_address: string | null;
   transcoding: boolean;
+  /** Someone can sign in from a browser here. */
+  signin?: boolean;
 }
 
 export interface Me {
   id: number;
   name: string;
   role: "admin" | "listener";
+  /** Set when this browser signed in with a password and a code. */
+  expires_at?: number;
+}
+
+/** Someone who signs in from a browser. */
+export interface BrowserPerson {
+  id: number;
+  name: string;
+  role: "admin" | "listener";
+  /** How many browsers they're signed in on. */
+  browsers: number;
 }
 
 export interface TokenInfo {
@@ -811,6 +824,7 @@ export interface TokenInfo {
   role: "admin" | "listener";
   created_at: number;
   last_used_at: number | null;
+  expires_at?: number;
 }
 
 export interface SyncDevice {
@@ -960,6 +974,13 @@ export class Api {
       if (await confirmItsYou()) return this.req<T>(method, path, body, true);
       throw new ApiError(428, "Cancelled");
     }
+    // Signed in from a browser, away from home: the password and a new code again.
+    if (resp.status === 428 && !this.conn.linked && !confirmed) {
+      const send = (password: string, code: string) =>
+        this.req<void>("POST", "/api/signin/again", { password, code }, true);
+      if (await signInAgain(send)) return this.req<T>(method, path, body, true);
+      throw new ApiError(428, "Cancelled");
+    }
     if (!resp.ok) {
       let msg = resp.statusText || "Request failed";
       try {
@@ -1075,6 +1096,16 @@ export class Api {
   /** What other linked devices did away from home, told to this one once. */
   linkNews = () => this.req<LinkEvent[]>("POST", "/api/link/news", {});
 
+  /** Signs in from a browser; the answer's token ends after 30 days. */
+  signIn = (name: string, password: string, code: string) =>
+    this.req<{ token: string }>("POST", "/api/signin", { name, password, code });
+  signOut = () => this.req<void>("POST", "/api/signin/out");
+  browserPeople = () => this.req<{ people: BrowserPerson[]; away: boolean }>("GET", "/api/signins");
+  addBrowserPerson = (name: string, password: string, admin: boolean) =>
+    this.req<{ id: number; secret: string; qr_rows: string[] }>("POST", "/api/signins", { name, password, admin });
+  /** The first code from their authenticator app turns the sign-in on. */
+  readyBrowserPerson = (id: number, code: string) => this.req<void>("POST", `/api/signins/${id}/ready`, { code });
+  removeBrowserPerson = (id: number) => this.req<void>("DELETE", `/api/signins/${id}`);
   revokeToken = (id: number) => this.req<void>("DELETE", `/api/tokens/${id}`);
 
   // ---------- sync ----------

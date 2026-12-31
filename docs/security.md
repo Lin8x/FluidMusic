@@ -48,12 +48,39 @@ tables below mark what's done.
 | The apps using the channel | The server, its command line, server-to-server copying and linked computer, Android, iPhone and iPad apps use it. The web page and apps that haven't been linked still connect with a token, so for them the provider can read traffic as described below. On a computer the app's keys are in a file only its user can read. "Confirm it's you" asks for a fingerprint or face if the profile uses one, or its PIN or password (just a yes, without any) |
 | Personal root key (SLH-DSA + Ed25519) that approves devices | Built and tested in `link/`, and the server checks it, but no app uses one. Devices are approved with the server's own key, after someone says yes on a linked device or on the server. The recovery words below don't approve devices |
 | Presence keys in hardware, and hardware keys on computers (TPM, Secure Enclave) | The key behind "Confirm it's you" isn't tied to the phone's own fingerprint check yet; it's in the encrypted link file. Computers and servers use a key file only their own user can read, shown as "Software key" |
-| Passkeys and TOTP for browser sign-in; stricter checks for risky actions from remote | Not started |
+| Passkeys for browser sign-in | Not started. A browser signs in with a password and an authenticator code instead (see [Signing in from a browser](#signing-in-from-a-browser)) |
+| Asking again before risky actions with a plain token | A device's own token (`fm_…`) from away isn't asked again, so scripts made earlier keep working. Linked devices and signed-in browsers are. Link your devices, and remove the tokens you don't use |
 | "Connect away from home" on a TV | A TV uses what is set up, but the setup itself is on the desktop app, the web page, Android phones and tablets, iPhone and iPad, and `fluidmusic-server away` |
 | A gate with other providers (Access service tokens, Pangolin rules, forward-auth) | Not started. Without a gate, the server itself turns away every device you didn't link |
 | Trying the Cloudflare easy setup on a real account | Not done yet. It was built from Cloudflare's documentation and its own client library, and tested against a stand-in for its API and its edge |
 | TLS 1.3 in the server itself | The server speaks plain HTTP; TLS 1.3 comes from your proxy or tunnel |
 | Self-update through a socket proxy that allows only pull and restart | Not started. Until then, don't mount the Docker socket; update with `docker compose pull && docker compose up -d` |
+
+## Signing in from a browser
+
+The apps have their own key. A browser can't keep one as safely, so on the web
+page a person signs in with a name, a password and a 6-digit code from an
+authenticator app. An admin adds people in Settings › Server › Signing in from
+a browser.
+
+- Passwords are stored as Argon2id hashes. The authenticator secret is shown
+  once, then stored encrypted with a key in the server's key file.
+- Codes follow RFC 6238 (`totp-rs`): each works once, for its own 30 seconds
+  and the ones just before and after. SHA-1 is used because it's what every
+  authenticator app reads.
+- After 10 wrong tries a name waits 15 minutes, from any address. Someone who
+  knows your name could use that to keep you from signing in with a password;
+  apps and browsers that are signed in already keep working.
+- A browser stays signed in for 30 days. Away from home, risky actions ask for
+  the password and a new code if that was over 5 minutes ago, and your linked
+  devices are told about them.
+- Removing a person signs out all their browsers.
+- A server restored from a backup without a password doesn't have the key
+  file, so people have to be added again.
+
+This doesn't change what a tunnel provider can see: it can still read what a
+browser sends, including the password (see below). For anything sensitive, use
+an app.
 
 ## Against whom
 

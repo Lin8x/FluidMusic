@@ -40,6 +40,7 @@ pub mod players;
 pub mod playlist_albums;
 pub mod plugins;
 pub mod ratelimit;
+pub mod signin;
 pub mod source;
 pub mod state;
 pub mod stream;
@@ -86,6 +87,7 @@ fn build(state: AppState, web: bool) -> Router {
                 .merge(watch::router())
                 .merge(link_api::router())
                 .merge(away::router())
+                .merge(signin::router())
                 .merge(nearby::router())
                 .merge(ops::api_router())
                 // API answers are never cached by a proxy or the browser.
@@ -120,9 +122,12 @@ async fn no_store(mut res: axum::response::Response) -> axum::response::Response
 /// remote, whatever its headers say, and `/metrics` isn't served.
 pub fn app_for(state: AppState, listener: trust::Listener) -> Router {
     let web = !listener.is_remote() || state.inner.config.remote_web;
+    let notes = state.clone();
     let mut r = build(state, web);
     if listener.is_remote() {
-        r = r.layer(axum::middleware::from_fn(remote_only_public));
+        r = r
+            .layer(axum::middleware::from_fn_with_state(notes, signin::note))
+            .layer(axum::middleware::from_fn(remote_only_public));
     }
     r.layer(axum::Extension(listener))
 }

@@ -8843,3 +8843,9 @@ kbd {
   background: var(--card);
   border-color: var(--line2);
 }
+.signin-admin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
