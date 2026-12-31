@@ -21,6 +21,13 @@ struct LinkedDevice: Codable, Identifiable, Equatable {
 }
 
 /// A device waiting for approval; `digits` must be the same on its screen.
+/// Something another device did away from home.
+struct LinkEvent: Codable, Equatable {
+    let at: Int64
+    let who: String
+    let what: String
+}
+
 struct LinkRequest: Codable, Identifiable, Equatable {
     let id: String
     let name: String

@@ -110,6 +110,27 @@ struct LinkThisDevice: View {
     }
 }
 
+/// Says what other devices did away from home.
+struct LinkNewsView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Array(app.linkNews.enumerated()), id: \.offset) { _, n in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(n.who) \(n.what)")
+                        Text(ago(n.at)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } footer: { Text("If that wasn’t you, open Settings › Server › Linked devices and remove that device.") }
+        }
+        .navigationTitle("Done away from home")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { app.linkNews = [] } } }
+    }
+}
+
 // MARK: - Linked devices
 
 /// Settings › Server, for admins and linked devices with the full app.

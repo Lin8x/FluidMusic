@@ -287,6 +287,7 @@ fun Shell(sync: Sync, backups: Backups) {
     UpdateDialog()
     ConfirmYouHost()
     LinkWatch()
+    LinkNews()
     LocalNetworkWatch()
     DeleteHost()
     HideHost()

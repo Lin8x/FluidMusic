@@ -146,8 +146,12 @@ struct MainView: View {
         .foregroundStyle(pal.ink)
         // Out of reach: keeps trying while the app is on screen, and at once when the internet is back.
         .task(id: "link-\(Net.shared.internet)-\(phase == .active)") {
-            if phase == .active { await app.wakeLink() }
+            guard phase == .active else { return }
+            await app.wakeLink()
+            // Servers from before this, and devices without the full app, have none.
+            if app.conn?.linked == true { app.linkNews += (try? await app.api?.linkNews()) ?? [] }
         }
+        .sheet(isPresented: Binding(get: { !app.linkNews.isEmpty }, set: { if !$0 { app.linkNews = [] } })) { NavigationStack { LinkNewsView() } }
         .task(id: "\(app.status == .offline)-\(Net.shared.internet)-\(phase == .active)") {
             guard app.status == .offline, phase == .active else { return }
             var tries = 0

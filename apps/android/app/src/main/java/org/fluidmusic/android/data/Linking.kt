@@ -32,6 +32,10 @@ data class LinkedDevice(
 )
 
 /** A device waiting for approval; [digits] must be the same on its screen. */
+/** Something another device did away from home. */
+@Serializable
+data class LinkEvent(val at: Long, val who: String, val what: String)
+
 @Serializable
 data class LinkRequest(val id: String, val name: String, val kind: String, val wants: String, val digits: String)
 

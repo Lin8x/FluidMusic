@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { errText } from '../components/InfoPanel';
 import { NearbyServers } from '../components/NearbyServers';
 import { Group, Row, Toggle } from '../components/SettingsUi';
-import type { LinkCode, LinkPermission, LinkRequest, LinkedDevice, ServerConn } from '../lib/api';
+import type { LinkCode, LinkEvent, LinkPermission, LinkRequest, LinkedDevice, ServerConn } from '../lib/api';
 import { formatAgo } from '../lib/format';
 import { t } from '../lib/i18n';
 import { beginLink, canLink, connection, deviceName, finishLink, openLinked, setNeverPublic, testConnection, upgradeLink, type Connection, type TestRow } from '../lib/linking';
@@ -371,6 +371,40 @@ export function LinkedDevices() {
       {open && <DeviceSheet d={open} mine={open.id === mine} onClose={() => setOpen(null)} onChange={() => void load()} />}
       {adding && <LinkADevice onClose={() => setAdding(false)} onLinked={() => void load()} />}
     </div>
+  );
+}
+
+/** Says what other devices did away from home, when the app opens and when its window comes back. */
+export function LinkNews() {
+  const [news, setNews] = useState<LinkEvent[]>([]);
+  const c = conn.value;
+  useEffect(() => {
+    if (!c?.linked) return;
+    // Servers from before this, and devices without the full app, have none.
+    const look = () => void api.value?.linkNews().then((n) => n.length && setNews((old) => [...old, ...n]), () => undefined);
+    look();
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [c?.url]);
+  if (!news.length) return null;
+  const close = () => setNews([]);
+  return (
+    <Sheet title={t('link.news')} onClose={close}>
+      <ul class="link-rows">
+        {news.map((n) => (
+          <li>
+            <div>
+              <b>{t('link.newsLine', { who: n.who, what: n.what })}</b>
+              <small class="muted">{ago(n.at)}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p class="muted">{t('link.newsWhy')}</p>
+      <button class="b btn wide primary" onClick={close}>
+        {t('link.done')}
+      </button>
+    </Sheet>
   );
 }
 

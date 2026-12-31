@@ -65,6 +65,7 @@ pub fn router() -> Router<AppState> {
         .route("/link/removed", get(removed))
         .route("/link/root", put(set_root))
         .route("/link/events", get(events))
+        .route("/link/news", post(news))
         // A linked device passing on a new device's request.
         .merge(asking())
 }
@@ -360,7 +361,14 @@ async fn guard(State(s): State<Session>, req: Request, next: Next) -> Response {
             );
         }
     }
-    let what = format!("{} {}", parts.method, path);
+    let what = in_words(&parts.method, &path);
+    let away = risky && s.on.is_remote();
+    let l = s.links.clone();
+    let since = match away {
+        true => blocking(move || l.last_event()).await.unwrap_or(i64::MAX),
+        false => 0,
+    };
+    let (id, name) = (device.id.clone(), device.name.clone());
     parts.extensions.insert(Peer {
         id: device.id,
         name: device.name.clone(),
@@ -369,12 +377,48 @@ async fn guard(State(s): State<Session>, req: Request, next: Next) -> Response {
     let res = next
         .run(Request::from_parts(parts, checked(body, digest)))
         .await;
-    // Linking calls write their own, clearer line.
-    if risky && s.on.is_remote() && res.status().is_success() && !path.starts_with("/api/link/") {
+    if away && res.status().is_success() {
         let l = s.links.clone();
-        let _ = blocking(move || l.record(&device.name, &format!("away from home: {what}"))).await;
+        let note = blocking(move || {
+            // Linking and setting up an address write their own, clearer line.
+            if let Some(w) = what {
+                l.record(&name, w)?;
+            }
+            l.was_away(&id, &name, since)
+        });
+        if note.await.is_err() {
+            tracing::warn!("couldn't note what a device did away from home");
+        }
     }
     res
+}
+
+/// A risky call in plain words, or `None` if it writes its own line.
+fn in_words(method: &Method, path: &str) -> Option<&'static str> {
+    let path = path.strip_prefix("/api/").unwrap_or(path);
+    let first = path.split('/').next().unwrap_or_default();
+    let delete = method == Method::DELETE;
+    Some(match first {
+        "link" => match path {
+            "link/code" => "made a code to link a device",
+            "link/root" => "set up recovery words",
+            _ => return None,
+        },
+        "away" => return None,
+        "tracks" | "deleted" => "deleted songs",
+        "playlists" => "deleted a playlist",
+        "sync" => "deleted synced data",
+        "backups" => "deleted a backup",
+        "tokens" if delete => "removed someone's access",
+        "tokens" => "gave someone access",
+        "libraries" => "changed the music folders",
+        "targets" => "changed where backups go",
+        "plugins" => "changed the plugins",
+        "server" => "changed the server",
+        "downloads" => "changed the downloader",
+        _ if delete => "deleted something",
+        _ => "changed a setting",
+    })
 }
 
 /// The body, failing at its end if it isn't the one that was signed.
@@ -736,6 +780,15 @@ async fn set_root(
     let l = s.links()?;
     blocking(move || l.set_root(&b.key)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What other devices did away from home since this one last asked.
+async fn news(k: Keeper, State(s): State<AppState>) -> ApiResult<Json<Vec<Event>>> {
+    let Keeper::Device(p) = k else {
+        return Err(ApiError::forbidden());
+    };
+    let l = s.links()?;
+    Ok(Json(blocking(move || l.news(&p.id)).await?))
 }
 
 async fn events(_: Keeper, State(s): State<AppState>) -> ApiResult<Json<Vec<Event>>> {

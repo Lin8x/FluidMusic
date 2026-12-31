@@ -504,6 +504,9 @@
     <string name="link_add">Link a device</string>
     <string name="link_thisDevice">This device</string>
     <string name="link_lastSeen">last seen %1$s</string>
+    <string name="link_news">Done away from home</string>
+    <string name="link_newsLine">%1$s %2$s</string>
+    <string name="link_newsWhy">If that wasn’t you, open Settings › Server › Linked devices and remove that device.</string>
     <string name="link_full">The full app</string>
     <string name="link_listen">Browse and play</string>
     <string name="link_sync">Sync data and backups</string>

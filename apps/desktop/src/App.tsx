@@ -15,6 +15,7 @@ import { YourLibrary } from './views/YourLibrary';
 import { HiddenPage } from './views/Hidden';
 import { SettingsPage } from './views/Settings';
 import { ConfirmYou } from './components/ConfirmYou';
+import { LinkNews } from './views/LinkedDevices';
 import { Connect } from './views/Connect';
 import { FolderSetup } from './views/FolderSetup';
 import { folderSetupPending } from './lib/sources';
@@ -196,6 +197,7 @@ function Main({ menuOpen, setMenuOpen }: { menuOpen: boolean; setMenuOpen: (v: b
       <LyricsTools />
       <DeleteSong />
       <ConfirmYou />
+      <LinkNews />
       <PlaylistToAlbum />
       <Toast />
     </div>

@@ -772,6 +772,8 @@ final class AppModel {
 
     // MARK: toasts
 
+    /// What other devices did away from home, until it's read.
+    var linkNews: [LinkEvent] = []
     var toast: String?
     /// Set when what the toast says can be undone.
     private(set) var toastUndo: (() -> Void)?

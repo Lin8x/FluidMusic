@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -45,6 +48,7 @@ import org.fluidmusic.android.data.ConfirmYou
 import org.fluidmusic.android.data.Fingerprint
 import org.fluidmusic.android.data.LinkCode
 import org.fluidmusic.android.data.LinkConnection
+import org.fluidmusic.android.data.LinkEvent
 import org.fluidmusic.android.data.LinkRequest
 import org.fluidmusic.android.data.LinkTest
 import org.fluidmusic.android.data.LinkedDevice
@@ -204,6 +208,32 @@ fun LinkWatch() {
     val app = LocalApp.current
     LaunchedEffect(Net.internet, app.conn?.url) {
         if (app.conn?.linked == true) runCatching { app.api?.recheckRoutes() }
+    }
+}
+
+/** Says what other devices did away from home, each time the app is opened. */
+@Composable
+fun LinkNews() {
+    val app = LocalApp.current
+    val screen = LocalLifecycleOwner.current.lifecycle
+    var news by remember { mutableStateOf<List<LinkEvent>>(emptyList()) }
+    LaunchedEffect(app.conn?.url) {
+        if (app.conn?.linked != true) return@LaunchedEffect
+        screen.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Servers from before this, and devices without the full app, have none.
+            news = news + (runCatching { app.api?.linkNews() }.getOrNull() ?: emptyList())
+        }
+    }
+    if (news.isEmpty()) return
+    val close = { news = emptyList() }
+    Sheet(stringResource(R.string.link_news), close, yes = stringResource(R.string.link_done) to close) {
+        news.forEach { n ->
+            Column {
+                T(stringResource(R.string.link_newsLine, n.who, n.what), 15.sp, FontWeight.SemiBold)
+                Muted(ago(n.at), 12.sp)
+            }
+        }
+        Muted(stringResource(R.string.link_newsWhy))
     }
 }
 
