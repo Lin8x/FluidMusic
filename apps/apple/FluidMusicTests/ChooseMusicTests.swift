@@ -57,7 +57,7 @@ final class ChooseMusicTests: XCTestCase {
     func testPutsRemovedSongsBackInTheirPlaces() {
         let songs = ["a", "b", "c", "d"].map { OnlineSong(url: "none:\($0)", title: $0) }
         let found = OnlineSong(url: "https://www.youtube.com/watch?v=abc_DEF-123", title: "b")
-        XCTAssertEqual(putBack(songs, [songs[0], songs[2]], [found, songs[3]]), [songs[0], found, songs[2], songs[3]])
+        XCTAssertEqual(restored(songs, [songs[0], songs[2]], [found, songs[3]]), [songs[0], found, songs[2], songs[3]])
         let here = OnlineSong(url: found.url, title: "e", key: "s|1")
         let p = Playlist(id: "p", name: "P", online: OnlineList(url: "import:p", server: "s", songs: [songs[0], found, here]))
         XCTAssertEqual(toSave(p), [SongToGet(title: "b", url: found.url)])

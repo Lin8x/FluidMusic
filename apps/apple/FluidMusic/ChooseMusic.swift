@@ -186,7 +186,7 @@ func missingSongs(_ songs: [OnlineSong], _ words: String = "", sort: MissingSort
 }
 
 /// `gone` back where they were in `old`, among the songs there are `now`; those may have changed meanwhile.
-func putBack(_ old: [OnlineSong], _ gone: Set<OnlineSong>, _ now: [OnlineSong]) -> [OnlineSong] {
+func restored(_ old: [OnlineSong], _ gone: Set<OnlineSong>, _ now: [OnlineSong]) -> [OnlineSong] {
     var rest = now[...]
     let back = old.compactMap { s in gone.contains(s) ? s : rest.popFirst() }
     return back + rest
@@ -206,7 +206,7 @@ extension AppModel {
         let gone = Set(songs)
         let old = viewData.playlists.first(where: { $0.id == id })?.online?.songs ?? []
         editSongs(id) { l in l.removeAll { gone.contains($0) } }
-        return { self.editSongs(id) { l in l = putBack(old, gone, l) } }
+        return { self.editSongs(id) { l in l = restored(old, gone, l) } }
     }
 
     /// Takes one song out of a playlist, and returns what puts it back in its place.
