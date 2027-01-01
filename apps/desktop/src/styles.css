@@ -3956,6 +3956,13 @@ kbd {
   flex-direction: column;
   gap: 10px;
   outline: none;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Timing uses the whole height the window allows, so more lines fit. */
+.lyr-modal:has(.lyr-timing) {
+  height: 84vh;
 }
 
 .lyr-ctl {
@@ -3971,7 +3978,9 @@ kbd {
 }
 
 .lyr-rows {
-  max-height: 42vh;
+  position: relative;
+  flex: 1;
+  min-height: 140px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -3988,6 +3997,15 @@ kbd {
 
 .lyr-row.on {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* The line being sung now, while it plays. */
+.lyr-row.sung {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.lyr-row.sung .lyr-row-text {
+  font-weight: 700;
 }
 
 .lyr-t {
