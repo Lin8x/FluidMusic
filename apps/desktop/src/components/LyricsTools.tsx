@@ -294,9 +294,27 @@ function Editor({ tr, text, from }: { tr: Track; text: string; from?: string }) 
   };
   const finalText = () => (mode === 'words' ? words : fromEditLines(lines));
 
+  // The line being sung now, from the times so far (-1 before the first).
+  const pos = position.value;
+  let sung = -1;
+  lines.forEach((l, i) => {
+    if (l.t !== null && l.t <= pos && (sung < 0 || (lines[sung].t ?? 0) <= l.t)) sung = i;
+  });
+  // Follow along by itself: the line to time next, or, once it has a time
+  // (checking times, or after Time automatically), the line being sung. It
+  // sits near the top so the lines coming up are in view. Scrolling the list
+  // yourself pauses this for a few seconds.
+  const follow = cur < lines.length && lines[cur].t === null ? cur : playing.value && sung >= 0 ? sung : cur;
+  const heldUntil = useRef(0);
+  const hold = () => (heldUntil.current = Date.now() + 4000);
   useEffect(() => {
-    list.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`)?.scrollIntoView({ block: 'center' });
-  }, [cur, mode]);
+    const box = list.current;
+    if (!box || Date.now() < heldUntil.current) return;
+    const row = box.querySelector<HTMLElement>(`[data-i="${follow}"]`) ?? box.querySelector<HTMLElement>('.lyr-done');
+    if (!row) return;
+    const top = row.offsetTop - box.clientHeight * 0.3;
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, [follow, mode, lines.length]);
 
   const setTime = (i: number, tm: number | null) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, t: tm } : l)));
   // Stamps the line being sung now (a little early, for reaction time) and moves on.
@@ -384,9 +402,9 @@ function Editor({ tr, text, from }: { tr: Track; text: string; from?: string }) 
               {t('lyrics.stamp')}
             </button>
           </div>
-          <div ref={list} class="lyr-rows scr">
+          <div ref={list} class="lyr-rows scr" onWheel={hold} onTouchMove={hold}>
             {lines.map((l, i) => (
-              <div data-i={i} class={`lyr-row${i === cur ? ' on' : ''}`}>
+              <div data-i={i} class={`lyr-row${i === cur ? ' on' : ''}${i === sung && playing.value ? ' sung' : ''}`}>
                 <button
                   class="b lyr-t"
                   title={l.t !== null ? t('lyrics.playFromHere') : undefined}
